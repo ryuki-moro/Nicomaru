@@ -1,4 +1,3 @@
-import { localD1 } from '@/lib/d1/mode';
 import { redirect } from 'next/navigation';
 
 import { AppHeader } from '@/components/layout/AppHeader';
@@ -19,12 +18,7 @@ export default async function StaffLayout({ children }: { children: React.ReactN
       <SkipLink />
       <AppHeader role={user.role} displayName={user.displayName} />
       <main id={MAIN_CONTENT_ID} className="mx-auto w-full max-w-6xl px-4 py-6">
-        {localD1() && (
-          // 画面上の案内なので印刷（準備シートなど）には出さない。
-          <p className="banner-info no-print">
-            ローカル検証：データはこのPCの中だけに保存し、外部への送信は行いません。
-          </p>
-        )}
+        {/* ローカル検証の案内は、本文の上の青いバナーをやめてヘッダーの「検証環境」の札にした（info-load 中-1） */}
         {children}
       </main>
     </div>
