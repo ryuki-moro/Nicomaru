@@ -4,7 +4,7 @@
  * K02 宿題一覧セクション（機能5-5。planner／admin のみ）。
  *
  * 正本: 基本設計書 Version 1.2 4-3 K02。
- *   - 宿題行ごとに「期限を変更」「対応不要にする（waived）」
+ *   - 宿題行ごとに「期限を変更」「対応不要にする（waived）」（普段は「変更」1つに畳む。TaskRowActions）
  *   - 「宿題を追加」の入力項目は T02（表4-17）と同一。ただし逆算日数ではなく期限を直接指定し、
  *     task_template_id は NULL、display_order は既存の最大値+1（採番はDB側）
  *   - couple には本セクションの操作を表示しない（画面の出し分けは K02 ページ側の責務）
@@ -86,7 +86,18 @@ export function TaskSection({ caseId, tasks, hasPlanType, readOnly }: Props) {
   const [editingDate, setEditingDate] = useState('');
   /** 「対応不要にしますか？」をその場で出している行。window.confirm は E2E で扱いにくいので使わない */
   const [confirmingWaiveId, setConfirmingWaiveId] = useState<string | null>(null);
+  /** 行の「変更」を開いて、その行の操作を並べている行（同時に開くのは1行だけ） */
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  /** 操作を閉じたあと、フォーカスを「変更」ボタンへ戻す行（docs/ui-review/p2 のフォーカス迷子対策） */
+  const [returnFocusId, setReturnFocusId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+
+  function closeAll() {
+    setOpenMenuId(null);
+    setEditingId(null);
+    setConfirmingWaiveId(null);
+    setReturnFocusId(null);
+  }
   const [draft, setDraft] = useState(emptyDraft);
 
   function fail(error: unknown, fallback: string) {
@@ -129,16 +140,18 @@ export function TaskSection({ caseId, tasks, hasPlanType, readOnly }: Props) {
   const saveDueDate = (taskId: string) =>
     run(async () => {
       await api.patch(`/api/cases/${caseId}/tasks/${taskId}`, { dueDate: editingDate });
-      setEditingId(null);
+      closeAll();
+      setReturnFocusId(taskId);
       return '期限を変更しました。';
     });
 
   const setWaived = (taskId: string, waived: boolean) =>
     run(async () => {
       await api.patch(`/api/cases/${caseId}/tasks/${taskId}`, { waived });
-      setConfirmingWaiveId(null);
+      closeAll();
+      setReturnFocusId(taskId);
       return waived
-        ? '対応不要に変更しました。同じ行の「対応不要を解除」で元に戻せます。'
+        ? '対応不要に変更しました。同じ行の「変更」→「対応不要を解除」で元に戻せます。'
         : '対応不要を解除しました。';
     });
 
@@ -260,6 +273,8 @@ export function TaskSection({ caseId, tasks, hasPlanType, readOnly }: Props) {
                       <input
                         type="date"
                         className="field"
+                        // 「期限を変更」を押した直後に、置き換わった入力欄へフォーカスを移す
+                        autoFocus
                         aria-label={`${task.title}の新しい期限`}
                         value={editingDate}
                         onChange={(e) => setEditingDate(e.target.value)}
@@ -273,84 +288,40 @@ export function TaskSection({ caseId, tasks, hasPlanType, readOnly }: Props) {
                   </td>
                   {!readOnly && (
                     <td className="stack-full order-3">
-                      <div className="flex flex-wrap gap-2">
-                        {editingId === task.id ? (
-                          <>
-                            <button
-                              type="button"
-                              className="btn-ghost"
-                              disabled={busy || editingDate === ''}
-                              onClick={() => saveDueDate(task.id)}
-                            >
-                              保存
-                            </button>
-                            <button
-                              type="button"
-                              className="btn-ghost"
-                              onClick={() => setEditingId(null)}
-                            >
-                              やめる
-                            </button>
-                          </>
-                        ) : (
-                          <button
-                            type="button"
-                            className="btn-ghost"
-                            onClick={() => {
-                              setEditingId(task.id);
-                              setEditingDate(task.dueDate);
-                            }}
-                          >
-                            期限を変更
-                          </button>
-                        )}
-                        {WAIVABLE_STATUSES.includes(task.status) &&
-                          (task.status === 'waived' ? (
-                            <button
-                              type="button"
-                              className="btn-ghost"
-                              disabled={busy}
-                              onClick={() => setWaived(task.id, false)}
-                            >
-                              対応不要を解除
-                            </button>
-                          ) : confirmingWaiveId === task.id ? (
-                            // 誤操作を防ぐため、その行で確認してから変更する
-                            <span
-                              role="group"
-                              aria-label={`${task.title}を対応不要にするかの確認`}
-                              className="flex flex-wrap items-center gap-2 rounded-button bg-danger-bg px-2 py-1"
-                            >
-                              <span className="text-caption text-danger">対応不要にしますか？</span>
-                              <button
-                                type="button"
-                                className="btn-ghost border-danger bg-danger text-white hover:bg-danger hover:opacity-90"
-                                disabled={busy}
-                                onClick={() => setWaived(task.id, true)}
-                              >
-                                はい
-                              </button>
-                              <button
-                                type="button"
-                                className="btn-ghost"
-                                disabled={busy}
-                                onClick={() => setConfirmingWaiveId(null)}
-                              >
-                                やめる
-                              </button>
-                            </span>
-                          ) : (
-                            // 「期限を変更」（灰色の枠）と見分けられるよう、注意色の枠付きボタンにする
-                            <button
-                              type="button"
-                              className="btn-ghost border-danger text-danger hover:bg-danger-bg"
-                              disabled={busy}
-                              onClick={() => setConfirmingWaiveId(task.id)}
-                            >
-                              対応不要にする
-                            </button>
-                          ))}
-                      </div>
+                      <TaskRowActions
+                        task={task}
+                        busy={busy}
+                        mode={
+                          editingId === task.id
+                            ? 'editing'
+                            : confirmingWaiveId === task.id
+                              ? 'confirmingWaive'
+                              : openMenuId === task.id
+                                ? 'menu'
+                                : 'closed'
+                        }
+                        returnFocus={returnFocusId === task.id}
+                        editingDate={editingDate}
+                        onOpen={() => {
+                          closeAll();
+                          setOpenMenuId(task.id);
+                        }}
+                        onClose={() => {
+                          closeAll();
+                          setReturnFocusId(task.id);
+                        }}
+                        onEditDue={() => {
+                          closeAll();
+                          setEditingId(task.id);
+                          setEditingDate(task.dueDate);
+                        }}
+                        onSaveDue={() => saveDueDate(task.id)}
+                        onAskWaive={() => {
+                          closeAll();
+                          setConfirmingWaiveId(task.id);
+                        }}
+                        onWaive={(waived) => setWaived(task.id, waived)}
+                      />
                     </td>
                   )}
                 </tr>
@@ -498,5 +469,131 @@ export function TaskSection({ caseId, tasks, hasPlanType, readOnly }: Props) {
         </form>
       )}
     </section>
+  );
+}
+
+/**
+ * やること1行ぶんの操作（docs/ui-review/info-load 中-3）。
+ *
+ * 全行に「期限を変更」と赤枠の「対応不要にする」を並べると、表を読む視線がボタン列に引っ張られ、
+ * 赤が期限切れ・不備ありの色と競合する。そこで普段は中立色の「変更」1つだけを出し、
+ * 押した行でだけ操作を並べる。赤（注意色）は「対応不要にしますか？」の確認の段だけに使う。
+ *
+ * ボタンが置き換わるたびにフォーカスが body へ落ちないよう、出てきた要素へフォーカスを移し、
+ * 閉じたら「変更」へ戻す（docs/ui-review/p2）。
+ */
+function TaskRowActions({
+  task,
+  busy,
+  mode,
+  returnFocus,
+  editingDate,
+  onOpen,
+  onClose,
+  onEditDue,
+  onSaveDue,
+  onAskWaive,
+  onWaive,
+}: {
+  task: CaseTaskRow;
+  busy: boolean;
+  mode: 'closed' | 'menu' | 'editing' | 'confirmingWaive';
+  returnFocus: boolean;
+  editingDate: string;
+  onOpen: () => void;
+  onClose: () => void;
+  onEditDue: () => void;
+  onSaveDue: () => void;
+  onAskWaive: () => void;
+  onWaive: (waived: boolean) => void;
+}) {
+  if (mode === 'editing') {
+    return (
+      <div key="editing" className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          className="btn-ghost"
+          disabled={busy || editingDate === ''}
+          onClick={onSaveDue}
+        >
+          保存
+        </button>
+        <button type="button" className="btn-ghost" onClick={onClose}>
+          やめる
+        </button>
+      </div>
+    );
+  }
+
+  if (mode === 'confirmingWaive') {
+    // 誤操作を防ぐため、その行で確認してから変更する。既定のフォーカスは安全な「やめる」に置く
+    return (
+      <div
+        key="confirmingWaive"
+        role="group"
+        aria-label={`${task.title}を対応不要にするかの確認`}
+        className="flex flex-wrap items-center gap-2 rounded-button bg-danger-bg px-2 py-1"
+      >
+        <span className="text-label text-danger">対応不要にしますか？</span>
+        <button
+          type="button"
+          className="btn-ghost border-danger bg-danger text-white hover:bg-danger hover:opacity-90"
+          disabled={busy}
+          onClick={() => onWaive(true)}
+        >
+          はい
+        </button>
+        <button type="button" className="btn-ghost" disabled={busy} onClick={onClose} autoFocus>
+          やめる
+        </button>
+      </div>
+    );
+  }
+
+  if (mode === 'menu') {
+    const waivable = WAIVABLE_STATUSES.includes(task.status);
+    return (
+      <div
+        key="menu"
+        role="group"
+        aria-label={`${task.title}の変更`}
+        className="flex flex-wrap gap-2"
+      >
+        <button type="button" className="btn-ghost" onClick={onEditDue} autoFocus>
+          期限を変更
+        </button>
+        {waivable &&
+          (task.status === 'waived' ? (
+            <button
+              type="button"
+              className="btn-ghost"
+              disabled={busy}
+              onClick={() => onWaive(false)}
+            >
+              対応不要を解除
+            </button>
+          ) : (
+            <button type="button" className="btn-ghost" disabled={busy} onClick={onAskWaive}>
+              対応不要にする
+            </button>
+          ))}
+        <button type="button" className="btn-ghost" onClick={onClose}>
+          閉じる
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <button
+      key="closed"
+      type="button"
+      className="btn-ghost"
+      aria-label={`${task.title}を変更`}
+      onClick={onOpen}
+      autoFocus={returnFocus}
+    >
+      変更
+    </button>
   );
 }
