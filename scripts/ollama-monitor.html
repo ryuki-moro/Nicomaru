@@ -8,6 +8,7 @@
       :root {
         --bg: #0f1115;
         --panel: #171a21;
+        --panel2: #13161c;
         --line: #262a33;
         --text: #e6e8ec;
         --muted: #8b93a3;
@@ -31,13 +32,8 @@
         display: flex;
         align-items: center;
         gap: 16px;
-        padding: 14px 24px;
+        padding: 12px 24px;
         border-bottom: 1px solid var(--line);
-      }
-      header h1 {
-        font-size: 18px;
-        margin: 0;
-        font-weight: 600;
       }
       .lamp {
         width: 14px;
@@ -77,7 +73,7 @@
       }
       main {
         display: grid;
-        grid-template-columns: 360px 1fr;
+        grid-template-columns: 300px minmax(0, 1fr);
         gap: 16px;
         padding: 16px 24px;
       }
@@ -93,6 +89,9 @@
         font-weight: 600;
         margin: 0 0 10px;
         letter-spacing: 0.04em;
+        display: flex;
+        align-items: center;
+        gap: 8px;
       }
       .col {
         display: flex;
@@ -105,6 +104,7 @@
         grid-template-columns: auto 1fr;
         gap: 4px 12px;
         font-size: 14px;
+        margin: 0;
       }
       .kv dt {
         color: var(--muted);
@@ -129,12 +129,12 @@
       }
       .stats {
         display: grid;
-        grid-template-columns: repeat(4, 1fr);
+        grid-template-columns: repeat(2, 1fr);
         gap: 10px;
       }
       .stat b {
         display: block;
-        font-size: 24px;
+        font-size: 22px;
         font-weight: 600;
         font-variant-numeric: tabular-nums;
       }
@@ -142,65 +142,11 @@
         color: var(--muted);
         font-size: 12px;
       }
-      .now {
-        min-height: 120px;
-      }
-      .now .idle {
+      .muted {
         color: var(--muted);
-      }
-      .running {
-        border-left: 3px solid var(--warn);
-        padding-left: 12px;
-        margin-bottom: 10px;
-      }
-      .running .elapsed {
-        font-size: 32px;
-        font-weight: 600;
-        color: var(--warn);
-        font-variant-numeric: tabular-nums;
-      }
-      .log {
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-      }
-      details {
-        border: 1px solid var(--line);
-        border-radius: 8px;
-        padding: 8px 12px;
-        background: #13161c;
-      }
-      details[open] {
-        background: #151923;
-      }
-      summary {
-        cursor: pointer;
-        display: flex;
-        gap: 12px;
-        align-items: baseline;
-        flex-wrap: wrap;
-        list-style: none;
-      }
-      summary::-webkit-details-marker {
-        display: none;
-      }
-      .tag {
-        font-size: 12px;
-        padding: 1px 8px;
-        border-radius: 10px;
-        border: 1px solid currentColor;
-      }
-      .tag.ok {
-        color: var(--ok);
-      }
-      .tag.failed {
-        color: var(--bad);
       }
       .num {
         font-variant-numeric: tabular-nums;
-      }
-      .muted {
-        color: var(--muted);
       }
       pre {
         white-space: pre-wrap;
@@ -208,22 +154,202 @@
         background: #0b0d11;
         border: 1px solid var(--line);
         border-radius: 6px;
-        padding: 8px 10px;
-        margin: 6px 0 0;
+        padding: 10px 12px;
+        margin: 0;
         font-size: 13px;
-        max-height: 260px;
+        max-height: 340px;
         overflow: auto;
         font-family: 'Cascadia Mono', Consolas, monospace;
       }
       .label {
         font-size: 12px;
         color: var(--muted);
-        margin-top: 8px;
+        margin: 10px 0 4px;
       }
       canvas {
         width: 100%;
-        height: 70px;
+        height: 60px;
         display: block;
+      }
+      button {
+        font: inherit;
+        font-size: 13px;
+        color: var(--text);
+        background: #222733;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        padding: 3px 10px;
+        cursor: pointer;
+      }
+      button:hover {
+        border-color: var(--accent);
+      }
+
+      /* ---- 流れ（①受け取る → ②生成 → ③形式チェック → ④返す） ---- */
+      .flow {
+        display: grid;
+        grid-template-columns: 1fr auto 1fr auto 1fr auto 1fr;
+        align-items: stretch;
+        gap: 6px;
+      }
+      .arrow {
+        align-self: center;
+        color: var(--muted);
+        font-size: 22px;
+      }
+      .step {
+        border: 1px solid var(--line);
+        border-top: 4px solid var(--line);
+        border-radius: 8px;
+        padding: 10px 12px;
+        background: var(--panel2);
+        min-width: 0;
+      }
+      .step .no {
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .step .title {
+        font-weight: 600;
+        margin: 2px 0 4px;
+      }
+      .step .big {
+        font-size: 22px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+      .step .note {
+        font-size: 13px;
+        color: var(--muted);
+        overflow-wrap: anywhere;
+      }
+      .step.done {
+        border-top-color: var(--ok);
+      }
+      .step.done .big {
+        color: var(--ok);
+      }
+      .step.running {
+        border-top-color: var(--warn);
+        animation: glow 1.2s infinite;
+      }
+      .step.running .big {
+        color: var(--warn);
+      }
+      .step.warn {
+        border-top-color: var(--warn);
+      }
+      .step.warn .big {
+        color: var(--warn);
+      }
+      .step.failed {
+        border-top-color: var(--bad);
+      }
+      .step.failed .big {
+        color: var(--bad);
+      }
+      @keyframes glow {
+        50% {
+          background: #221d10;
+        }
+      }
+
+      /* ---- 入力 / 処理 / 出力 ---- */
+      .io {
+        display: grid;
+        grid-template-columns: 1fr 1.2fr 1fr;
+        gap: 12px;
+        margin-top: 14px;
+      }
+      .io > div {
+        min-width: 0;
+      }
+      .io h3 {
+        font-size: 14px;
+        margin: 0 0 6px;
+        display: flex;
+        gap: 8px;
+        align-items: baseline;
+      }
+      .io h3 .muted {
+        font-size: 12px;
+        font-weight: 400;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13px;
+      }
+      th,
+      td {
+        text-align: left;
+        padding: 4px 6px;
+        border-bottom: 1px solid var(--line);
+        vertical-align: top;
+        font-variant-numeric: tabular-nums;
+      }
+      th {
+        color: var(--muted);
+        font-weight: 400;
+      }
+      details > summary {
+        cursor: pointer;
+        color: var(--accent);
+        font-size: 13px;
+        margin: 8px 0 4px;
+      }
+      .tag {
+        font-size: 12px;
+        padding: 0 8px;
+        border-radius: 10px;
+        border: 1px solid currentColor;
+        white-space: nowrap;
+      }
+      .tag.done,
+      .tag.ok {
+        color: var(--ok);
+      }
+      .tag.failed {
+        color: var(--bad);
+      }
+      .tag.retry,
+      .tag.running {
+        color: var(--warn);
+      }
+      .empty {
+        color: var(--muted);
+        padding: 18px 4px;
+      }
+
+      /* ---- ジョブの記録 ---- */
+      .jobs {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .jobrow {
+        display: grid;
+        grid-template-columns: 70px 150px 74px 64px minmax(0, 1fr);
+        gap: 10px;
+        align-items: baseline;
+        padding: 6px 10px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: var(--panel2);
+        cursor: pointer;
+        font-size: 14px;
+      }
+      .jobrow:hover {
+        border-color: var(--accent);
+      }
+      .jobrow.selected {
+        border-color: var(--accent);
+        background: #151b28;
+      }
+      .ellipsis {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
       }
       .flash {
         animation: flash 1.2s ease-out;
@@ -233,12 +359,19 @@
           background: rgba(60, 207, 122, 0.25);
         }
       }
-      @media (max-width: 900px) {
+      @media (max-width: 1100px) {
         main {
           grid-template-columns: 1fr;
         }
-        .stats {
-          grid-template-columns: repeat(2, 1fr);
+        .io {
+          grid-template-columns: 1fr;
+        }
+        .flow {
+          grid-template-columns: 1fr;
+        }
+        .arrow {
+          transform: rotate(90deg);
+          justify-self: center;
         }
       }
     </style>
@@ -278,33 +411,47 @@
           <h2>GPU（このPC）</h2>
           <div id="gpuName" class="sub"></div>
           <div class="label">使用率 <span id="gpuUtil" class="num"></span></div>
-          <canvas id="gpuChart" width="640" height="140"></canvas>
+          <canvas id="gpuChart" width="560" height="120"></canvas>
           <div class="label">VRAM <span id="gpuMem" class="num"></span></div>
           <div class="bar"><i id="gpuMemBar" style="width: 0"></i></div>
         </section>
-      </div>
-      <div class="col">
         <section>
+          <h2>LLM 呼び出しの合計</h2>
           <div class="stats">
-            <div class="stat"><b id="sReq">0</b><span>依頼</span></div>
+            <div class="stat"><b id="sReq">0</b><span>呼び出し</span></div>
             <div class="stat"><b id="sOk">0</b><span>成功</span></div>
             <div class="stat"><b id="sFail">0</b><span>失敗</span></div>
             <div class="stat"><b id="sAvg">-</b><span>平均所要（秒）</span></div>
           </div>
         </section>
-        <section class="now">
-          <h2>いま生成中</h2>
-          <div id="active"><div class="idle">待機中（ワーカーからの依頼を待っています）</div></div>
+      </div>
+      <div class="col">
+        <section>
+          <h2>
+            <span id="jobTitle">ジョブの流れ</span>
+            <span class="spacer"></span>
+            <button id="follow" hidden>最新を表示</button>
+          </h2>
+          <div id="flow"></div>
+          <div id="io"></div>
         </section>
         <section>
-          <h2>生成の記録（新しい順）</h2>
-          <div id="log" class="log"><div class="muted">まだありません</div></div>
+          <h2>ジョブの記録（新しい順・クリックで上に表示）</h2>
+          <div id="jobs" class="jobs"><div class="muted">まだありません</div></div>
+        </section>
+        <section>
+          <details>
+            <summary>ジョブ以外の LLM 呼び出し（起動時のモデル読み込みなど）</summary>
+            <div id="others"></div>
+          </details>
         </section>
       </div>
     </main>
     <script>
       const $ = (id) => document.getElementById(id);
       let state = null;
+      let selectedId = null; // null = 最新を追う
+      let flashId = null;
       const gpuHistory = [];
 
       const esc = (s) =>
@@ -314,7 +461,9 @@
         );
       const sec = (ms) => (ms == null ? '-' : (ms / 1000).toFixed(1));
       const gb = (bytes) => (bytes == null ? '-' : (bytes / 1024 ** 3).toFixed(1) + ' GB');
-      const time = (t) => new Date(t).toLocaleTimeString('ja-JP');
+      const time = (t) => (t ? new Date(t).toLocaleTimeString('ja-JP') : '-');
+      const live = (start) =>
+        `<span class="elapsed" data-start="${start}">${sec(Date.now() - start)}</span>`;
       function pretty(text) {
         try {
           return JSON.stringify(JSON.parse(text), null, 2);
@@ -322,13 +471,18 @@
           return text;
         }
       }
+      const RESULT = { done: '完了', retry: '再試行へ', failed: '失敗' };
 
+      // ------------------------------------------------ 左の列（Ollama・モデル・GPU・合計）
       function renderHeader() {
         const lamp = $('lamp');
         const o = state.ollama;
-        if (state.active.length) {
+        const running = state.jobs.find((j) => !j.result);
+        if (state.active.length || running) {
           lamp.className = 'lamp busy';
-          $('headline').textContent = `生成中（${state.active.map((r) => r.model).join(', ')}）`;
+          $('headline').textContent = running?.label
+            ? `処理中：${running.label}（${running.model || state.active[0]?.model || ''}）`
+            : `生成中（${state.active.map((r) => r.model).join(', ')}）`;
         } else if (o.reachable === true) {
           lamp.className = 'lamp ok';
           $('headline').textContent = !state.loaded
@@ -343,10 +497,10 @@
           lamp.className = 'lamp';
           $('headline').textContent = '確認中…';
         }
-        const last = state.history[0];
+        const last = state.jobs.find((j) => j.result);
         $('subline').textContent = last
-          ? `最後の生成: ${time(last.endedAt)}（${sec(last.totalMs)} 秒・${last.status === 'ok' ? '成功' : '失敗'}）`
-          : 'まだ生成していません';
+          ? `最後のジョブ: ${time(last.endedAt)} ${last.label ?? ''}（${sec(last.result.ms)} 秒・${RESULT[last.result.status]}）`
+          : 'まだジョブを処理していません';
       }
 
       function renderOllama() {
@@ -359,25 +513,23 @@
               ? `<span style="color:var(--bad)">届きません</span> <span class="muted">${esc(o.error)}</span>`
               : '確認中';
         $('latency').textContent =
-          o.latencyMs == null
-            ? '-'
-            : `${o.latencyMs} ms（${o.checkedAt ? time(o.checkedAt) : '-'} 確認）`;
+          o.latencyMs == null ? '-' : `${o.latencyMs} ms（${time(o.checkedAt)} 確認）`;
         $('version').textContent = o.version ?? '-';
         $('expected').textContent = state.expectedModel ?? '-';
         $('loaded').innerHTML = !state.loaded
-          ? '<span class="muted">この接続先（ai-agent-lab の窓口経由）では見られません。動いているかは右の「いま生成中」と記録で確かめてください</span>'
+          ? '<span class="muted">この接続先（ai-agent-lab の窓口経由）では見られません。動いているかは右の流れで確かめてください</span>'
           : state.loaded.length
             ? state.loaded
                 .map((m) => {
                   const left = m.expiresAt
                     ? Math.max(0, Math.round((new Date(m.expiresAt) - Date.now()) / 60000))
                     : null;
-                  const gpuShare = m.size ? Math.round(((m.sizeVram ?? 0) / m.size) * 100) : null;
+                  const share = m.size ? Math.round(((m.sizeVram ?? 0) / m.size) * 100) : null;
                   return `<dl class="kv"><dt>モデル</dt><dd><b>${esc(m.name)}</b></dd>
-      <dt>規模</dt><dd>${esc(m.parameterSize ?? '-')} ${esc(m.quantization ?? '')}</dd>
-      <dt>VRAM</dt><dd>${gb(m.sizeVram)} / ${gb(m.size)}${gpuShare != null ? `（GPU に ${gpuShare}%）` : ''}</dd>
-      ${m.contextLength ? `<dt>文脈長</dt><dd>${m.contextLength}</dd>` : ''}
-      <dt>保持</dt><dd>${left == null ? '-' : `あと約 ${left} 分`}</dd></dl>`;
+                    <dt>規模</dt><dd>${esc(m.parameterSize ?? '-')} ${esc(m.quantization ?? '')}</dd>
+                    <dt>VRAM</dt><dd>${gb(m.sizeVram)} / ${gb(m.size)}${share != null ? `（GPU に ${share}%）` : ''}</dd>
+                    ${m.contextLength ? `<dt>文脈長</dt><dd>${m.contextLength}</dd>` : ''}
+                    <dt>保持</dt><dd>${left == null ? '-' : `あと約 ${left} 分`}</dd></dl>`;
                 })
                 .join('<hr style="border-color:var(--line)">')
             : '<span class="muted">なし（次の依頼で読み込むため、最初は時間がかかります）</span>';
@@ -417,65 +569,189 @@
         $('sAvg').textContent = t.ok ? (t.totalMs / t.ok / 1000).toFixed(1) : '-';
       }
 
-      function renderActive() {
-        $('active').innerHTML = state.active.length
-          ? state.active
-              .map(
-                (r) => `
-    <div class="running">
-      <div class="elapsed" data-start="${r.startedAt}">0.0 秒</div>
-      <div><b>${esc(r.model)}</b> <span class="muted">#${r.id} ・ ${time(r.startedAt)} 開始 ・ 入力 ${r.promptChars} 文字${r.structured ? ' ・ JSON 形式指定' : ''}</span></div>
-      ${r.input ? `<div class="label">入力</div><pre>${esc(r.input)}</pre>` : ''}
-    </div>`,
-              )
-              .join('')
-          : '<div class="idle">待機中（ワーカーからの依頼を待っています）</div>';
+      // ------------------------------------------------ ジョブの流れ
+      function steps(job) {
+        const calls = job.calls;
+        const lastCall = calls[calls.length - 1];
+        const lastCheck = job.checks[job.checks.length - 1];
+        const r = job.result;
+        const s = [];
+        s.push({
+          title: '依頼を受け取る',
+          cls: job.label ? 'done' : 'running',
+          big: job.label ? '受付' : '…',
+          note: job.label
+            ? `${esc(job.label)}<br>${time(job.startedAt)}・入力 ${job.input?.length ?? 0} 文字`
+            : '内容を待っています',
+        });
+        let gen;
+        if (lastCall?.status === 'running')
+          gen = {
+            cls: 'running',
+            big: `${live(lastCall.startedAt)} 秒`,
+            note: `${calls.length} 回目を生成中…`,
+          };
+        else if (lastCall)
+          gen = {
+            cls: lastCall.status === 'ok' ? 'done' : 'failed',
+            big: `${sec(calls.reduce((a, c) => a + (c.totalMs ?? 0), 0))} 秒`,
+            note:
+              lastCall.status === 'ok'
+                ? `${calls.length} 回${lastCall.outputTokens != null ? `・${lastCall.outputTokens} トークン` : ''}${lastCall.tokensPerSec != null ? `・${lastCall.tokensPerSec.toFixed(1)} tok/s` : ''}`
+                : esc(lastCall.error),
+          };
+        else gen = { cls: r ? 'failed' : '', big: '-', note: r ? '生成していません' : '待機' };
+        s.push({ title: `${esc(job.model || 'LLM')} で生成`, ...gen });
+        let chk;
+        if (!lastCheck) chk = { cls: '', big: '-', note: '生成の結果を待っています' };
+        else if (lastCheck.ok)
+          chk = {
+            cls: 'done',
+            big: 'OK',
+            note: `決められた形式（JSON スキーマ）に合っています${job.checks.length > 1 ? `（${job.checks.length} 回目で合格）` : ''}`,
+          };
+        else
+          chk = {
+            cls: r ? 'failed' : 'warn',
+            big: 'NG',
+            note: `${esc(lastCheck.error)}${r ? '' : '<br>作り直しています'}`,
+          };
+        s.push({ title: '形式をチェック', ...chk });
+        s.push({
+          title: 'アプリへ返す',
+          cls: !r ? '' : r.status === 'done' ? 'done' : r.status === 'retry' ? 'warn' : 'failed',
+          big: r ? RESULT[r.status] : '-',
+          note: r ? `合計 ${sec(r.ms)} 秒・${time(job.endedAt)}` : '待機',
+        });
+        return s;
       }
 
-      function renderLog(flashId) {
-        // 開いている記録は、更新後も開いたままにする
+      function renderFlow() {
+        const job = selectedId ? state.jobs.find((j) => j.jobId === selectedId) : state.jobs[0];
+        $('follow').hidden = !selectedId;
+        if (!job) {
+          $('jobTitle').textContent = 'ジョブの流れ';
+          $('flow').innerHTML =
+            '<div class="empty">アプリで AI 機能（分類・下書き・一次チェックなど）を押すと、ここに「入力 → 処理 → 出力」が順に出ます。</div>';
+          $('io').innerHTML = '';
+          return;
+        }
+        $('jobTitle').textContent =
+          `${selectedId ? '選んだジョブ' : '最新のジョブ'}：${job.label ?? '（受付中）'}`;
+        $('flow').innerHTML = `<div class="flow">${steps(job)
+          .map(
+            (st, i) =>
+              `${i ? '<div class="arrow">→</div>' : ''}<div class="step ${st.cls}"><div class="no">${'①②③④'[i]}</div><div class="title">${st.title}</div><div class="big">${st.big}</div><div class="note">${st.note}</div></div>`,
+          )
+          .join('')}</div>`;
+
+        // 開いている折りたたみは、更新後も開いたままにする
         const open = new Set(
-          [...document.querySelectorAll('#log details[open]')].map((d) => Number(d.dataset.id)),
+          [...document.querySelectorAll('#io details[open]')].map((d) => d.dataset.key),
         );
-        $('log').innerHTML = state.history.length
-          ? state.history
-              .map(
-                (r) => `
-    <details data-id="${r.id}" class="${r.id === flashId ? 'flash' : ''}"${open.has(r.id) ? ' open' : ''}>
-      <summary>
-        <span class="tag ${r.status}">${r.status === 'ok' ? '成功' : '失敗'}</span>
-        <b>#${r.id}</b>
-        <span>${time(r.startedAt)}</span>
-        <span>${esc(r.model)}</span>
-        <span class="num">${sec(r.totalMs)} 秒</span>
-        ${r.outputTokens != null ? `<span class="num muted">${r.promptTokens ?? '-'} → ${r.outputTokens} トークン</span>` : ''}
-        ${r.tokensPerSec != null ? `<span class="num muted">${r.tokensPerSec.toFixed(1)} tok/s</span>` : ''}
-        ${r.loadMs > 500 ? `<span class="num" style="color:var(--warn)">読み込み ${sec(r.loadMs)} 秒</span>` : ''}
-      </summary>
-      ${r.error ? `<div class="label">エラー</div><pre style="color:var(--bad)">${esc(r.error)}</pre>` : ''}
-      <dl class="kv" style="margin-top:8px">
-        <dt>内訳</dt><dd class="num">読み込み ${sec(r.loadMs)} 秒 ／ 入力の読み取り ${sec(r.promptMs)} 秒 ／ 生成 ${sec(r.evalMs)} 秒</dd>
-      </dl>
-      ${r.input ? `<div class="label">入力</div><pre>${esc(r.input)}</pre>` : ''}
-      ${r.output ? `<div class="label">出力</div><pre>${esc(pretty(r.output))}</pre>` : ''}
-      ${r.instruction ? `<div class="label">指示（先頭）</div><pre>${esc(r.instruction)}</pre>` : ''}
-    </details>`,
-              )
+        const opened = (key) => (open.has(key) ? ' open' : '');
+        const r = job.result;
+        const lastCall = job.calls[job.calls.length - 1];
+        const output = r?.output
+          ? `<pre>${esc(r.output)}</pre>`
+          : r
+            ? `<pre style="color:var(--bad)">${esc(r.error ?? RESULT[r.status])}</pre>`
+            : lastCall?.output
+              ? `<div class="label">生成された文（チェック前）</div><pre>${esc(pretty(lastCall.output))}</pre>`
+              : '<div class="empty">生成を待っています…</div>';
+        const rows = job.calls
+          .map((c, i) => {
+            const check = job.checks.find((k) => k.attempt === (c.attempt ?? i + 1));
+            return `<tr><td>${c.attempt ?? i + 1}</td>
+              <td>${c.status === 'running' ? `${live(c.startedAt)} 秒…` : `${sec(c.totalMs)} 秒`}</td>
+              <td>${c.loadMs != null ? `${sec(c.loadMs)} / ${sec(c.promptMs)} / ${sec(c.evalMs)}` : '-'}</td>
+              <td>${c.promptTokens ?? '-'} → ${c.outputTokens ?? '-'}</td>
+              <td>${check ? `<span class="tag ${check.ok ? 'ok' : 'failed'}">${check.ok ? 'OK' : 'NG'}</span>` : c.status === 'failed' ? `<span class="tag failed">失敗</span>` : '-'}</td></tr>`;
+          })
+          .join('');
+        const raws = job.calls
+          .filter((c) => c.output)
+          .map(
+            (c, i) =>
+              `<details data-key="raw${i}"${opened(`raw${i}`)}><summary>${c.attempt ?? i + 1} 回目に LLM が返した文そのもの</summary><pre>${esc(pretty(c.output))}</pre></details>`,
+          )
+          .join('');
+        $('io').innerHTML = `<div class="io">
+          <div>
+            <h3>入力 <span class="muted">LLM に渡した内容</span></h3>
+            ${job.input ? `<pre>${esc(job.input)}</pre>` : '<div class="empty">（なし）</div>'}
+          </div>
+          <div>
+            <h3>処理 <span class="muted">${esc(job.jobType ?? '')}</span></h3>
+            <dl class="kv"><dt>動作</dt><dd><b>${esc(job.label ?? '-')}</b></dd>
+              <dt>モデル</dt><dd>${esc(job.model ?? '-')}</dd>
+              <dt>ジョブ</dt><dd class="muted">${esc(job.jobId)}${job.attempts ? `（このジョブ ${job.attempts} 回目の取り出し）` : ''}</dd></dl>
+            ${job.instruction ? `<details data-key="inst"${opened('inst')}><summary>LLM への指示（プロンプトテンプレート）を見る</summary><pre>${esc(job.instruction)}</pre></details>` : ''}
+            ${rows ? `<table style="margin-top:8px"><tr><th>回</th><th>所要</th><th>読込/読取/生成 秒</th><th>トークン 入→出</th><th>形式</th></tr>${rows}</table>` : ''}
+            ${raws}
+          </div>
+          <div>
+            <h3>出力 <span class="muted">${r?.status === 'done' ? 'アプリに返した結果' : '結果'}</span></h3>
+            ${output}
+          </div>
+        </div>`;
+      }
+
+      function renderJobs() {
+        $('jobs').innerHTML = state.jobs.length
+          ? state.jobs
+              .map((j) => {
+                const status = j.result ? j.result.status : 'running';
+                const tag = j.result ? RESULT[status] : '処理中';
+                return `<div class="jobrow${j.jobId === selectedId ? ' selected' : ''}${j.jobId === flashId ? ' flash' : ''}" data-id="${esc(j.jobId)}">
+                  <span class="num">${time(j.startedAt)}</span>
+                  <b class="ellipsis">${esc(j.label ?? '（受付中）')}</b>
+                  <span><span class="tag ${status}">${tag}</span></span>
+                  <span class="num muted">${j.result ? `${sec(j.result.ms)} 秒` : ''}</span>
+                  <span class="ellipsis muted">${esc((j.input ?? '').replace(/\s+/g, ' '))}</span>
+                </div>`;
+              })
               .join('')
           : '<div class="muted">まだありません</div>';
       }
 
-      function renderAll(flashId) {
+      function renderOthers() {
+        const others = state.history.filter((r) => !r.jobId);
+        $('others').innerHTML = others.length
+          ? `<table><tr><th>時刻</th><th>モデル</th><th>所要</th><th>結果</th><th>出力</th></tr>${others
+              .map(
+                (r) =>
+                  `<tr><td>${time(r.startedAt)}</td><td>${esc(r.model)}</td><td>${sec(r.totalMs)} 秒</td><td><span class="tag ${r.status}">${r.status === 'ok' ? '成功' : '失敗'}</span></td><td class="ellipsis" style="max-width:360px">${esc(r.error ?? r.output)}</td></tr>`,
+              )
+              .join('')}</table>`
+          : '<div class="muted" style="margin-top:6px">ありません</div>';
+      }
+
+      function renderAll() {
         renderHeader();
         renderOllama();
         renderStats();
-        renderActive();
-        renderLog(flashId);
+        renderFlow();
+        renderJobs();
+        renderOthers();
       }
+
+      $('jobs').addEventListener('click', (e) => {
+        const row = e.target.closest('.jobrow');
+        if (!row) return;
+        selectedId = row.dataset.id === state.jobs[0]?.jobId && !selectedId ? null : row.dataset.id;
+        renderFlow();
+        renderJobs();
+      });
+      $('follow').addEventListener('click', () => {
+        selectedId = null;
+        renderFlow();
+        renderJobs();
+      });
 
       setInterval(() => {
         for (const el of document.querySelectorAll('.elapsed'))
-          el.textContent = `${((Date.now() - Number(el.dataset.start)) / 1000).toFixed(1)} 秒`;
+          el.textContent = sec(Date.now() - Number(el.dataset.start));
       }, 100);
 
       function connect() {
@@ -501,12 +777,10 @@
           renderOllama();
         });
         es.addEventListener('start', (e) => {
-          const r = JSON.parse(e.data);
-          state.active.push(r);
+          state.active.push(JSON.parse(e.data));
           state.totals.requests++;
           renderHeader();
           renderStats();
-          renderActive();
         });
         es.addEventListener('end', (e) => {
           const { record, totals } = JSON.parse(e.data);
@@ -514,7 +788,22 @@
           state.history.unshift(record);
           state.history.length = Math.min(state.history.length, 50);
           state.totals = totals;
-          renderAll(record.id);
+          renderHeader();
+          renderStats();
+          renderOthers();
+        });
+        es.addEventListener('job', (e) => {
+          const job = JSON.parse(e.data);
+          const i = state.jobs.findIndex((j) => j.jobId === job.jobId);
+          if (i >= 0) state.jobs[i] = job;
+          else {
+            state.jobs.unshift(job);
+            state.jobs.length = Math.min(state.jobs.length, 30);
+          }
+          flashId = job.result ? job.jobId : null;
+          renderHeader();
+          renderFlow();
+          renderJobs();
         });
       }
       connect();
