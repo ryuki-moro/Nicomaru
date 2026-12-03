@@ -125,7 +125,7 @@ export default async function SubmissionsPage({
     <div>
       <Breadcrumbs className="mb-3" items={[DASHBOARD_CRUMB, { label: '提出物確認' }]} />
 
-      <h1 className="section-head">提出物確認</h1>
+      <h1 className="page-title">提出物確認</h1>
       <p className="mt-1 text-caption text-text-muted">
         新郎新婦から届いた提出物のうち、確認待ちのものを表示しています（全 {total} 件）。
       </p>
@@ -157,7 +157,7 @@ export default async function SubmissionsPage({
               {rows.map((row) => (
                 <tr key={row.id}>
                   <td>
-                    <Link href={`/submissions/${row.id}`} className="btn-ghost">
+                    <Link href={`/submissions/${row.id}`} className="table-link">
                       {row.case_tasks.wedding_cases.case_code}
                     </Link>
                   </td>

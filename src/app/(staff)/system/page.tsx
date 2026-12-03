@@ -113,7 +113,7 @@ function SystemView(props: {
       <Breadcrumbs items={[{ label: '利用状況・通知ログ' }]} />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="section-head">利用状況・通知ログ</h1>
+        <h1 className="page-title">利用状況・通知ログ</h1>
         <Link href="/venues" className="btn-secondary w-auto px-5 text-center">
           式場一覧
         </Link>

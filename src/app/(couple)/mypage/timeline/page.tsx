@@ -95,7 +95,7 @@ export default async function TimelinePage({
   const groups = groupByPhase(fetched.slice(0, LIST_PAGE_SIZE));
   return (
     <div>
-      <h1 className="section-head mb-3">準備タイムライン</h1>
+      <h1 className="page-title mb-3">準備タイムライン</h1>
 
       {groups.length === 0 ? (
         <EmptyState

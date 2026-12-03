@@ -67,7 +67,7 @@ function GuestsView({
 }) {
   return (
     <div className="flex flex-col gap-[14px]">
-      <h1 className="section-head">ゲストの出欠</h1>
+      <h1 className="page-title">ゲストの出欠</h1>
 
       <section className="card flex flex-col gap-3">
         <h2 className="text-label font-bold text-text-primary">回答URL</h2>

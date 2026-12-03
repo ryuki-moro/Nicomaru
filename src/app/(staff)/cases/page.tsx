@@ -115,7 +115,7 @@ export default async function CaseListPage({ searchParams }: Props) {
       <Breadcrumbs items={[DASHBOARD_CRUMB, { label: '案件一覧' }]} />
 
       <div className="flex items-center justify-between gap-3">
-        <h1 className="section-head">案件一覧</h1>
+        <h1 className="page-title">案件一覧</h1>
         {canCreate && (
           <Link href="/cases/new" className="btn-primary w-auto whitespace-nowrap px-5 text-center">
             新規案件登録
@@ -224,12 +224,13 @@ export default async function CaseListPage({ searchParams }: Props) {
                 <tr key={row.id}>
                   {/* 案件番号は途中で折り返すと読み違えやすいので1行に保つ（スマホでは表を横に送る） */}
                   <td className="whitespace-nowrap">
-                    <Link href={`/cases/${row.id}`} className="btn-ghost">
+                    <Link href={`/cases/${row.id}`} className="table-link">
                       {row.caseCode}
                     </Link>
                   </td>
-                  <td>
-                    <Link href={`/cases/${row.id}`} className="btn-ghost">
+                  {/* 氏名の途中で折り返さない（スマホでは表を横に送る） */}
+                  <td className="whitespace-nowrap">
+                    <Link href={`/cases/${row.id}`} className="table-link">
                       {row.coupleName || '（氏名未登録）'}
                     </Link>
                   </td>

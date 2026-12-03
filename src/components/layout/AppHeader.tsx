@@ -47,7 +47,7 @@ export function AppHeader({ role, displayName, minimal = false }: Props) {
           にこまる
         </Link>
         <div className="flex items-center gap-3">
-          <span className="text-caption text-text-muted">
+          <span className="text-label text-text-secondary">
             {ROLE_LABEL[role]} / {displayName}
           </span>
           {role === 'system_admin' && demoMailbox() && (

@@ -42,7 +42,7 @@ export default async function LoginPage({
   return (
     <div className="flex flex-col gap-4">
       <div>
-        <h1 className="text-title font-bold text-text-primary">ログイン</h1>
+        <h1 className="page-title">ログイン</h1>
         <p className="mt-1 text-label text-text-muted">
           {/* フォーム内の切り替えでは書き換わらないため、方式によらない説明にする */}
           {localD1()

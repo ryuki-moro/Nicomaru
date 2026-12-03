@@ -329,7 +329,7 @@ export default async function CaseDetailPage({
       />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="section-head">
+        <h1 className="page-title">
           {partners
             .map((partner) => partner.fullName)
             .filter(Boolean)

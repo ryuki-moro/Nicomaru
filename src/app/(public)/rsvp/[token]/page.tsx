@@ -79,7 +79,7 @@ export default async function GuestRsvpPage({
 function InvalidForm() {
   return (
     <div className="space-y-4">
-      <h1 className="section-head">この回答URLは使えません</h1>
+      <h1 className="page-title">この回答URLは使えません</h1>
       <p className="text-label text-text-secondary">
         URLが切り替えられたか、受付が終了しています。お手数ですが、新郎新婦へ新しいURLをお問い合わせください。
       </p>

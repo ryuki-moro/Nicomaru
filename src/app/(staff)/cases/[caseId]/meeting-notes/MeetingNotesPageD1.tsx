@@ -72,7 +72,7 @@ export async function MeetingNotesPageD1({
           { label: '打ち合わせ記録' },
         ]}
       />
-      <h1 className="section-head">打ち合わせ記録</h1>
+      <h1 className="page-title">打ち合わせ記録</h1>
 
       {archived ? (
         <p className="banner-info">

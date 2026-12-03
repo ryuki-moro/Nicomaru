@@ -18,7 +18,7 @@ export default async function StaffLayout({ children }: { children: React.ReactN
       <AppHeader role={user.role} displayName={user.displayName} />
       <main className="mx-auto w-full max-w-6xl px-4 py-6">
         {localD1() && (
-          <p className="banner-info">
+          <p className="banner-info mb-4">
             ローカル検証：データはローカルのD1に保存し、外部への送信は行いません。
           </p>
         )}

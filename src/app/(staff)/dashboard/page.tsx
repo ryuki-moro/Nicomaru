@@ -38,10 +38,10 @@ export default async function PlannerDashboardPage() {
 
   return (
     <div>
-      <h1 className="section-head">ダッシュボード</h1>
-      <p className="mt-1 text-caption text-text-muted">{user.displayName} さんの担当状況です。</p>
+      <h1 className="page-title">ダッシュボード</h1>
+      <p className="mt-1 text-body text-text-secondary">{user.displayName} さんの担当状況です。</p>
 
-      <div className="mt-4 grid gap-3 sm:grid-cols-2">
+      <div className="mt-4 grid gap-3 sm:grid-cols-3">
         <SummaryCard label={caseCountLabel} value={caseCount} unit="件" />
         <SummaryCard
           label="未提出の宿題"
@@ -96,7 +96,7 @@ export default async function PlannerDashboardPage() {
 
       <section className="mt-6">
         <h2 className="section-head">よく使う画面</h2>
-        <div className="mt-2 grid gap-3 sm:grid-cols-2">
+        <div className="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <NavCard
             href="/cases"
             title="案件一覧"

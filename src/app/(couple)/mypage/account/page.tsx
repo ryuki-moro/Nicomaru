@@ -7,7 +7,7 @@ export default async function AccountPage() {
 
   return (
     <div className="space-y-5">
-      <h1 className="section-head">アカウント</h1>
+      <h1 className="page-title">アカウント</h1>
 
       <section className="card space-y-2">
         <h2 className="text-label font-bold text-text-primary">ご登録の内容</h2>

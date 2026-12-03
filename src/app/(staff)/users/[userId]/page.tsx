@@ -78,7 +78,7 @@ function UserEditView({
         ]}
       />
 
-      <h1 className="section-head">利用者の変更：{target.display_name}</h1>
+      <h1 className="page-title">利用者の変更：{target.display_name}</h1>
 
       {isDeleted ? (
         <div className="card space-y-3">

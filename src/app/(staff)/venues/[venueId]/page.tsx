@@ -58,7 +58,7 @@ export default async function VenueEditPage({
         ]}
       />
 
-      <h1 className="section-head">式場の詳細・変更</h1>
+      <h1 className="page-title">式場の詳細・変更</h1>
 
       {loadFailed ? (
         <div className="card space-y-3">

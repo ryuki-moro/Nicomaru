@@ -65,7 +65,7 @@ async function D1CoupleSeating() {
   if (waiting || !data) return <Waiting />;
   return (
     <div className="flex flex-col gap-[14px]">
-      <h1 className="section-head">席次</h1>
+      <h1 className="page-title">席次</h1>
       <SeatingChartEditor
         caseId={data.caseId}
         layouts={data.layouts}

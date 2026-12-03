@@ -68,7 +68,7 @@ export default async function FollowLogPage({
         ]}
       />
 
-      <h1 className="section-head">フォロー記録</h1>
+      <h1 className="page-title">フォロー記録</h1>
       <p className="mt-1 text-caption text-text-muted">
         {weddingCase.case_code}
         {coupleName && ` / ${coupleName} さま`} ・ 挙式日 {formatDate(weddingCase.wedding_date)}

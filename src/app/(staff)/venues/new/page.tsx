@@ -21,7 +21,7 @@ export default async function VenueNewPage() {
         ]}
       />
 
-      <h1 className="section-head">式場の新規登録</h1>
+      <h1 className="page-title">式場の新規登録</h1>
       <VenueForm />
     </div>
   );

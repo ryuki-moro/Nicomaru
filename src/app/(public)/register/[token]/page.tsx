@@ -20,7 +20,7 @@ function RegistrationContent({ token, user }: { token: string; user: AppUser | n
   return (
     <div className="flex flex-col gap-4">
       <div>
-        <h1 className="text-title font-bold text-text-primary">はじめての設定</h1>
+        <h1 className="page-title">はじめての設定</h1>
         <p className="mt-1 text-label text-text-muted">
           あと少しで、おふたりの準備ページが使えるようになります。
         </p>
@@ -47,7 +47,7 @@ function RegistrationContent({ token, user }: { token: string; user: AppUser | n
 function InvalidInvitation() {
   return (
     <div className="space-y-4">
-      <h1 className="section-head">有効期限が切れているか無効です</h1>
+      <h1 className="page-title">有効期限が切れているか無効です</h1>
       <p>プランナーへ再発行をご依頼ください。</p>
     </div>
   );

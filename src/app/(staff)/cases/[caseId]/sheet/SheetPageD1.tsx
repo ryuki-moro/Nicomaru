@@ -100,7 +100,7 @@ export async function MeetingSheetPageD1({
           ]}
         />
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="section-head">打ち合わせ前準備シート</h1>
+          <h1 className="page-title">打ち合わせ前準備シート</h1>
           <div className="flex flex-wrap gap-3">
             <form action={recordSheetAction}>
               <input type="hidden" name="caseId" value={caseId} />

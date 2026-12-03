@@ -78,7 +78,7 @@ export default async function CaseArchivePage({
         ]}
       />
 
-      <h1 className="section-head">案件をアーカイブします</h1>
+      <h1 className="page-title">案件をアーカイブします</h1>
 
       {errorFlag && (
         <div role="alert" className="banner-error">

@@ -163,12 +163,16 @@ export default async function MyPage() {
           <Link href="/mypage/tasks" prefetch={false} className="btn-primary block text-center">
             宿題・提出物を見る
           </Link>
-          <nav aria-label="そのほかのメニュー" className="flex flex-wrap justify-center gap-2">
-            <Link href="/mypage/timeline" prefetch={false} className="btn-ghost">
-              準備タイムラインを見る
+          <nav aria-label="そのほかのメニュー" className="grid grid-cols-2 gap-2">
+            <Link href="/mypage/timeline" prefetch={false} className="btn-ghost px-2 text-center">
+              準備の流れを見る
             </Link>
             {/* 4-3 M01「通知一覧（M05）は Phase 2 で追加する」 */}
-            <Link href="/mypage/notifications" prefetch={false} className="btn-ghost">
+            <Link
+              href="/mypage/notifications"
+              prefetch={false}
+              className="btn-ghost px-2 text-center"
+            >
               お知らせを見る
             </Link>
           </nav>

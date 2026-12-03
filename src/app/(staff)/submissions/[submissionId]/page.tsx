@@ -180,7 +180,7 @@ export default async function SubmissionReviewPage({
       />
 
       <div className="flex flex-wrap items-center gap-2">
-        <h1 className="section-head">{task.title}</h1>
+        <h1 className="page-title">{task.title}</h1>
         <ReviewStatusBadge status={submission.review_status} />
       </div>
       <p className="mt-1 text-caption text-text-muted">

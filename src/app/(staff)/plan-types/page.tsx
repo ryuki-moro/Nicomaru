@@ -234,7 +234,7 @@ export default async function PlanTypesPage({
       <Breadcrumbs items={[DASHBOARD_CRUMB, { label: 'プラン種別管理' }]} />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="section-head">プラン種別管理</h1>
+        <h1 className="page-title">プラン種別管理</h1>
         <div className="flex items-center gap-3">
           <Link href="/templates" className="btn-ghost">
             宿題テンプレート

@@ -120,7 +120,7 @@ export default async function TemplateListPage({
       <Breadcrumbs items={[DASHBOARD_CRUMB, { label: '宿題テンプレート' }]} />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="section-head">宿題テンプレート</h1>
+        <h1 className="page-title">宿題テンプレート</h1>
         <div className="flex items-center gap-3">
           <Link href="/plan-types" className="btn-ghost">
             プラン種別管理
@@ -173,7 +173,7 @@ export default async function TemplateListPage({
                 return (
                   <tr key={template.id}>
                     <td>
-                      <Link href={`/templates/${template.id}`} className="btn-ghost">
+                      <Link href={`/templates/${template.id}`} className="table-link">
                         {template.name}
                       </Link>
                       {!template.is_required && <span className="ml-2 badge-neutral">任意</span>}

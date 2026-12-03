@@ -74,7 +74,7 @@ export default async function VenueListPage({ searchParams }: Props) {
       <Breadcrumbs items={[homeCrumbFor(user.role), { label: '式場一覧' }]} />
 
       <div className="flex items-center justify-between gap-3">
-        <h1 className="section-head">式場一覧</h1>
+        <h1 className="page-title">式場一覧</h1>
         <Link href="/venues/new" className="btn-primary w-auto whitespace-nowrap px-5 text-center">
           新規登録
         </Link>
@@ -109,7 +109,7 @@ export default async function VenueListPage({ searchParams }: Props) {
                 return (
                   <tr key={row.id}>
                     <td>
-                      <Link href={`/venues/${row.id}`} className="btn-ghost">
+                      <Link href={`/venues/${row.id}`} className="table-link">
                         {row.code}
                       </Link>
                     </td>

@@ -74,7 +74,7 @@ export default async function UserListPage({
       <Breadcrumbs items={[homeCrumbFor(user.role), { label: usersLabelFor(user.role) }]} />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="section-head">{usersLabelFor(user.role)}</h1>
+        <h1 className="page-title">{usersLabelFor(user.role)}</h1>
         <Link href="/users/new" className="btn-primary w-auto">
           {createdRoleLabelFor(user.role)}を登録
         </Link>
