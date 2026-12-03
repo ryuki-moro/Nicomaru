@@ -26,6 +26,7 @@ const ROLE_HOST = {
 
 const DOCS = 'docs/発表/AIデモ';
 const PID_FILE = '.wrangler/demo-all.pid';
+const MONITOR_URL = 'http://127.0.0.1:3107/';
 const OPEN = process.argv.includes('--open');
 const workerArgs = process.argv.slice(2).filter((arg) => arg !== '--open');
 const state = {
@@ -425,7 +426,12 @@ function shutdown() {
 
 /** 発表者の画面を、ふだんのブラウザと分けた Edge のアプリ表示で開く（ブックマークや拡張・ログインを映さない） */
 function openPresenter() {
-  const url = `http://${HOME}/`;
+  openEdgeApp(`http://${HOME}/`, ['--start-maximized']);
+  // LLMの動きを見る画面（scripts/ollama-monitor.mjs）。AIにつながったときだけ開く
+  if (state.ai === 'ready') openEdgeApp(MONITOR_URL, ['--window-size=1280,860']);
+}
+
+function openEdgeApp(url, flags) {
   if (process.platform !== 'win32') return log(`ブラウザで ${url} を開いてください`);
   const profile = join(process.env.LOCALAPPDATA ?? tmpdir(), 'nicomaru-demo-edge');
   spawn(
@@ -437,7 +443,7 @@ function openPresenter() {
       'msedge',
       `--app=${url}`,
       `--user-data-dir=${profile}`,
-      '--start-maximized',
+      ...flags,
       '--no-first-run',
       '--no-default-browser-check',
     ],
@@ -494,6 +500,7 @@ console.log(`
 ==================================================
  ${state.ai === 'ready' ? '準備完了' : '準備完了（ただしAIはつながっていません。上の [AI] の行を確認）'}
  発表者の画面（Chrome か Edge）: http://${HOME}/
+ LLMの動きを見る画面: ${MONITOR_URL}（生成中・所要時間・読み込み中のモデルが出る）
  ・「投影を開始」で投影用のウィンドウが開く。プロジェクター側へ移してダブルクリックで全画面
  ・投影にはデモの部分だけが映り、右の台本と上のボタンは映らない
  ・やり直し: 画面の「やり直す」か、ここで r と Enter
