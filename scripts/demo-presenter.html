@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <title>にこまる AIデモ</title>
     <!-- npm run demo:all が http://demo.localhost:3106/ で配る発表用の画面。
-         画面を複製して投影しても、この1枚だけで導入〜締めまで進められるようにする（スライドも同じ画面に出す）。 -->
+         画面を複製して投影しても、この1枚だけで導入〜第2幕まで進められるようにする（スライドも同じ画面に出す）。 -->
     <style>
       :root {
         color-scheme: light;
@@ -192,19 +192,6 @@
         box-shadow: 0 2px 12px #0003;
         border-radius: 6px;
       }
-      #slide .title {
-        font-size: clamp(28px, 4vw, 56px);
-        font-weight: 800;
-        color: #2b2622;
-        text-align: center;
-        line-height: 1.5;
-      }
-      #slide .title small {
-        display: block;
-        font-size: 0.45em;
-        font-weight: 500;
-        color: var(--muted);
-      }
     </style>
   </head>
   <body>
@@ -282,17 +269,14 @@
         const slide = $('slide');
         const image = backupIndex >= 0 ? step.backup?.[backupIndex] : undefined;
         slide.replaceChildren();
-        if (step.title) {
-          slide.innerHTML =
-            '<div class="title">AIが下ごしらえして、人が決める。<small>AIは自宅のPCで動き、ゲストの個人情報は外部のAIサービスへ出ません</small></div>';
-        } else if (image) {
+        if (image) {
           const file = slides.find((name) => name.startsWith(`${image}_`));
           const img = document.createElement('img');
           img.alt = file ?? image;
           img.src = `/__demo/slide/${encodeURIComponent(file ?? '')}`;
           slide.append(img);
         }
-        slide.classList.toggle('shown', Boolean(step.title || image));
+        slide.classList.toggle('shown', Boolean(image));
         renderScript(step);
       }
       /** 発表台本.md の該当の節（手元だけに出す） */
@@ -325,7 +309,9 @@
       }
       async function refreshCouple() {
         const s = await fetch('/__demo/state').then((r) => r.json());
-        $('couple').src = loginUrl('couple', s.coupleUrl);
+        // ログイン済みなので直接開く（/__demo/login を通すと確認のために画面を2回作り、約0.5秒遅れる）。
+        // 切れていれば中継が /__demo/login へ回す
+        $('couple').src = `http://c.demo.localhost:${port}${s.coupleUrl}`;
         dirty = false;
       }
 

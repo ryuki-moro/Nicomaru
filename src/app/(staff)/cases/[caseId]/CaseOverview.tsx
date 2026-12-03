@@ -20,11 +20,14 @@ export function CaseActions({
   caseId,
   isAdmin,
   chatUnread,
+  demoMemo = false,
 }: {
   caseId: string;
   isAdmin: boolean;
   /** この案件のチャットの未読件数 */
   chatUnread: number;
+  /** npm run demo だけ: 発表用の打ち合わせメモを入力済みで開く（貼り付けの手間を省く） */
+  demoMemo?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const moreId = useId();
@@ -54,7 +57,7 @@ export function CaseActions({
         {/* 4-3 D05 打ち合わせ記録・宿題起票（Phase 3）。
             D04 フォロー記録が「連絡したこと」、こちらが「決まったこと」 */}
         <Link
-          href={`/cases/${caseId}/meeting-notes`}
+          href={`/cases/${caseId}/meeting-notes${demoMemo ? '?memo=demo' : ''}`}
           className="btn-secondary w-auto px-5 text-center"
         >
           打ち合わせ記録
