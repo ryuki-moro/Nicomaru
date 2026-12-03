@@ -307,10 +307,14 @@ export function SubmitForm({
             <span className="text-label text-text-secondary" aria-live="polite">
               {file ? (
                 <>
-                  {savedFileName ? '差し替え候補: ' : '提出候補: '}{file.name}（{formatFileSize(file.size)}）
+                  {savedFileName ? '差し替え候補: ' : '提出候補: '}
+                  {file.name}（{formatFileSize(file.size)}）
                 </>
               ) : pendingFileName ? (
-                <>                  {savedFileName ? '差し替え候補: ' : '提出候補: '}{pendingFileName}
+                <>
+                  {' '}
+                  {savedFileName ? '差し替え候補: ' : '提出候補: '}
+                  {pendingFileName}
                   {busy ? '（送信中）' : '（未保存・再試行できます）'}
                 </>
               ) : savedFileName ? (
@@ -326,7 +330,9 @@ export function SubmitForm({
             </p>
           )}
           {savedFileName && pendingFileName && (
-            <p className="mt-1 text-caption text-text-muted">現在提出されている添付: {savedFileName}</p>
+            <p className="mt-1 text-caption text-text-muted">
+              現在提出されている添付: {savedFileName}
+            </p>
           )}
           {allowedFileTypes.includes('csv') && (
             <p className="mt-1 text-caption text-text-muted">CSVは UTF-8 で保存してください。</p>
@@ -354,7 +360,7 @@ export function SubmitForm({
 
       <div className="mt-1 flex flex-col gap-[10px]">
         <button type="submit" className="btn-primary" disabled={busy}>
-  {busy ? '送信中…' : !canSaveDraft && defaultFileId ? '再提出する' : submitLabel}
+          {busy ? '送信中…' : !canSaveDraft && defaultFileId ? '再提出する' : submitLabel}
         </button>
         {/* 確認のみの宿題には保存すべき入力が無いので一時保存を出さない（表4-13） */}
         {submissionFormat !== 'none' && canSaveDraft && (
