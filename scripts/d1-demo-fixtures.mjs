@@ -250,7 +250,10 @@ export async function seedDemoFixtures(db, encode, password, files) {
       );
       if (!submission || !coupleUser) return;
       const submissionId = uuid('81111111', caseIndex * 100 + taskIndex + 1);
-      if (demo.key === DEMO_COUPLE_KEY) scenes[t.title] = `/submissions/${submissionId}`;
+      if (demo.key === DEMO_COUPLE_KEY) {
+        scenes[t.title] = `/submissions/${submissionId}`;
+        scenes[`${t.title}:couple`] = `/mypage/tasks/${taskId}`;
+      }
       const reviewed = submission.result !== 'submitted';
       let fileId = null;
       if (submission.file) {
@@ -297,6 +300,7 @@ export async function seedDemoFixtures(db, encode, password, files) {
     scenes: {
       meeting: scenes.meeting,
       guests: scenes['ゲストリスト提出'],
+      guestsCouple: scenes['ゲストリスト提出:couple'],
       bgm: scenes['BGMリクエスト'],
     },
   };

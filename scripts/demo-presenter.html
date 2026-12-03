@@ -325,7 +325,9 @@
       }
       async function refreshCouple() {
         const s = await fetch('/__demo/state').then((r) => r.json());
-        $('couple').src = loginUrl('couple', s.coupleUrl);
+        // ログイン済みなので直接開く（/__demo/login を通すと確認のために画面を2回作り、約0.5秒遅れる）。
+        // 切れていれば中継が /__demo/login へ回す
+        $('couple').src = `http://c.demo.localhost:${port}${s.coupleUrl}`;
         dirty = false;
       }
 

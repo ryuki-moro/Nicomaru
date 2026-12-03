@@ -109,12 +109,33 @@ async function warmUp() {
   sessions.couple = await demoSignIn('couple');
   const planner = cookieHeader(sessions.planner);
   const couple = cookieHeader(sessions.couple);
+  // 一覧・案件詳細・下のタブも含め、デモで押しうる画面はすべて温める（未コンパイルの画面は初回に2〜12秒かかった）
+  const pages = {
+    planner: [
+      '/dashboard',
+      '/cases',
+      `/cases/${caseId}`,
+      `/cases/${caseId}/sheet`,
+      `/cases/${caseId}/follow`,
+      `/cases/${caseId}/archive`,
+      scenes.meeting,
+      '/submissions',
+      scenes.guests,
+      scenes.bgm,
+    ],
+    couple: [
+      '/mypage',
+      '/mypage/tasks',
+      scenes.guestsCouple,
+      '/mypage/guests',
+      '/mypage/timeline',
+      '/mypage/case',
+      '/mypage/account',
+      '/mypage/notifications',
+    ].filter(Boolean),
+  };
+  // 押したときに初めて呼ばれるAPI（画面を開くだけでは呼ばれない）
   for (const path of [
-    scenes.meeting,
-    scenes.guests,
-    scenes.bgm,
-    '/cases',
-    '/submissions',
     '/api/ai/status',
     '/api/ai/jobs',
     '/api/ai/jobs/00000000-0000-4000-8000-000000000000',
@@ -123,7 +144,42 @@ async function warmUp() {
     `/api/cases/${caseId}/tasks`,
   ])
     await visit(planner, path);
-  for (const path of ['/mypage', '/mypage/tasks', '/mypage/guests']) await visit(couple, path);
+  // 画面は実際のブラウザで開く。サーバーへの取得だけでは、画面のJSと画面が裏で呼ぶAPIが温まらず、
+  // 案件詳細の招待状API（約8秒）のコンパイル待ちに次の画面が待たされた
+  if (await warmInBrowser(pages)) return;
+  for (const path of pages.planner) await visit(planner, path);
+  for (const path of pages.couple) await visit(couple, path);
+}
+
+/** Playwright のヘッドレスブラウザで各画面を開き、読み込みが落ち着くまで待つ。使えなければ false */
+async function warmInBrowser(pages) {
+  let browser;
+  try {
+    const { chromium } = await import('playwright');
+    browser = await chromium.launch();
+    for (const [role, paths] of Object.entries(pages)) {
+      const context = await browser.newContext();
+      // 画面が裏で呼ぶAPIにもログインが付くよう、ヘッダーではなくCookieとして渡す
+      await context.addCookies(
+        sessions[role].map((c) => {
+          const [pair] = c.split(';');
+          const i = pair.indexOf('=');
+          return { name: pair.slice(0, i), value: pair.slice(i + 1), url: APP };
+        }),
+      );
+      const page = await context.newPage();
+      for (const path of paths) {
+        await page.goto(`${APP}${path}`, { timeout: 120_000 }).catch(() => undefined);
+        await page.waitForLoadState('networkidle', { timeout: 30_000 }).catch(() => undefined);
+      }
+    }
+    return true;
+  } catch (error) {
+    log(`ブラウザでの準備を省きました（${error.message.split('\n')[0]}）`);
+    return false;
+  } finally {
+    await browser?.close().catch(() => undefined);
+  }
 }
 
 async function bootApp() {

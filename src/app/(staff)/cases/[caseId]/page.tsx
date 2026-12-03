@@ -32,6 +32,7 @@ import {
   type TaskStatus,
 } from '@/lib/constants';
 import { readPii } from '@/lib/crypto';
+import { demoLogin } from '@/lib/d1/mode';
 import { formatDate } from '@/lib/format';
 import { AUTO_GUEST_TAGS, customTagKey } from '@/lib/guest-tags';
 import { seatGuestsFromBook } from '@/lib/seating/guests';
@@ -358,7 +359,8 @@ export default async function CaseDetailPage({
               D04 フォロー記録が「連絡したこと」、こちらが「決まったこと」 */}
           {!archived && (
             <Link
-              href={`/cases/${row.id}/meeting-notes`}
+              // npm run demo だけ: 発表用の打ち合わせメモを入力済みで開く（貼り付けの手間を省く）
+              href={`/cases/${row.id}/meeting-notes${demoLogin() ? '?memo=demo' : ''}`}
               className="btn-secondary w-auto px-5 text-center"
             >
               打ち合わせ記録
