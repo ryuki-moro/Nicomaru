@@ -86,3 +86,29 @@ test('中継: 生成依頼をそのまま Ollama に渡し、開始と終了を�
     ollama.close();
   }
 });
+
+test('窓口経由（/api/ps が無い）でも、届いていれば「つながっている」と出す', async () => {
+  const gateway = createServer((req, res) => {
+    if (req.url !== '/api/tags') return res.writeHead(404).end();
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ models: [{ name: 'gemma3:12b' }] }));
+  });
+  await new Promise((resolve) => gateway.listen(0, '127.0.0.1', resolve));
+  const monitor = await startOllamaMonitor({
+    upstream: `http://127.0.0.1:${gateway.address().port}`,
+    port: 3198,
+  });
+  try {
+    const reader = (await fetch(`${monitor.url}events`)).body.getReader();
+    let text = '';
+    while (!text.includes('event: status'))
+      text += new TextDecoder().decode((await reader.read()).value);
+    const status = JSON.parse(text.split('event: status\ndata: ')[1].split('\n')[0]);
+    assert.equal(status.ollama.reachable, true);
+    assert.equal(status.loaded, null);
+    await reader.cancel();
+  } finally {
+    await monitor.close();
+    gateway.close();
+  }
+});

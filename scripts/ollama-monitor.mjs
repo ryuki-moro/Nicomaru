@@ -111,27 +111,40 @@ export async function startOllamaMonitor({
   async function poll() {
     const t0 = Date.now();
     try {
-      const response = await fetch(`${state.upstream}/api/ps`, {
-        headers: authHeaders,
-        signal: AbortSignal.timeout(4000),
-      });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const { models = [] } = await response.json();
-      state.loaded = models.map((m) => ({
-        name: m.name,
-        sizeVram: m.size_vram ?? null,
-        size: m.size ?? null,
-        expiresAt: m.expires_at ?? null,
-        parameterSize: m.details?.parameter_size ?? null,
-        quantization: m.details?.quantization_level ?? null,
-        contextLength: m.context_length ?? null,
-      }));
+      const get = (path) =>
+        fetch(`${state.upstream}${path}`, {
+          headers: authHeaders,
+          signal: AbortSignal.timeout(4000),
+        });
+      const response = await get('/api/ps');
+      if (response.status === 404) {
+        // ai-agent-lab の窓口（llm_gateway.py）は /api/tags と /api/generate しか持たない。
+        // 届くかどうかだけ /api/tags で確かめ、読み込み状況は「見られない」（null）とする
+        const tags = await get('/api/tags');
+        if (!tags.ok)
+          throw new Error(
+            tags.status === 401 ? '合言葉が違います（HTTP 401）' : `HTTP ${tags.status}`,
+          );
+        state.loaded = null;
+      } else {
+        if (!response.ok)
+          throw new Error(
+            response.status === 401 ? '合言葉が違います（HTTP 401）' : `HTTP ${response.status}`,
+          );
+        const { models = [] } = await response.json();
+        state.loaded = models.map((m) => ({
+          name: m.name,
+          sizeVram: m.size_vram ?? null,
+          size: m.size ?? null,
+          expiresAt: m.expires_at ?? null,
+          parameterSize: m.details?.parameter_size ?? null,
+          quantization: m.details?.quantization_level ?? null,
+          contextLength: m.context_length ?? null,
+        }));
+      }
       state.ollama = { ...state.ollama, reachable: true, latencyMs: Date.now() - t0, error: null };
       if (!state.ollama.version) {
-        const v = await fetch(`${state.upstream}/api/version`, {
-          headers: authHeaders,
-          signal: AbortSignal.timeout(3000),
-        })
+        const v = await get('/api/version')
           .then((r) => (r.ok ? r.json() : {}))
           .catch(() => ({}));
         state.ollama.version = v.version ?? null;

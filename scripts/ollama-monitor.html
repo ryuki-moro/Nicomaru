@@ -331,9 +331,11 @@
           $('headline').textContent = `生成中（${state.active.map((r) => r.model).join(', ')}）`;
         } else if (o.reachable === true) {
           lamp.className = 'lamp ok';
-          $('headline').textContent = state.loaded.length
-            ? `待機中・${state.loaded.map((m) => m.name).join(', ')} を保持`
-            : '待機中・モデルは未読み込み';
+          $('headline').textContent = !state.loaded
+            ? '待機中・つながっています'
+            : state.loaded.length
+              ? `待機中・${state.loaded.map((m) => m.name).join(', ')} を保持`
+              : '待機中・モデルは未読み込み';
         } else if (o.reachable === false) {
           lamp.className = 'lamp bad';
           $('headline').textContent = 'Ollama に届きません';
@@ -362,21 +364,23 @@
             : `${o.latencyMs} ms（${o.checkedAt ? time(o.checkedAt) : '-'} 確認）`;
         $('version').textContent = o.version ?? '-';
         $('expected').textContent = state.expectedModel ?? '-';
-        $('loaded').innerHTML = state.loaded.length
-          ? state.loaded
-              .map((m) => {
-                const left = m.expiresAt
-                  ? Math.max(0, Math.round((new Date(m.expiresAt) - Date.now()) / 60000))
-                  : null;
-                const gpuShare = m.size ? Math.round(((m.sizeVram ?? 0) / m.size) * 100) : null;
-                return `<dl class="kv"><dt>モデル</dt><dd><b>${esc(m.name)}</b></dd>
+        $('loaded').innerHTML = !state.loaded
+          ? '<span class="muted">この接続先（ai-agent-lab の窓口経由）では見られません。動いているかは右の「いま生成中」と記録で確かめてください</span>'
+          : state.loaded.length
+            ? state.loaded
+                .map((m) => {
+                  const left = m.expiresAt
+                    ? Math.max(0, Math.round((new Date(m.expiresAt) - Date.now()) / 60000))
+                    : null;
+                  const gpuShare = m.size ? Math.round(((m.sizeVram ?? 0) / m.size) * 100) : null;
+                  return `<dl class="kv"><dt>モデル</dt><dd><b>${esc(m.name)}</b></dd>
       <dt>規模</dt><dd>${esc(m.parameterSize ?? '-')} ${esc(m.quantization ?? '')}</dd>
       <dt>VRAM</dt><dd>${gb(m.sizeVram)} / ${gb(m.size)}${gpuShare != null ? `（GPU に ${gpuShare}%）` : ''}</dd>
       ${m.contextLength ? `<dt>文脈長</dt><dd>${m.contextLength}</dd>` : ''}
       <dt>保持</dt><dd>${left == null ? '-' : `あと約 ${left} 分`}</dd></dl>`;
-              })
-              .join('<hr style="border-color:var(--line)">')
-          : '<span class="muted">なし（次の依頼で読み込むため、最初は時間がかかります）</span>';
+                })
+                .join('<hr style="border-color:var(--line)">')
+            : '<span class="muted">なし（次の依頼で読み込むため、最初は時間がかかります）</span>';
         const g = state.gpu;
         $('gpuBox').hidden = !g;
         if (g) {
