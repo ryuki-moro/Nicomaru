@@ -66,7 +66,7 @@ export function RiskSummary({
       {reasons.length > 0 && (
         <ul className="mt-2 space-y-1">
           {reasons.map((reason) => (
-            <li key={reason.conditionKey} className="text-caption text-text-secondary">
+            <li key={reason.conditionKey} className="text-label text-text-secondary">
               ・{reason.description ?? reason.name}
             </li>
           ))}

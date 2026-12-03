@@ -108,13 +108,13 @@ export default async function MyPage() {
       {/* 挙式カウントダウン（design_guide 5.8） */}
       <section className="card-hero" aria-label="挙式までの残り日数">
         {/* 不透明度で薄めるとトークンのコントラスト検証（QA-08）を外れるので、トークン色をそのまま使う */}
-        <p className="text-label text-primary-dark">
+        <p className="text-body text-primary-dark">
           {names.length > 0 && <>{names.join('・')}　</>}
           {formatDateJp(weddingDate)}
         </p>
         {remaining > 0 ? (
           <p className="mt-1 flex items-baseline gap-1 text-primary-darker">
-            <span className="text-label">挙式まであと</span>
+            <span className="text-body">挙式まであと</span>
             <span className="text-hero font-bold">{remaining}</span>
             <span className="text-base font-bold">日</span>
           </p>
@@ -150,7 +150,7 @@ export default async function MyPage() {
                           <TaskStatusBadge status={task.status} />
                         </span>
                       )}
-                      <span className="block text-label text-text-muted">
+                      <span className="block text-body text-text-muted">
                         {formatDateJp(task.due_date)}まで
                         {relativeDeadline && (
                           <span className="inline-block">（{relativeDeadline}）</span>
@@ -169,7 +169,7 @@ export default async function MyPage() {
 
       {/* 未提出件数。件数だけを淡々と示し、遅れを責める配色・文言にしない（4-3 M01） */}
       <section className="card flex items-center justify-between">
-        <span className="text-label text-text-secondary">これから提出するやること</span>
+        <span className="text-body text-text-secondary">これから提出するやること</span>
         <span className="text-title font-bold text-text-primary">{unsubmitted}件</span>
       </section>
 

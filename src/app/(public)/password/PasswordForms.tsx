@@ -123,7 +123,7 @@ export function PasswordForms({ mode }: { mode: Mode }) {
   };
   const copy = COPY[mode];
   if (step === 'checking') {
-    return <p className="card text-center text-label text-text-muted">確認しています…</p>;
+    return <p className="card text-center text-body text-text-muted">確認しています…</p>;
   }
   return (
     <div className="flex flex-col gap-4">
@@ -131,7 +131,7 @@ export function PasswordForms({ mode }: { mode: Mode }) {
         <h1 className="text-title font-bold text-text-primary">
           {step === 'update' ? copy.title : 'パスワードの再設定'}
         </h1>
-        <p className="mt-1 text-label text-text-muted">
+        <p className="mt-1 text-body text-text-muted">
           {step === 'update'
             ? copy.lead
             : 'ご登録のメールアドレス宛に、再設定用のリンクをお送りします。'}

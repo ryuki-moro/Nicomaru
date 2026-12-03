@@ -172,7 +172,7 @@ export function UserEditForm({
             onChange={(e) => setEmail(e.target.value)}
             aria-invalid={fieldErrors.email ? true : undefined}
           />
-          <p className="mt-1 text-caption text-text-muted">
+          <p className="mt-1 text-label text-text-muted">
             変更すると、ログインに使うメールアドレスも同時に切り替わります。
           </p>
           <FieldError message={fieldErrors.email} />
@@ -211,7 +211,7 @@ export function UserEditForm({
             ))}
           </select>
           {status === 'suspended' && (
-            <p className="mt-1 text-caption text-text-muted">
+            <p className="mt-1 text-label text-text-muted">
               停止中にすると、この利用者はすぐにログインできなくなります。あとから利用中に戻せます。
             </p>
           )}
@@ -221,14 +221,14 @@ export function UserEditForm({
         <div className="flex flex-wrap gap-6">
           <div>
             <span className="field-label">利用者種別</span>
-            <p className="text-label">{roleLabel}</p>
+            <p className="text-body">{roleLabel}</p>
           </div>
           <div>
             <span className="field-label">所属式場</span>
-            <p className="text-label">{venueName}</p>
+            <p className="text-body">{venueName}</p>
           </div>
         </div>
-        <p className="text-caption text-text-muted">
+        <p className="text-label text-text-muted">
           利用者種別と所属式場は変更できません。変更が必要な場合は、削除してから登録し直してください。
         </p>
 
@@ -245,7 +245,7 @@ export function UserEditForm({
       {initial.status === 'invited' && (
         <section className="card space-y-2">
           <h2 className="section-head">初回パスワード設定リンク</h2>
-          <p className="text-label text-text-secondary">
+          <p className="text-body text-text-secondary">
             まだパスワードが設定されていません。リンクの期限が切れている場合は、ここから再送できます。
           </p>
           <button
@@ -262,12 +262,12 @@ export function UserEditForm({
       <section className="card space-y-2">
         <h2 className="section-head">この利用者を削除</h2>
         {isSelf ? (
-          <p className="text-label text-text-secondary">
+          <p className="text-body text-text-secondary">
             ログイン中のご自身のアカウントは削除できません。
           </p>
         ) : !confirmingDelete ? (
           <>
-            <p className="text-label text-text-secondary">
+            <p className="text-body text-text-secondary">
               削除しても記録は残り、ログインだけができなくなります。
               {assignedCaseCount > 0 &&
                 `担当中の案件が${assignedCaseCount}件あるため、引き継ぎ先のプランナーの指定が必要です。`}
@@ -309,7 +309,7 @@ export function UserEditForm({
                     </option>
                   ))}
                 </select>
-                <p className="mt-1 text-caption text-text-muted">
+                <p className="mt-1 text-label text-text-muted">
                   担当中の{assignedCaseCount}件の案件が、選んだプランナーの担当に切り替わります。
                 </p>
                 <FieldError message={fieldErrors.successorPlannerId} />
