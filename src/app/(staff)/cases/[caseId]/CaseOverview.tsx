@@ -6,14 +6,26 @@
  * スマートフォンでは、案件名のあとにボタン4個（2段）と基本情報10項目の1列が続き、
  * 毎日見る「やること」まで約1.5画面かかっていた（docs/ui-review/info-load 中-8）。
  * そこで 640px 未満だけ次のように畳む。PC（sm 以上）の見た目は変えない。
- *   - 操作: 主ボタン「準備シートを開く」1つと「その他の操作」。押すと残りが並ぶ
+ *   - 操作: 主ボタン「準備シートを開く」1つと「その他の操作」。押すと残りが並ぶ。
+ *     チャットに未読があるときは、畳んでいても気づけるよう「その他の操作」にも件数を出す
  *   - 基本情報: 挙式日・人数・プラン種別・やることの進捗の4項目を2列で先に出し、
  *     残り（案件番号・状態・新郎新婦・連絡起点・担当）は「詳しく見る」で開く
  */
 import Link from 'next/link';
 import { useId, useState } from 'react';
 
-export function CaseActions({ caseId, isAdmin }: { caseId: string; isAdmin: boolean }) {
+import { UnreadBadge } from '@/components/chat/UnreadBadge';
+
+export function CaseActions({
+  caseId,
+  isAdmin,
+  chatUnread,
+}: {
+  caseId: string;
+  isAdmin: boolean;
+  /** この案件のチャットの未読件数 */
+  chatUnread: number;
+}) {
   const [open, setOpen] = useState(false);
   const moreId = useId();
   return (
@@ -30,6 +42,7 @@ export function CaseActions({ caseId, isAdmin }: { caseId: string; isAdmin: bool
         onClick={() => setOpen((prev) => !prev)}
       >
         その他の操作
+        {!open && <UnreadBadge count={chatUnread} />}
         <span aria-hidden="true" className={`ml-1 inline-block ${open ? 'rotate-180' : ''}`}>
           ▾
         </span>
@@ -45,6 +58,10 @@ export function CaseActions({ caseId, isAdmin }: { caseId: string; isAdmin: bool
           className="btn-secondary w-auto px-5 text-center"
         >
           打ち合わせ記録
+        </Link>
+        <Link href={`/cases/${caseId}/chat`} className="btn-secondary w-auto px-5 text-center">
+          チャット
+          <UnreadBadge count={chatUnread} />
         </Link>
         <Link href={`/cases/${caseId}/follow`} className="btn-ghost">
           フォロー記録

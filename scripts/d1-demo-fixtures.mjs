@@ -2,10 +2,18 @@ import { hashPassword } from 'better-auth/crypto';
 import { readFile } from 'node:fs/promises';
 import { basename } from 'node:path';
 
-import { DEMO_CASES, DEMO_PLANNER, DEMO_PLAN_TYPES } from './demo/scenario.ts';
+import {
+  DEMO_ADMIN,
+  DEMO_CASES,
+  DEMO_PLANNER,
+  DEMO_PLAN_TYPES,
+  DEMO_SYSTEM_ADMIN,
+} from './demo/scenario.ts';
 
 const VENUE_ID = '11111111-1111-4111-8111-111111111111';
 const PLANNER_ID = '41111111-1111-4111-8111-111111111111';
+const ADMIN_ID = '42111111-1111-4111-8111-111111111111';
+const SYSTEM_ADMIN_ID = '43111111-1111-4111-8111-111111111111';
 const DEMO_COUPLE_KEY = 'demo-02';
 
 const TEMPLATES = [
@@ -141,7 +149,7 @@ export async function seedDemoFixtures(db, encode, password, files) {
   const counters = new Map();
   const statements = [];
   const run = (sql, ...args) => statements.push(db.prepare(sql).bind(...args));
-  const addUser = (id, name, email, role) => {
+  const addUser = (id, name, email, role, venueId = VENUE_ID) => {
     run(
       'INSERT INTO "user" (id,name,email,emailVerified,createdAt,updatedAt) VALUES (?,?,?,1,?,?)',
       id,
@@ -162,7 +170,7 @@ export async function seedDemoFixtures(db, encode, password, files) {
     run(
       "INSERT INTO user_profiles(id,venue_id,role,status) VALUES (?,?,?,'active')",
       id,
-      VENUE_ID,
+      venueId,
       role,
     );
   };
@@ -174,7 +182,31 @@ export async function seedDemoFixtures(db, encode, password, files) {
     'BRIDAL01',
   );
   addUser(PLANNER_ID, DEMO_PLANNER.displayName, DEMO_PLANNER.email, 'planner');
-  for (const [name, id] of Object.entries(DEMO_PLAN_TYPES))
+  addUser(ADMIN_ID, DEMO_ADMIN.displayName, DEMO_ADMIN.email, 'admin');
+  addUser(
+    SYSTEM_ADMIN_ID,
+    DEMO_SYSTEM_ADMIN.displayName,
+    DEMO_SYSTEM_ADMIN.email,
+    'system_admin',
+    null,
+  );
+  // やることとプランの割当は正規化テーブルが正（src/lib/d1/admin.ts）。templates_json は
+  // その派生なので、管理画面（プランとやること）にも同じ内容が出るよう両方入れる
+  for (const t of TEMPLATES)
+    run(
+      'INSERT INTO task_templates(id,venue_id,name,description,submission_format,allowed_file_types,default_options,due_offset_days,importance,is_required) VALUES (?,?,?,?,?,?,?,?,?,?)',
+      t.taskTemplateId,
+      VENUE_ID,
+      t.title,
+      t.description,
+      t.submissionFormat,
+      JSON.stringify(t.allowedFileTypes),
+      JSON.stringify(t.options),
+      t.dueOffsetDays,
+      t.importance,
+      t.isRequired ? 1 : 0,
+    );
+  for (const [name, id] of Object.entries(DEMO_PLAN_TYPES)) {
     run(
       'INSERT INTO plan_types(id,venue_id,name,templates_json,updated_at) VALUES (?,?,?,?,CURRENT_TIMESTAMP)',
       id,
@@ -182,6 +214,16 @@ export async function seedDemoFixtures(db, encode, password, files) {
       name,
       JSON.stringify(templatesFor(name)),
     );
+    for (const t of templatesFor(name))
+      run(
+        'INSERT INTO plan_task_templates(plan_type_id,task_template_id,display_order,due_offset_days_override,is_required) VALUES (?,?,?,?,?)',
+        id,
+        t.taskTemplateId,
+        t.displayOrder,
+        t.dueOffsetDaysOverride,
+        t.isRequired ? 1 : 0,
+      );
+  }
 
   let coupleEmail;
   // npm run demo:all が直接開く場面（打ち合わせ記録・ゲストリスト・BGMリクエストの確認）
@@ -286,6 +328,38 @@ export async function seedDemoFixtures(db, encode, password, files) {
       );
     });
   });
+  const iso = (minutesAgo) => new Date(now - minutesAgo * 60_000).toISOString();
+  DEMO_CASES.forEach((demo, caseIndex) => {
+    const messages = demo.messages ?? [];
+    if (!messages.length) return;
+    const caseId = uuid('51111111', caseIndex + 1);
+    const coupleId = uuid('61111111', caseIndex + 1);
+    const messageId = (i) => uuid('a1111111', caseIndex * 100 + i + 1);
+    const senderOf = (m) => (m.from === 'planner' ? PLANNER_ID : coupleId);
+    messages.forEach((m, i) =>
+      run(
+        'INSERT INTO case_messages(id,case_id,sender_user_id,body_enc,created_at) VALUES (?,?,?,?,?)',
+        messageId(i),
+        caseId,
+        senderOf(m),
+        encode(m.body),
+        iso(m.minutesAgo),
+      ),
+    );
+    // 各自が最後に自分で書いた時点まで既読にする（担当者の最後の発言だけが新郎新婦の未読になる）
+    for (const from of ['planner', 'couple']) {
+      const last = messages.findLast((m) => m.from === from);
+      if (last)
+        run(
+          'INSERT INTO case_message_reads(case_id,user_id,last_read_at,last_read_id,updated_at) VALUES (?,?,?,?,?)',
+          caseId,
+          senderOf(last),
+          iso(last.minutesAgo),
+          messageId(messages.indexOf(last)),
+          iso(last.minutesAgo),
+        );
+    }
+  });
   for (const [year, value] of counters)
     run('INSERT INTO case_counters(venue_id,year,value) VALUES (?,?,?)', VENUE_ID, year, value);
   // 添付の保存を先に確かめてから D1 を確定する（R2 だけ失敗して D1 が残ると、再実行で投入が飛ばされる）
@@ -294,6 +368,8 @@ export async function seedDemoFixtures(db, encode, password, files) {
   return {
     planner: DEMO_PLANNER.email,
     couple: coupleEmail,
+    admin: DEMO_ADMIN.email,
+    systemAdmin: DEMO_SYSTEM_ADMIN.email,
     scenes: {
       meeting: scenes.meeting,
       guests: scenes['ゲストリスト提出'],

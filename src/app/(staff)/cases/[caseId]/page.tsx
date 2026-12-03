@@ -137,7 +137,7 @@ export default async function CaseDetailPage({
     caseId: string;
   }>;
 }) {
-  const user = await requirePageUser('planner', 'admin', 'system_admin');
+  const user = await requirePageUser('planner', 'admin');
   const { caseId } = await params;
   const d1 = true;
   let row: CaseRow;
@@ -156,6 +156,17 @@ export default async function CaseDetailPage({
       )
         redirect('/error?code=404');
       throw error;
+    }
+  }
+  // チャットの未読件数。補助表示なので、取れなくても案件詳細は出す
+  let chatUnread = 0;
+  if (!row.archived_at) {
+    try {
+      const { localDB } = await import('@/lib/d1/runtime');
+      const { unreadCounts } = await import('@/lib/d1/messages');
+      chatUnread = (await unreadCounts(await localDB(), user, [row.id]))[row.id] ?? 0;
+    } catch {
+      chatUnread = 0;
     }
   }
   // 6-8: 現在値を読むだけ。表示のたびに再計算はしない。
@@ -352,7 +363,7 @@ export default async function CaseDetailPage({
         アーカイブは取り消しに管理者の操作が要るので、admin 系にだけ、いちばん端に離して置く（4-3 K02／K05）。
         アーカイブ済みの案件はどの画面も開けない（D1 側が archived_at IS NULL で絞る）ので、導線ごと出さない。
       */}
-      {!archived && <CaseActions caseId={row.id} isAdmin={isAdmin} />}
+      {!archived && <CaseActions caseId={row.id} isAdmin={isAdmin} chatUnread={chatUnread} />}
 
       {archived && (
         <div className="banner-info">
