@@ -1,4 +1,4 @@
-import { type SubmissionFormat, type TaskStatus } from '@/lib/constants';
+import { type ReviewStatus, type SubmissionFormat, type TaskStatus } from '@/lib/constants';
 import { daysBetween, type IsoDate } from '@/lib/services/schedule';
 
 /** 一覧に表示する短い回答方法。提出画面の形式名とは用途を分ける。 */
@@ -18,6 +18,23 @@ export const MISSING_ANSWER_REASON: Record<Exclude<SubmissionFormat, 'none'>, st
   select: '回答を入力してください',
   file: 'ファイルを選んでください',
 };
+
+/**
+ * 一時保存以外の提出が既にあるか（提出済み・不備あり・確認済み）。
+ * このとき送信すると提出済みの内容が置き換わるため、ボタンと添付の表示を「再提出」にそろえる。
+ */
+export function isResubmission(latestReviewStatus: ReviewStatus | null | undefined): boolean {
+  return latestReviewStatus != null && latestReviewStatus !== 'draft';
+}
+
+/** M03 の主ボタン。確認のみは「確認しました」、既に提出がある宿題は結果が分かる「再提出する」。 */
+export function submitButtonLabel(
+  format: SubmissionFormat,
+  latestReviewStatus: ReviewStatus | null | undefined,
+): string {
+  if (format === 'none') return '確認しました';
+  return isResubmission(latestReviewStatus) ? '再提出する' : '提出する';
+}
 
 /** 完了・免除後には期限までの日数を表示しない。基準日は呼び出し側がJSTで渡す。 */
 export function relativeTaskDeadline(

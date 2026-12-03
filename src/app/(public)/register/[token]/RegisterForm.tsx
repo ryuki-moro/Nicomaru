@@ -263,7 +263,7 @@ export function RegisterForm({ token }: { token: string }) {
         <h2 id="terms-title" className="section-head">
           利用規約（要約）
         </h2>
-        <ul className="flex flex-col gap-2 text-label text-text-secondary">
+        <ul className="flex flex-col gap-2 text-body text-text-secondary">
           <li>本サービスは、結婚式の準備状況をプランナーとおふたりで共有するためのものです。</li>
           <li>
             ログインはメールアドレス宛のワンタイム認証で行います。

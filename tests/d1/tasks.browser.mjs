@@ -153,7 +153,7 @@ test(
       await page.goto(`${origin}/mypage/tasks/${taskId}`);
       await page.getByText('人数を追記してください', { exact: true }).waitFor();
       await page.getByLabel('回答', { exact: true }).fill('人数を追記した回答');
-      await page.getByRole('button', { name: '提出する', exact: true }).click();
+      await page.getByRole('button', { name: '再提出する', exact: true }).click();
       await page.waitForURL(/\/mypage\/tasks(?:\?submitted=[^&]+)?$/);
       const second = (await getLatest()).id;
       assert.notEqual(first, second);
@@ -166,9 +166,9 @@ test(
       await page
         .getByText('確認済みです。内容を変えたいときは「内容を変更する」を押してください。')
         .waitFor();
-      // 確認済は読み取り表示。入力欄と「提出する」は「内容を変更する」を押すまで出ない。
+      // 確認済は読み取り表示。入力欄と「再提出する」は「内容を変更する」を押すまで出ない。
       await page.getByText('人数を追記した回答', { exact: true }).waitFor();
-      assert.equal(await page.getByRole('button', { name: '提出する', exact: true }).count(), 0);
+      assert.equal(await page.getByRole('button', { name: '再提出する', exact: true }).count(), 0);
       assert.equal(await page.getByLabel('回答', { exact: true }).count(), 0);
       await mkdir('.wrangler/app-local/evidence', { recursive: true });
       await page.screenshot({
@@ -180,7 +180,7 @@ test(
         await page.getByLabel('回答', { exact: true }).inputValue(),
         '人数を追記した回答',
       );
-      await page.getByRole('button', { name: '提出する', exact: true }).waitFor();
+      await page.getByRole('button', { name: '再提出する', exact: true }).waitFor();
       // select / none とファイルも同じ本体APIで送信する。
       const select = await add(planner, 'select', { options: { choices: ['参加', '欠席'] } });
       assert.equal(

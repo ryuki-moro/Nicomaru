@@ -128,7 +128,7 @@ export default async function UserListPage({
         </nav>
       )}
 
-      <p className="text-caption text-text-muted">
+      <p className="text-label text-text-muted">
         新郎新婦のアカウントは案件の招待URLから作成されるため、この画面には表示されません。
         1ページの表示は{LIST_PAGE_SIZE}件です。続きは「次の{LIST_PAGE_SIZE}件」から、
         目的の利用者が決まっているときは検索キーワードで絞り込んでください。

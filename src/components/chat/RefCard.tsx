@@ -23,8 +23,8 @@ export function RefCard({ item: view }: { item: RefView }) {
   const status = statusLabel(view);
   const body = (
     <>
-      <span className="text-caption text-text-muted">{TYPE_LABEL[view.type]}</span>
-      <span className="block break-words text-label font-bold">
+      <span className="text-label text-text-muted">{TYPE_LABEL[view.type]}</span>
+      <span className="block break-words text-body font-bold">
         {view.title ?? '表示できない項目'}
       </span>
       {status && <span className="text-caption text-text-muted">{status}</span>}

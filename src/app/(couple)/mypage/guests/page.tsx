@@ -70,8 +70,8 @@ function GuestsView({
       <h1 className="section-head">ゲストの出欠</h1>
 
       <section className="card flex flex-col gap-3">
-        <h2 className="text-label font-bold text-text-primary">回答URL</h2>
-        <p className="text-caption text-text-secondary">
+        <h2 className="text-body font-bold text-text-primary">回答URL</h2>
+        <p className="text-label text-text-secondary">
           {'ゲストの皆さまにこのURLをお送りください。ゲストはログインせずに、ご出欠・年齢区分・性別・' +
             'おふたりとのご関係・アレルギーや身体的なご事情を回答できます。ご家族などは同伴者としてまとめて回答できます。'}
         </p>
@@ -79,7 +79,7 @@ function GuestsView({
       </section>
 
       <section className="card flex flex-col gap-3">
-        <h2 className="text-label font-bold text-text-primary">届いた回答</h2>
+        <h2 className="text-body font-bold text-text-primary">届いた回答</h2>
         {book === null ? (
           <div role="alert" className="banner-error">
             <span>回答を読み込めませんでした。時間をおいて開き直してください。</span>
@@ -87,7 +87,7 @@ function GuestsView({
         ) : (
           <GuestResponseList caseId={caseId} book={book} editable />
         )}
-        <p className="text-caption text-text-muted">
+        <p className="text-label text-text-muted">
           回答は担当プランナーにも共有され、お料理や引出物の手配に使われます。
         </p>
       </section>

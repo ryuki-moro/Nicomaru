@@ -124,7 +124,7 @@ export function GuestResponseBrowser({ caseId, responses, tags, editable }: Prop
       <ErrorSummary message={error} />
 
       <div className="flex flex-wrap items-center gap-2">
-        <p className="flex-1 text-label text-text-primary" role="status">
+        <p className="flex-1 text-body text-text-primary" role="status">
           {pendingCount > 0
             ? `確認待ちのご出席が${pendingCount}名います。ご関係を確かめて「確認済みにする」を押してください。`
             : 'ご出席の方はすべて確認済みです。'}
@@ -171,10 +171,7 @@ export function GuestResponseBrowser({ caseId, responses, tags, editable }: Prop
           })}
         </div>
         {activeSelected.length > 0 && (
-          <p
-            className="mt-2 flex items-center gap-2 text-caption text-text-secondary"
-            role="status"
-          >
+          <p className="mt-2 flex items-center gap-2 text-label text-text-secondary" role="status">
             {visiblePeople}名が当てはまります
             <button type="button" className="btn-ghost" onClick={() => setSelected([])}>
               絞り込みを解除
@@ -186,7 +183,7 @@ export function GuestResponseBrowser({ caseId, responses, tags, editable }: Prop
       {editable && <TagManager caseId={caseId} tags={tags} pending={pending} mutate={mutate} />}
 
       {visible.length === 0 ? (
-        <p className="text-label text-text-muted">条件に当てはまる方はいません。</p>
+        <p className="text-body text-text-muted">条件に当てはまる方はいません。</p>
       ) : (
         <ul className="flex flex-col gap-2">
           {visible.map(({ response, people }) => (
@@ -286,7 +283,7 @@ function PersonRow({
 }) {
   const relationshipChanged = person.relationship !== person.answeredRelationship;
   return (
-    <li className="text-label">
+    <li className="text-body">
       <div className="flex items-start gap-2">
         <div className="flex-1">
           <p className="flex flex-wrap items-center gap-x-2 text-text-primary">
@@ -304,7 +301,7 @@ function PersonRow({
               )}
             </span>
           </p>
-          <p className="text-caption text-text-secondary">
+          <p className="text-label text-text-secondary">
             {[
               person.ageCategory && GUEST_AGE_CATEGORY_LABEL[person.ageCategory],
               person.gender && GUEST_GENDER_LABEL[person.gender],
@@ -315,7 +312,7 @@ function PersonRow({
               .join('・')}
           </p>
           {relationshipChanged && person.relationship && (
-            <p className="text-caption text-text-muted">
+            <p className="text-label text-text-muted">
               {`ご関係を「${GUEST_RELATIONSHIP_LABEL[person.relationship]}」に直しています（回答：${
                 person.answeredRelationship
                   ? GUEST_RELATIONSHIP_LABEL[person.answeredRelationship]
@@ -350,13 +347,13 @@ function PersonRow({
         )}
       </div>
       {person.allergyNote && (
-        <p className="mt-1 rounded-card bg-warning-bg px-2 py-1 text-caption text-warning-text">
+        <p className="mt-1 rounded-card bg-warning-bg px-2 py-1 text-label text-warning-text">
           <span className="font-bold">アレルギー：</span>
           {person.allergyNote}
         </p>
       )}
       {(person.assistanceNeeds.length > 0 || person.assistanceNote) && (
-        <p className="mt-1 rounded-card bg-info-bg px-2 py-1 text-caption text-text-primary">
+        <p className="mt-1 rounded-card bg-info-bg px-2 py-1 text-label text-text-primary">
           <span className="font-bold">身体的なご事情：</span>
           {[
             person.assistanceNeeds
@@ -487,13 +484,13 @@ function GuestEditor({
       <fieldset>
         <legend className="field-label">自由タグ</legend>
         {tags.length === 0 ? (
-          <p className="text-caption text-text-secondary">
+          <p className="text-label text-text-secondary">
             自由タグがまだありません。上の「タグを管理」から作成できます。
           </p>
         ) : (
           <div className="flex flex-wrap gap-x-4 gap-y-2">
             {tags.map((tag) => (
-              <label key={tag.id} className="flex items-center gap-2 text-label">
+              <label key={tag.id} className="flex items-center gap-2 text-body">
                 <input
                   type="checkbox"
                   className="h-4 w-4 accent-primary"
@@ -543,7 +540,7 @@ function TagManager({
     <div className="rounded-card border border-border-light p-3">
       <button
         type="button"
-        className="text-label font-bold text-text-primary"
+        className="text-body font-bold text-text-primary"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
       >
@@ -551,7 +548,7 @@ function TagManager({
       </button>
       {open && (
         <div className="mt-3 flex flex-col gap-3">
-          <p className="text-caption text-text-secondary">
+          <p className="text-label text-text-secondary">
             {'「大学の友人」「会社の同期」など、座席を決めるときの分け方をタグにできます。' +
               '新郎側・関係・年齢区分・アレルギーは回答から自動で付きます。'}
           </p>
@@ -584,7 +581,7 @@ function TagManager({
           {tags.length > 0 && (
             <ul className="flex flex-col gap-2">
               {tags.map((tag) => (
-                <li key={tag.id} className="flex flex-wrap items-center gap-2 text-label">
+                <li key={tag.id} className="flex flex-wrap items-center gap-2 text-body">
                   {renaming?.id === tag.id ? (
                     <>
                       <input
