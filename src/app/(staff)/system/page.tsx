@@ -113,7 +113,7 @@ function SystemView(props: {
 
       <div>
         <h1 className="section-head">利用状況</h1>
-        <p className="mt-1 text-caption text-text-muted">
+        <p className="mt-1 text-label text-text-muted">
           システム全体の件数・容量と、自動で動く処理が正常かどうか、送った通知の記録を確認します。
         </p>
       </div>

@@ -117,7 +117,7 @@ export function MonitoringSummary({ alerts, failed }: { alerts: SystemAlert[]; f
       <p className="mt-1 text-label text-text-muted">
         システムが自動で見つけた問題です。同じ問題が続く間は1時間ごとにまとめ、直ると「解消済み」になります。
       </p>
-      <details className="mt-1 text-caption text-text-muted">
+      <details className="mt-1 text-label text-text-muted">
         <summary className="cursor-pointer">技術担当の方へ</summary>
         この通知は画面内だけで、外部のメール・LINEには送りません。サーバー自体に接続できない障害は
         GitHub Actions の Keepalive で確認してください。

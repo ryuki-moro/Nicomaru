@@ -129,7 +129,7 @@ export default async function TemplateListPage({
       <PlanSetupTabs current="/templates" />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-caption text-text-muted">
+        <p className="text-label text-text-muted">
           「利用中」をオフにしても、すでに割り当て済みの案件のやることはそのまま残ります。
         </p>
         <Link href="/templates/new" className="btn-primary w-auto">
@@ -213,7 +213,7 @@ export default async function TemplateListPage({
 
       {/* 既存の一覧を先に見せ、候補は必要なときだけ開く。無いときは最初から開いておく */}
       <details open={templates.length === 0} className="card">
-        <summary className="cursor-pointer text-label font-bold text-text-primary">
+        <summary className="cursor-pointer text-body font-bold text-text-primary">
           よく使うやることの候補（AI）
         </summary>
         <div className="mt-3">

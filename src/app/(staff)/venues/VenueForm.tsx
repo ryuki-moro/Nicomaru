@@ -149,7 +149,7 @@ export function VenueForm() {
       </div>
 
       <fieldset className="space-y-3 rounded-card border border-border-light p-3">
-        <legend className="px-1 text-caption text-text-muted">式場管理者（新規登録時）</legend>
+        <legend className="px-1 text-label text-text-secondary">式場管理者（新規登録時）</legend>
         <div>
           <label htmlFor="adminName" className="field-label">
             管理者氏名

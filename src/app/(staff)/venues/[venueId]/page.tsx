@@ -118,7 +118,7 @@ export default async function VenueEditPage({
                   式場管理者を追加
                 </Link>
               </div>
-              <p className="text-caption text-text-muted">
+              <p className="text-label text-text-muted">
                 プランナーの登録は、この式場の式場管理者が行います。
               </p>
               <UserTable rows={staff} showVenue={false} currentUserId={user.id} />
