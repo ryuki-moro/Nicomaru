@@ -184,7 +184,7 @@ export function TemplateForm({ mode, initial, save }: Props) {
           <legend className="field-label">受入ファイル形式（1つ以上）</legend>
           <div className="flex flex-wrap gap-4">
             {ALLOWED_FILE_TYPES.map((type) => (
-              <label key={type} className="flex items-center gap-2 text-label">
+              <label key={type} className="flex items-center gap-2 text-body">
                 <input
                   type="checkbox"
                   checked={allowedFileTypes.includes(type)}
@@ -263,13 +263,13 @@ export function TemplateForm({ mode, initial, save }: Props) {
             </option>
           ))}
         </select>
-        <p className="mt-1 text-caption text-text-muted">
+        <p className="mt-1 text-label text-text-muted">
           「重要」以上はプランナー側で遅れそうな案件を見つける判定に使われます。
         </p>
         <FieldError message={fieldErrors.importance} />
       </div>
 
-      <label className="flex items-center gap-2 text-label">
+      <label className="flex items-center gap-2 text-body">
         <input
           type="checkbox"
           checked={isRequired}
@@ -279,11 +279,11 @@ export function TemplateForm({ mode, initial, save }: Props) {
       </label>
 
       <div>
-        <label className="flex items-center gap-2 text-label">
+        <label className="flex items-center gap-2 text-body">
           <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
           利用中にする
         </label>
-        <p className="mt-1 text-caption text-text-muted">
+        <p className="mt-1 text-label text-text-muted">
           オフにすると、これから登録する案件には割り当てられなくなります。
           すでに割り当て済みの案件のやることはそのまま残ります。
         </p>

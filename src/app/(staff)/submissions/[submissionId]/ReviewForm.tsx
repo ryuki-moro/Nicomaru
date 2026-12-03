@@ -96,7 +96,7 @@ export function ReviewForm({
         <legend className="field-label">確認結果</legend>
         <div className="flex flex-wrap gap-4">
           {REVIEW_DECISIONS.map((value) => (
-            <label key={value} className="flex items-center gap-2 text-label text-text-primary">
+            <label key={value} className="flex items-center gap-2 text-body text-text-primary">
               <input
                 type="radio"
                 name="decision"
@@ -139,7 +139,7 @@ export function ReviewForm({
           className="field"
           placeholder="直していただきたい点や、お礼のひとことをご記入ください"
         />
-        <p className="mt-1 text-caption text-text-muted">
+        <p className="mt-1 text-label text-text-muted">
           {comment.length} / {INPUT_LIMITS.textArea}字
         </p>
         <FieldError message={fieldErrors.comment} />

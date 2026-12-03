@@ -29,7 +29,7 @@ export default async function CoupleChatPage() {
   return (
     <div className="space-y-3">
       <h1 className="section-head">チャット</h1>
-      <p className="text-caption text-text-muted">担当プランナーとのやり取りです。</p>
+      <p className="text-label text-text-muted">担当プランナーとのやり取りです。</p>
       <ChatPanel
         caseId={caseId}
         initialMessages={items}

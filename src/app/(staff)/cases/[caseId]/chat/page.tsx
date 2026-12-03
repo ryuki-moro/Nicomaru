@@ -42,7 +42,7 @@ export default async function CaseChatPage({ params }: { params: Promise<{ caseI
         ]}
       />
       <h1 className="section-head">チャット</h1>
-      <p className="mb-3 mt-1 text-caption text-text-muted">
+      <p className="mb-3 mt-1 text-label text-text-muted">
         {weddingCase.case_code}
         {coupleName && ` / ${coupleName} さま`}
       </p>

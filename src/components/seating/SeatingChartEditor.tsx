@@ -348,7 +348,7 @@ export function SeatingChartEditor({ caseId, layouts, guests, info, tagLabels, c
     return (
       <div className="flex flex-col gap-3">
         <StatusBanner chart={chart} />
-        <p className="text-label text-text-muted">
+        <p className="text-body text-text-muted">
           プランナーから卓の配置が届くまでお待ちください。
         </p>
       </div>
@@ -385,7 +385,7 @@ export function SeatingChartEditor({ caseId, layouts, guests, info, tagLabels, c
       {/* 配置の選択 */}
       {layout === null && !readOnly && (
         <section className="flex flex-col gap-2">
-          <h2 className="text-label font-bold text-text-primary">卓の配置を選んでください</h2>
+          <h2 className="text-body font-bold text-text-primary">卓の配置を選んでください</h2>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {layouts.map((l) => (
               <div key={l.id} className="card flex flex-col gap-2">
@@ -397,8 +397,8 @@ export function SeatingChartEditor({ caseId, layouts, guests, info, tagLabels, c
                   onSelect={() => {}}
                   compact
                 />
-                <p className="text-label font-bold text-text-primary">{l.name}</p>
-                <p className="text-caption text-text-muted">
+                <p className="text-body font-bold text-text-primary">{l.name}</p>
+                <p className="text-label text-text-muted">
                   {l.tables.length}卓・{totalSeats(l.tables)}席
                 </p>
                 <button
@@ -424,7 +424,7 @@ export function SeatingChartEditor({ caseId, layouts, guests, info, tagLabels, c
               aria-pressed={l.id === layoutId}
               disabled={pending}
               onClick={() => changeLayout(l.id)}
-              className={`min-h-[44px] rounded-button border px-3 py-2 text-label ${
+              className={`min-h-[44px] rounded-button border px-3 py-2 text-body ${
                 l.id === layoutId
                   ? 'border-primary bg-primary font-bold text-white'
                   : 'border-border-mid bg-surface text-text-primary'
@@ -437,7 +437,7 @@ export function SeatingChartEditor({ caseId, layouts, guests, info, tagLabels, c
       )}
       {confirming && typeof confirming === 'object' && (
         <div className="flex flex-wrap items-center gap-2 rounded-card border border-border-mid p-3">
-          <span className="text-label">
+          <span className="text-body">
             配置を変えると、いま決めている席は、すべて未配置に戻ります。よろしいですか？
           </span>
           <button
@@ -456,7 +456,7 @@ export function SeatingChartEditor({ caseId, layouts, guests, info, tagLabels, c
       {layout !== null && (
         <>
           {/* 合計 */}
-          <p role="status" className="text-label text-text-secondary">
+          <p role="status" className="text-body text-text-secondary">
             席に着いた方 {seatedCount} / {guests.length}名・席は全部で{seats}席（
             {seats >= seatedCount
               ? `空き${seats - seatedCount}席`
@@ -464,7 +464,7 @@ export function SeatingChartEditor({ caseId, layouts, guests, info, tagLabels, c
             ）
           </p>
           {dirty && (
-            <p role="status" className="text-caption font-bold text-warning-text">
+            <p role="status" className="text-label font-bold text-warning-text">
               保存していない変更があります
             </p>
           )}
@@ -503,7 +503,7 @@ export function SeatingChartEditor({ caseId, layouts, guests, info, tagLabels, c
             onDropGuest={readOnly ? undefined : (key, guestId) => placeInto(guestId, key)}
           />
           {!readOnly && (
-            <p className="text-caption text-text-muted">
+            <p className="text-label text-text-muted">
               スマホでは、下の一覧で人を押して選んでから、卓を押すと入ります。PCでは人を卓へドラッグしても入ります。
             </p>
           )}
@@ -517,7 +517,7 @@ export function SeatingChartEditor({ caseId, layouts, guests, info, tagLabels, c
             </p>
           )}
           {mixed.length > 0 && (
-            <p role="status" className="text-caption text-warning-text">
+            <p role="status" className="text-label text-warning-text">
               新郎側と新婦側の方が同じ卓になっています（{mixed.join('、')}
               ）。このまま提出もできます。
             </p>
@@ -526,15 +526,15 @@ export function SeatingChartEditor({ caseId, layouts, guests, info, tagLabels, c
           {/* 選んだ卓 */}
           {selectedTable ? (
             <section className="rounded-card border border-border-mid p-3">
-              <h2 className="mb-1 text-label font-bold text-text-primary">
+              <h2 className="mb-1 text-body font-bold text-text-primary">
                 {selectedTable.name}（{(seating[selectedTable.id] ?? []).length}/
                 {selectedTable.capacity}名）
               </h2>
-              <p className="mb-2 text-caption text-text-muted">
+              <p className="mb-2 text-label text-text-muted">
                 {describeAllowed(selectedTable.allowedTags, tagLabels)}
               </p>
               {(seating[selectedTable.id] ?? []).length === 0 ? (
-                <p className="text-caption text-text-muted">まだだれも入っていません。</p>
+                <p className="text-label text-text-muted">まだだれも入っていません。</p>
               ) : (
                 <ol className="flex flex-col gap-2">
                   {(seating[selectedTable.id] ?? []).map((id, i, list) => {
@@ -548,7 +548,7 @@ export function SeatingChartEditor({ caseId, layouts, guests, info, tagLabels, c
                           e.dataTransfer.setData('text/plain', id);
                           e.dataTransfer.effectAllowed = 'move';
                         }}
-                        className="flex flex-wrap items-center gap-2 text-label"
+                        className="flex flex-wrap items-center gap-2 text-body"
                       >
                         <span className="w-10 text-text-muted">{i + 1}番</span>
                         <span className="min-w-0 flex-1 break-all">{labelOf(id)}</span>
@@ -620,7 +620,7 @@ export function SeatingChartEditor({ caseId, layouts, guests, info, tagLabels, c
                         ))}
                     </select>
                   </div>
-                  <label className="flex items-center gap-2 text-label">
+                  <label className="flex items-center gap-2 text-body">
                     <input
                       type="checkbox"
                       className="h-4 w-4 accent-primary"
@@ -633,18 +633,18 @@ export function SeatingChartEditor({ caseId, layouts, guests, info, tagLabels, c
               )}
             </section>
           ) : (
-            <p className="text-caption text-text-muted">
+            <p className="text-label text-text-muted">
               卓を押すと、座っている方や席の順番を見られます。
             </p>
           )}
 
           {/* 未配置の人 */}
           <section className="flex flex-col gap-2">
-            <h2 className="text-label font-bold text-text-primary">
+            <h2 className="text-body font-bold text-text-primary">
               席がまだの方（{unplaced.length}名）
             </h2>
             {unplaced.length === 0 ? (
-              <p className="text-caption text-text-muted">全員の席が決まっています。</p>
+              <p className="text-label text-text-muted">全員の席が決まっています。</p>
             ) : (
               <ul className="flex flex-col gap-2">
                 {unplaced.map((g) => {
@@ -667,7 +667,7 @@ export function SeatingChartEditor({ caseId, layouts, guests, info, tagLabels, c
                           setPickedId(on ? null : g.id);
                           setMessage(null);
                         }}
-                        className={`flex min-h-[44px] w-full flex-wrap items-center gap-2 rounded-button border px-3 py-2 text-left text-label ${
+                        className={`flex min-h-[44px] w-full flex-wrap items-center gap-2 rounded-button border px-3 py-2 text-left text-body ${
                           on
                             ? 'border-primary bg-primary font-bold text-white'
                             : 'border-border-mid bg-surface text-text-primary'
@@ -723,12 +723,12 @@ export function SeatingChartEditor({ caseId, layouts, guests, info, tagLabels, c
                 )}
               </div>
               {report && (
-                <div role="status" className="rounded-card border border-border-mid p-3 text-label">
+                <div role="status" className="rounded-card border border-border-mid p-3 text-body">
                   <p className="font-bold">{report.placed.length}名を配置しました。</p>
                   {report.fails.length > 0 && (
                     <div className="mt-2">
                       <p className="text-danger">入れられなかった方（{report.fails.length}名）</p>
-                      <ul className="list-disc pl-5 text-caption">
+                      <ul className="list-disc pl-5 text-label">
                         {report.fails.map((f) => (
                           <li key={f.guestId}>
                             {labelOf(f.guestId)}：{f.reason}
@@ -740,7 +740,7 @@ export function SeatingChartEditor({ caseId, layouts, guests, info, tagLabels, c
                   {report.wishes.length > 0 && (
                     <div className="mt-2">
                       <p>席の希望を考えて入れた方（{report.wishes.length}名）</p>
-                      <ul className="list-disc pl-5 text-caption">
+                      <ul className="list-disc pl-5 text-label">
                         {report.wishes.map((w) => (
                           <li key={w.guestId}>
                             {labelOf(w.guestId)}（{w.wish.reason}）：{tableName(w.tableId)}
@@ -759,7 +759,7 @@ export function SeatingChartEditor({ caseId, layouts, guests, info, tagLabels, c
           {!readOnly && (
             <section className="flex flex-col gap-2">
               {!submittable && blockers.length > 0 && (
-                <ul className="list-disc pl-5 text-caption text-text-muted">
+                <ul className="list-disc pl-5 text-label text-text-muted">
                   {blockers.map((b) => (
                     <li key={b}>{b}</li>
                   ))}
@@ -776,7 +776,7 @@ export function SeatingChartEditor({ caseId, layouts, guests, info, tagLabels, c
                 </button>
                 {confirming === 'submit' ? (
                   <>
-                    <span className="text-label">
+                    <span className="text-body">
                       プランナーの確認が終わるまで、席次は変更できなくなります。提出しますか？
                     </span>
                     <button

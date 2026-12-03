@@ -99,8 +99,8 @@ export default async function NotificationsPage({ searchParams }: Props) {
                     />
                   )}
                 </div>
-                <p className="mt-1 text-label text-text-secondary">{item.body}</p>
-                <p className="mt-2 text-caption text-text-muted">
+                <p className="mt-1 text-body text-text-secondary">{item.body}</p>
+                <p className="mt-2 text-label text-text-muted">
                   {NOTIFICATION_TYPE_LABEL[item.notification_type]}
                   {' ／ '}
                   {formatDateTime(item.sent_at ?? item.created_at)}
