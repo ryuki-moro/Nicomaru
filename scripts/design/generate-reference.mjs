@@ -207,7 +207,7 @@ save(
       schema.columns.length +
       '件、RLS policy ' +
       schema.policies.length +
-      '件。Issue50起票時の31件にusage_snapshots/system_alertsが追加された。venue_knowledgeは未実装の条件付き候補。',
+      '件。Issue50起票時の31件にusage_snapshots/system_alertsが追加された。案件チャットのcase_messages/case_message_reads(D1、RLSなし・アプリ層で制御)はmigration 0028から手で追記している。venue_knowledgeは未実装の条件付き候補。',
     '',
     '## ロール',
     '',
@@ -228,7 +228,7 @@ save(
         [
           'system_admin',
           '全式場の管理用途',
-          '式場/利用状況/通知CSV/監視。経路で明示的にrequireRole',
+          '式場/職員/利用状況/通知CSV/監視。案件・提出物・通知の中身は不可（件数のみ）',
         ],
         [
           'service_role',

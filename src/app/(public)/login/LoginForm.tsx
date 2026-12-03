@@ -2,11 +2,15 @@
 import { ErrorSummary, FieldError } from '@/components/ui/ErrorSummary';
 import { PasswordInput } from '@/components/ui/PasswordInput';
 import { api, ApiCallError } from '@/lib/api/client';
-import { OTP } from '@/lib/constants';
+import { navigateAfterSessionChange } from '@/lib/auth/navigate';
+import { OTP, ROLE_LABEL, type Role } from '@/lib/constants';
 import { publicDemoLogin, publicLocalD1 } from '@/lib/d1/mode';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
+
+/** デモのログインで選べる役割（権限の広い順） */
+const DEMO_ROLES: readonly Role[] = ['system_admin', 'admin', 'planner', 'couple'];
+type DemoRole = Role;
 /**
  * ワンタイムコード入力（design_guide 5.4）。
  *
@@ -84,7 +88,6 @@ export function LoginForm({
   initialMode?: Mode;
   initialEmail?: string;
 }) {
-  const router = useRouter();
   const [mode, setMode] = useState<Mode>(initialMode);
   const [codeSent, setCodeSent] = useState(false);
   // 送信後はメール欄を固定する。ただし旧形式のリンクで着地に失敗したときは
@@ -98,12 +101,10 @@ export function LoginForm({
   const [notice, setNotice] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [resendIn, setResendIn] = useState(0);
+  // セッションが切り替わるので、クライアントルーターを使わずページ全体で遷移する（src/lib/auth/navigate.ts）
   const goToLanding = useCallback(
-    (fallback: string) => {
-      router.replace(next ?? fallback);
-      router.refresh();
-    },
-    [next, router],
+    (fallback: string) => navigateAfterSessionChange(next ?? fallback),
+    [next],
   );
   const handleFailure = (cause: unknown, fallbackMessage: string) => {
     if (cause instanceof ApiCallError) {
@@ -179,14 +180,14 @@ export function LoginForm({
     }
   };
   // npm run demo: 入力を確かめず、方式に応じた役割でログインする
-  const signInDemo = async () => {
+  const signInDemo = async (role?: DemoRole) => {
     setPending(true);
     setError(null);
     try {
       const result = await api.post<{
         redirectTo: string;
       }>('/api/auth/demo-login', {
-        role: mode === 'password' ? 'planner' : 'couple',
+        role: role ?? (mode === 'password' ? 'planner' : 'couple'),
       });
       goToLanding(result.redirectTo);
     } catch (cause) {
@@ -333,6 +334,25 @@ export function LoginForm({
           <button type="button" className="btn-secondary" onClick={() => switchMode('otp')}>
             メールでログイン（新郎新婦）
           </button>
+        )}
+
+        {publicDemoLogin() && (
+          <div className="flex flex-col gap-2" role="group" aria-label="デモの役割を選んでログイン">
+            <p className="text-caption text-text-muted">
+              デモ用: 役割を選ぶだけでログインできます（ログイン後も画面上部で切り替えられます）。
+            </p>
+            {DEMO_ROLES.map((r) => (
+              <button
+                key={r}
+                type="button"
+                className="btn-secondary"
+                disabled={pending}
+                onClick={() => void signInDemo(r)}
+              >
+                {ROLE_LABEL[r]}としてログイン
+              </button>
+            ))}
+          </div>
         )}
 
         <Link href="/password" className="btn-ghost self-center">

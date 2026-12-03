@@ -45,6 +45,20 @@ export interface CaseEditInitial {
   primaryPlannerId: string;
 }
 
+/** 画面上の並び順。id は各入力欄の id と同じ */
+const FIELD_ORDER: (keyof CaseEditInitial)[] = [
+  'weddingDate',
+  'weddingTime',
+  'groomName',
+  'brideName',
+  'primaryContact',
+  'contactEmail',
+  'contactChannel',
+  'guestCount',
+  'planTypeId',
+  'primaryPlannerId',
+];
+
 interface PlanChangePreview {
   weddingDate: string;
   planChanged: boolean;
@@ -77,20 +91,21 @@ export function CaseEditForm({ caseId, caseCode, initial, plans, planners }: Pro
   const cancelButtonRef = useRef<HTMLButtonElement>(null);
   const updateButtonRef = useRef<HTMLButtonElement>(null);
 
+  // 画面は読み込み中の仮表示から段階的に描かれ、操作できるようになる前に入力されることがある。
+  // その入力は state に入らず、未変更として送られてしまうため、操作可能になった時点の値を取り込む。
   useEffect(() => {
-    const fieldOrder = [
-      'weddingDate',
-      'weddingTime',
-      'groomName',
-      'brideName',
-      'primaryContact',
-      'contactEmail',
-      'contactChannel',
-      'guestCount',
-      'planTypeId',
-      'primaryPlannerId',
-    ];
-    const firstInvalid = fieldOrder.find((field) => fieldErrors[field]);
+    const typed: Partial<CaseEditInitial> = {};
+    for (const field of FIELD_ORDER) {
+      const el = document.getElementById(field) as HTMLInputElement | HTMLSelectElement | null;
+      if (el && el.value !== initial[field]) Object.assign(typed, { [field]: el.value });
+    }
+    // 画面の外(DOM)の値を一度だけ取り込む同期で、派生した状態ではない
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (Object.keys(typed).length) setForm((prev) => ({ ...prev, ...typed }));
+  }, [initial]);
+
+  useEffect(() => {
+    const firstInvalid = FIELD_ORDER.find((field) => fieldErrors[field]);
     if (!firstInvalid) return;
     const input = document.getElementById(firstInvalid);
     input?.focus({ preventScroll: true });
@@ -387,12 +402,12 @@ export function CaseEditForm({ caseId, caseCode, initial, plans, planners }: Pro
             </h2>
             <p className="text-label text-text-secondary">
               挙式日{preview.planChanged ? '・プラン種別' : ''}
-              の変更にともない、宿題の内容が次のように変わります。
+              の変更にともない、やることの内容が次のように変わります。
             </p>
 
             <section>
               <h3 className="text-label font-medium">
-                期限が変わる宿題（{preview.dueChanges.length}件）
+                期限が変わるやること（{preview.dueChanges.length}件）
               </h3>
               {preview.dueChanges.length === 0 ? (
                 <p className="text-caption text-text-muted">ありません。</p>
@@ -414,7 +429,9 @@ export function CaseEditForm({ caseId, caseCode, initial, plans, planners }: Pro
             </section>
 
             <section>
-              <h3 className="text-label font-medium">追加される宿題（{preview.added.length}件）</h3>
+              <h3 className="text-label font-medium">
+                追加されるやること（{preview.added.length}件）
+              </h3>
               {preview.added.length === 0 ? (
                 <p className="text-caption text-text-muted">ありません。</p>
               ) : (
@@ -434,7 +451,7 @@ export function CaseEditForm({ caseId, caseCode, initial, plans, planners }: Pro
 
             <section>
               <h3 className="text-label font-medium">
-                対応不要になる宿題（{preview.waived.length}件）
+                対応不要になるやること（{preview.waived.length}件）
               </h3>
               {preview.waived.length === 0 ? (
                 <p className="text-caption text-text-muted">ありません。</p>
@@ -448,7 +465,7 @@ export function CaseEditForm({ caseId, caseCode, initial, plans, planners }: Pro
                 </ul>
               )}
               <p className="mt-1 text-caption text-text-muted">
-                対応不要にした宿題は削除されず、マイページでは「対応不要」と表示されます。
+                対応不要にしたやることは削除されず、マイページでは「対応不要」と表示されます。
               </p>
             </section>
 

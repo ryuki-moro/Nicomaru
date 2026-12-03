@@ -13,8 +13,14 @@ import { localDB } from './runtime';
 export const passwordLink = (mode: 'reset' | 'invite', token: string) =>
   `${process.env.APP_BASE_URL}/password?mode=${mode}#token=${encodeURIComponent(token)}`;
 
+// better-auth は初回の要求で全テーブルの列情報を D1 に問い合わせる。要求ごとに作り直すと
+// その問い合わせが毎回走り、画面1つの描画時間の半分近くを占めていたため、接続ごとに使い回す。
+const authByDB = new WeakMap<D1Database, ReturnType<typeof createD1Auth>>();
 export async function d1Auth() {
-  return createD1Auth(await localDB());
+  const db = await localDB();
+  let auth = authByDB.get(db);
+  if (!auth) authByDB.set(db, (auth = createD1Auth(db)));
+  return auth;
 }
 /** メールアドレス＋パスワードで認証する。成功時の応答は Set-Cookie を持つ。 */
 export async function signInD1WithPassword(email: string, password: string, ip: string) {
@@ -48,7 +54,7 @@ export function createD1Auth(db: D1Database) {
           kind: 'password',
           email: user.email,
           url: passwordLink('reset', token),
-          subject: '【にこまる】パスワード再設定のご案内',
+          subject: '【Bellink】パスワード再設定のご案内',
           text: `${user.name} 様
 
 下のリンクから新しいパスワードを設定してください。
@@ -76,7 +82,7 @@ ${passwordLink('reset', token)}
             email,
             code: otp,
             expiresAt: new Date(Date.now() + OTP.ttlSeconds * 1000).toISOString(),
-            subject: 'ログイン確認コード（にこまる）',
+            subject: 'ログイン確認コード（Bellink）',
             text: `ログイン確認コード: ${otp}
 
 このコードの有効期限は${minutes}分です。

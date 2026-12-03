@@ -16,6 +16,7 @@ import { randomUUID } from 'node:crypto';
 import type { z } from 'zod';
 import { scope } from './cases';
 import { logCommunication } from './follow';
+import { announceSystemMessage } from './system-messages';
 
 type Actor = Pick<AppUser, 'id'>;
 export interface TaskRow {
@@ -62,13 +63,10 @@ export async function taskRole(db: D1Database, user: Actor, couple: boolean) {
     .prepare("SELECT role FROM user_profiles WHERE id=? AND status='active'")
     .bind(user.id)
     .first<{ role: string }>();
-  if (
-    !row ||
-    (couple ? row.role !== 'couple' : !['planner', 'admin', 'system_admin'].includes(row.role))
-  )
+  if (!row || (couple ? row.role !== 'couple' : !['planner', 'admin'].includes(row.role)))
     throw forbidden();
 }
-const staffRole = `EXISTS(SELECT 1 FROM user_profiles r WHERE r.id=? AND r.status='active' AND r.role IN ('planner','admin','system_admin'))`;
+const staffRole = `EXISTS(SELECT 1 FROM user_profiles r WHERE r.id=? AND r.status='active' AND r.role IN ('planner','admin'))`;
 const access = `EXISTS(SELECT 1 FROM wedding_cases c WHERE c.id=case_id AND c.archived_at IS NULL AND ${scope})`;
 export async function taskRow(db: D1Database, user: Actor, id: string) {
   const row = await db
@@ -128,7 +126,7 @@ export async function latestSubmission(db: D1Database, user: Actor, id: string) 
 // 全文の書込みを同じtask.versionとDB現在値で囲み、最後のversion更新までbatchで原子的に行う。
 function guard(task: TaskRow, user: Actor, couple: boolean) {
   return {
-    sql: `EXISTS(SELECT 1 FROM case_tasks t JOIN wedding_cases c ON c.id=t.case_id JOIN user_profiles actor ON actor.id=? WHERE t.id=? AND t.version=? AND c.archived_at IS NULL AND actor.status='active' AND ${couple ? "actor.role='couple'" : "actor.role IN ('planner','admin','system_admin')"} AND ${scope})`,
+    sql: `EXISTS(SELECT 1 FROM case_tasks t JOIN wedding_cases c ON c.id=t.case_id JOIN user_profiles actor ON actor.id=? WHERE t.id=? AND t.version=? AND c.archived_at IS NULL AND actor.status='active' AND ${couple ? "actor.role='couple'" : "actor.role IN ('planner','admin')"} AND ${scope})`,
     args: [user.id, task.id, task.version, user.id],
   };
 }
@@ -165,7 +163,7 @@ async function commit(
   );
   const results = await db.batch(statements);
   if (!results.at(-1)?.meta.changes)
-    throw conflict('宿題の内容が更新されました。開き直してください');
+    throw conflict('やることの内容が更新されました。開き直してください');
 }
 export async function submitTask(
   db: D1Database,
@@ -181,10 +179,10 @@ export async function submitTask(
     );
   const body = input.data,
     task = await taskRow(db, user, id);
-  if (task.status === 'waived') throw unprocessable('この宿題は対応不要です');
+  if (task.status === 'waived') throw unprocessable('このやることは対応不要です');
   if (body.submissionType !== task.submission_format) throw conflict('提出形式が更新されています');
   if (body.draft && task.submission_format === 'none')
-    throw badRequest([{ field: 'draft', reason: '確認のみの宿題は一時保存できません' }]);
+    throw badRequest([{ field: 'draft', reason: '確認のみのやることは一時保存できません' }]);
   const text = task.submission_format === 'text' ? body.textValue?.trim() || null : null;
   const selected = task.submission_format === 'select' ? body.selectedValue?.trim() || null : null;
   const file = task.submission_format === 'file' ? (body.fileId ?? null) : null;
@@ -268,12 +266,20 @@ export async function submitTask(
       .bind(task.case_id, user.id, body.draft ? 'task_draft' : 'task_submit', ...g.args),
   );
   await commit(db, user, task, true, statements, body.draft ? undefined : 'submitted');
-  if (!body.draft)
+  if (!body.draft) {
     await logCommunication(db, user, task.case_id, {
       channel: 'in_app',
       direction: 'inbound',
-      summary: '宿題を提出しました',
+      summary: 'やることを提出しました',
     }).catch(() => console.warn('[communication] 記録を保存できませんでした'));
+    await announceSystemMessage(
+      db,
+      task.case_id,
+      'task_submitted',
+      [{ type: 'task', id }],
+      user.id,
+    );
+  }
   return { id: submissionId, reviewStatus: status };
 }
 export async function submissionRow(db: D1Database, user: Actor, id: string) {
@@ -328,7 +334,7 @@ export async function reviewSubmission(
     task = row.case_tasks;
   if (row.task_version !== task.version || !row.is_latest || row.review_status !== 'submitted')
     throw conflict('この提出は確認できる状態ではありません');
-  if (task.status === 'waived') throw unprocessable('この宿題は対応不要です');
+  if (task.status === 'waived') throw unprocessable('このやることは対応不要です');
   const g = guard(task, user, false);
   await commit(
     db,
@@ -359,6 +365,13 @@ export async function reviewSubmission(
     direction: 'outbound',
     summary: input.decision === 'confirmed' ? '提出物を確認しました' : '提出物の修正を依頼しました',
   }).catch(() => console.warn('[communication] 記録を保存できませんでした'));
+  await announceSystemMessage(
+    db,
+    task.case_id,
+    input.decision === 'confirmed' ? 'task_approved' : 'task_returned',
+    [{ type: 'task', id: task.id }],
+    user.id,
+  );
   return { id, caseId: task.case_id, caseTaskId: task.id, reviewStatus: input.decision };
 }
 /** D02 確認待ち一覧。急ぐものから確認できるよう、宿題の期限が近い順（同じ期限は提出の早い順）に返す。 */
@@ -404,6 +417,8 @@ export async function addTask(
   user: Actor,
   caseId: string,
   input: z.infer<typeof caseTaskCreateSchema>,
+  /** チャットのメッセージから作るときの元メッセージ */
+  sourceMessageId: string | null = null,
 ) {
   await taskRole(db, user, false);
   const c = await db
@@ -416,7 +431,7 @@ export async function addTask(
   const id = randomUUID();
   const result = await db
     .prepare(
-      `INSERT INTO case_tasks(id,case_id,title,description,submission_format,allowed_file_types,options,is_required,importance,due_date,phase_name,display_order) SELECT ?,?,?,?,?,?,?,?,?,?,?,COALESCE((SELECT MAX(display_order)+1 FROM case_tasks WHERE case_id=?),0) WHERE EXISTS(SELECT 1 FROM wedding_cases c WHERE c.id=? AND c.archived_at IS NULL AND ${scope} AND EXISTS(SELECT 1 FROM user_profiles WHERE id=? AND status='active' AND role IN ('planner','admin','system_admin')))`,
+      `INSERT INTO case_tasks(id,case_id,title,description,submission_format,allowed_file_types,options,is_required,importance,due_date,phase_name,display_order,source_message_id) SELECT ?,?,?,?,?,?,?,?,?,?,?,COALESCE((SELECT MAX(display_order)+1 FROM case_tasks WHERE case_id=?),0),? WHERE EXISTS(SELECT 1 FROM wedding_cases c WHERE c.id=? AND c.archived_at IS NULL AND ${scope} AND EXISTS(SELECT 1 FROM user_profiles WHERE id=? AND status='active' AND role IN ('planner','admin'))) AND (? IS NULL OR EXISTS(SELECT 1 FROM case_messages m WHERE m.id=? AND m.case_id=? AND m.kind='user' AND m.deleted_at IS NULL))`,
     )
     .bind(
       id,
@@ -431,9 +446,13 @@ export async function addTask(
       input.dueDate,
       phaseNameFor(c.wedding_date, input.dueDate),
       caseId,
+      sourceMessageId,
       caseId,
       user.id,
       user.id,
+      sourceMessageId,
+      sourceMessageId,
+      caseId,
     )
     .run();
   if (!result.meta.changes) throw notFound();
@@ -458,7 +477,7 @@ export async function updateTask(
   if (!Object.keys(input).length)
     throw badRequest([{ field: '_', reason: '変更する項目がありません' }]);
   if (input.waived !== undefined && !['not_started', 'waived'].includes(task.status))
-    throw unprocessable('提出済みの宿題は対応不要に変更できません');
+    throw unprocessable('提出済みのやることは対応不要に変更できません');
   const g = guard(task, user, false),
     columns: string[] = [],
     values: (string | null)[] = [];

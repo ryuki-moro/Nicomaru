@@ -247,7 +247,9 @@ export const planTypeSchema = z
     description: z.string().trim().max(INPUT_LIMITS.templateDescription).optional().nullable(),
     defaultGuestCountMin: z.number().int().min(0).optional().nullable(),
     defaultGuestCountMax: z.number().int().min(0).optional().nullable(),
-    taskTemplateIds: z.array(z.string().uuid()).min(1, '宿題テンプレートを1件以上選択してください'),
+    taskTemplateIds: z
+      .array(z.string().uuid())
+      .min(1, 'やることテンプレートを1件以上選択してください'),
     displayOrder: z.number().int().min(0).default(0),
     active: z.boolean().default(true),
   })
@@ -520,7 +522,7 @@ export const planTypeSaveSchema = z
       .nullable(),
     assignments: z
       .array(planTaskTemplateAssignmentSchema)
-      .min(1, '宿題テンプレートを1件以上選択してください'),
+      .min(1, 'やることテンプレートを1件以上選択してください'),
     displayOrder: z.number().int().min(0, '0以上の整数で入力してください').default(0),
     active: z.boolean().default(true),
   })
@@ -533,7 +535,7 @@ export const planTypeSaveSchema = z
   )
   .refine(
     (v) => new Set(v.assignments.map((a) => a.taskTemplateId)).size === v.assignments.length,
-    { message: '同じ宿題テンプレートが重複しています', path: ['assignments'] },
+    { message: '同じやることテンプレートが重複しています', path: ['assignments'] },
   );
 
 // ------------------------------------------------------- U03 初回設定リンクの再送
@@ -634,3 +636,28 @@ export const aiJobReviewSchema = z.object({
   decision: z.enum(['confirmed', 'discarded']),
   output: z.unknown().optional(),
 });
+
+/** POST /api/cases/{caseId}/messages。前後の空白を除いて、本文か添付のどちらかが必要（添付は3件まで） */
+export const chatMessageSchema = z
+  .object({
+    body: z.string().trim().max(INPUT_LIMITS.textArea).default(''),
+    refs: z
+      .array(
+        z.object({
+          type: z.enum(['task', 'guest', 'seating']),
+          id: z.string().min(1).max(100),
+        }),
+      )
+      .max(3, '添付は3件までです')
+      .default([]),
+  })
+  .refine((v) => v.body !== '' || v.refs.length > 0, {
+    path: ['body'],
+    message: '入力してください',
+  });
+/** GET /api/cases/{caseId}/chat-refs。添付する項目の候補検索 */
+export const chatRefQuerySchema = z.object({
+  type: z.enum(['task', 'guest', 'seating']),
+  q: z.string().trim().max(100).default(''),
+});
+export const chatReadSchema = z.object({ cursor: z.string().min(1).max(100) });

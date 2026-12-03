@@ -25,7 +25,7 @@ const ITEMS: readonly CoupleNavItem[] = [
   },
   {
     href: '/mypage/tasks',
-    label: '宿題',
+    label: 'やること',
     icon: [
       'M9 5h-2a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-12a2 2 0 0 0 -2 -2h-2',
       'M9 5a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2a2 2 0 0 1 -2 2h-2a2 2 0 0 1 -2 -2z',
@@ -49,6 +49,16 @@ const ITEMS: readonly CoupleNavItem[] = [
     href: '/mypage/case',
     label: '挙式情報',
     icon: ['M19.5 12.572l-7.5 7.428l-7.5 -7.428a5 5 0 1 1 7.5 -6.566a5 5 0 1 1 7.5 6.572'],
+  },
+  {
+    href: '/mypage/chat',
+    label: 'チャット',
+    icon: [
+      'M3 20l1.3 -3.9a9 8 0 1 1 3.4 2.9l-4.7 1',
+      'M12 12l0 .01',
+      'M8 12l0 .01',
+      'M16 12l0 .01',
+    ],
   },
   {
     href: '/mypage/account',

@@ -174,6 +174,15 @@ export default async function SubmissionReviewPage({
       lastSeenAt={aiStatus.lastSeenAt}
     />
   );
+  const defectPanel = (
+    <DefectPanel
+      submissionId={submission.id}
+      ruleFindings={ruleFindings}
+      initialJob={defectJob}
+      aiAvailable={aiStatus.available}
+      lastSeenAt={aiStatus.lastSeenAt}
+    />
+  );
 
   return (
     <div>
@@ -248,8 +257,8 @@ export default async function SubmissionReviewPage({
         <dl className="mt-3 grid gap-1 border-t border-border-light pt-3 text-caption text-text-secondary">
           <Row label="提出形式">{SUBMISSION_FORMAT_LABEL[submission.submission_type]}</Row>
           <Row label="提出日時">{formatDateTime(submission.submitted_at)}</Row>
-          <Row label="宿題の期限">{formatDate(task.due_date)}</Row>
-          <Row label="宿題の状態">
+          <Row label="やることの期限">{formatDate(task.due_date)}</Row>
+          <Row label="やることの状態">
             <TaskStatusBadge status={task.status} />
           </Row>
         </dl>
@@ -270,14 +279,7 @@ export default async function SubmissionReviewPage({
         すでに付いている分類結果は消さず、確認結果の入力のあとに出す。
       */}
       {aiStatus.available && classificationPanel}
-
-      <DefectPanel
-        submissionId={submission.id}
-        ruleFindings={ruleFindings}
-        initialJob={defectJob}
-        aiAvailable={aiStatus.available}
-        lastSeenAt={aiStatus.lastSeenAt}
-      />
+      {aiStatus.available && defectPanel}
 
       {isPending ? (
         <section className="card mt-4">
@@ -299,7 +301,7 @@ export default async function SubmissionReviewPage({
       ) : (
         <section className="card mt-4">
           <h2 className="text-label font-bold text-text-primary">
-            {isWaived ? 'この宿題は「対応不要」です' : '確認済みの内容'}
+            {isWaived ? 'このやることは「対応不要」です' : '確認済みの内容'}
           </h2>
           <p className="mt-1 text-label text-text-secondary">
             {isWaived
@@ -325,6 +327,8 @@ export default async function SubmissionReviewPage({
         </section>
       )}
 
+      {/* AI停止中は確認フォームを提出内容の直後に置き、補助チェックは後ろへ回す。 */}
+      {!aiStatus.available && defectPanel}
       {!aiStatus.available && classificationJob && classificationPanel}
     </div>
   );

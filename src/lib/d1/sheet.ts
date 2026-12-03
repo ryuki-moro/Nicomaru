@@ -17,7 +17,7 @@ import { taskRole } from './tasks';
 
 type Actor = Pick<AppUser, 'id'>;
 
-const sheetAccess = `EXISTS(SELECT 1 FROM wedding_cases c WHERE c.id=case_id AND c.archived_at IS NULL AND ${scope}) AND EXISTS(SELECT 1 FROM user_profiles r WHERE r.id=? AND r.status='active' AND r.role IN ('planner','admin','system_admin'))`;
+const sheetAccess = `EXISTS(SELECT 1 FROM wedding_cases c WHERE c.id=case_id AND c.archived_at IS NULL AND ${scope}) AND EXISTS(SELECT 1 FROM user_profiles r WHERE r.id=? AND r.status='active' AND r.role IN ('planner','admin'))`;
 
 export interface D1Sheet {
   id: string;
@@ -51,7 +51,7 @@ export async function recordSheet(
   const now = new Date().toISOString();
   const result = await db
     .prepare(
-      `INSERT INTO meeting_sheets(id,case_id,generated_by,summary_json,ai_draft_job_id,generated_at,created_at) SELECT ?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM wedding_cases c WHERE c.id=? AND c.archived_at IS NULL AND ${scope}) AND EXISTS(SELECT 1 FROM user_profiles r WHERE r.id=? AND r.status='active' AND r.role IN ('planner','admin','system_admin'))`,
+      `INSERT INTO meeting_sheets(id,case_id,generated_by,summary_json,ai_draft_job_id,generated_at,created_at) SELECT ?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM wedding_cases c WHERE c.id=? AND c.archived_at IS NULL AND ${scope}) AND EXISTS(SELECT 1 FROM user_profiles r WHERE r.id=? AND r.status='active' AND r.role IN ('planner','admin'))`,
     )
     .bind(
       id,
@@ -86,7 +86,9 @@ export async function requestSheetDraft(db: D1Database, user: AppUser, caseId: s
   );
   const text = [
     `本日: ${formatDate(today)}`,
-    pendingLines.length > 0 ? `未提出の宿題:\n${pendingLines.join('\n')}` : '未提出の宿題: なし',
+    pendingLines.length > 0
+      ? `未提出のやること:\n${pendingLines.join('\n')}`
+      : '未提出のやること: なし',
     '直近の連絡: なし（D1では連絡履歴は未移行）',
   ].join('\n\n');
   return enqueueJob(db, user, {

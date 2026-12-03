@@ -38,6 +38,7 @@ import { seatGuestsFromBook } from '@/lib/seating/guests';
 import { needsFrom } from '@/lib/seating/layout';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import { UnreadBadge } from '@/components/chat/UnreadBadge';
 import { InvitationSection } from './InvitationSection';
 import { RiskSection, type CaseRisk } from './RiskSection';
 import { TaskSection, type CaseTaskRow } from './TaskSection';
@@ -45,8 +46,8 @@ export const dynamic = 'force-dynamic';
 /** ページ内の目次。id は下の各セクションに付けたものと対応させる。 */
 const SECTION_LINKS = [
   { id: 'basic', label: '基本情報' },
-  { id: 'risk', label: 'リスク' },
-  { id: 'tasks', label: '宿題' },
+  { id: 'risk', label: '遅れの度合い' },
+  { id: 'tasks', label: 'やること' },
   { id: 'invitation', label: '招待状況' },
   { id: 'guests', label: 'ゲストの出欠' },
   { id: 'seating', label: '席次' },
@@ -136,7 +137,7 @@ export default async function CaseDetailPage({
     caseId: string;
   }>;
 }) {
-  const user = await requirePageUser('planner', 'admin', 'system_admin');
+  const user = await requirePageUser('planner', 'admin');
   const { caseId } = await params;
   const d1 = true;
   let row: CaseRow;
@@ -155,6 +156,17 @@ export default async function CaseDetailPage({
       )
         redirect('/error?code=404');
       throw error;
+    }
+  }
+  // チャットの未読件数。補助表示なので、取れなくても案件詳細は出す
+  let chatUnread = 0;
+  if (!row.archived_at) {
+    try {
+      const { localDB } = await import('@/lib/d1/runtime');
+      const { unreadCounts } = await import('@/lib/d1/messages');
+      chatUnread = (await unreadCounts(await localDB(), user, [row.id]))[row.id] ?? 0;
+    } catch {
+      chatUnread = 0;
     }
   }
   // 6-8: 現在値を読むだけ。表示のたびに再計算はしない。
@@ -365,6 +377,10 @@ export default async function CaseDetailPage({
           >
             打ち合わせ記録
           </Link>
+          <Link href={`/cases/${row.id}/chat`} className="btn-secondary w-auto px-5 text-center">
+            チャット
+            <UnreadBadge count={chatUnread} />
+          </Link>
           <Link href={`/cases/${row.id}/follow`} className="btn-ghost">
             フォロー記録
           </Link>
@@ -463,7 +479,7 @@ export default async function CaseDetailPage({
               <dd>{row.user_profiles?.display_name ?? '未設定'}</dd>
             </div>
             <div>
-              <dt className="text-caption text-text-muted">宿題進捗</dt>
+              <dt className="text-caption text-text-muted">やることの進捗</dt>
               <dd>
                 {tasks.length === 0
                   ? '未割当'

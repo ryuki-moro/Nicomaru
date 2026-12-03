@@ -51,6 +51,16 @@ export const DEMO_PLANNER: DemoPlanner = {
   displayName: '佐藤 花子',
 };
 
+/** 役割を切り替えて見せるための式場管理者・システム管理者（本番と同じ4役割をそろえる） */
+export const DEMO_ADMIN: DemoPlanner = {
+  email: 'admin@nicomaru.test',
+  displayName: '式場管理者（デモ）',
+};
+export const DEMO_SYSTEM_ADMIN: DemoPlanner = {
+  email: 'sysadmin@nicomaru.test',
+  displayName: 'システム管理者（デモ）',
+};
+
 export interface DemoSubmission {
   template: DemoTemplateName;
   /** 提出後にプランナーがどう扱うか。submitted は「確認待ち」のまま残す */
@@ -72,6 +82,13 @@ export interface DemoPartner {
   registered: boolean;
 }
 
+/** 案件チャットの1通。minutesAgo は投入した時刻からの経過分（現在に近いほど小さい） */
+export interface DemoMessage {
+  from: 'planner' | 'couple';
+  body: string;
+  minutesAgo: number;
+}
+
 export interface DemoCase {
   key: string;
   /** 画面で何を見せるための案件か（README と発表台本で使う） */
@@ -83,6 +100,8 @@ export interface DemoCase {
   groom: DemoPartner;
   bride: DemoPartner;
   submissions: DemoSubmission[];
+  /** 案件チャット。最後の担当者の発言は新郎新婦が未読のまま残す */
+  messages?: DemoMessage[];
 }
 
 /**
@@ -139,6 +158,29 @@ export const DEMO_CASES: readonly DemoCase[] = [
       { template: '料理コースの選択', result: 'submitted', selected: 'グレードアップ' },
       { template: '引き出物の選択', result: 'confirmed', selected: 'カタログギフトA' },
     ],
+    messages: [
+      {
+        from: 'planner',
+        body: 'ゲストリストをお預かりしました。住所に不足がある方が数名いらっしゃるので、後ほど一覧でお送りしますね。',
+        minutesAgo: 2880,
+      },
+      {
+        from: 'couple',
+        body: 'ありがとうございます！確認して、今週中に追記します。',
+        minutesAgo: 2700,
+      },
+      {
+        from: 'planner',
+        body: 'BGMのご希望も拝見しました。乾杯のときにオーストラリアの曲をご希望とのこと、曲名が決まりましたらお知らせください。',
+        minutesAgo: 1440,
+      },
+      { from: 'couple', body: '祖父母と相談して、明日までにお送りします。', minutesAgo: 1380 },
+      {
+        from: 'planner',
+        body: '承知しました。お急ぎではないので、ゆっくりご相談ください。',
+        minutesAgo: 30,
+      },
+    ],
   },
   {
     key: 'demo-03',
@@ -188,5 +230,10 @@ export const DEMO_CASES: readonly DemoCase[] = [
 
 /** すべてのデモ用メールアドレス（作り直しのときに Auth ユーザーを消す対象） */
 export function demoEmails(): string[] {
-  return [DEMO_PLANNER.email, ...DEMO_CASES.flatMap((c) => [c.groom.email, c.bride.email])];
+  return [
+    DEMO_PLANNER.email,
+    DEMO_ADMIN.email,
+    DEMO_SYSTEM_ADMIN.email,
+    ...DEMO_CASES.flatMap((c) => [c.groom.email, c.bride.email]),
+  ];
 }

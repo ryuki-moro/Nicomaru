@@ -11,6 +11,7 @@ import type { listCases } from '@/lib/d1/cases';
  *
  * Route Handler は経由しない。
  */
+import { UnreadBadge } from '@/components/chat/UnreadBadge';
 import { Breadcrumbs, DASHBOARD_CRUMB } from '@/components/layout/Breadcrumbs';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { RiskBadge, RiskNotCalculated } from '@/components/ui/RiskBadge';
@@ -34,8 +35,8 @@ async function restoreCase(formData: FormData) {
   const caseId = String(formData.get('caseId') ?? '');
   if (!caseId) return;
   const actor = await getAppUser();
-  if (!actor || (actor.role !== 'admin' && actor.role !== 'system_admin'))
-    redirect('/error?code=403');
+  // Server Action は layout の判定を通らないため、ここでも admin に限る
+  if (!actor || actor.role !== 'admin') redirect('/error?code=403');
   try {
     {
       const { localDB } = await import('@/lib/d1/runtime');
@@ -58,7 +59,7 @@ interface Props {
   }>;
 }
 export default async function CaseListPage({ searchParams }: Props) {
-  const user = await requirePageUser('planner', 'admin', 'system_admin');
+  const user = await requirePageUser('planner', 'admin');
   const params = await searchParams;
   const canSeeArchived = user.role === 'admin' || user.role === 'system_admin';
   // 案件登録（K03）は planner／admin のみ。ボタンと空状態の案内をこの判定でそろえる
@@ -75,6 +76,7 @@ export default async function CaseListPage({ searchParams }: Props) {
   let hasNext = false;
   let truncated = false;
   let loadError = false;
+  let chatUnread: Record<string, number> = {};
   try {
     const load = async (options: Parameters<typeof listCases>[2]) => {
       const { localDB } = await import('@/lib/d1/runtime');
@@ -90,6 +92,18 @@ export default async function CaseListPage({ searchParams }: Props) {
     visible = result.items;
     hasNext = result.hasNext;
     truncated = result.truncated;
+    // チャットの未読件数。補助表示なので、取れなくても一覧は出す
+    try {
+      const { localDB } = await import('@/lib/d1/runtime');
+      const { unreadCounts } = await import('@/lib/d1/messages');
+      chatUnread = await unreadCounts(
+        await localDB(),
+        user,
+        visible.map((row) => row.id),
+      );
+    } catch {
+      chatUnread = {};
+    }
   } catch {
     loadError = true;
   }
@@ -163,7 +177,7 @@ export default async function CaseListPage({ searchParams }: Props) {
           </label>
           <select id="sort" name="sort" defaultValue={sort} className="field">
             <option value="wedding_date">挙式日順</option>
-            <option value="risk">リスクが高い順</option>
+            <option value="risk">遅れそうな順</option>
           </select>
         </div>
 
@@ -213,8 +227,8 @@ export default async function CaseListPage({ searchParams }: Props) {
                 <th scope="col">カップル名</th>
                 <th scope="col">挙式日</th>
                 <th scope="col">プラン種別</th>
-                <th scope="col">宿題進捗</th>
-                <th scope="col">リスク</th>
+                <th scope="col">やることの進捗</th>
+                <th scope="col">遅れの度合い</th>
                 <th scope="col">状態</th>
                 {scope === 'archived' && canSeeArchived && <th scope="col">操作</th>}
               </tr>
@@ -229,6 +243,7 @@ export default async function CaseListPage({ searchParams }: Props) {
                     <Link href={`/cases/${row.id}`} className="table-link">
                       {row.coupleName || '（氏名未登録）'}
                     </Link>
+                    <UnreadBadge count={chatUnread[row.id] ?? 0} />
                   </td>
                   <td>{formatDate(row.weddingDate)}</td>
                   <td>{row.planTypeName}</td>
