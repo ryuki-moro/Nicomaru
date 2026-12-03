@@ -232,12 +232,12 @@ export default async function CaseListPage({ searchParams }: Props) {
                   {row.coupleName || '（氏名未登録）'}
                 </Link>
                 <UnreadBadge count={chatUnread[row.id] ?? 0} />
-                <p className="text-caption text-text-muted">
+                <p className="text-label text-text-muted">
                   <span className="whitespace-nowrap">{row.caseCode}</span>・{row.planTypeName}
                   {statusNote(row.status) && <>・{statusNote(row.status)}</>}
                 </p>
               </div>
-              <dl className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1 text-label">
+              <dl className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1 text-body">
                 <dt className="text-caption text-text-muted">挙式日</dt>
                 <dd>{formatDate(row.weddingDate)}</dd>
                 <dt className="text-caption text-text-muted">やることの進捗</dt>

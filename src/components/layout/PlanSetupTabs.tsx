@@ -14,7 +14,7 @@ export function PlanSetupTabs({ current }: { current: (typeof TABS)[number]['hre
   return (
     <div className="space-y-3">
       <h1 className="section-head">プランとやること</h1>
-      <p className="text-caption text-text-muted">
+      <p className="text-label text-text-muted">
         「やることの一覧」で新郎新婦に頼む準備を登録し、「プラン」でその組み合わせを決めます。
         案件を登録すると、選んだプランのやることがまとめて割り当てられます。
       </p>
@@ -26,7 +26,7 @@ export function PlanSetupTabs({ current }: { current: (typeof TABS)[number]['hre
                 href={tab.href}
                 prefetch={false}
                 aria-current={tab.href === current ? 'page' : undefined}
-                className={`-mb-px block border-b-2 px-3 py-2 text-label ${
+                className={`-mb-px block border-b-2 px-3 py-2 text-body ${
                   tab.href === current
                     ? 'border-primary font-bold text-primary'
                     : 'border-transparent text-text-secondary hover:text-text-primary'

@@ -75,7 +75,7 @@ export async function SystemDashboard({ user }: { user: AppUser }) {
   return (
     <div>
       <h1 className="section-head">ダッシュボード</h1>
-      <p className="mt-1 text-caption text-text-muted">
+      <p className="mt-1 text-label text-text-muted">
         全式場の利用状況と、対応が必要なことを表示します。案件の内容や新郎新婦の個人情報は表示しません。
       </p>
 
@@ -106,7 +106,7 @@ export async function SystemDashboard({ user }: { user: AppUser }) {
       <section className="mt-5">
         <h2 className="section-head">対応が必要なこと</h2>
         {todos.length === 0 ? (
-          <p className="card mt-2 text-label text-text-muted">対応が必要なことはありません。</p>
+          <p className="card mt-2 text-body text-text-muted">対応が必要なことはありません。</p>
         ) : (
           <ul className="mt-2 overflow-hidden rounded-card border border-border-light bg-surface">
             {todos.map((todo) => (
@@ -114,7 +114,7 @@ export async function SystemDashboard({ user }: { user: AppUser }) {
                 <Link
                   href={todo.href}
                   prefetch={false}
-                  className="flex items-center gap-3 px-4 py-3 text-label text-text-primary transition-colors hover:bg-field-filled-bg"
+                  className="flex items-center gap-3 px-4 py-3 text-body text-text-primary transition-colors hover:bg-field-filled-bg"
                 >
                   <span className="min-w-0 flex-1">{todo.text}</span>
                   <ChevronRight />
@@ -133,7 +133,7 @@ export async function SystemDashboard({ user }: { user: AppUser }) {
           </Link>
         </div>
         {venues.length === 0 ? (
-          <p className="card mt-2 text-label text-text-muted">
+          <p className="card mt-2 text-body text-text-muted">
             登録されている式場はありません。「式場を登録」から追加してください。
           </p>
         ) : (
@@ -156,7 +156,7 @@ export async function SystemDashboard({ user }: { user: AppUser }) {
                       <Link href={`/venues/${v.id}`} prefetch={false} className="table-link">
                         {v.name}
                       </Link>
-                      <span className="ml-2 text-caption text-text-muted">{v.code}</span>
+                      <span className="ml-2 text-label text-text-muted">{v.code}</span>
                     </td>
                     <td>{v.active ? '利用中' : '停止中'}</td>
                     <td>{v.adminCount === 0 ? '未登録' : `${v.adminCount}人`}</td>
