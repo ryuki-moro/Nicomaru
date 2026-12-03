@@ -154,9 +154,7 @@ function TaskForm({
             <option value="none">確認のみ（提出不要）</option>
           </select>
         </div>
-        <p className="text-caption text-text-muted">
-          メッセージの本文を、やることの説明に入れます。
-        </p>
+        <p className="text-label text-text-muted">メッセージの本文を、やることの説明に入れます。</p>
         <div className="flex justify-end gap-2">
           <button type="button" className="btn-ghost" onClick={onClose} disabled={busy}>
             やめる

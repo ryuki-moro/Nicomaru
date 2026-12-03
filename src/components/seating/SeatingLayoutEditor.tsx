@@ -129,7 +129,7 @@ export function SeatingLayoutEditor({
   return (
     <div className="flex flex-col gap-3">
       {layouts.length === 0 && !creating && (
-        <p className="text-label text-text-muted">
+        <p className="text-body text-text-muted">
           まだ配置パターンはありません。
           {editable && '「配置を作る」から、会場に合わせた卓の並びを作れます。'}
         </p>
@@ -150,7 +150,7 @@ export function SeatingLayoutEditor({
                     setSelectedId(layout.id);
                   })
                 }
-                className={`flex min-h-[44px] items-center gap-2 rounded-button border px-3 py-2 text-label ${
+                className={`flex min-h-[44px] items-center gap-2 rounded-button border px-3 py-2 text-body ${
                   on
                     ? 'border-primary bg-primary font-bold text-white'
                     : 'border-border-mid bg-surface text-text-primary'
@@ -182,12 +182,12 @@ export function SeatingLayoutEditor({
         </div>
       )}
       {editable && layouts.length >= LAYOUTS_PER_CASE_MAX && (
-        <p className="text-caption text-text-muted">
+        <p className="text-label text-text-muted">
           配置パターンは{LAYOUTS_PER_CASE_MAX}個まで作れます。不要なものを削除してください。
         </p>
       )}
       {notice && (
-        <p role="status" className="text-caption text-warning-text">
+        <p role="status" className="text-label text-warning-text">
           {notice}
         </p>
       )}
@@ -206,7 +206,7 @@ export function SeatingLayoutEditor({
       )}
 
       {!creating && selectedId && !current && (
-        <p role="status" className="text-label text-text-muted">
+        <p role="status" className="text-body text-text-muted">
           読み込んでいます…
         </p>
       )}
@@ -285,13 +285,13 @@ function LayoutCreator({
   return (
     <div className="card flex flex-col gap-3">
       <ErrorSummary message={error} />
-      <h3 className="text-label font-bold text-text-primary">配置を作る</h3>
+      <h3 className="text-body font-bold text-text-primary">配置を作る</h3>
 
       <fieldset>
         <legend className="field-label">会場の形</legend>
         <div className="flex flex-wrap gap-4">
           {HALL_SHAPES.map((value) => (
-            <label key={value} className="flex items-center gap-2 text-label">
+            <label key={value} className="flex items-center gap-2 text-body">
               <input
                 type="radio"
                 name="hall-shape"
@@ -312,7 +312,7 @@ function LayoutCreator({
       <fieldset>
         <legend className="field-label">作り方</legend>
         <div className="flex flex-wrap gap-4">
-          <label className="flex items-center gap-2 text-label">
+          <label className="flex items-center gap-2 text-body">
             <input
               type="radio"
               name="layout-mode"
@@ -322,7 +322,7 @@ function LayoutCreator({
             />
             テンプレートから
           </label>
-          <label className="flex items-center gap-2 text-label">
+          <label className="flex items-center gap-2 text-body">
             <input
               type="radio"
               name="layout-mode"
@@ -398,7 +398,7 @@ function LayoutCreator({
         />
       </div>
 
-      <label className="flex items-center gap-2 text-label">
+      <label className="flex items-center gap-2 text-body">
         <input
           type="checkbox"
           className="h-4 w-4 accent-primary"
@@ -409,11 +409,11 @@ function LayoutCreator({
       </label>
 
       {tooMany ? (
-        <p role="alert" className="text-caption text-danger">
+        <p role="alert" className="text-label text-danger">
           卓は{TABLES_PER_LAYOUT_MAX}卓までです。列と段を減らしてください。
         </p>
       ) : (
-        <p role="status" className="text-label text-text-secondary">
+        <p role="status" className="text-body text-text-secondary">
           {seatSummary(baseTables, attendingPeople)}
         </p>
       )}
@@ -642,12 +642,12 @@ function LayoutPanel({
         onMove={(key, x, y) => patchTable(key, { x: clamp(x, X_RANGE), y: clamp(y, Y_RANGE) })}
       />
       {editable && (
-        <p className="text-caption text-text-muted">
+        <p className="text-label text-text-muted">
           卓を押して選ぶと、下で名前や座れる人を変えられます。指やマウスで動かすこともできます（PCでは矢印キーでも動かせます）。
         </p>
       )}
 
-      <p role="status" className="text-label text-text-secondary">
+      <p role="status" className="text-body text-text-secondary">
         {seatSummary(draft.tables, attendingPeople)}
       </p>
 
@@ -704,7 +704,7 @@ function LayoutPanel({
           <div className="flex flex-wrap items-center gap-2">
             {confirming === 'rules' ? (
               <>
-                <span className="text-label">
+                <span className="text-body">
                   席次のルールで、すべての卓の名前と「座れる人」を振り直します。卓の位置・形・定員は変わりません。よろしいですか？
                 </span>
                 <button
@@ -755,7 +755,7 @@ function LayoutPanel({
           <div className="flex flex-wrap items-center gap-2">
             {confirming === 'delete' ? (
               <>
-                <span className="text-label">
+                <span className="text-body">
                   「{layout.name}」を削除しますか？{offered && '新郎新婦からも見えなくなります。'}
                 </span>
                 <button
@@ -823,7 +823,7 @@ function TableForm({
 
   const checkboxes = (options: SeatingTagOption[]) =>
     options.map((o) => (
-      <label key={o.key} className="flex items-center gap-2 text-label">
+      <label key={o.key} className="flex items-center gap-2 text-body">
         <input
           type="checkbox"
           className="h-4 w-4 accent-primary"
@@ -836,7 +836,7 @@ function TableForm({
 
   return (
     <div className="rounded-card border border-border-mid p-3">
-      <h3 className="mb-2 text-label font-bold text-text-primary">卓の設定：{table.name}</h3>
+      <h3 className="mb-2 text-body font-bold text-text-primary">卓の設定：{table.name}</h3>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div>
           <label className="field-label" htmlFor="table-name">
@@ -908,7 +908,7 @@ function TableForm({
         <legend className="field-label">座れる人：新郎新婦側</legend>
         <div className="flex flex-wrap gap-x-4 gap-y-2">
           {SIDE_CHOICES.map((c) => (
-            <label key={c.value} className="flex items-center gap-2 text-label">
+            <label key={c.value} className="flex items-center gap-2 text-body">
               <input
                 type="radio"
                 name="table-side"

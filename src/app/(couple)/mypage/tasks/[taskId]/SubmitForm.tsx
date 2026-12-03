@@ -222,7 +222,7 @@ export function SubmitForm({
             onChange={(event) => setText(event.target.value)}
             aria-invalid={fieldErrors.textValue ? true : undefined}
           />
-          <p className="mt-1 text-right text-caption text-text-muted">
+          <p className="mt-1 text-right text-label text-text-muted">
             {text.length} / {INPUT_LIMITS.answerText}
           </p>
           <FieldError message={fieldErrors.textValue} />
@@ -304,7 +304,7 @@ export function SubmitForm({
             >
               ファイルを選ぶ
             </label>
-            <span className="text-label text-text-secondary" aria-live="polite">
+            <span className="text-body text-text-secondary" aria-live="polite">
               {file ? (
                 <>
                   {file.name}（{formatFileSize(file.size)}）
@@ -322,15 +322,15 @@ export function SubmitForm({
             </span>
           </div>
           {!file && savedFileName && !pendingFileName && (
-            <p className="mt-1 text-caption text-text-muted">
+            <p className="mt-1 text-label text-text-muted">
               現在の添付: {savedFileName}（選び直さなければこのまま提出されます）
             </p>
           )}
           {!file && savedFileName && pendingFileName && (
-            <p className="mt-1 text-caption text-text-muted">現在保存済みの添付: {savedFileName}</p>
+            <p className="mt-1 text-label text-text-muted">現在保存済みの添付: {savedFileName}</p>
           )}
           {allowedFileTypes.includes('csv') && (
-            <p className="mt-1 text-caption text-text-muted">CSVは UTF-8 で保存してください。</p>
+            <p className="mt-1 text-label text-text-muted">CSVは UTF-8 で保存してください。</p>
           )}
           <FieldError message={fieldErrors.file ?? fieldErrors.fileId} />
         </div>

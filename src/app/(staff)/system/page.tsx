@@ -136,7 +136,7 @@ function SystemView(props: {
 
       <section>
         <h2 className="section-head">自動処理の実行結果</h2>
-        <p className="mt-1 text-caption text-text-muted">
+        <p className="mt-1 text-label text-text-muted">
           毎日の集計や通知の送信など、自動で動く処理が最後に動いた時刻と結果です。
           失敗が続く場合は開発担当に連絡してください。
         </p>
@@ -232,7 +232,7 @@ function SystemView(props: {
 function Summary({ label, value }: { label: string; value: number | null }) {
   return (
     <div className="card">
-      <p className="text-caption text-text-muted">{label}</p>
+      <p className="text-label text-text-muted">{label}</p>
       <p className="mt-1 text-title font-bold text-text-primary">
         {value ?? '取得できませんでした'}
       </p>
