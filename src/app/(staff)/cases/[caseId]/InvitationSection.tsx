@@ -176,7 +176,7 @@ export function InvitationSection({ caseId, readOnly }: { caseId: string; readOn
 
       {invitations !== null && invitations.length > 0 && (
         <div className="table-wrap">
-          <table className="table">
+          <table className="table table-stack">
             <thead>
               <tr>
                 <th scope="col">対象</th>
@@ -192,15 +192,23 @@ export function InvitationSection({ caseId, readOnly }: { caseId: string; readOn
               {invitations.map((invitation) => (
                 <tr key={invitation.id}>
                   <td>{PARTNER_ROLE_LABEL[invitation.targetPartnerRole]}</td>
-                  <td>{formatDateTime(invitation.createdAt)}</td>
-                  <td>{CONTACT_CHANNEL_LABEL[invitation.channel]}</td>
-                  <td>
+                  <td data-label="発行日時" className="stack-full order-1">
+                    {formatDateTime(invitation.createdAt)}
+                  </td>
+                  <td data-label="送付チャネル" className="stack-full order-1">
+                    {CONTACT_CHANNEL_LABEL[invitation.channel]}
+                  </td>
+                  <td className="stack-end">
                     <InvitationStateBadge state={invitation.state} />
                   </td>
-                  <td>{formatDateTime(invitation.expiresAt)}</td>
-                  <td>{formatDateTime(invitation.lastSentAt)}</td>
+                  <td data-label="有効期限" className="stack-full order-1">
+                    {formatDateTime(invitation.expiresAt)}
+                  </td>
+                  <td data-label="最終送信日時" className="stack-full order-1">
+                    {formatDateTime(invitation.lastSentAt)}
+                  </td>
                   {!readOnly && (
-                    <td>
+                    <td className="stack-full order-2">
                       {invitation.state === 'used' ? (
                         // initial_registration は max_uses=1（6-3-6）。
                         // 登録済みの相手に新しいトークンを配ると二重登録の入口になるため操作を出さない。

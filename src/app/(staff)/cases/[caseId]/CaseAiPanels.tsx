@@ -162,7 +162,7 @@ export function CaseAiPanels(props: Props) {
         </p>
         {props.rescheduleShifts.length > 0 && (
           <div className="table-wrap mt-3">
-            <table className="table">
+            <table className="table table-stack">
               <thead>
                 <tr>
                   <th scope="col">やること</th>
@@ -173,9 +173,11 @@ export function CaseAiPanels(props: Props) {
               <tbody>
                 {props.rescheduleShifts.map((s) => (
                   <tr key={s.id}>
-                    <td>{s.title}</td>
-                    <td>{s.from}</td>
-                    <td>{s.to}</td>
+                    <td className="stack-full">{s.title}</td>
+                    <td data-label="現在の期限">{s.from}</td>
+                    <td data-label="案" className="stack-end">
+                      {s.to}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -254,7 +256,7 @@ export function CaseAiPanels(props: Props) {
           </p>
         ) : (
           <div className="table-wrap mt-2">
-            <table className="table">
+            <table className="table table-stack">
               <thead>
                 <tr>
                   <th scope="col">やることの名前（案）</th>
@@ -266,10 +268,10 @@ export function CaseAiPanels(props: Props) {
               <tbody>
                 {templateOut.templates.map((t) => (
                   <tr key={t.name}>
-                    <td>{t.name}</td>
-                    <td>{t.description}</td>
-                    <td>挙式{t.due_offset_days}日前</td>
-                    <td>
+                    <td className="stack-full">{t.name}</td>
+                    <td className="stack-full">{t.description}</td>
+                    <td data-label="期限の目安">挙式{t.due_offset_days}日前</td>
+                    <td className="stack-end">
                       {props.canRegisterTemplate ? (
                         <a className="btn-ghost" href="/templates/new">
                           テンプレート登録へ

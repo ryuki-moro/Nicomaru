@@ -215,7 +215,9 @@ export function TaskSection({ caseId, tasks, hasPlanType, readOnly }: Props) {
 
       {tasks.length > 0 && (
         <div className="table-wrap">
-          <table className="table">
+          {/* スマホ幅では1件ずつのカードに組み替え、状態と操作を画面の外に出さない（.table-stack）。
+              カードでは「期限・状態」を名前のすぐ下に出すため order で並べ替える（表では効かない） */}
+          <table className="table table-stack">
             <thead>
               <tr>
                 <th scope="col">やることの名前</th>
@@ -229,7 +231,7 @@ export function TaskSection({ caseId, tasks, hasPlanType, readOnly }: Props) {
             <tbody>
               {tasks.map((task) => (
                 <tr key={task.id}>
-                  <td>
+                  <td className="stack-full">
                     {task.title}
                     {task.aiLabels.length > 0 && (
                       // 7-1「AIが生成した文面・分類であることを画面上に明示する」。
@@ -247,9 +249,13 @@ export function TaskSection({ caseId, tasks, hasPlanType, readOnly }: Props) {
                       </span>
                     )}
                   </td>
-                  <td>{SUBMISSION_FORMAT_LABEL[task.submissionFormat]}</td>
-                  <td>{IMPORTANCE_LABEL[task.importance]}</td>
-                  <td>
+                  <td data-label="提出形式" className="order-2">
+                    {SUBMISSION_FORMAT_LABEL[task.submissionFormat]}
+                  </td>
+                  <td data-label="重要度" className="stack-end order-2">
+                    {IMPORTANCE_LABEL[task.importance]}
+                  </td>
+                  <td data-label="期限" className="order-1">
                     {editingId === task.id ? (
                       <input
                         type="date"
@@ -262,11 +268,11 @@ export function TaskSection({ caseId, tasks, hasPlanType, readOnly }: Props) {
                       formatDate(task.dueDate)
                     )}
                   </td>
-                  <td>
+                  <td className="stack-end order-1">
                     <TaskStatusBadge status={task.status} />
                   </td>
                   {!readOnly && (
-                    <td>
+                    <td className="stack-full order-3">
                       <div className="flex flex-wrap gap-2">
                         {editingId === task.id ? (
                           <>

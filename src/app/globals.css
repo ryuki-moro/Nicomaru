@@ -154,6 +154,48 @@
     @apply border-b border-border-light px-3 py-3 align-middle;
   }
 
+  /* スマホ幅（640px 未満）では、表を1行＝1枚のカードに組み替える（docs/ui-review/info-load 高-2）。
+     横スクロールの表だと右側の列（状態・操作）が画面の外に出て見えず、狭い列で語が途中で割れる。
+     使い方: <table class="table table-stack">。カードの中は2列で、セルの左から順に詰める。
+       - data-label="期限" … 値の前に項目名を出す（見出し行はスマホでは隠すため）
+       - .stack-full        … 1行を占める（名前・説明・操作）
+       - .stack-end         … 右の列で右寄せにする（状態バッジなど） */
+  @media (width < 40rem) {
+    .table-stack {
+      min-width: 0;
+    }
+    .table-stack thead {
+      @apply sr-only;
+    }
+    .table-stack tbody {
+      display: block;
+    }
+    .table-stack tr {
+      @apply grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 border-b border-border-light px-4 py-3;
+    }
+    .table-stack tr:last-child {
+      border-bottom: 0;
+    }
+    .table-stack td {
+      @apply block min-w-0 border-0 p-0;
+    }
+    /* カードの見出しにあたる1つ目のセル（やることの名前など）は太字にして、値の行と見分ける */
+    .table-stack td:first-child {
+      @apply font-bold;
+    }
+    .table-stack td[data-label]::before {
+      content: attr(data-label) '：';
+      @apply text-label text-text-secondary;
+    }
+    .table-stack td.stack-full {
+      grid-column: 1 / -1;
+    }
+    .table-stack td.stack-end {
+      justify-self: end;
+      text-align: right;
+    }
+  }
+
   /* 表の行から詳細を開くリンク。セルごとに枠付きボタンを並べると表がボタンで埋まり、
      どれを押しても同じ画面へ行くのに選ばせてしまう。行の名前にあたる1か所だけを
      下線つきのリンクにし、押せることは色・太字・下線で示す。タップ領域は 44px を確保する */
