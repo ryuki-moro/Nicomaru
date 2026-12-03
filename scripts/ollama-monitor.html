@@ -1,0 +1,523 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>LLM 動作モニター</title>
+    <style>
+      :root {
+        --bg: #0f1115;
+        --panel: #171a21;
+        --line: #262a33;
+        --text: #e6e8ec;
+        --muted: #8b93a3;
+        --ok: #3ccf7a;
+        --warn: #f0b429;
+        --bad: #f05252;
+        --accent: #6aa8ff;
+        font-family: 'Segoe UI', 'Yu Gothic UI', 'Meiryo', system-ui, sans-serif;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font-size: 15px;
+        line-height: 1.5;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        padding: 14px 24px;
+        border-bottom: 1px solid var(--line);
+      }
+      header h1 {
+        font-size: 18px;
+        margin: 0;
+        font-weight: 600;
+      }
+      .lamp {
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        background: var(--muted);
+        flex: none;
+      }
+      .lamp.ok {
+        background: var(--ok);
+        box-shadow: 0 0 10px var(--ok);
+      }
+      .lamp.bad {
+        background: var(--bad);
+        box-shadow: 0 0 10px var(--bad);
+      }
+      .lamp.busy {
+        background: var(--warn);
+        box-shadow: 0 0 12px var(--warn);
+        animation: pulse 1s infinite;
+      }
+      @keyframes pulse {
+        50% {
+          opacity: 0.35;
+        }
+      }
+      .headline {
+        font-size: 16px;
+        font-weight: 600;
+      }
+      .sub {
+        color: var(--muted);
+        font-size: 13px;
+      }
+      .spacer {
+        flex: 1;
+      }
+      main {
+        display: grid;
+        grid-template-columns: 360px 1fr;
+        gap: 16px;
+        padding: 16px 24px;
+      }
+      section {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 14px 16px;
+      }
+      section h2 {
+        font-size: 13px;
+        color: var(--muted);
+        font-weight: 600;
+        margin: 0 0 10px;
+        letter-spacing: 0.04em;
+      }
+      .col {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        min-width: 0;
+      }
+      .kv {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 4px 12px;
+        font-size: 14px;
+      }
+      .kv dt {
+        color: var(--muted);
+      }
+      .kv dd {
+        margin: 0;
+        font-variant-numeric: tabular-nums;
+        overflow-wrap: anywhere;
+      }
+      .bar {
+        height: 8px;
+        background: var(--line);
+        border-radius: 4px;
+        overflow: hidden;
+        margin-top: 4px;
+      }
+      .bar > i {
+        display: block;
+        height: 100%;
+        background: var(--accent);
+        transition: width 0.4s;
+      }
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 10px;
+      }
+      .stat b {
+        display: block;
+        font-size: 24px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+      .stat span {
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .now {
+        min-height: 120px;
+      }
+      .now .idle {
+        color: var(--muted);
+      }
+      .running {
+        border-left: 3px solid var(--warn);
+        padding-left: 12px;
+        margin-bottom: 10px;
+      }
+      .running .elapsed {
+        font-size: 32px;
+        font-weight: 600;
+        color: var(--warn);
+        font-variant-numeric: tabular-nums;
+      }
+      .log {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      details {
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 8px 12px;
+        background: #13161c;
+      }
+      details[open] {
+        background: #151923;
+      }
+      summary {
+        cursor: pointer;
+        display: flex;
+        gap: 12px;
+        align-items: baseline;
+        flex-wrap: wrap;
+        list-style: none;
+      }
+      summary::-webkit-details-marker {
+        display: none;
+      }
+      .tag {
+        font-size: 12px;
+        padding: 1px 8px;
+        border-radius: 10px;
+        border: 1px solid currentColor;
+      }
+      .tag.ok {
+        color: var(--ok);
+      }
+      .tag.failed {
+        color: var(--bad);
+      }
+      .num {
+        font-variant-numeric: tabular-nums;
+      }
+      .muted {
+        color: var(--muted);
+      }
+      pre {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        background: #0b0d11;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        padding: 8px 10px;
+        margin: 6px 0 0;
+        font-size: 13px;
+        max-height: 260px;
+        overflow: auto;
+        font-family: 'Cascadia Mono', Consolas, monospace;
+      }
+      .label {
+        font-size: 12px;
+        color: var(--muted);
+        margin-top: 8px;
+      }
+      canvas {
+        width: 100%;
+        height: 70px;
+        display: block;
+      }
+      .flash {
+        animation: flash 1.2s ease-out;
+      }
+      @keyframes flash {
+        from {
+          background: rgba(60, 207, 122, 0.25);
+        }
+      }
+      @media (max-width: 900px) {
+        main {
+          grid-template-columns: 1fr;
+        }
+        .stats {
+          grid-template-columns: repeat(2, 1fr);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div id="lamp" class="lamp" aria-hidden="true"></div>
+      <div>
+        <div class="headline" id="headline">接続しています…</div>
+        <div class="sub" id="subline"></div>
+      </div>
+      <div class="spacer"></div>
+      <div class="sub" id="conn">モニター: 接続待ち</div>
+    </header>
+    <main>
+      <div class="col">
+        <section>
+          <h2>OLLAMA</h2>
+          <dl class="kv">
+            <dt>接続先</dt>
+            <dd id="upstream">-</dd>
+            <dt>状態</dt>
+            <dd id="reach">-</dd>
+            <dt>応答</dt>
+            <dd id="latency">-</dd>
+            <dt>版</dt>
+            <dd id="version">-</dd>
+            <dt>使う予定</dt>
+            <dd id="expected">-</dd>
+          </dl>
+        </section>
+        <section>
+          <h2>メモリに載っているモデル</h2>
+          <div id="loaded" class="muted">なし</div>
+        </section>
+        <section id="gpuBox" hidden>
+          <h2>GPU（このPC）</h2>
+          <div id="gpuName" class="sub"></div>
+          <div class="label">使用率 <span id="gpuUtil" class="num"></span></div>
+          <canvas id="gpuChart" width="640" height="140"></canvas>
+          <div class="label">VRAM <span id="gpuMem" class="num"></span></div>
+          <div class="bar"><i id="gpuMemBar" style="width: 0"></i></div>
+        </section>
+      </div>
+      <div class="col">
+        <section>
+          <div class="stats">
+            <div class="stat"><b id="sReq">0</b><span>依頼</span></div>
+            <div class="stat"><b id="sOk">0</b><span>成功</span></div>
+            <div class="stat"><b id="sFail">0</b><span>失敗</span></div>
+            <div class="stat"><b id="sAvg">-</b><span>平均所要（秒）</span></div>
+          </div>
+        </section>
+        <section class="now">
+          <h2>いま生成中</h2>
+          <div id="active"><div class="idle">待機中（ワーカーからの依頼を待っています）</div></div>
+        </section>
+        <section>
+          <h2>生成の記録（新しい順）</h2>
+          <div id="log" class="log"><div class="muted">まだありません</div></div>
+        </section>
+      </div>
+    </main>
+    <script>
+      const $ = (id) => document.getElementById(id);
+      let state = null;
+      const gpuHistory = [];
+
+      const esc = (s) =>
+        String(s ?? '').replace(
+          /[&<>"']/g,
+          (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+        );
+      const sec = (ms) => (ms == null ? '-' : (ms / 1000).toFixed(1));
+      const gb = (bytes) => (bytes == null ? '-' : (bytes / 1024 ** 3).toFixed(1) + ' GB');
+      const time = (t) => new Date(t).toLocaleTimeString('ja-JP');
+      function pretty(text) {
+        try {
+          return JSON.stringify(JSON.parse(text), null, 2);
+        } catch {
+          return text;
+        }
+      }
+
+      function renderHeader() {
+        const lamp = $('lamp');
+        const o = state.ollama;
+        if (state.active.length) {
+          lamp.className = 'lamp busy';
+          $('headline').textContent = `生成中（${state.active.map((r) => r.model).join(', ')}）`;
+        } else if (o.reachable === true) {
+          lamp.className = 'lamp ok';
+          $('headline').textContent = !state.loaded
+            ? '待機中・つながっています'
+            : state.loaded.length
+              ? `待機中・${state.loaded.map((m) => m.name).join(', ')} を保持`
+              : '待機中・モデルは未読み込み';
+        } else if (o.reachable === false) {
+          lamp.className = 'lamp bad';
+          $('headline').textContent = 'Ollama に届きません';
+        } else {
+          lamp.className = 'lamp';
+          $('headline').textContent = '確認中…';
+        }
+        const last = state.history[0];
+        $('subline').textContent = last
+          ? `最後の生成: ${time(last.endedAt)}（${sec(last.totalMs)} 秒・${last.status === 'ok' ? '成功' : '失敗'}）`
+          : 'まだ生成していません';
+      }
+
+      function renderOllama() {
+        const o = state.ollama;
+        $('upstream').textContent = state.upstream;
+        $('reach').innerHTML =
+          o.reachable === true
+            ? '<span style="color:var(--ok)">つながっています</span>'
+            : o.reachable === false
+              ? `<span style="color:var(--bad)">届きません</span> <span class="muted">${esc(o.error)}</span>`
+              : '確認中';
+        $('latency').textContent =
+          o.latencyMs == null
+            ? '-'
+            : `${o.latencyMs} ms（${o.checkedAt ? time(o.checkedAt) : '-'} 確認）`;
+        $('version').textContent = o.version ?? '-';
+        $('expected').textContent = state.expectedModel ?? '-';
+        $('loaded').innerHTML = !state.loaded
+          ? '<span class="muted">この接続先（ai-agent-lab の窓口経由）では見られません。動いているかは右の「いま生成中」と記録で確かめてください</span>'
+          : state.loaded.length
+            ? state.loaded
+                .map((m) => {
+                  const left = m.expiresAt
+                    ? Math.max(0, Math.round((new Date(m.expiresAt) - Date.now()) / 60000))
+                    : null;
+                  const gpuShare = m.size ? Math.round(((m.sizeVram ?? 0) / m.size) * 100) : null;
+                  return `<dl class="kv"><dt>モデル</dt><dd><b>${esc(m.name)}</b></dd>
+      <dt>規模</dt><dd>${esc(m.parameterSize ?? '-')} ${esc(m.quantization ?? '')}</dd>
+      <dt>VRAM</dt><dd>${gb(m.sizeVram)} / ${gb(m.size)}${gpuShare != null ? `（GPU に ${gpuShare}%）` : ''}</dd>
+      ${m.contextLength ? `<dt>文脈長</dt><dd>${m.contextLength}</dd>` : ''}
+      <dt>保持</dt><dd>${left == null ? '-' : `あと約 ${left} 分`}</dd></dl>`;
+                })
+                .join('<hr style="border-color:var(--line)">')
+            : '<span class="muted">なし（次の依頼で読み込むため、最初は時間がかかります）</span>';
+        const g = state.gpu;
+        $('gpuBox').hidden = !g;
+        if (g) {
+          $('gpuName').textContent = g.name;
+          $('gpuUtil').textContent = `${g.util}%`;
+          $('gpuMem').textContent =
+            `${(g.usedMb / 1024).toFixed(1)} / ${(g.totalMb / 1024).toFixed(1)} GB`;
+          $('gpuMemBar').style.width = `${(g.usedMb / g.totalMb) * 100}%`;
+        }
+      }
+
+      function drawGpu() {
+        const c = $('gpuChart');
+        const ctx = c.getContext('2d');
+        ctx.clearRect(0, 0, c.width, c.height);
+        if (gpuHistory.length < 2) return;
+        const step = c.width / 59;
+        ctx.beginPath();
+        gpuHistory.forEach((v, i) => {
+          const x = c.width - (gpuHistory.length - 1 - i) * step;
+          const y = c.height - (v / 100) * (c.height - 4) - 2;
+          i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+        });
+        ctx.strokeStyle = '#6aa8ff';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      }
+
+      function renderStats() {
+        const t = state.totals;
+        $('sReq').textContent = t.requests;
+        $('sOk').textContent = t.ok;
+        $('sFail').textContent = t.failed;
+        $('sAvg').textContent = t.ok ? (t.totalMs / t.ok / 1000).toFixed(1) : '-';
+      }
+
+      function renderActive() {
+        $('active').innerHTML = state.active.length
+          ? state.active
+              .map(
+                (r) => `
+    <div class="running">
+      <div class="elapsed" data-start="${r.startedAt}">0.0 秒</div>
+      <div><b>${esc(r.model)}</b> <span class="muted">#${r.id} ・ ${time(r.startedAt)} 開始 ・ 入力 ${r.promptChars} 文字${r.structured ? ' ・ JSON 形式指定' : ''}</span></div>
+      ${r.input ? `<div class="label">入力</div><pre>${esc(r.input)}</pre>` : ''}
+    </div>`,
+              )
+              .join('')
+          : '<div class="idle">待機中（ワーカーからの依頼を待っています）</div>';
+      }
+
+      function renderLog(flashId) {
+        // 開いている記録は、更新後も開いたままにする
+        const open = new Set(
+          [...document.querySelectorAll('#log details[open]')].map((d) => Number(d.dataset.id)),
+        );
+        $('log').innerHTML = state.history.length
+          ? state.history
+              .map(
+                (r) => `
+    <details data-id="${r.id}" class="${r.id === flashId ? 'flash' : ''}"${open.has(r.id) ? ' open' : ''}>
+      <summary>
+        <span class="tag ${r.status}">${r.status === 'ok' ? '成功' : '失敗'}</span>
+        <b>#${r.id}</b>
+        <span>${time(r.startedAt)}</span>
+        <span>${esc(r.model)}</span>
+        <span class="num">${sec(r.totalMs)} 秒</span>
+        ${r.outputTokens != null ? `<span class="num muted">${r.promptTokens ?? '-'} → ${r.outputTokens} トークン</span>` : ''}
+        ${r.tokensPerSec != null ? `<span class="num muted">${r.tokensPerSec.toFixed(1)} tok/s</span>` : ''}
+        ${r.loadMs > 500 ? `<span class="num" style="color:var(--warn)">読み込み ${sec(r.loadMs)} 秒</span>` : ''}
+      </summary>
+      ${r.error ? `<div class="label">エラー</div><pre style="color:var(--bad)">${esc(r.error)}</pre>` : ''}
+      <dl class="kv" style="margin-top:8px">
+        <dt>内訳</dt><dd class="num">読み込み ${sec(r.loadMs)} 秒 ／ 入力の読み取り ${sec(r.promptMs)} 秒 ／ 生成 ${sec(r.evalMs)} 秒</dd>
+      </dl>
+      ${r.input ? `<div class="label">入力</div><pre>${esc(r.input)}</pre>` : ''}
+      ${r.output ? `<div class="label">出力</div><pre>${esc(pretty(r.output))}</pre>` : ''}
+      ${r.instruction ? `<div class="label">指示（先頭）</div><pre>${esc(r.instruction)}</pre>` : ''}
+    </details>`,
+              )
+              .join('')
+          : '<div class="muted">まだありません</div>';
+      }
+
+      function renderAll(flashId) {
+        renderHeader();
+        renderOllama();
+        renderStats();
+        renderActive();
+        renderLog(flashId);
+      }
+
+      setInterval(() => {
+        for (const el of document.querySelectorAll('.elapsed'))
+          el.textContent = `${((Date.now() - Number(el.dataset.start)) / 1000).toFixed(1)} 秒`;
+      }, 100);
+
+      function connect() {
+        const es = new EventSource('/events');
+        es.onopen = () => {
+          $('conn').textContent = 'モニター: 接続中';
+        };
+        es.onerror = () => {
+          $('conn').textContent = 'モニター: 切断（再接続します）';
+        };
+        es.addEventListener('snapshot', (e) => {
+          state = JSON.parse(e.data);
+          renderAll();
+        });
+        es.addEventListener('status', (e) => {
+          Object.assign(state, JSON.parse(e.data));
+          if (state.gpu) {
+            gpuHistory.push(state.gpu.util);
+            if (gpuHistory.length > 60) gpuHistory.shift();
+            drawGpu();
+          }
+          renderHeader();
+          renderOllama();
+        });
+        es.addEventListener('start', (e) => {
+          const r = JSON.parse(e.data);
+          state.active.push(r);
+          state.totals.requests++;
+          renderHeader();
+          renderStats();
+          renderActive();
+        });
+        es.addEventListener('end', (e) => {
+          const { record, totals } = JSON.parse(e.data);
+          state.active = state.active.filter((r) => r.id !== record.id);
+          state.history.unshift(record);
+          state.history.length = Math.min(state.history.length, 50);
+          state.totals = totals;
+          renderAll(record.id);
+        });
+      }
+      connect();
+    </script>
+  </body>
+</html>

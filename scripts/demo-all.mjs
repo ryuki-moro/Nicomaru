@@ -26,6 +26,7 @@ const ROLE_HOST = {
 
 const DOCS = 'docs/発表/AIデモ';
 const PID_FILE = '.wrangler/demo-all.pid';
+const MONITOR_URL = 'http://127.0.0.1:3107/';
 const OPEN = process.argv.includes('--open');
 const workerArgs = process.argv.slice(2).filter((arg) => arg !== '--open');
 const state = {
@@ -109,13 +110,33 @@ async function warmUp() {
   sessions.couple = await demoSignIn('couple');
   const planner = cookieHeader(sessions.planner);
   const couple = cookieHeader(sessions.couple);
+  // 一覧・案件詳細・下のタブも含め、デモで押しうる画面はすべて温める（未コンパイルの画面は初回に2〜12秒かかった）
+  const pages = {
+    planner: [
+      '/dashboard',
+      '/cases',
+      `/cases/${caseId}`,
+      `/cases/${caseId}/sheet`,
+      `/cases/${caseId}/follow`,
+      `/cases/${caseId}/archive`,
+      scenes.meeting,
+      '/submissions',
+      scenes.guests,
+      scenes.bgm,
+    ],
+    couple: [
+      '/mypage',
+      '/mypage/tasks',
+      scenes.guestsCouple,
+      '/mypage/guests',
+      '/mypage/timeline',
+      '/mypage/case',
+      '/mypage/account',
+      '/mypage/notifications',
+    ].filter(Boolean),
+  };
+  // 押したときに初めて呼ばれるAPI（画面を開くだけでは呼ばれない）
   for (const path of [
-    scenes.meeting,
-    scenes.guests,
-    scenes.bgm,
-    '/dashboard',
-    '/cases',
-    '/submissions',
     '/api/ai/status',
     '/api/ai/jobs',
     '/api/ai/jobs/00000000-0000-4000-8000-000000000000',
@@ -124,7 +145,42 @@ async function warmUp() {
     `/api/cases/${caseId}/tasks`,
   ])
     await visit(planner, path);
-  for (const path of ['/mypage', '/mypage/tasks', '/mypage/guests']) await visit(couple, path);
+  // 画面は実際のブラウザで開く。サーバーへの取得だけでは、画面のJSと画面が裏で呼ぶAPIが温まらず、
+  // 案件詳細の招待状API（約8秒）のコンパイル待ちに次の画面が待たされた
+  if (await warmInBrowser(pages)) return;
+  for (const path of pages.planner) await visit(planner, path);
+  for (const path of pages.couple) await visit(couple, path);
+}
+
+/** Playwright のヘッドレスブラウザで各画面を開き、読み込みが落ち着くまで待つ。使えなければ false */
+async function warmInBrowser(pages) {
+  let browser;
+  try {
+    const { chromium } = await import('playwright');
+    browser = await chromium.launch();
+    for (const [role, paths] of Object.entries(pages)) {
+      const context = await browser.newContext();
+      // 画面が裏で呼ぶAPIにもログインが付くよう、ヘッダーではなくCookieとして渡す
+      await context.addCookies(
+        sessions[role].map((c) => {
+          const [pair] = c.split(';');
+          const i = pair.indexOf('=');
+          return { name: pair.slice(0, i), value: pair.slice(i + 1), url: APP };
+        }),
+      );
+      const page = await context.newPage();
+      for (const path of paths) {
+        await page.goto(`${APP}${path}`, { timeout: 120_000 }).catch(() => undefined);
+        await page.waitForLoadState('networkidle', { timeout: 30_000 }).catch(() => undefined);
+      }
+    }
+    return true;
+  } catch (error) {
+    log(`ブラウザでの準備を省きました（${error.message.split('\n')[0]}）`);
+    return false;
+  } finally {
+    await browser?.close().catch(() => undefined);
+  }
 }
 
 async function bootApp() {
@@ -291,6 +347,13 @@ async function handleHome(req, res, url) {
       JSON.stringify(parseScript(await readFile(`${DOCS}/発表台本.md`, 'utf8'))),
       'application/json',
     );
+  if (req.method === 'GET' && url.pathname === '/__demo/memo')
+    return send(
+      res,
+      200,
+      await readFile(`${DOCS}/打ち合わせメモ.txt`, 'utf8'),
+      'text/plain; charset=utf-8',
+    );
   if (req.method === 'GET' && url.pathname.startsWith('/__demo/slide/')) {
     let name = '';
     try {
@@ -370,7 +433,12 @@ function shutdown() {
 
 /** 発表者の画面を、ふだんのブラウザと分けた Edge のアプリ表示で開く（ブックマークや拡張・ログインを映さない） */
 function openPresenter() {
-  const url = `http://${HOME}/`;
+  openEdgeApp(`http://${HOME}/`, ['--start-maximized']);
+  // LLMの動きを見る画面（scripts/ollama-monitor.mjs）。AIにつながったときだけ開く
+  if (state.ai === 'ready') openEdgeApp(MONITOR_URL, ['--window-size=1280,860']);
+}
+
+function openEdgeApp(url, flags) {
   if (process.platform !== 'win32') return log(`ブラウザで ${url} を開いてください`);
   const profile = join(process.env.LOCALAPPDATA ?? tmpdir(), 'nicomaru-demo-edge');
   spawn(
@@ -382,7 +450,7 @@ function openPresenter() {
       'msedge',
       `--app=${url}`,
       `--user-data-dir=${profile}`,
-      '--start-maximized',
+      ...flags,
       '--no-first-run',
       '--no-default-browser-check',
     ],
@@ -439,6 +507,7 @@ console.log(`
 ==================================================
  ${state.ai === 'ready' ? '準備完了' : '準備完了（ただしAIはつながっていません。上の [AI] の行を確認）'}
  発表者の画面（Chrome か Edge）: http://${HOME}/
+ LLMの動きを見る画面: ${MONITOR_URL}（生成中・所要時間・読み込み中のモデルが出る）
  ・「投影を開始」で投影用のウィンドウが開く。プロジェクター側へ移してダブルクリックで全画面
  ・投影にはデモの部分だけが映り、右の台本と上のボタンは映らない
  ・やり直し: 画面の「やり直す」か、ここで r と Enter

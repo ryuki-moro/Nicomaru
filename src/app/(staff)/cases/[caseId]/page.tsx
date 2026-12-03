@@ -32,6 +32,7 @@ import {
   type TaskStatus,
 } from '@/lib/constants';
 import { readPii } from '@/lib/crypto';
+import { demoLogin } from '@/lib/d1/mode';
 import { formatDate } from '@/lib/format';
 import { AUTO_GUEST_TAGS, customTagKey } from '@/lib/guest-tags';
 import { seatGuestsFromBook } from '@/lib/seating/guests';
@@ -363,7 +364,14 @@ export default async function CaseDetailPage({
         アーカイブは取り消しに管理者の操作が要るので、admin 系にだけ、いちばん端に離して置く（4-3 K02／K05）。
         アーカイブ済みの案件はどの画面も開けない（D1 側が archived_at IS NULL で絞る）ので、導線ごと出さない。
       */}
-      {!archived && <CaseActions caseId={row.id} isAdmin={isAdmin} chatUnread={chatUnread} />}
+      {!archived && (
+        <CaseActions
+          caseId={row.id}
+          isAdmin={isAdmin}
+          chatUnread={chatUnread}
+          demoMemo={demoLogin()}
+        />
+      )}
 
       {archived && (
         <div className="banner-info">

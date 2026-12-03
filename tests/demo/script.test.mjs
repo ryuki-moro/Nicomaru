@@ -4,7 +4,7 @@ import { test } from 'node:test';
 
 import { parseScript } from '../../scripts/demo-script.mjs';
 
-test('発表台本.md: 発表者の画面が使う節（導入〜締め）と各幕の操作・セリフが読める', async () => {
+test('発表台本.md: 発表者の画面が使う節（導入〜第2幕）と各幕の操作・セリフが読める', async () => {
   const sections = parseScript(await readFile('docs/発表/AIデモ/発表台本.md', 'utf8'));
   for (const key of ['導入', '第1幕', '第2幕', '締め']) assert.ok(sections[key], key);
   for (const key of ['第1幕', '第2幕']) {
