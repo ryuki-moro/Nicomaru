@@ -69,14 +69,14 @@ export default async function FollowLogPage({
       />
 
       <h1 className="section-head">フォロー記録</h1>
-      <p className="mt-1 text-caption text-text-muted">
+      <p className="mt-1 text-label text-text-muted">
         {weddingCase.case_code}
         {coupleName && ` / ${coupleName} さま`} ・ 挙式日 {formatDate(weddingCase.wedding_date)}
       </p>
 
       <section className="card mt-4">
-        <h2 className="text-label font-bold text-text-primary">今回のフォローを記録する</h2>
-        <p className="mb-3 mt-1 text-caption text-text-muted">
+        <h2 className="text-body font-bold text-text-primary">今回のフォローを記録する</h2>
+        <p className="mb-3 mt-1 text-label text-text-muted">
           電話や打ち合わせでのやり取りを残しておくと、次の担当者にも引き継げます。
         </p>
         <FollowForm caseId={caseId} />

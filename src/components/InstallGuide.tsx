@@ -90,15 +90,15 @@ export function InstallGuide() {
           閉じる
         </button>
       </div>
-      <p className="mt-2 text-label text-text-secondary">
+      <p className="mt-2 text-body text-text-secondary">
         ホーム画面に追加すると、次回からBellinkを開きやすくなります。
       </p>
       {kind === 'ios' ? (
         <>
-          <p className="mt-2 text-label text-text-secondary">
+          <p className="mt-2 text-body text-text-secondary">
             Safari の「共有」から「ホーム画面に追加」を選んでください。
           </p>
-          <p className="mt-2 text-label text-text-muted">
+          <p className="mt-2 text-body text-text-muted">
             ホーム画面から開くと、Safari とは別にログインが必要になる場合があります。
           </p>
         </>
@@ -107,7 +107,7 @@ export function InstallGuide() {
           ホーム画面に追加する
         </button>
       ) : (
-        <p className="mt-2 text-label text-text-secondary">
+        <p className="mt-2 text-body text-text-secondary">
           Chrome
           のメニューから「ホーム画面に追加」または「アプリをインストール」を選んでください。表示名は端末によって異なります。
         </p>

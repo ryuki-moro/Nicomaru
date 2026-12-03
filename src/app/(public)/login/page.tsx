@@ -43,7 +43,7 @@ export default async function LoginPage({
     <div className="flex flex-col gap-4">
       <div>
         <h1 className="text-title font-bold text-text-primary">ログイン</h1>
-        <p className="mt-1 text-label text-text-muted">
+        <p className="mt-1 text-body text-text-muted">
           {/* フォーム内の切り替えでは書き換わらないため、方式によらない説明にする */}
           {localD1()
             ? '新郎新婦は確認コード、プランナー・式場管理者・システム管理者はパスワードでログインできます。'

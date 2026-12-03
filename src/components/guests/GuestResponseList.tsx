@@ -19,7 +19,7 @@ export function GuestResponseList({
   editable: boolean;
 }) {
   if (book.responses.length === 0) {
-    return <p className="text-label text-text-muted">まだ回答はありません。</p>;
+    return <p className="text-body text-text-muted">まだ回答はありません。</p>;
   }
   const summary = summarizeGuestResponses(book.responses);
 
@@ -52,7 +52,7 @@ function SummaryItem({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-card bg-field-filled-bg px-3 py-2">
       <dt className="text-caption text-text-muted">{label}</dt>
-      <dd className="text-label font-bold text-text-primary">{value}</dd>
+      <dd className="text-body font-bold text-text-primary">{value}</dd>
     </div>
   );
 }

@@ -271,7 +271,7 @@ export function PlanTypeForm({ mode, initial, templates, save }: Props) {
 
       <fieldset className="space-y-2">
         <legend className="field-label">割当テンプレート（1件以上）</legend>
-        <p className="text-caption text-text-muted">
+        <p className="text-label text-text-muted">
           チェックしたやることが、このプラン種別の案件に一括で割り当てられます。
           逆算日数を空欄にすると、やることテンプレート側の日数がそのまま使われます。
         </p>
@@ -354,11 +354,11 @@ export function PlanTypeForm({ mode, initial, templates, save }: Props) {
       </fieldset>
 
       <div>
-        <label className="flex items-center gap-2 text-label">
+        <label className="flex items-center gap-2 text-body">
           <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
           利用中にする
         </label>
-        <p className="mt-1 text-caption text-text-muted">
+        <p className="mt-1 text-label text-text-muted">
           オフにすると、これから登録する案件で選べなくなります。すでに登録済みの案件はそのままです。
         </p>
       </div>

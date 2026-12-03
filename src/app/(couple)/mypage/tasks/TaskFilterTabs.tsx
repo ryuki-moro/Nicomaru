@@ -35,7 +35,7 @@ export function TaskFilterTabs({
                 aria-current={active ? 'page' : undefined}
                 scroll={false}
                 // 指で押しやすいよう高さ44pxを確保する（.badge の上下余白だけだと24px前後になる）
-                className={`badge min-h-11 gap-1 px-[14px] text-label ${
+                className={`badge min-h-11 gap-1 px-[14px] text-body ${
                   active
                     ? 'bg-primary font-bold text-white'
                     : 'border border-border-light bg-surface text-text-secondary'

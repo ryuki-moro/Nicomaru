@@ -139,7 +139,7 @@ export function TaskProposalPanel({ caseId, initialJob, aiAvailable, lastSeenAt 
       )}
 
       {!job && aiAvailable && (
-        <p className="text-label text-text-muted">
+        <p className="text-body text-text-muted">
           打ち合わせ記録を保存すると、AIがやることの案を作ります。
         </p>
       )}
@@ -160,7 +160,7 @@ export function TaskProposalPanel({ caseId, initialJob, aiAvailable, lastSeenAt 
 
       {(job?.status === 'done' || job?.status === 'confirmed') &&
         (rows.length === 0 ? (
-          <p className="text-label text-text-primary">
+          <p className="text-body text-text-primary">
             やることにあたる内容は見つかりませんでした。
           </p>
         ) : (
@@ -208,7 +208,7 @@ export function TaskProposalPanel({ caseId, initialJob, aiAvailable, lastSeenAt 
 
                 <div className="mt-3">
                   {row.registered ? (
-                    <p className="text-label text-success-text">やることとして登録しました。</p>
+                    <p className="text-body text-success-text">やることとして登録しました。</p>
                   ) : (
                     <button
                       type="button"

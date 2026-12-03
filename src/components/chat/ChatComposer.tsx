@@ -105,10 +105,8 @@ function AttachDialog({
           候補を読み込めませんでした。時間をおいてお試しください。
         </p>
       )}
-      {current === null && <p className="text-caption text-text-muted">読み込み中…</p>}
-      {items?.length === 0 && (
-        <p className="text-caption text-text-muted">該当する項目がありません</p>
-      )}
+      {current === null && <p className="text-body text-text-muted">読み込み中…</p>}
+      {items?.length === 0 && <p className="text-body text-text-muted">該当する項目がありません</p>}
       <ul className="max-h-64 space-y-1 overflow-y-auto">
         {items?.map((item) => {
           const picked = chosen.some((c) => c.type === item.type && c.id === item.id);
@@ -223,7 +221,7 @@ export function ChatComposer({
           {refs.map((item) => (
             <li
               key={`${item.type}:${item.id}`}
-              className="flex items-center gap-1 rounded-badge bg-surface px-3 py-1 text-caption ring-1 ring-inset ring-border-light"
+              className="flex items-center gap-1 rounded-badge bg-surface px-3 py-1 text-label ring-1 ring-inset ring-border-light"
             >
               <span>
                 {TYPE_LABEL[item.type]}: {item.title}
@@ -253,7 +251,7 @@ export function ChatComposer({
         onClose={() => setAttachOpen(false)}
       />
       <div className="mt-1 flex items-center justify-between gap-3">
-        <p id="chat-body-hint" className="min-w-0 flex-1 text-caption text-text-muted">
+        <p id="chat-body-hint" className="min-w-0 flex-1 text-label text-text-muted">
           {text.length} / {INPUT_LIMITS.textArea}字
           <span className="hidden sm:inline"> ・ Ctrl+Enter でも送信できます</span>
         </p>

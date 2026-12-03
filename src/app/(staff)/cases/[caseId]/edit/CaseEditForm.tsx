@@ -192,7 +192,7 @@ export function CaseEditForm({ caseId, caseCode, initial, plans, planners }: Pro
         <div className="card space-y-3">
           <div>
             <span className="field-label">案件番号</span>
-            <p className="text-label">{caseCode}（変更できません）</p>
+            <p className="text-body">{caseCode}（変更できません）</p>
           </div>
 
           <div>
@@ -400,19 +400,19 @@ export function CaseEditForm({ caseId, caseCode, initial, plans, planners }: Pro
             <h2 id="case-diff-title" className="section-head">
               変更内容の確認
             </h2>
-            <p className="text-label text-text-secondary">
+            <p className="text-body text-text-secondary">
               挙式日{preview.planChanged ? '・プラン種別' : ''}
               の変更にともない、やることの内容が次のように変わります。
             </p>
 
             <section>
-              <h3 className="text-label font-medium">
+              <h3 className="text-body font-medium">
                 期限が変わるやること（{preview.dueChanges.length}件）
               </h3>
               {preview.dueChanges.length === 0 ? (
-                <p className="text-caption text-text-muted">ありません。</p>
+                <p className="text-label text-text-muted">ありません。</p>
               ) : (
-                <ul className="text-label">
+                <ul className="text-body">
                   {preview.dueChanges.map((change) => (
                     <li
                       key={change.id}
@@ -429,13 +429,13 @@ export function CaseEditForm({ caseId, caseCode, initial, plans, planners }: Pro
             </section>
 
             <section>
-              <h3 className="text-label font-medium">
+              <h3 className="text-body font-medium">
                 追加されるやること（{preview.added.length}件）
               </h3>
               {preview.added.length === 0 ? (
-                <p className="text-caption text-text-muted">ありません。</p>
+                <p className="text-label text-text-muted">ありません。</p>
               ) : (
-                <ul className="text-label">
+                <ul className="text-body">
                   {preview.added.map((task) => (
                     <li
                       key={task.taskTemplateId}
@@ -450,13 +450,13 @@ export function CaseEditForm({ caseId, caseCode, initial, plans, planners }: Pro
             </section>
 
             <section>
-              <h3 className="text-label font-medium">
+              <h3 className="text-body font-medium">
                 対応不要になるやること（{preview.waived.length}件）
               </h3>
               {preview.waived.length === 0 ? (
-                <p className="text-caption text-text-muted">ありません。</p>
+                <p className="text-label text-text-muted">ありません。</p>
               ) : (
-                <ul className="text-label">
+                <ul className="text-body">
                   {preview.waived.map((task) => (
                     <li key={task.id} className="border-b border-border-light py-1">
                       {task.title}
@@ -464,7 +464,7 @@ export function CaseEditForm({ caseId, caseCode, initial, plans, planners }: Pro
                   ))}
                 </ul>
               )}
-              <p className="mt-1 text-caption text-text-muted">
+              <p className="mt-1 text-label text-text-muted">
                 対応不要にしたやることは削除されず、マイページでは「対応不要」と表示されます。
               </p>
             </section>

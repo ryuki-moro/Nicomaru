@@ -56,14 +56,14 @@
        - 表のセルの中で、その行の詳細を開くリンク（.table-link。1行に1つ） */
   .btn-ghost {
     @apply inline-flex min-h-[44px] items-center justify-center rounded-button border
-           border-border-mid bg-surface px-4 py-2 text-label text-text-primary
+           border-border-mid bg-surface px-4 py-2 text-body text-text-primary
            transition-colors hover:bg-field-filled-bg
            disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   /* ---- 入力欄（design_guide 5.3） ---- */
   .field-label {
-    @apply mb-1 block text-caption text-text-muted;
+    @apply mb-1 block text-label text-text-secondary;
   }
 
   .field {
@@ -84,7 +84,7 @@
   }
 
   .field-error {
-    @apply mt-1 text-caption text-danger;
+    @apply mt-1 text-label text-danger;
   }
 
   /* ---- バッジ（design_guide 5.6） ---- */
@@ -122,15 +122,15 @@
 
   /* ---- インフォバナー（design_guide 5.5） ---- */
   .banner-info {
-    @apply flex gap-2 rounded-banner bg-info-bg px-[14px] py-3 text-label text-link;
+    @apply flex gap-2 rounded-banner bg-info-bg px-[14px] py-3 text-body text-link;
   }
 
   .banner-error {
-    @apply flex gap-2 rounded-banner bg-danger-bg px-[14px] py-3 text-label text-danger;
+    @apply flex gap-2 rounded-banner bg-danger-bg px-[14px] py-3 text-body text-danger;
   }
 
   .banner-warning {
-    @apply flex gap-2 rounded-banner bg-warning-bg px-[14px] py-3 text-label text-warning-text;
+    @apply flex gap-2 rounded-banner bg-warning-bg px-[14px] py-3 text-body text-warning-text;
   }
 
   /* ---- セクション見出し ---- */
@@ -148,16 +148,59 @@
     @apply overflow-x-auto rounded-card border border-border-light bg-surface;
   }
 
+  /* 表は毎日長く読むので、本文（text-body 14px）を基準にする。見出し行だけ 13px */
   .table {
-    @apply w-full min-w-[640px] border-collapse text-label;
+    @apply w-full min-w-[640px] border-collapse text-body;
   }
 
   .table th {
-    @apply border-b border-border-light px-3 py-2 text-left text-caption font-normal text-text-muted;
+    @apply border-b border-border-light px-3 py-2 text-left text-label font-normal text-text-secondary;
   }
 
   .table td {
     @apply border-b border-border-light px-3 py-3 align-middle;
+  }
+
+  /* スマホ幅（640px 未満）では、表を1行＝1枚のカードに組み替える（docs/ui-review/info-load 高-2）。
+     横スクロールの表だと右側の列（状態・操作）が画面の外に出て見えず、狭い列で語が途中で割れる。
+     使い方: <table class="table table-stack">。カードの中は2列で、セルの左から順に詰める。
+       - data-label="期限" … 値の前に項目名を出す（見出し行はスマホでは隠すため）
+       - .stack-full        … 1行を占める（名前・説明・操作）
+       - .stack-end         … 右の列で右寄せにする（状態バッジなど） */
+  @media (width < 40rem) {
+    .table-stack {
+      min-width: 0;
+    }
+    .table-stack thead {
+      @apply sr-only;
+    }
+    .table-stack tbody {
+      display: block;
+    }
+    .table-stack tr {
+      @apply grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 border-b border-border-light px-4 py-3;
+    }
+    .table-stack tr:last-child {
+      border-bottom: 0;
+    }
+    .table-stack td {
+      @apply block min-w-0 border-0 p-0;
+    }
+    /* カードの見出しにあたる1つ目のセル（やることの名前など）は太字にして、値の行と見分ける */
+    .table-stack td:first-child {
+      @apply font-bold;
+    }
+    .table-stack td[data-label]::before {
+      content: attr(data-label) '：';
+      @apply text-label text-text-secondary;
+    }
+    .table-stack td.stack-full {
+      grid-column: 1 / -1;
+    }
+    .table-stack td.stack-end {
+      justify-self: end;
+      text-align: right;
+    }
   }
 
   /* 表の行から詳細を開くリンク。セルごとに枠付きボタンを並べると表がボタンで埋まり、

@@ -20,14 +20,14 @@ export function SummaryCard({
 }) {
   const body = (
     <>
-      <p className="text-caption text-text-muted">{label}</p>
+      <p className="text-label text-text-muted">{label}</p>
       <p className="mt-[2px]">
         <span className="text-[28px] font-bold leading-9 text-text-primary">{value}</span>
-        <span className="ml-1 text-label text-text-secondary">{unit}</span>
+        <span className="ml-1 text-body text-text-secondary">{unit}</span>
       </p>
-      {note && <p className="text-caption text-text-muted">{note}</p>}
+      {note && <p className="text-label text-text-muted">{note}</p>}
       {href && linkLabel && (
-        <p className="flex items-center gap-1 text-caption font-bold text-link">
+        <p className="flex items-center gap-1 text-label font-bold text-link">
           {linkLabel}
           <ChevronRight small />
         </p>
@@ -85,7 +85,7 @@ export function NavCard({
       className="card block transition-colors hover:bg-field-filled-bg"
     >
       <p className="text-section font-bold text-text-primary">{title}</p>
-      <p className="mt-1 text-caption text-text-muted">{description}</p>
+      <p className="mt-1 text-label text-text-muted">{description}</p>
     </Link>
   );
 }
