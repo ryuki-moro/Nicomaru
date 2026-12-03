@@ -6,17 +6,23 @@
  * 並べる項目だけを画面が決め、見た目と現在地の示し方はここに寄せる。
  *
  * 起点のきまり（docs/ui-review/p2/back-navigation.md）:
- *   - 起点はそのロールの着地点（landingPathFor）にする。planner・admin はダッシュボード、
- *     system_admin 専用の画面（式場管理・利用者管理）は利用状況から始める
+ *   - 起点はそのロールの着地点（landingPathFor）にする。planner は案件一覧、
+ *     admin・system_admin はダッシュボード
  *   - 最後の項目が現在地。href を渡さず、aria-current="page" で示す
+ *   - 起点と次の項目が同じ画面名なら起点を省き、現在地だけになったら出さない（visibleCrumbs）
  */
+import { visibleCrumbs, type Crumb } from '@/components/layout/breadcrumbItems';
 import Link from 'next/link';
-
-import type { Crumb } from '@/components/layout/breadcrumbItems';
-
 export { DASHBOARD_CRUMB, homeCrumbFor, type Crumb } from '@/components/layout/breadcrumbItems';
-
-export function Breadcrumbs({ items, className }: { items: readonly Crumb[]; className?: string }) {
+export function Breadcrumbs({
+  items: given,
+  className,
+}: {
+  items: readonly Crumb[];
+  className?: string;
+}) {
+  const items = visibleCrumbs(given);
+  if (items.length === 0) return null;
   return (
     <nav aria-label="パンくず" className={className}>
       <ol className="flex flex-wrap items-center gap-1 text-caption text-text-muted">

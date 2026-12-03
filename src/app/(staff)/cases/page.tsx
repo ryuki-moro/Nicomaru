@@ -1,3 +1,4 @@
+import type { listCases } from '@/lib/d1/cases';
 /**
  * K01 案件一覧画面（planner／admin）
  *
@@ -8,30 +9,22 @@
  *   - 既定50件、同着は id を最終タイブレークに用いる
  *   - アーカイブ済み案件の行には「復元する」（機能2-6、admin のみ）
  *
- * 読み取りは 6-5 の原則どおり Server Component から Supabase 直アクセス（RLS適用）で行い、
  * Route Handler は経由しない。
  */
-import Link from 'next/link';
-import { revalidatePath } from 'next/cache';
-import { redirect } from 'next/navigation';
-
+import { UnreadBadge } from '@/components/chat/UnreadBadge';
 import { Breadcrumbs, DASHBOARD_CRUMB } from '@/components/layout/Breadcrumbs';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { RiskBadge, RiskNotCalculated } from '@/components/ui/RiskBadge';
 import { getAppUser, requirePageUser } from '@/lib/auth/session';
 import { CASE_STATUS_LABEL, LIST_PAGE_SIZE } from '@/lib/constants';
-import { RiskBadge, RiskNotCalculated } from '@/components/ui/RiskBadge';
+import { caseProgressLabel } from '@/lib/case-display';
 import { formatDate } from '@/lib/format';
-import {
-  loadCaseList,
-  setCaseArchived,
-  SEARCH_SCAN_LIMIT,
-  type CaseListItem,
-} from '@/lib/services/cases';
 import { resolvePage } from '@/lib/pagination';
-import { createSupabaseServerClient } from '@/lib/supabase/server';
-
+import { SEARCH_SCAN_LIMIT, type CaseListItem } from '@/lib/services/cases';
+import { revalidatePath } from 'next/cache';
+import Link from 'next/link';
+import { redirect } from 'next/navigation';
 export const dynamic = 'force-dynamic';
-
 /**
  * アーカイブ解除（機能2-6）。
  * PATCH /api/cases/{caseId}（archived:false）と同じ RPC を呼ぶ。
@@ -40,31 +33,23 @@ export const dynamic = 'force-dynamic';
  */
 async function restoreCase(formData: FormData) {
   'use server';
-
   const caseId = String(formData.get('caseId') ?? '');
   if (!caseId) return;
-
   const actor = await getAppUser();
-  if (!actor || (actor.role !== 'admin' && actor.role !== 'system_admin'))
-    redirect('/error?code=403');
-
+  // Server Action は layout の判定を通らないため、ここでも admin に限る
+  if (!actor || actor.role !== 'admin') redirect('/error?code=403');
   try {
-    if (process.env.NICOMARU_DB === 'd1-local') {
+    {
       const { localDB } = await import('@/lib/d1/runtime');
       const { patchCase } = await import('@/lib/d1/cases');
       await patchCase(await localDB(), actor, caseId, { archived: false });
-    } else {
-      const supabase = await createSupabaseServerClient();
-      await setCaseArchived(supabase, caseId, false);
     }
   } catch {
     redirect('/cases?scope=archived&error=restore');
   }
-
   revalidatePath('/cases');
   redirect('/cases');
 }
-
 interface Props {
   searchParams: Promise<{
     q?: string;
@@ -74,34 +59,30 @@ interface Props {
     sort?: string;
   }>;
 }
-
 export default async function CaseListPage({ searchParams }: Props) {
-  const user = await requirePageUser('planner', 'admin', 'system_admin');
-
+  const user = await requirePageUser('planner', 'admin');
   const params = await searchParams;
   const canSeeArchived = user.role === 'admin' || user.role === 'system_admin';
+  // 案件登録（K03）は planner／admin のみ。ボタンと空状態の案内をこの判定でそろえる
+  const canCreate = user.role === 'planner' || user.role === 'admin';
   const scope = params.scope === 'archived' && canSeeArchived ? 'archived' : 'active';
   // 4-3 K01: 並び順の既定は挙式日順。リスクスコア順は機能6-2（Phase 2）で追加する。
   const sort = params.sort === 'risk' ? 'risk' : 'wedding_date';
   const keyword = (params.q ?? '').trim();
   const page = resolvePage(params.page);
   const offset = (page - 1) * LIST_PAGE_SIZE;
-
   // 取得・復号・並べ替え・キーワード絞り込みはサービス層に置く。
   // 画面と GET /api/cases に同じ処理が二重にあり、挙動が食い違っていた（#18）。
   let visible: CaseListItem[] = [];
   let hasNext = false;
   let truncated = false;
   let loadError = false;
+  let chatUnread: Record<string, number> = {};
   try {
-    const load =
-      process.env.NICOMARU_DB === 'd1-local'
-        ? async (options: Parameters<typeof loadCaseList>[1]) => {
-            const { localDB } = await import('@/lib/d1/runtime');
-            return (await import('@/lib/d1/cases')).listCases(await localDB(), user, options);
-          }
-        : async (options: Parameters<typeof loadCaseList>[1]) =>
-            loadCaseList(await createSupabaseServerClient(), options);
+    const load = async (options: Parameters<typeof listCases>[2]) => {
+      const { localDB } = await import('@/lib/d1/runtime');
+      return (await import('@/lib/d1/cases')).listCases(await localDB(), user, options);
+    };
     const result = await load({
       scope,
       sort,
@@ -112,10 +93,21 @@ export default async function CaseListPage({ searchParams }: Props) {
     visible = result.items;
     hasNext = result.hasNext;
     truncated = result.truncated;
+    // チャットの未読件数。補助表示なので、取れなくても一覧は出す
+    try {
+      const { localDB } = await import('@/lib/d1/runtime');
+      const { unreadCounts } = await import('@/lib/d1/messages');
+      chatUnread = await unreadCounts(
+        await localDB(),
+        user,
+        visible.map((row) => row.id),
+      );
+    } catch {
+      chatUnread = {};
+    }
   } catch {
     loadError = true;
   }
-
   const linkTo = (next: { scope?: string; page?: number; sort?: string }) => {
     const search = new URLSearchParams();
     if (keyword) search.set('q', keyword);
@@ -128,14 +120,18 @@ export default async function CaseListPage({ searchParams }: Props) {
     const qs = search.toString();
     return qs ? `/cases?${qs}` : '/cases';
   };
-
+  const clearKeywordSearch = new URLSearchParams();
+  if (scope === 'archived') clearKeywordSearch.set('scope', scope);
+  if (sort === 'risk') clearKeywordSearch.set('sort', sort);
+  const clearKeywordQuery = clearKeywordSearch.toString();
+  const clearKeywordHref = clearKeywordQuery ? `/cases?${clearKeywordQuery}` : '/cases';
   return (
     <div className="space-y-4">
       <Breadcrumbs items={[DASHBOARD_CRUMB, { label: '案件一覧' }]} />
 
       <div className="flex items-center justify-between gap-3">
         <h1 className="section-head">案件一覧</h1>
-        {(user.role === 'planner' || user.role === 'admin') && (
+        {canCreate && (
           <Link href="/cases/new" className="btn-primary w-auto whitespace-nowrap px-5 text-center">
             新規案件登録
           </Link>
@@ -154,7 +150,14 @@ export default async function CaseListPage({ searchParams }: Props) {
           <label htmlFor="q" className="field-label">
             検索キーワード（案件番号・カップル名）
           </label>
-          <input id="q" name="q" defaultValue={keyword} className="field" maxLength={100} />
+          <input
+            key={keyword}
+            id="q"
+            name="q"
+            defaultValue={keyword}
+            className="field"
+            maxLength={100}
+          />
         </div>
 
         {canSeeArchived && (
@@ -175,13 +178,18 @@ export default async function CaseListPage({ searchParams }: Props) {
           </label>
           <select id="sort" name="sort" defaultValue={sort} className="field">
             <option value="wedding_date">挙式日順</option>
-            <option value="risk">リスクが高い順</option>
+            <option value="risk">遅れそうな順</option>
           </select>
         </div>
 
         <button type="submit" className="btn-secondary w-auto px-6">
           絞り込む
         </button>
+        {keyword && (
+          <Link href={clearKeywordHref} className="btn-ghost">
+            検索を解除
+          </Link>
+        )}
       </form>
 
       {loadError && (
@@ -191,17 +199,75 @@ export default async function CaseListPage({ searchParams }: Props) {
       )}
 
       {!loadError && visible.length === 0 && (
-        <EmptyState
-          message={
-            keyword
-              ? '条件に合う案件は見つかりませんでした。キーワードを変えてお試しください。'
-              : 'まだ案件がありません。「新規案件登録」から登録できます。'
-          }
-        />
+        <div className="space-y-2">
+          <EmptyState
+            message={
+              keyword
+                ? '条件に合う案件は見つかりませんでした。キーワードを変えてお試しください。'
+                : scope === 'archived'
+                  ? 'アーカイブ済みの案件はありません。'
+                  : canCreate
+                    ? 'まだ案件がありません。上の「新規案件登録」から登録できます。'
+                    : 'まだ案件がありません。案件は各式場のプランナーまたは式場管理者が登録します。'
+            }
+          />
+          {keyword && (
+            <Link href={clearKeywordHref} className="btn-ghost inline-block">
+              検索を解除して一覧に戻る
+            </Link>
+          )}
+        </div>
       )}
 
       {visible.length > 0 && (
-        <div className="table-wrap">
+        /*
+          スマホ（640px未満）では表を横に送らないと進捗と遅れの度合いが見えない（#302）。
+          案件ごとのカードにし、カップル名・挙式日・進捗・遅れの度合いを縦に並べる。
+          PCは従来どおりの表。両方を描画し、画面幅で片方だけを出す。
+        */
+        <ul className="space-y-2 sm:hidden" aria-label="案件一覧">
+          {visible.map((row) => (
+            <li key={row.id} className="card space-y-2">
+              <div>
+                <Link href={`/cases/${row.id}`} className="table-link">
+                  {row.coupleName || '（氏名未登録）'}
+                </Link>
+                <UnreadBadge count={chatUnread[row.id] ?? 0} />
+                <p className="text-caption text-text-muted">
+                  <span className="whitespace-nowrap">{row.caseCode}</span>・{row.planTypeName}・
+                  {CASE_STATUS_LABEL[row.status]}
+                </p>
+              </div>
+              <dl className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1 text-label">
+                <dt className="text-caption text-text-muted">挙式日</dt>
+                <dd>{formatDate(row.weddingDate)}</dd>
+                <dt className="text-caption text-text-muted">やることの進捗</dt>
+                <dd>{caseProgressLabel(row.done, row.total)}</dd>
+                <dt className="text-caption text-text-muted">遅れの度合い</dt>
+                <dd>
+                  {/* カードでは「—」だけだと何もないのか読めないため、未算出を文字で出す */}
+                  {row.risk ? (
+                    <RiskBadge level={row.risk.score_level} reasons={row.risk.reasons ?? []} />
+                  ) : (
+                    <span className="text-text-muted">未算出</span>
+                  )}
+                </dd>
+              </dl>
+              {scope === 'archived' && canSeeArchived && (
+                <form action={restoreCase}>
+                  <input type="hidden" name="caseId" value={row.id} />
+                  <button type="submit" className="btn-ghost">
+                    復元する
+                  </button>
+                </form>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {visible.length > 0 && (
+        <div className="table-wrap hidden sm:block">
           <table className="table">
             <thead>
               <tr>
@@ -209,8 +275,8 @@ export default async function CaseListPage({ searchParams }: Props) {
                 <th scope="col">カップル名</th>
                 <th scope="col">挙式日</th>
                 <th scope="col">プラン種別</th>
-                <th scope="col">宿題進捗</th>
-                <th scope="col">リスク</th>
+                <th scope="col">やることの進捗</th>
+                <th scope="col">遅れの度合い</th>
                 <th scope="col">状態</th>
                 {scope === 'archived' && canSeeArchived && <th scope="col">操作</th>}
               </tr>
@@ -218,27 +284,21 @@ export default async function CaseListPage({ searchParams }: Props) {
             <tbody>
               {visible.map((row) => (
                 <tr key={row.id}>
-                  {/* 案件番号は途中で折り返すと読み違えやすいので1行に保つ（スマホでは表を横に送る） */}
-                  <td className="whitespace-nowrap">
-                    <Link href={`/cases/${row.id}`} className="btn-ghost">
-                      {row.caseCode}
-                    </Link>
-                  </td>
+                  {/* 案件番号は途中で折り返すと読み違えやすいので1行に保つ */}
+                  <td className="whitespace-nowrap">{row.caseCode}</td>
+                  {/* 案件詳細を開くリンクは行に1つ（カップル名）。案件番号と2つ並べない */}
                   <td>
-                    <Link href={`/cases/${row.id}`} className="btn-ghost">
+                    <Link href={`/cases/${row.id}`} className="table-link">
                       {row.coupleName || '（氏名未登録）'}
                     </Link>
+                    <UnreadBadge count={chatUnread[row.id] ?? 0} />
                   </td>
                   <td>{formatDate(row.weddingDate)}</td>
                   <td>{row.planTypeName}</td>
-                  <td>
-                    {row.total === 0
-                      ? '未割当'
-                      : `${row.done} / ${row.total} 件（${Math.round((row.done / row.total) * 100)}%）`}
-                  </td>
+                  <td>{caseProgressLabel(row.done, row.total)}</td>
                   <td>
                     {/* 6-8: 現在値を読むだけ。ここでは再計算しない。
-                        未算出を空欄にすると「リスクが低い」と読まれるため明示する */}
+                    未算出を空欄にすると「リスクが低い」と読まれるため明示する */}
                     {row.risk ? (
                       <RiskBadge level={row.risk.score_level} reasons={row.risk.reasons ?? []} />
                     ) : (
@@ -264,7 +324,7 @@ export default async function CaseListPage({ searchParams }: Props) {
       )}
 
       {(page > 1 || hasNext) && (
-        <div className="flex items-center justify-between text-label">
+        <div className="flex items-center justify-between text-body">
           {page > 1 ? (
             <Link href={linkTo({ page: page - 1 })} className="btn-ghost">
               前の{LIST_PAGE_SIZE}件
@@ -283,7 +343,7 @@ export default async function CaseListPage({ searchParams }: Props) {
       )}
 
       {keyword && truncated && (
-        <p className="text-caption text-text-muted">
+        <p className="text-label text-text-muted">
           該当が多いため先頭{SEARCH_SCAN_LIMIT}件までを対象に検索しています。
           キーワードを追加すると絞り込めます。
         </p>

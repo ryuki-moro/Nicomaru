@@ -13,18 +13,19 @@
  * つまり「1回目の送信＝プレビュー取得」「2回目の送信＝適用」であり、
  * 画面に出した差分とDBへ適用される内容が必ず一致する。
  */
-import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { useEffect, useRef, useState } from 'react';
 
 import { ErrorSummary, FieldError } from '@/components/ui/ErrorSummary';
+import { Modal } from '@/components/ui/Modal';
 import { api, handleApiError } from '@/lib/api/client';
 import {
-  CONTACT_CHANNELS,
   CONTACT_CHANNEL_LABEL,
   INPUT_LIMITS,
   PARTNER_ROLES,
   PARTNER_ROLE_LABEL,
+  SENDABLE_CHANNELS,
   type ContactChannel,
   type PartnerRole,
 } from '@/lib/constants';
@@ -42,6 +43,20 @@ export interface CaseEditInitial {
   planTypeId: string;
   primaryPlannerId: string;
 }
+
+/** 画面上の並び順。id は各入力欄の id と同じ */
+const FIELD_ORDER: (keyof CaseEditInitial)[] = [
+  'weddingDate',
+  'weddingTime',
+  'groomName',
+  'brideName',
+  'primaryContact',
+  'contactEmail',
+  'contactChannel',
+  'guestCount',
+  'planTypeId',
+  'primaryPlannerId',
+];
 
 interface PlanChangePreview {
   weddingDate: string;
@@ -72,6 +87,38 @@ export function CaseEditForm({ caseId, caseCode, initial, plans, planners }: Pro
   const [summary, setSummary] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [preview, setPreview] = useState<PlanChangePreview | null>(null);
+  const cancelButtonRef = useRef<HTMLButtonElement>(null);
+  const updateButtonRef = useRef<HTMLButtonElement>(null);
+
+  // 画面は読み込み中の仮表示から段階的に描かれ、操作できるようになる前に入力されることがある。
+  // その入力は state に入らず、未変更として送られてしまうため、操作可能になった時点の値を取り込む。
+  useEffect(() => {
+    const typed: Partial<CaseEditInitial> = {};
+    for (const field of FIELD_ORDER) {
+      const el = document.getElementById(field) as HTMLInputElement | HTMLSelectElement | null;
+      if (el && el.value !== initial[field]) Object.assign(typed, { [field]: el.value });
+    }
+    // 画面の外(DOM)の値を一度だけ取り込む同期で、派生した状態ではない
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (Object.keys(typed).length) setForm((prev) => ({ ...prev, ...typed }));
+  }, [initial]);
+
+  useEffect(() => {
+    const firstInvalid = FIELD_ORDER.find((field) => fieldErrors[field]);
+    if (!firstInvalid) return;
+    const input = document.getElementById(firstInvalid);
+    input?.focus({ preventScroll: true });
+    input?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }, [fieldErrors]);
+
+  const fieldA11y = (field: string, helpId?: string) => {
+    const invalid = Boolean(fieldErrors[field]);
+    return {
+      'aria-invalid': invalid || undefined,
+      'aria-describedby':
+        [helpId, invalid ? `${field}-error` : undefined].filter(Boolean).join(' ') || undefined,
+    };
+  };
 
   const update = <K extends keyof CaseEditInitial>(key: K, value: CaseEditInitial[K]) =>
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -144,7 +191,7 @@ export function CaseEditForm({ caseId, caseCode, initial, plans, planners }: Pro
         <div className="card space-y-3">
           <div>
             <span className="field-label">案件番号</span>
-            <p className="text-label">{caseCode}（変更できません）</p>
+            <p className="text-body">{caseCode}（変更できません）</p>
           </div>
 
           <div>
@@ -157,9 +204,10 @@ export function CaseEditForm({ caseId, caseCode, initial, plans, planners }: Pro
               className="field"
               value={form.weddingDate}
               onChange={(e) => update('weddingDate', e.target.value)}
+              {...fieldA11y('weddingDate')}
               required
             />
-            <FieldError message={fieldErrors.weddingDate} />
+            <FieldError id="weddingDate-error" message={fieldErrors.weddingDate} />
           </div>
 
           <div>
@@ -172,8 +220,9 @@ export function CaseEditForm({ caseId, caseCode, initial, plans, planners }: Pro
               className="field"
               value={form.weddingTime}
               onChange={(e) => update('weddingTime', e.target.value)}
+              {...fieldA11y('weddingTime')}
             />
-            <FieldError message={fieldErrors.weddingTime} />
+            <FieldError id="weddingTime-error" message={fieldErrors.weddingTime} />
           </div>
 
           <div>
@@ -186,9 +235,10 @@ export function CaseEditForm({ caseId, caseCode, initial, plans, planners }: Pro
               maxLength={INPUT_LIMITS.shortText}
               value={form.groomName}
               onChange={(e) => update('groomName', e.target.value)}
+              {...fieldA11y('groomName')}
               required
             />
-            <FieldError message={fieldErrors.groomName} />
+            <FieldError id="groomName-error" message={fieldErrors.groomName} />
           </div>
 
           <div>
@@ -201,9 +251,10 @@ export function CaseEditForm({ caseId, caseCode, initial, plans, planners }: Pro
               maxLength={INPUT_LIMITS.shortText}
               value={form.brideName}
               onChange={(e) => update('brideName', e.target.value)}
+              {...fieldA11y('brideName')}
               required
             />
-            <FieldError message={fieldErrors.brideName} />
+            <FieldError id="brideName-error" message={fieldErrors.brideName} />
           </div>
 
           <div>
@@ -215,6 +266,7 @@ export function CaseEditForm({ caseId, caseCode, initial, plans, planners }: Pro
               className="field"
               value={form.primaryContact}
               onChange={(e) => update('primaryContact', e.target.value as PartnerRole)}
+              {...fieldA11y('primaryContact')}
             >
               {PARTNER_ROLES.map((role) => (
                 <option key={role} value={role}>
@@ -222,7 +274,7 @@ export function CaseEditForm({ caseId, caseCode, initial, plans, planners }: Pro
                 </option>
               ))}
             </select>
-            <FieldError message={fieldErrors.primaryContact} />
+            <FieldError id="primaryContact-error" message={fieldErrors.primaryContact} />
           </div>
 
           <div>
@@ -235,9 +287,10 @@ export function CaseEditForm({ caseId, caseCode, initial, plans, planners }: Pro
               className="field"
               value={form.contactEmail}
               onChange={(e) => update('contactEmail', e.target.value)}
+              {...fieldA11y('contactEmail')}
               required
             />
-            <FieldError message={fieldErrors.contactEmail} />
+            <FieldError id="contactEmail-error" message={fieldErrors.contactEmail} />
           </div>
 
           <div>
@@ -249,14 +302,15 @@ export function CaseEditForm({ caseId, caseCode, initial, plans, planners }: Pro
               className="field"
               value={form.contactChannel}
               onChange={(e) => update('contactChannel', e.target.value as ContactChannel)}
+              {...fieldA11y('contactChannel')}
             >
-              {CONTACT_CHANNELS.map((channel) => (
+              {SENDABLE_CHANNELS.map((channel) => (
                 <option key={channel} value={channel}>
                   {CONTACT_CHANNEL_LABEL[channel]}
                 </option>
               ))}
             </select>
-            <FieldError message={fieldErrors.contactChannel} />
+            <FieldError id="contactChannel-error" message={fieldErrors.contactChannel} />
           </div>
 
           <div>
@@ -271,8 +325,9 @@ export function CaseEditForm({ caseId, caseCode, initial, plans, planners }: Pro
               className="field"
               value={form.guestCount}
               onChange={(e) => update('guestCount', e.target.value)}
+              {...fieldA11y('guestCount')}
             />
-            <FieldError message={fieldErrors.guestCount} />
+            <FieldError id="guestCount-error" message={fieldErrors.guestCount} />
           </div>
 
           <div>
@@ -284,6 +339,7 @@ export function CaseEditForm({ caseId, caseCode, initial, plans, planners }: Pro
               className="field"
               value={form.planTypeId}
               onChange={(e) => update('planTypeId', e.target.value)}
+              {...fieldA11y('planTypeId')}
               required
             >
               <option value="">選択してください</option>
@@ -293,7 +349,7 @@ export function CaseEditForm({ caseId, caseCode, initial, plans, planners }: Pro
                 </option>
               ))}
             </select>
-            <FieldError message={fieldErrors.planTypeId} />
+            <FieldError id="planTypeId-error" message={fieldErrors.planTypeId} />
           </div>
 
           {planners && (
@@ -306,6 +362,7 @@ export function CaseEditForm({ caseId, caseCode, initial, plans, planners }: Pro
                 className="field"
                 value={form.primaryPlannerId}
                 onChange={(e) => update('primaryPlannerId', e.target.value)}
+                {...fieldA11y('primaryPlannerId')}
               >
                 {planners.map((planner) => (
                   <option key={planner.id} value={planner.id}>
@@ -313,13 +370,13 @@ export function CaseEditForm({ caseId, caseCode, initial, plans, planners }: Pro
                   </option>
                 ))}
               </select>
-              <FieldError message={fieldErrors.primaryPlannerId} />
+              <FieldError id="primaryPlannerId-error" message={fieldErrors.primaryPlannerId} />
             </div>
           )}
         </div>
 
         <div className="flex gap-3">
-          <button type="submit" className="btn-primary" disabled={submitting}>
+          <button ref={updateButtonRef} type="submit" className="btn-primary" disabled={submitting}>
             {submitting ? '確認しています…' : '更新する'}
           </button>
           <Link href={`/cases/${caseId}`} className="btn-secondary text-center">
@@ -328,30 +385,33 @@ export function CaseEditForm({ caseId, caseCode, initial, plans, planners }: Pro
         </div>
       </form>
 
-      {preview && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="case-diff-title"
-          className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-text-primary/40 p-4"
-        >
-          <div className="card mt-8 w-full max-w-2xl space-y-4">
+      {/* 開閉・Esc・フォーカス移動は共通モーダル（Modal）にそろえる（Issue #206） */}
+      <Modal
+        open={preview !== null}
+        labelledBy="case-diff-title"
+        busy={submitting}
+        onClose={() => setPreview(null)}
+        initialFocusRef={cancelButtonRef}
+        returnFocusRef={updateButtonRef}
+      >
+        {preview && (
+          <>
             <h2 id="case-diff-title" className="section-head">
               変更内容の確認
             </h2>
-            <p className="text-label text-text-secondary">
+            <p className="text-body text-text-secondary">
               挙式日{preview.planChanged ? '・プラン種別' : ''}
-              の変更にともない、宿題の内容が次のように変わります。
+              の変更にともない、やることの内容が次のように変わります。
             </p>
 
             <section>
-              <h3 className="text-label font-medium">
-                期限が変わる宿題（{preview.dueChanges.length}件）
+              <h3 className="text-body font-medium">
+                期限が変わるやること（{preview.dueChanges.length}件）
               </h3>
               {preview.dueChanges.length === 0 ? (
-                <p className="text-caption text-text-muted">ありません。</p>
+                <p className="text-label text-text-muted">ありません。</p>
               ) : (
-                <ul className="text-label">
+                <ul className="text-body">
                   {preview.dueChanges.map((change) => (
                     <li
                       key={change.id}
@@ -368,11 +428,13 @@ export function CaseEditForm({ caseId, caseCode, initial, plans, planners }: Pro
             </section>
 
             <section>
-              <h3 className="text-label font-medium">追加される宿題（{preview.added.length}件）</h3>
+              <h3 className="text-body font-medium">
+                追加されるやること（{preview.added.length}件）
+              </h3>
               {preview.added.length === 0 ? (
-                <p className="text-caption text-text-muted">ありません。</p>
+                <p className="text-label text-text-muted">ありません。</p>
               ) : (
-                <ul className="text-label">
+                <ul className="text-body">
                   {preview.added.map((task) => (
                     <li
                       key={task.taskTemplateId}
@@ -387,13 +449,13 @@ export function CaseEditForm({ caseId, caseCode, initial, plans, planners }: Pro
             </section>
 
             <section>
-              <h3 className="text-label font-medium">
-                対応不要になる宿題（{preview.waived.length}件）
+              <h3 className="text-body font-medium">
+                対応不要になるやること（{preview.waived.length}件）
               </h3>
               {preview.waived.length === 0 ? (
-                <p className="text-caption text-text-muted">ありません。</p>
+                <p className="text-label text-text-muted">ありません。</p>
               ) : (
-                <ul className="text-label">
+                <ul className="text-body">
                   {preview.waived.map((task) => (
                     <li key={task.id} className="border-b border-border-light py-1">
                       {task.title}
@@ -401,8 +463,8 @@ export function CaseEditForm({ caseId, caseCode, initial, plans, planners }: Pro
                   ))}
                 </ul>
               )}
-              <p className="mt-1 text-caption text-text-muted">
-                対応不要にした宿題は削除されず、マイページでは「対応不要」と表示されます。
+              <p className="mt-1 text-label text-text-muted">
+                対応不要にしたやることは削除されず、マイページでは「対応不要」と表示されます。
               </p>
             </section>
 
@@ -418,15 +480,16 @@ export function CaseEditForm({ caseId, caseCode, initial, plans, planners }: Pro
               <button
                 type="button"
                 className="btn-secondary"
+                ref={cancelButtonRef}
                 onClick={() => setPreview(null)}
                 disabled={submitting}
               >
                 やめる
               </button>
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </Modal>
     </>
   );
 }

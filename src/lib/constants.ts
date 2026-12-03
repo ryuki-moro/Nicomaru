@@ -3,7 +3,6 @@
  *
  * 正本: 基本設計書 Version 1.2 表6-9「DB値とUI表示名の対応」。
  * 12-2 の開発標準により、画面ごとに独自の表示名を発明せず必ず本モジュールを参照する。
- * 値域を増減するときは、対応する CHECK 制約（supabase/migrations）も同時に変更する。
  */
 
 // ---------------------------------------------------------------- ロール
@@ -20,6 +19,8 @@ export const ROLE_LABEL: Record<Role, string> = {
 /** planner／admin／system_admin をまとめて指す。RLS の staff 条件と対応する。 */
 export const STAFF_ROLES: readonly Role[] = ['planner', 'admin', 'system_admin'];
 export const isStaff = (role: Role): boolean => STAFF_ROLES.includes(role);
+/** 案件・提出物・通知を扱う立場。system_admin は式場と職員の管理が役目なので含めない。 */
+export const CASE_WORK_ROLES: readonly Role[] = ['planner', 'admin'];
 
 // ------------------------------------------------------------ 利用者の状態
 export const USER_STATUSES = ['active', 'invited', 'suspended', 'deleted'] as const;
@@ -156,8 +157,10 @@ export const CASE_STATUS_LABEL: Record<CaseStatus, string> = {
   archived: 'アーカイブ済み',
 };
 
+/** line は LINE連携終了前に保存された値の表示用。新規の入力・送信は SENDABLE_CHANNELS に限る。 */
 export const CONTACT_CHANNELS = ['line', 'email'] as const;
 export type ContactChannel = (typeof CONTACT_CHANNELS)[number];
+export const SENDABLE_CHANNELS = ['email'] as const;
 
 export const CONTACT_CHANNEL_LABEL: Record<ContactChannel, string> = {
   line: '公式LINE',
@@ -242,6 +245,16 @@ export const GUEST_RELATIONSHIP_LABEL: Record<GuestRelationship, string> = {
   other: 'その他',
 };
 
+/** 席次での役割。主賓は前の卓の上座、乾杯のご発声はその次の席に入れる（#179）。 */
+export const GUEST_SEAT_ROLES = ['chief', 'toast'] as const;
+export type GuestSeatRole = (typeof GUEST_SEAT_ROLES)[number];
+export const GUEST_SEAT_ROLE_LABEL: Record<GuestSeatRole, string> = {
+  chief: '主賓',
+  toast: '乾杯のご発声',
+};
+/** 席次表に載せる肩書きの上限。DB の varchar(30) と揃える。 */
+export const GUEST_SEAT_TITLE_MAX = 30;
+
 export const INVITATION_PURPOSES = ['initial_registration', 'mypage_access'] as const;
 export type InvitationPurpose = (typeof INVITATION_PURPOSES)[number];
 
@@ -324,6 +337,8 @@ export const RATE_LIMITS = {
   password_login: { windowSeconds: 3600, max: 20 },
   /** ゲストの出欠回答。同じ回線から家族分を続けて送れるよう、認証系より緩める */
   guest_rsvp: { windowSeconds: 3600, max: 30 },
+  /** 案件チャットの投稿。利用者単位 */
+  chatPost: { windowSeconds: 60, max: 20 },
 } as const;
 
 /** 一覧画面の既定表示件数（4-3 一覧画面共通）。 */

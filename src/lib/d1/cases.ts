@@ -1,32 +1,36 @@
-import type { D1Database } from '@cloudflare/workers-types';
 import type { AppUser } from '@/lib/auth/session';
-import type {
-  CaseStatus,
-  ContactChannel,
-  PartnerRole,
-  TaskStatus,
-  Importance,
-  SubmissionFormat,
+import {
+  RISK_LEVEL_RANK,
+  type CaseStatus,
+  type ContactChannel,
+  type Importance,
+  type PartnerRole,
+  type RiskLevel,
+  type SubmissionFormat,
+  type TaskStatus,
 } from '@/lib/constants';
-import type { CaseListItem } from '@/lib/services/cases';
 import { encryptPii, readPii } from '@/lib/crypto';
 import { badRequest, conflict, forbidden, notFound } from '@/lib/errors';
+import type { CaseListItem } from '@/lib/services/cases';
 import {
+  phaseNameFor,
   planTasks,
   previewPlanChange,
   recalculateDueDates,
-  phaseNameFor,
   type TemplateForAssign,
 } from '@/lib/services/schedule';
-import type { z } from 'zod';
 import type { casePatchSchema } from '@/lib/validation';
+import type { D1Database } from '@cloudflare/workers-types';
+import type { z } from 'zod';
+import { getCurrentRiskD1, type RiskSnapshotView } from './risk';
 
 // 全ての参照・更新で同じ条件を使い、ロール・所属・停止状態はDBの現在値を読む。
+// system_admin は式場と職員の管理が役目なので、案件の中身には届かせない（件数は admin.ts が数える）。
 export const scope = `EXISTS (SELECT 1 FROM user_profiles a WHERE a.id=? AND a.status='active' AND (
-  a.role='system_admin' OR (a.venue_id=c.venue_id AND (
+  a.venue_id=c.venue_id AND (
     a.role='admin' OR (a.role='planner' AND c.primary_planner_id=a.id AND c.archived_at IS NULL)
     OR (a.role='couple' AND c.archived_at IS NULL AND EXISTS (SELECT 1 FROM couple_profiles cp WHERE cp.case_id=c.id AND cp.user_id=a.id))
-  ))) )`;
+  )) )`;
 interface Profile {
   partner_role: PartnerRole;
   full_name: string;
@@ -43,6 +47,8 @@ interface Task {
   importance: Importance;
   display_order: number;
   submission_format: SubmissionFormat;
+  description: string | null;
+  phase_name: string | null;
 }
 export interface D1Case {
   id: string;
@@ -63,7 +69,7 @@ export interface D1Case {
   user_profiles: { id: string; display_name: string } | null;
   couple_profiles: Profile[];
   case_tasks: Task[];
-  risk_score_snapshots: [];
+  risk_score_snapshots: RiskSnapshotView[];
 }
 export async function caseRow(db: D1Database, user: AppUser, id: string): Promise<D1Case> {
   const row = await db
@@ -110,7 +116,9 @@ export async function caseRow(db: D1Database, user: AppUser, id: string): Promis
     case_tasks: tasks.results,
     plan_types: plan,
     user_profiles: planner,
-    risk_score_snapshots: [],
+    // couple にはリスクを見せない (6-3)。staff のみに現在値を返す。
+    risk_score_snapshots:
+      user.role === 'couple' ? [] : await getCurrentRiskD1(db, id).then((r) => (r ? [r] : [])),
   };
 }
 export async function listCases(
@@ -146,12 +154,47 @@ export async function listCases(
       task_done: number;
     }>();
   const keyword = (options.keyword ?? '').toLowerCase();
+  // 現在リスクを一括で引く。0012 未適用の DB ではリスク無しとして一覧自体は出す。
+  const riskByCase = new Map<string, RiskSnapshotView>();
+  if (user.role !== 'couple' && found.results.length) {
+    try {
+      const { results } = await db
+        .prepare(
+          'SELECT case_id,score_value,score_level,reasons,calculated_at FROM risk_score_snapshots WHERE is_current=1',
+        )
+        .all<{
+          case_id: string;
+          score_value: number;
+          score_level: RiskLevel;
+          reasons: string;
+          calculated_at: string;
+        }>();
+      for (const r of results) {
+        let reasons: RiskSnapshotView['reasons'] = [];
+        try {
+          reasons = JSON.parse(r.reasons) as RiskSnapshotView['reasons'];
+        } catch {
+          reasons = [];
+        }
+        riskByCase.set(r.case_id, {
+          score_value: r.score_value,
+          score_level: r.score_level,
+          reasons,
+          calculated_at: r.calculated_at,
+          is_current: true,
+        });
+      }
+    } catch {
+      riskByCase.clear();
+    }
+  }
   const items: CaseListItem[] = found.results
     .slice(0, 500)
     .map((row) => {
       const partners = (
         JSON.parse(row.partners_json) as { partnerRole: PartnerRole; fullName: string }[]
       ).map((p) => ({ ...p, fullName: readPii(p.fullName) }));
+      const snap = riskByCase.get(row.id);
       return {
         id: row.id,
         caseCode: row.case_code,
@@ -162,10 +205,22 @@ export async function listCases(
         partners,
         total: row.task_total,
         done: row.task_done,
-        risk: null,
+        risk: snap
+          ? { score_value: snap.score_value, score_level: snap.score_level, reasons: snap.reasons }
+          : null,
       };
     })
     .filter((r) => !keyword || `${r.caseCode} ${r.coupleName}`.toLowerCase().includes(keyword));
+  if (options.sort === 'risk') {
+    items.sort(
+      (a, b) =>
+        (b.risk ? RISK_LEVEL_RANK[b.risk.score_level] : -1) -
+          (a.risk ? RISK_LEVEL_RANK[a.risk.score_level] : -1) ||
+        (b.risk?.score_value ?? -1) - (a.risk?.score_value ?? -1) ||
+        a.weddingDate.localeCompare(b.weddingDate) ||
+        a.id.localeCompare(b.id),
+    );
+  }
   const offset = Math.max(0, Math.floor(options.offset ?? 0));
   const limit = Math.max(1, Math.min(50, Math.floor(options.limit ?? 50)));
   return {
@@ -208,7 +263,7 @@ export async function patchCase(
   const row = await caseRow(db, user, id);
   if (input.weddingTime && !/^([01]\d|2[0-3]):[0-5]\d$/.test(input.weddingTime))
     throw badRequest([{ field: 'weddingTime', reason: '有効な時刻を指定してください' }]);
-  const admin = user.role === 'admin' || user.role === 'system_admin';
+  const admin = user.role === 'admin';
   if ((input.primaryPlannerId !== undefined || input.archived !== undefined) && !admin)
     throw forbidden();
   if (
@@ -274,8 +329,8 @@ export async function patchCase(
     };
   const writeRoles =
     input.primaryPlannerId !== undefined || input.archived !== undefined
-      ? "'admin','system_admin'"
-      : "'planner','admin','system_admin'";
+      ? "'admin'"
+      : "'planner','admin'";
   const args = [id, row.version, user.id, user.id];
   let references = '';
   if (input.primaryPlannerId !== undefined) {
@@ -411,4 +466,14 @@ export async function patchCase(
     waived: changes.waived.length,
     added: newTasks.length,
   };
+}
+
+/** 管理者によるアーカイブ・復元。patchCase の所属・現在ロール・version ガードを共有する。 */
+export async function setCaseArchived(
+  db: D1Database,
+  user: AppUser,
+  id: string,
+  archived: boolean,
+) {
+  return patchCase(db, user, id, { archived });
 }

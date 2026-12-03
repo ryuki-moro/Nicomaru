@@ -83,7 +83,7 @@ export function VenueEditForm({ venueId, code, initial }: Props) {
             readOnly
             aria-describedby="venue-code-hint"
           />
-          <p id="venue-code-hint" className="mt-1 text-caption text-text-muted">
+          <p id="venue-code-hint" className="mt-1 text-label text-text-muted">
             案件番号の先頭に使われるため、変更できません。
           </p>
         </div>
@@ -136,7 +136,7 @@ export function VenueEditForm({ venueId, code, initial }: Props) {
         </div>
 
         <div>
-          <label htmlFor="venue-active" className="flex items-center gap-2 text-label">
+          <label htmlFor="venue-active" className="flex items-center gap-2 text-body">
             <input
               id="venue-active"
               type="checkbox"
@@ -152,7 +152,7 @@ export function VenueEditForm({ venueId, code, initial }: Props) {
             />
             利用中
           </label>
-          <p id="venue-active-hint" className="mt-1 text-caption text-text-muted">
+          <p id="venue-active-hint" className="mt-1 text-label text-text-muted">
             チェックを外すと、式場一覧では「停止中」と表示されます。
           </p>
           {fieldErrors.active && (

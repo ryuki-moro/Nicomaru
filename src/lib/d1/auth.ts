@@ -1,23 +1,73 @@
+import type { AppUser, ResolvedUser } from '@/lib/auth/session';
+import { OTP, PASSWORD_MIN_LENGTH } from '@/lib/constants';
+import { hmacHash } from '@/lib/crypto';
+import type { D1Database } from '@cloudflare/workers-types';
 import { betterAuth } from 'better-auth';
 import { APIError } from 'better-auth/api';
 import { emailOTP } from 'better-auth/plugins';
-import type { D1Database } from '@cloudflare/workers-types';
 import { headers } from 'next/headers';
-import { OTP } from '@/lib/constants';
-import { hmacHash } from '@/lib/crypto';
-import type { ResolvedUser, AppUser } from '@/lib/auth/session';
+import { deliverMail } from './mailbox';
 import { localDB } from './runtime';
-import { captureMail } from './mailbox';
 
+/** トークンはフラグメントに置き、サーバーのアクセスログとReferer に残さない。 */
+export const passwordLink = (mode: 'reset' | 'invite', token: string) =>
+  `${process.env.APP_BASE_URL}/password?mode=${mode}#token=${encodeURIComponent(token)}`;
+
+// better-auth は初回の要求で全テーブルの列情報を D1 に問い合わせる。要求ごとに作り直すと
+// その問い合わせが毎回走り、画面1つの描画時間の半分近くを占めていたため、接続ごとに使い回す。
+const authByDB = new WeakMap<D1Database, ReturnType<typeof createD1Auth>>();
 export async function d1Auth() {
-  return createD1Auth(await localDB());
+  const db = await localDB();
+  let auth = authByDB.get(db);
+  if (!auth) authByDB.set(db, (auth = createD1Auth(db)));
+  return auth;
 }
+/** メールアドレス＋パスワードで認証する。成功時の応答は Set-Cookie を持つ。 */
+export async function signInD1WithPassword(email: string, password: string, ip: string) {
+  return (await d1Auth()).handler(
+    new Request(new URL('/api/auth/sign-in/email', process.env.APP_BASE_URL), {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin: process.env.APP_BASE_URL!,
+        'x-nicomaru-local-ip': ip,
+      },
+      body: JSON.stringify({ email, password }),
+    }),
+  );
+}
+
 export function createD1Auth(db: D1Database) {
   return betterAuth({
     database: db,
     baseURL: process.env.APP_BASE_URL,
     secret: process.env.BETTER_AUTH_SECRET,
-    emailAndPassword: { enabled: true, disableSignUp: true },
+    emailAndPassword: {
+      enabled: true,
+      disableSignUp: true,
+      minPasswordLength: PASSWORD_MIN_LENGTH,
+      revokeSessionsOnPasswordReset: true,
+      resetPasswordTokenExpiresIn: 3600,
+      // 再設定と初回設定は同じトークン形式。初回設定のトークンは staff.ts が72時間で発行する。
+      sendResetPassword: async ({ user, token }) => {
+        const result = await deliverMail(db, {
+          kind: 'password',
+          email: user.email,
+          url: passwordLink('reset', token),
+          subject: '【Bellink】パスワード再設定のご案内',
+          text: `${user.name} 様
+
+下のリンクから新しいパスワードを設定してください。
+
+${passwordLink('reset', token)}
+
+・リンクの有効期限は1時間です。
+・お心当たりのない場合は、このメールを破棄してください。パスワードは変わりません。`,
+        });
+        if (!result.delivered && result.reason === 'provider_error')
+          console.error('[d1-auth] パスワード再設定メールの送信に失敗しました');
+      },
+    },
     plugins: [
       emailOTP({
         otpLength: OTP.length,
@@ -25,13 +75,23 @@ export function createD1Auth(db: D1Database) {
         allowedAttempts: OTP.verifyFailuresBeforeInvalidation,
         disableSignUp: true,
         storeOTP: { hash: async (code) => hmacHash(`otp:${code}`) },
-        sendVerificationOTP: async ({ email, otp }) =>
-          captureMail(db, {
+        sendVerificationOTP: async ({ email, otp }) => {
+          const minutes = Math.round(OTP.ttlSeconds / 60);
+          const result = await deliverMail(db, {
             kind: 'otp',
             email,
             code: otp,
             expiresAt: new Date(Date.now() + OTP.ttlSeconds * 1000).toISOString(),
-          }),
+            subject: 'ログイン確認コード（Bellink）',
+            text: `ログイン確認コード: ${otp}
+
+このコードの有効期限は${minutes}分です。
+お心当たりがない場合は、このメールを破棄してください。`,
+          });
+          // 登録の有無を応答で区別させないため、送信失敗も例外にせず記録だけ残す。
+          if (!result.delivered && result.reason === 'provider_error')
+            console.error('[d1-auth] 確認コードのメール送信に失敗しました');
+        },
       }),
     ],
     session: { expiresIn: 3600, cookieCache: { enabled: false } },
@@ -68,7 +128,9 @@ export function createD1Auth(db: D1Database) {
 }
 
 export async function resolveD1User(): Promise<ResolvedUser> {
-  const session = await (await d1Auth()).api.getSession({ headers: await headers() });
+  // 先にheaders()を読み、静的生成時はDBへ接続する前に動的描画へ切り替える。
+  const requestHeaders = await headers();
+  const session = await (await d1Auth()).api.getSession({ headers: requestHeaders });
   if (!session) return { state: 'anonymous' };
   const row = await (
     await localDB()

@@ -1,10 +1,10 @@
-import { randomUUID } from 'node:crypto';
-import type { D1Database, R2Bucket } from '@cloudflare/workers-types';
 import type { AppUser } from '@/lib/auth/session';
 import { INPUT_LIMITS } from '@/lib/constants';
 import { notFound, unprocessable } from '@/lib/errors';
+import type { D1Database, R2Bucket } from '@cloudflare/workers-types';
+import { randomUUID } from 'node:crypto';
 import { scope } from './cases';
-import { taskRow, taskRole } from './tasks';
+import { taskRole, taskRow } from './tasks';
 
 export async function uploadFile(
   db: D1Database,
@@ -43,7 +43,7 @@ export async function uploadFile(
     )
     .run();
   if (!result.meta.changes)
-    throw unprocessable('ファイル容量の上限または宿題の状態を確認してください');
+    throw unprocessable('ファイル容量の上限またはやることの状態を確認してください');
   try {
     await bucket.put(id, bytes);
   } catch (error) {

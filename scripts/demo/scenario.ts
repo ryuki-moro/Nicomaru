@@ -7,7 +7,6 @@
  * 挙式日は「実行した日（日本時間）から何日後」で持つ。発表の前日に作り直しても、
  * 画面に出る状況（期限切れ・確認待ち・不備あり…）が毎回同じになるようにするため。
  *
- * 宿題テンプレートの ID は supabase/seed.sql の値と一致させている。
  */
 
 /** seed.sql の式場（BRIDAL01）。デモの案件はすべてここに作る */
@@ -21,8 +20,9 @@ export const DEMO_PLAN_TYPES = {
   一般挙式: '21111111-1111-4111-8111-111111111114',
 } as const;
 
-/** seed.sql の宿題テンプレート（提出形式が text／select のものだけを提出に使う） */
+/** 提出に使う宿題テンプレート（text／select と、添付を用意した file） */
 export const DEMO_TEMPLATES = {
+  ゲストリスト提出: '31111111-1111-4111-8111-111111111101',
   BGMリクエスト: '31111111-1111-4111-8111-111111111103',
   料理コースの選択: '31111111-1111-4111-8111-111111111104',
   引き出物の選択: '31111111-1111-4111-8111-111111111105',
@@ -51,6 +51,16 @@ export const DEMO_PLANNER: DemoPlanner = {
   displayName: '佐藤 花子',
 };
 
+/** 役割を切り替えて見せるための式場管理者・システム管理者（本番と同じ4役割をそろえる） */
+export const DEMO_ADMIN: DemoPlanner = {
+  email: 'admin@nicomaru.test',
+  displayName: '式場管理者（デモ）',
+};
+export const DEMO_SYSTEM_ADMIN: DemoPlanner = {
+  email: 'sysadmin@nicomaru.test',
+  displayName: 'システム管理者（デモ）',
+};
+
 export interface DemoSubmission {
   template: DemoTemplateName;
   /** 提出後にプランナーがどう扱うか。submitted は「確認待ち」のまま残す */
@@ -59,6 +69,8 @@ export interface DemoSubmission {
   text?: string;
   /** select 形式の回答（seed.sql の選択肢から選ぶ） */
   selected?: string;
+  /** file 形式の添付（リポジトリ内のパス）。提出済みの添付として R2 に置く */
+  file?: string;
   /** 不備ありのときの指摘（必須） */
   feedback?: string;
 }
@@ -68,6 +80,13 @@ export interface DemoPartner {
   email: string;
   /** true なら招待URLから初回登録を済ませた状態にする */
   registered: boolean;
+}
+
+/** 案件チャットの1通。minutesAgo は投入した時刻からの経過分（現在に近いほど小さい） */
+export interface DemoMessage {
+  from: 'planner' | 'couple';
+  body: string;
+  minutesAgo: number;
 }
 
 export interface DemoCase {
@@ -81,6 +100,8 @@ export interface DemoCase {
   groom: DemoPartner;
   bride: DemoPartner;
   submissions: DemoSubmission[];
+  /** 案件チャット。最後の担当者の発言は新郎新婦が未読のまま残す */
+  messages?: DemoMessage[];
 }
 
 /**
@@ -110,7 +131,8 @@ export const DEMO_CASES: readonly DemoCase[] = [
   },
   {
     key: 'demo-02',
-    purpose: '不備ありの差し戻しと、確認待ちの提出がある',
+    // AIデモ（docs/発表/AIデモ/発表台本.md）の主役。提出は済ませておき、本番はプランナー側のAI操作だけを見せる
+    purpose: 'AIデモ：不備入りのゲストリストと英語のBGM希望が確認待ち',
     daysUntilWedding: 70,
     planType: '家族婚',
     guestCount: 24,
@@ -119,14 +141,45 @@ export const DEMO_CASES: readonly DemoCase[] = [
     bride: { name: '石井 結衣', email: 'demo-02-bride@demo.nicomaru.test', registered: true },
     submissions: [
       {
+        template: 'ゲストリスト提出',
+        result: 'submitted',
+        file: 'docs/発表/AIデモ/ゲストリスト_石井家.csv',
+      },
+      {
         template: 'BGMリクエスト',
-        result: 'needs_fix',
-        text: '入場：おまかせ',
-        feedback:
-          '入場・歓談・退場それぞれのご希望を教えてください。曲名が未定なら雰囲気だけでも大丈夫です。',
+        result: 'submitted',
+        text: [
+          'Entrance: "Canon in D" played on piano, please.',
+          'During dinner: relaxed acoustic songs, nothing too loud.',
+          'Exit: an upbeat pop song so everyone can clap along.',
+          'My grandparents are flying in from Sydney, so could we also play one Australian song during the toast? We will send the title by next week.',
+        ].join('\n'),
       },
       { template: '料理コースの選択', result: 'submitted', selected: 'グレードアップ' },
       { template: '引き出物の選択', result: 'confirmed', selected: 'カタログギフトA' },
+    ],
+    messages: [
+      {
+        from: 'planner',
+        body: 'ゲストリストをお預かりしました。住所に不足がある方が数名いらっしゃるので、後ほど一覧でお送りしますね。',
+        minutesAgo: 2880,
+      },
+      {
+        from: 'couple',
+        body: 'ありがとうございます！確認して、今週中に追記します。',
+        minutesAgo: 2700,
+      },
+      {
+        from: 'planner',
+        body: 'BGMのご希望も拝見しました。乾杯のときにオーストラリアの曲をご希望とのこと、曲名が決まりましたらお知らせください。',
+        minutesAgo: 1440,
+      },
+      { from: 'couple', body: '祖父母と相談して、明日までにお送りします。', minutesAgo: 1380 },
+      {
+        from: 'planner',
+        body: '承知しました。お急ぎではないので、ゆっくりご相談ください。',
+        minutesAgo: 30,
+      },
     ],
   },
   {
@@ -177,5 +230,10 @@ export const DEMO_CASES: readonly DemoCase[] = [
 
 /** すべてのデモ用メールアドレス（作り直しのときに Auth ユーザーを消す対象） */
 export function demoEmails(): string[] {
-  return [DEMO_PLANNER.email, ...DEMO_CASES.flatMap((c) => [c.groom.email, c.bride.email])];
+  return [
+    DEMO_PLANNER.email,
+    DEMO_ADMIN.email,
+    DEMO_SYSTEM_ADMIN.email,
+    ...DEMO_CASES.flatMap((c) => [c.groom.email, c.bride.email]),
+  ];
 }

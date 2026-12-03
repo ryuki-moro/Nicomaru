@@ -192,12 +192,12 @@ export function GuestResponseForm({
     return (
       <div className="card flex flex-col gap-3" role="status">
         <h2 className="section-head">ご回答ありがとうございました</h2>
-        <p className="text-label text-text-secondary">
+        <p className="text-body text-text-secondary">
           {done.attending
             ? `${done.people}名さまのご出席を承りました。当日お会いできることを楽しみにしております。`
             : 'ご欠席の旨を承りました。ご連絡いただきありがとうございました。'}
         </p>
-        <p className="text-caption text-text-muted">
+        <p className="text-label text-text-muted">
           内容を変更したい場合は、新郎新婦へ直接お知らせください。
         </p>
         <button
@@ -296,7 +296,7 @@ export function GuestResponseForm({
         return (
           <section key={person.key} className="card flex flex-col gap-4">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-label font-bold text-text-primary">
+              <h2 className="text-body font-bold text-text-primary">
                 {index === 0 ? 'ご本人さま' : `同伴者 ${index}`}
               </h2>
               {index > 0 && (
@@ -393,9 +393,9 @@ export function GuestResponseForm({
             */}
             {attending && (
               <fieldset className="flex flex-col gap-3 border-t border-border-light pt-3">
-                <legend className="text-label font-bold text-text-primary">特記事項</legend>
+                <legend className="text-body font-bold text-text-primary">特記事項</legend>
                 <div>
-                  <label className="flex items-start gap-2 text-label text-text-primary">
+                  <label className="flex items-start gap-2 text-body text-text-primary">
                     <input
                       type="checkbox"
                       className="mt-[3px] h-4 w-4 accent-primary"
@@ -423,7 +423,7 @@ export function GuestResponseForm({
                 </div>
 
                 <div>
-                  <label className="flex items-start gap-2 text-label text-text-primary">
+                  <label className="flex items-start gap-2 text-body text-text-primary">
                     <input
                       type="checkbox"
                       className="mt-[3px] h-4 w-4 accent-primary"
@@ -434,12 +434,12 @@ export function GuestResponseForm({
                   </label>
                   {person.hasAssistance && (
                     <div className="mt-2 flex flex-col gap-2">
-                      <p className="text-caption text-text-secondary">
+                      <p className="text-label text-text-secondary">
                         当てはまるものをお選びください（複数可）。お席の位置などの参考にいたします。
                       </p>
                       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                         {GUEST_ASSISTANCE_NEEDS.map((need) => (
-                          <label key={need} className="flex items-center gap-2 text-label">
+                          <label key={need} className="flex items-center gap-2 text-body">
                             <input
                               type="checkbox"
                               className="h-4 w-4 accent-primary"

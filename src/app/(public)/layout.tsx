@@ -16,7 +16,7 @@ export default function PublicLayout({ children }: { children: React.ReactNode }
       <header className="border-b border-border-light bg-surface">
         <div className="mx-auto flex max-w-phone items-center justify-center px-screen py-3">
           <Link href="/login" className="text-logo font-bold text-text-primary">
-            にこまる
+            Bellink
           </Link>
         </div>
       </header>
@@ -24,7 +24,7 @@ export default function PublicLayout({ children }: { children: React.ReactNode }
       <main className="screen flex-1 py-6">{children}</main>
 
       <footer className="screen pb-6 pt-2">
-        <p className="text-center text-caption text-text-muted">
+        <p className="text-center text-label text-text-muted">
           結婚式の準備を、ふたりとプランナーで。
         </p>
       </footer>

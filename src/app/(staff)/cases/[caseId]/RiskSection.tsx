@@ -52,7 +52,7 @@ export function RiskSection({ caseId, risk }: { caseId: string; risk: CaseRisk |
   return (
     <section className="card space-y-3">
       <div className="flex items-center justify-between gap-3">
-        <h2 className="section-head">リスク</h2>
+        <h2 className="section-head">遅れの度合い</h2>
         <button
           type="button"
           className="btn-ghost disabled:opacity-50"
@@ -72,13 +72,13 @@ export function RiskSection({ caseId, risk }: { caseId: string; risk: CaseRisk |
             scoreValue={risk.scoreValue}
             reasons={risk.reasons}
           />
-          <p className="text-caption text-text-muted">
+          <p className="text-label text-text-muted">
             {formatDateTime(risk.calculatedAt)} 時点の算出結果です。
             最終的な判断はプランナーが行ってください。
           </p>
         </>
       ) : (
-        <p className="text-label text-text-muted">
+        <p className="text-body text-text-muted">
           まだ算出されていません。「再計算する」を押すか、翌日の自動算出をお待ちください。
         </p>
       )}
