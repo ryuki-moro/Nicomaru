@@ -48,7 +48,7 @@ export default async function PlannerDashboardPage() {
   return (
     <div>
       <h1 className="section-head">ダッシュボード</h1>
-      <p className="mt-1 text-caption text-text-muted">{user.displayName} さんの担当状況です。</p>
+      <p className="mt-1 text-label text-text-muted">{user.displayName} さんの担当状況です。</p>
 
       {/* 4枚を 2列（スマートフォン）／4列（PC）で並べ、1枚だけ次の段に残らないようにする */}
       <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -78,11 +78,11 @@ export default async function PlannerDashboardPage() {
 
       <section className="mt-5">
         <h2 className="section-head">今日フォローすべきカップル</h2>
-        <p className="mt-1 text-caption text-text-muted">
+        <p className="mt-1 text-label text-text-muted">
           遅れそうな順に表示しています。判断の材料としてお使いください。
         </p>
         {followUps.length === 0 ? (
-          <p className="card mt-2 text-label text-text-muted">いま気にかけたい案件はありません。</p>
+          <p className="card mt-2 text-body text-text-muted">いま気にかけたい案件はありません。</p>
         ) : (
           // 1件を1行にまとめて上から走査できるようにする。行全体が案件詳細へのリンクで、
           // 左にリスク、中央に名前と根拠、右に「開ける」ことを示す矢印を置く。
@@ -110,7 +110,7 @@ export default async function PlannerDashboardPage() {
                     {/* 4-3 D01「スコア根拠を併記」。根拠のない数値だけは出さない */}
                     <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
                       {item.reasons.map((reason) => (
-                        <li key={reason.conditionKey} className="text-label text-text-secondary">
+                        <li key={reason.conditionKey} className="text-body text-text-secondary">
                           ・{reason.description ?? reason.name}
                         </li>
                       ))}

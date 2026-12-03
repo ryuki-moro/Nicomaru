@@ -44,14 +44,14 @@ interface Props {
 function FindingRow({ finding, source }: { finding: DefectFinding; source: string }) {
   return (
     <li className="border-b border-border-light py-2 last:border-b-0">
-      <p className="flex flex-wrap items-center gap-2 text-caption text-text-muted">
+      <p className="flex flex-wrap items-center gap-2 text-label text-text-muted">
         <span className="badge-neutral">{DEFECT_TYPE_LABEL[finding.type]}</span>
         <span>{finding.row === 0 ? 'ファイル全体' : `${finding.row}行目`}</span>
         {finding.column && <span>{finding.column}</span>}
         <span>{source}</span>
         {finding.confidence < 1 && <span>確からしさ {Math.round(finding.confidence * 100)}%</span>}
       </p>
-      <p className="mt-1 text-label text-text-primary">{finding.detail}</p>
+      <p className="mt-1 text-body text-text-primary">{finding.detail}</p>
     </li>
   );
 }
@@ -136,15 +136,15 @@ export function DefectPanel({
       </AiHeading>
 
       {/* 件数サマリーを一覧より先に出す（全部で何件あるかを先に把握できるように） */}
-      <p className="mb-3 text-label font-medium text-text-primary" role="status">
+      <p className="mb-3 text-body font-medium text-text-primary" role="status">
         {defectSummaryText(ruleFindings.length, showLlm ? llmFindings.length : 0, showLlm)}
       </p>
 
       {/* ---- ①ルールベース。LLM の状態に関係なく必ず出る（7-2） ---- */}
       <div>
-        <p className="text-caption text-text-muted">必須項目・重複・形式の確認</p>
+        <p className="text-label text-text-muted">必須項目・重複・形式の確認</p>
         {ruleFindings.length === 0 ? (
-          <p className="mt-1 text-label text-text-primary">
+          <p className="mt-1 text-body text-text-primary">
             必須項目・重複・形式の点で気になるところはありませんでした。
           </p>
         ) : (
@@ -158,7 +158,7 @@ export function DefectPanel({
 
       {/* ---- ②ローカルLLM。表記ゆれ・敬称の「疑い」だけ（7-2） ---- */}
       <div className="mt-4 border-t border-border-light pt-3">
-        <p className="text-caption text-text-muted">表記ゆれ・敬称の確認（AI）</p>
+        <p className="text-label text-text-muted">表記ゆれ・敬称の確認（AI）</p>
 
         {!aiAvailable && !showLlm && (
           <div className="mt-1">
@@ -186,7 +186,7 @@ export function DefectPanel({
 
         {showLlm &&
           (llmFindings.length === 0 ? (
-            <p className="mt-1 text-label text-text-primary">
+            <p className="mt-1 text-body text-text-primary">
               表記ゆれ・敬称の疑いは挙がりませんでした。
             </p>
           ) : (

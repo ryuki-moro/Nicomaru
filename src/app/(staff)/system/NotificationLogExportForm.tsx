@@ -84,10 +84,10 @@ export function NotificationLogExportForm() {
       onSubmit={download}
       noValidate
     >
-      <p id="notification-log-period-help" className="text-caption text-text-secondary">
+      <p id="notification-log-period-help" className="text-label text-text-secondary">
         期間は日本時間で指定します。終了日当日のログも含みます。未指定の場合は期間を絞りません。
       </p>
-      <p className="text-caption text-text-secondary">
+      <p className="text-label text-text-secondary">
         対象の最新10,000件を出力します。通知本文・氏名・メールアドレスなどの個人情報は含みません。
       </p>
       <ErrorSummary message={summary} />

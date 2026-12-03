@@ -84,7 +84,7 @@ export function GuestFormLink({ caseId, url }: { caseId: string; url: string | n
           </div>
           {confirming ? (
             <div className="rounded-card border border-border-mid p-3">
-              <p className="text-label text-text-primary">
+              <p className="text-body text-text-primary">
                 {'新しいURLに切り替えますか？' +
                   'すでにお送りしたURLからは回答できなくなります（これまでの回答は残ります）。'}
               </p>
