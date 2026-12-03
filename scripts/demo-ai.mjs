@@ -140,6 +140,8 @@ async function main() {
         hkdfSync('sha256', Buffer.from(secret, 'hex'), '', 'nicomaru-local-ai-worker', 32),
       ).toString('base64url'),
       OLLAMA_ENDPOINT: via,
+      // ジョブの入力・検査・結果をモニターに見せる（このPCのループバックだけ）
+      ...(monitor ? { AI_WORKER_MONITOR_URL: `${monitor.url}report` } : {}),
       ...(apiKey ? { OLLAMA_API_KEY: apiKey } : {}),
       OLLAMA_MODEL: model,
       OLLAMA_KEEP_ALIVE: keepAlive,
