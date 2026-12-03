@@ -47,7 +47,7 @@ function SystemRow({ message }: { message: MessageView }) {
     </>
   );
   const cls =
-    'inline-block rounded-badge bg-surface px-3 py-1 text-caption text-text-muted ring-1 ring-inset ring-border-light';
+    'inline-block rounded-badge bg-surface px-3 py-1 text-label text-text-muted ring-1 ring-inset ring-border-light';
   return (
     <p className="text-center" data-system-message>
       {href ? (
@@ -210,19 +210,19 @@ export function ChatThread({
                   <div
                     className={`max-w-[85%] ${message.mine ? 'items-end' : 'items-start'} flex flex-col`}
                   >
-                    <p className="mb-1 text-caption text-text-muted">
+                    <p className="mb-1 text-label text-text-muted">
                       {message.senderName || '送信者'}
                       <span className="ml-1">（{SIDE_LABEL[message.senderSide]}）</span>
                     </p>
                     {message.retracted ? (
-                      <p className="rounded-card border border-border-light bg-surface px-3 py-2 text-label text-text-muted">
+                      <p className="rounded-card border border-border-light bg-surface px-3 py-2 text-body text-text-muted">
                         メッセージは取り消されました
                       </p>
                     ) : (
                       <>
                         {message.body && (
                           <p
-                            className={`whitespace-pre-wrap break-words rounded-card px-3 py-2 text-label ${
+                            className={`whitespace-pre-wrap break-words rounded-card px-3 py-2 text-body ${
                               message.mine
                                 ? 'bg-primary text-white'
                                 : 'border border-border-light bg-surface text-text-primary'
@@ -245,8 +245,10 @@ export function ChatThread({
                         )}
                       </>
                     )}
-                    <div className="mt-1 flex items-center gap-2 text-caption text-text-muted">
-                      <time dateTime={message.createdAt}>{formatTimeJst(message.createdAt)}</time>
+                    <div className="mt-1 flex items-center gap-2 text-body text-text-muted">
+                      <time className="text-caption" dateTime={message.createdAt}>
+                        {formatTimeJst(message.createdAt)}
+                      </time>
                       {onCreateTask && !message.retracted && (
                         <details className="relative">
                           <summary
@@ -258,7 +260,7 @@ export function ChatThread({
                           <div className="absolute left-0 z-10 mt-1 rounded-card border border-border-light bg-surface p-1 shadow">
                             <button
                               type="button"
-                              className="whitespace-nowrap px-3 py-1 text-label text-text-primary"
+                              className="whitespace-nowrap px-3 py-1 text-body text-text-primary"
                               onClick={(event) => {
                                 event.currentTarget.closest('details')?.removeAttribute('open');
                                 onCreateTask(message);
@@ -315,7 +317,7 @@ export function ChatThread({
       {newBelow && (
         <button
           type="button"
-          className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-badge bg-primary px-4 py-2 text-caption font-bold text-white shadow"
+          className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-badge bg-primary px-4 py-2 text-body font-bold text-white shadow"
           onClick={() => {
             const el = scrollerRef.current;
             if (el) el.scrollTop = el.scrollHeight;

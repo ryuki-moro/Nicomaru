@@ -32,7 +32,7 @@ export function ConfirmedAnswer({ items, backHref, canChange, children }: Props)
         <dl className="card flex flex-col gap-3" aria-label="提出した内容">
           {items.map((item) => (
             <div key={item.label}>
-              <dt className="text-label text-text-muted">{item.label}</dt>
+              <dt className="text-body text-text-muted">{item.label}</dt>
               <dd className="mt-1 whitespace-pre-wrap break-words text-base text-text-primary">
                 {item.value}
               </dd>

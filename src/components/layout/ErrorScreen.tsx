@@ -39,7 +39,7 @@ export async function ErrorScreen({ message }: { message: ErrorMessage }) {
       <div className="card flex flex-col gap-2 text-center">
         <h1 className="text-title font-bold text-text-primary">{message.heading}</h1>
         {/* 要件: 責められていると感じさせず、次の操作が分かる文言にする */}
-        <p className="text-label text-text-secondary">
+        <p className="text-body text-text-secondary">
           {user ? message.signedIn : message.signedOut}
         </p>
       </div>

@@ -17,6 +17,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { RiskBadge, RiskNotCalculated } from '@/components/ui/RiskBadge';
 import { getAppUser, requirePageUser } from '@/lib/auth/session';
 import { CASE_STATUS_LABEL, LIST_PAGE_SIZE } from '@/lib/constants';
+import { caseProgressLabel } from '@/lib/case-display';
 import { formatDate } from '@/lib/format';
 import { resolvePage } from '@/lib/pagination';
 import { SEARCH_SCAN_LIMIT, type CaseListItem } from '@/lib/services/cases';
@@ -219,7 +220,54 @@ export default async function CaseListPage({ searchParams }: Props) {
       )}
 
       {visible.length > 0 && (
-        <div className="table-wrap">
+        /*
+          スマホ（640px未満）では表を横に送らないと進捗と遅れの度合いが見えない（#302）。
+          案件ごとのカードにし、カップル名・挙式日・進捗・遅れの度合いを縦に並べる。
+          PCは従来どおりの表。両方を描画し、画面幅で片方だけを出す。
+        */
+        <ul className="space-y-2 sm:hidden" aria-label="案件一覧">
+          {visible.map((row) => (
+            <li key={row.id} className="card space-y-2">
+              <div>
+                <Link href={`/cases/${row.id}`} className="table-link">
+                  {row.coupleName || '（氏名未登録）'}
+                </Link>
+                <UnreadBadge count={chatUnread[row.id] ?? 0} />
+                <p className="text-caption text-text-muted">
+                  <span className="whitespace-nowrap">{row.caseCode}</span>・{row.planTypeName}・
+                  {CASE_STATUS_LABEL[row.status]}
+                </p>
+              </div>
+              <dl className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1 text-label">
+                <dt className="text-caption text-text-muted">挙式日</dt>
+                <dd>{formatDate(row.weddingDate)}</dd>
+                <dt className="text-caption text-text-muted">やることの進捗</dt>
+                <dd>{caseProgressLabel(row.done, row.total)}</dd>
+                <dt className="text-caption text-text-muted">遅れの度合い</dt>
+                <dd>
+                  {/* カードでは「—」だけだと何もないのか読めないため、未算出を文字で出す */}
+                  {row.risk ? (
+                    <RiskBadge level={row.risk.score_level} reasons={row.risk.reasons ?? []} />
+                  ) : (
+                    <span className="text-text-muted">未算出</span>
+                  )}
+                </dd>
+              </dl>
+              {scope === 'archived' && canSeeArchived && (
+                <form action={restoreCase}>
+                  <input type="hidden" name="caseId" value={row.id} />
+                  <button type="submit" className="btn-ghost">
+                    復元する
+                  </button>
+                </form>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {visible.length > 0 && (
+        <div className="table-wrap hidden sm:block">
           <table className="table">
             <thead>
               <tr>
@@ -236,7 +284,7 @@ export default async function CaseListPage({ searchParams }: Props) {
             <tbody>
               {visible.map((row) => (
                 <tr key={row.id}>
-                  {/* 案件番号は途中で折り返すと読み違えやすいので1行に保つ（スマホでは表を横に送る） */}
+                  {/* 案件番号は途中で折り返すと読み違えやすいので1行に保つ */}
                   <td className="whitespace-nowrap">{row.caseCode}</td>
                   {/* 案件詳細を開くリンクは行に1つ（カップル名）。案件番号と2つ並べない */}
                   <td>
@@ -247,11 +295,7 @@ export default async function CaseListPage({ searchParams }: Props) {
                   </td>
                   <td>{formatDate(row.weddingDate)}</td>
                   <td>{row.planTypeName}</td>
-                  <td>
-                    {row.total === 0
-                      ? '未割当'
-                      : `${row.done} / ${row.total} 件（${Math.round((row.done / row.total) * 100)}%）`}
-                  </td>
+                  <td>{caseProgressLabel(row.done, row.total)}</td>
                   <td>
                     {/* 6-8: 現在値を読むだけ。ここでは再計算しない。
                     未算出を空欄にすると「リスクが低い」と読まれるため明示する */}
@@ -280,7 +324,7 @@ export default async function CaseListPage({ searchParams }: Props) {
       )}
 
       {(page > 1 || hasNext) && (
-        <div className="flex items-center justify-between text-label">
+        <div className="flex items-center justify-between text-body">
           {page > 1 ? (
             <Link href={linkTo({ page: page - 1 })} className="btn-ghost">
               前の{LIST_PAGE_SIZE}件
@@ -299,7 +343,7 @@ export default async function CaseListPage({ searchParams }: Props) {
       )}
 
       {keyword && truncated && (
-        <p className="text-caption text-text-muted">
+        <p className="text-label text-text-muted">
           該当が多いため先頭{SEARCH_SCAN_LIMIT}件までを対象に検索しています。
           キーワードを追加すると絞り込めます。
         </p>

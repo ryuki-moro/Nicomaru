@@ -228,7 +228,7 @@ export function SubmitForm({
             onChange={(event) => setText(event.target.value)}
             aria-invalid={fieldErrors.textValue ? true : undefined}
           />
-          <p className="mt-1 text-right text-caption text-text-muted">
+          <p className="mt-1 text-right text-label text-text-muted">
             {text.length} / {INPUT_LIMITS.answerText}
           </p>
           <FieldError message={fieldErrors.textValue} />
@@ -310,7 +310,7 @@ export function SubmitForm({
             >
               ファイルを選ぶ
             </label>
-            <span className="text-label text-text-secondary" aria-live="polite">
+            <span className="text-body text-text-secondary" aria-live="polite">
               {file ? (
                 <>
                   {savedFileName ? '差し替え候補: ' : ''}
@@ -333,7 +333,7 @@ export function SubmitForm({
           {/* 添付名は上の1か所にだけ出し、ここでは差し替えの扱いだけを補う（#300）。
               差し替え候補があるときだけ、確定するまで変わらない今の添付を並べて示す。 */}
           {savedFileName && (file || pendingFileName) && (
-            <p className="mt-1 text-caption text-text-muted">
+            <p className="mt-1 text-label text-text-muted">
               {attachedLabel}: {savedFileName}
               {resubmission
                 ? `（「${submitLabel}」を押すまで変わりません）`
@@ -341,14 +341,14 @@ export function SubmitForm({
             </p>
           )}
           {savedFileName && !file && !pendingFileName && (
-            <p className="mt-1 text-caption text-text-muted">
+            <p className="mt-1 text-label text-text-muted">
               {resubmission
                 ? `差し替えるときだけファイルを選び、「${submitLabel}」を押してください。`
                 : '選び直さなければこのまま提出されます。'}
             </p>
           )}
           {allowedFileTypes.includes('csv') && (
-            <p className="mt-1 text-caption text-text-muted">CSVは UTF-8 で保存してください。</p>
+            <p className="mt-1 text-label text-text-muted">CSVは UTF-8 で保存してください。</p>
           )}
           <FieldError message={fieldErrors.file ?? fieldErrors.fileId} />
         </div>
