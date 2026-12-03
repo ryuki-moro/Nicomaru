@@ -80,8 +80,8 @@ export async function MeetingNotesPageD1({
         </p>
       ) : (
         <section className="card">
-          <h2 className="text-label font-bold text-text-primary">打ち合わせの記録</h2>
-          <p className="mb-3 mt-1 text-caption text-text-muted">
+          <h2 className="text-body font-bold text-text-primary">打ち合わせの記録</h2>
+          <p className="mb-3 mt-1 text-label text-text-muted">
             決まったこと・やることになりそうなことを書いてください。
             保存すると、AIがやることの案を作ります。
           </p>
@@ -146,21 +146,21 @@ export async function MeetingNotesPageD1({
       />
 
       <section className="card">
-        <h2 className="text-label font-bold text-text-primary">これまでの記録</h2>
+        <h2 className="text-body font-bold text-text-primary">これまでの記録</h2>
         {noteRows.length === 0 ? (
-          <p className="mt-1 text-label text-text-muted">記録はまだありません。</p>
+          <p className="mt-1 text-body text-text-muted">記録はまだありません。</p>
         ) : (
           <ul className="mt-2 space-y-3">
             {noteRows.map((note) => (
               <li key={note.id} className="border-b border-border-light pb-3 last:border-b-0">
-                <p className="text-caption text-text-muted">
+                <p className="text-label text-text-muted">
                   {note.meeting_date
                     ? formatDate(note.meeting_date)
                     : formatDateTime(note.created_at)}
                   {note.participants && ` ／ ${note.participants}`}
                   {note.user_profiles && ` ／ ${note.user_profiles.display_name}`}
                 </p>
-                <p className="mt-1 whitespace-pre-wrap text-label text-text-primary">{note.body}</p>
+                <p className="mt-1 whitespace-pre-wrap text-body text-text-primary">{note.body}</p>
               </li>
             ))}
           </ul>

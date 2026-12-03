@@ -402,7 +402,7 @@ export default async function CaseDetailPage({
             <li key={link.id} className="shrink-0">
               <a
                 href={`#${link.id}`}
-                className="flex min-h-[44px] items-center px-3 text-label text-text-secondary underline-offset-4 hover:text-text-primary hover:underline"
+                className="flex min-h-[44px] items-center px-3 text-body text-text-secondary underline-offset-4 hover:text-text-primary hover:underline"
               >
                 {link.label}
               </a>
@@ -416,7 +416,7 @@ export default async function CaseDetailPage({
       <div className="grid gap-5 lg:grid-cols-3">
         <section id="basic" className="card scroll-mt-14 space-y-2 lg:col-span-2">
           <h2 className="section-head">基本情報</h2>
-          <dl className="grid grid-cols-1 gap-2 text-label sm:grid-cols-2">
+          <dl className="grid grid-cols-1 gap-2 text-body sm:grid-cols-2">
             <div>
               <dt className="text-caption text-text-muted">案件番号</dt>
               <dd>{row.case_code}</dd>

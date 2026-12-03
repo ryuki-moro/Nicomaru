@@ -168,10 +168,10 @@ export function InvitationSection({ caseId, readOnly }: { caseId: string; readOn
         </span>
       </div>
 
-      {invitations === null && <p className="text-label text-text-muted">読み込んでいます…</p>}
+      {invitations === null && <p className="text-body text-text-muted">読み込んでいます…</p>}
 
       {invitations !== null && invitations.length === 0 && (
-        <p className="text-label text-text-muted">招待はまだ発行されていません。</p>
+        <p className="text-body text-text-muted">招待はまだ発行されていません。</p>
       )}
 
       {invitations !== null && invitations.length > 0 && (
@@ -300,7 +300,7 @@ export function InvitationSection({ caseId, readOnly }: { caseId: string; readOn
                 <span>{revealed.note}</span>
               </div>
             )}
-            <p className="text-label text-text-secondary">
+            <p className="text-body text-text-secondary">
               このURLを表示できるのは今回だけです。閉じる前にコピーしてご案内ください。 （有効期限{' '}
               {formatDateTime(revealed.expiresAt)}）
             </p>

@@ -53,14 +53,14 @@
        - 表のセルの中で、その行の詳細を開くリンク（.table-link。1行に1つ） */
   .btn-ghost {
     @apply inline-flex min-h-[44px] items-center justify-center rounded-button border
-           border-border-mid bg-surface px-4 py-2 text-label text-text-primary
+           border-border-mid bg-surface px-4 py-2 text-body text-text-primary
            transition-colors hover:bg-field-filled-bg
            disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   /* ---- 入力欄（design_guide 5.3） ---- */
   .field-label {
-    @apply mb-1 block text-caption text-text-muted;
+    @apply mb-1 block text-label text-text-secondary;
   }
 
   .field {
@@ -81,7 +81,7 @@
   }
 
   .field-error {
-    @apply mt-1 text-caption text-danger;
+    @apply mt-1 text-label text-danger;
   }
 
   /* ---- バッジ（design_guide 5.6） ---- */
@@ -119,11 +119,11 @@
 
   /* ---- インフォバナー（design_guide 5.5） ---- */
   .banner-info {
-    @apply flex gap-2 rounded-banner bg-info-bg px-[14px] py-3 text-label text-link;
+    @apply flex gap-2 rounded-banner bg-info-bg px-[14px] py-3 text-body text-link;
   }
 
   .banner-error {
-    @apply flex gap-2 rounded-banner bg-danger-bg px-[14px] py-3 text-label text-danger;
+    @apply flex gap-2 rounded-banner bg-danger-bg px-[14px] py-3 text-body text-danger;
   }
 
   /* ---- セクション見出し ---- */
@@ -141,12 +141,13 @@
     @apply overflow-x-auto rounded-card border border-border-light bg-surface;
   }
 
+  /* 表は毎日長く読むので、本文（text-body 14px）を基準にする。見出し行だけ 13px */
   .table {
-    @apply w-full min-w-[640px] border-collapse text-label;
+    @apply w-full min-w-[640px] border-collapse text-body;
   }
 
   .table th {
-    @apply border-b border-border-light px-3 py-2 text-left text-caption font-normal text-text-muted;
+    @apply border-b border-border-light px-3 py-2 text-left text-label font-normal text-text-secondary;
   }
 
   .table td {

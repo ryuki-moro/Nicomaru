@@ -43,7 +43,7 @@ export default async function PlannerDashboardPage() {
   return (
     <div>
       <h1 className="section-head">ダッシュボード</h1>
-      <p className="mt-1 text-caption text-text-muted">{user.displayName} さんの担当状況です。</p>
+      <p className="mt-1 text-label text-text-muted">{user.displayName} さんの担当状況です。</p>
 
       {/* 4枚を 2列（スマートフォン）／4列（PC）で並べ、1枚だけ次の段に残らないようにする */}
       <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -71,11 +71,11 @@ export default async function PlannerDashboardPage() {
 
       <section className="mt-5">
         <h2 className="section-head">今日フォローすべきカップル</h2>
-        <p className="mt-1 text-caption text-text-muted">
+        <p className="mt-1 text-label text-text-muted">
           遅れそうな順に表示しています。判断の材料としてお使いください。
         </p>
         {followUps.length === 0 ? (
-          <p className="card mt-2 text-label text-text-muted">いま気にかけたい案件はありません。</p>
+          <p className="card mt-2 text-body text-text-muted">いま気にかけたい案件はありません。</p>
         ) : (
           // 1件を1行にまとめて上から走査できるようにする。行全体が案件詳細へのリンクで、
           // 左にリスク、中央に名前と根拠、右に「開ける」ことを示す矢印を置く。
@@ -103,7 +103,7 @@ export default async function PlannerDashboardPage() {
                     {/* 4-3 D01「スコア根拠を併記」。根拠のない数値だけは出さない */}
                     <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
                       {item.reasons.map((reason) => (
-                        <li key={reason.conditionKey} className="text-label text-text-secondary">
+                        <li key={reason.conditionKey} className="text-body text-text-secondary">
                           ・{reason.description ?? reason.name}
                         </li>
                       ))}
@@ -175,14 +175,14 @@ function SummaryCard({
 }) {
   const body = (
     <>
-      <p className="text-caption text-text-muted">{label}</p>
+      <p className="text-label text-text-muted">{label}</p>
       <p className="mt-[2px]">
         <span className="text-[28px] font-bold leading-9 text-text-primary">{value}</span>
-        <span className="ml-1 text-label text-text-secondary">{unit}</span>
+        <span className="ml-1 text-body text-text-secondary">{unit}</span>
       </p>
-      {note && <p className="text-caption text-text-muted">{note}</p>}
+      {note && <p className="text-label text-text-muted">{note}</p>}
       {href && linkLabel && (
-        <p className="flex items-center gap-1 text-caption font-bold text-link">
+        <p className="flex items-center gap-1 text-label font-bold text-link">
           {linkLabel}
           <ChevronRight small />
         </p>
@@ -240,7 +240,7 @@ function NavCard({
       className="card block transition-colors hover:bg-field-filled-bg"
     >
       <p className="text-section font-bold text-text-primary">{title}</p>
-      <p className="mt-1 text-caption text-text-muted">{description}</p>
+      <p className="mt-1 text-label text-text-muted">{description}</p>
     </Link>
   );
 }

@@ -98,13 +98,13 @@ export function CaseAiPanels(props: Props) {
             fallback="集計による要約を表示しています。"
           />
         )}
-        <p className="mt-2 whitespace-pre-wrap text-label text-text-primary">
+        <p className="mt-2 whitespace-pre-wrap text-body text-text-primary">
           {handoverOut.summary}
         </p>
         {handoverOut.decisions.length > 0 && (
           <>
-            <p className="mt-3 text-caption font-bold text-text-secondary">確定済み・決定事項</p>
-            <ul className="list-disc pl-5 text-label text-text-primary">
+            <p className="mt-3 text-label font-bold text-text-secondary">確定済み・決定事項</p>
+            <ul className="list-disc pl-5 text-body text-text-primary">
               {handoverOut.decisions.map((d, i) => (
                 <li key={i}>{d}</li>
               ))}
@@ -113,8 +113,8 @@ export function CaseAiPanels(props: Props) {
         )}
         {handoverOut.cautions.length > 0 && (
           <>
-            <p className="mt-3 text-caption font-bold text-text-secondary">注意点</p>
-            <ul className="list-disc pl-5 text-label text-text-primary">
+            <p className="mt-3 text-label font-bold text-text-secondary">注意点</p>
+            <ul className="list-disc pl-5 text-body text-text-primary">
               {handoverOut.cautions.map((c, i) => (
                 <li key={i}>{c}</li>
               ))}
@@ -157,7 +157,7 @@ export function CaseAiPanels(props: Props) {
             fallback="ルール計算による案を表示しています。"
           />
         )}
-        <p className="mt-2 whitespace-pre-wrap text-label text-text-primary">
+        <p className="mt-2 whitespace-pre-wrap text-body text-text-primary">
           {rescheduleOut.explanation}
         </p>
         {props.rescheduleShifts.length > 0 && (
@@ -183,7 +183,7 @@ export function CaseAiPanels(props: Props) {
           </div>
         )}
         {rescheduleOut.cautions.length > 0 && (
-          <ul className="mt-2 list-disc pl-5 text-caption text-text-muted">
+          <ul className="mt-2 list-disc pl-5 text-label text-text-muted">
             {rescheduleOut.cautions.map((c, i) => (
               <li key={i}>{c}</li>
             ))}
@@ -219,7 +219,7 @@ export function CaseAiPanels(props: Props) {
             </button>
           )}
         </div>
-        <p className="mt-2 text-caption text-text-muted">
+        <p className="mt-2 text-label text-text-muted">
           案を採用する場合は、案件編集で挙式日・期限を確認してから手動で反映してください。
         </p>
       </section>
@@ -249,7 +249,7 @@ export function CaseAiPanels(props: Props) {
           />
         )}
         {templateOut.templates.length === 0 ? (
-          <p className="mt-2 text-label text-text-muted">
+          <p className="mt-2 text-body text-text-muted">
             追加の案はありません（標準的な項目は既に揃っています）。
           </p>
         ) : (

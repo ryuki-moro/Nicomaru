@@ -93,7 +93,7 @@ function CaseView({
       <h1 className="section-head">挙式情報</h1>
 
       <section className="card">
-        <h2 className="text-label font-bold text-text-primary">基本情報</h2>
+        <h2 className="text-body font-bold text-text-primary">基本情報</h2>
         <dl className="mt-3 flex flex-col gap-[10px]">
           <div>
             <dt className="text-caption text-text-muted">案件番号</dt>
@@ -132,14 +132,17 @@ function CaseView({
       </section>
 
       {/* 宿題進捗。M01 と同じく件数を淡々と示し、遅れを責める配色・文言にしない（4-3 M01） */}
-      <section className="card flex items-center justify-between gap-3">
-        <span className="text-label text-text-secondary">やることの進みぐあい</span>
-        <span className="text-title font-bold text-text-primary">
+      {/* 狭い幅では語の途中で折り返さず、件数ごと次の行へ回す */}
+      <section className="card flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <span className="whitespace-nowrap text-body text-text-secondary">
+          やることの進みぐあい
+        </span>
+        <span className="whitespace-nowrap text-title font-bold text-text-primary">
           {total === 0 ? '準備中' : `${done} / ${total} 件（${Math.round((done / total) * 100)}%）`}
         </span>
       </section>
 
-      <p className="text-caption text-text-muted">
+      <p className="text-label text-text-muted">
         内容の変更が必要なときは、担当プランナーへお知らせください。
       </p>
 

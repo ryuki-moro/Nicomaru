@@ -137,7 +137,7 @@ function SystemView(props: {
 
       <section>
         <h2 className="section-head">定期処理の直近の実行結果</h2>
-        <p className="mt-1 text-caption text-text-muted">
+        <p className="mt-1 text-label text-text-muted">
           pg_net は結果を待たずに送るため、失敗はこの記録でしか分かりません。
         </p>
         {props.batchesFailed ? (
@@ -232,7 +232,7 @@ function SystemView(props: {
 function Summary({ label, value }: { label: string; value: number | null }) {
   return (
     <div className="card">
-      <p className="text-caption text-text-muted">{label}</p>
+      <p className="text-label text-text-muted">{label}</p>
       <p className="mt-1 text-title font-bold text-text-primary">
         {value ?? '取得できませんでした'}
       </p>

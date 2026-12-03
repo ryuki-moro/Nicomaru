@@ -199,14 +199,14 @@ export function TaskSection({ caseId, tasks, hasPlanType, readOnly }: Props) {
 
       {tasks.length === 0 && (
         <div className="card space-y-2">
-          <p className="text-label text-text-secondary">まだやることが割り当てられていません。</p>
+          <p className="text-body text-text-secondary">まだやることが割り当てられていません。</p>
           {!readOnly && hasPlanType && (
             <button type="button" className="btn-primary" onClick={assignTasks} disabled={busy}>
               プラン種別のやることを割り当てる
             </button>
           )}
           {!hasPlanType && (
-            <p className="text-caption text-text-muted">
+            <p className="text-label text-text-muted">
               プラン種別が設定されていないため一括割当ができません。案件変更から設定してください。
             </p>
           )}
@@ -356,7 +356,7 @@ export function TaskSection({ caseId, tasks, hasPlanType, readOnly }: Props) {
 
       {adding && !readOnly && (
         <form onSubmit={addTask} className="card space-y-3" noValidate>
-          <h3 className="text-label font-medium">やることを追加</h3>
+          <h3 className="text-body font-medium">やることを追加</h3>
 
           <div>
             <label htmlFor="task-title" className="field-label">
@@ -414,7 +414,7 @@ export function TaskSection({ caseId, tasks, hasPlanType, readOnly }: Props) {
               <legend className="field-label">受入ファイル形式（1つ以上）</legend>
               <div className="flex gap-4">
                 {ALLOWED_FILE_TYPES.map((type) => (
-                  <label key={type} className="flex items-center gap-1 text-label">
+                  <label key={type} className="flex items-center gap-1 text-body">
                     <input
                       type="checkbox"
                       checked={draft.allowedFileTypes.includes(type)}
@@ -462,7 +462,7 @@ export function TaskSection({ caseId, tasks, hasPlanType, readOnly }: Props) {
             </select>
           </div>
 
-          <label className="flex items-center gap-2 text-label">
+          <label className="flex items-center gap-2 text-body">
             <input
               type="checkbox"
               checked={draft.isRequired}

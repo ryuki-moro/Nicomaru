@@ -139,7 +139,7 @@ export async function MeetingSheetPageD1({
           </div>
         </div>
         {lastSheet && (
-          <p className="text-caption text-text-muted">
+          <p className="text-label text-text-muted">
             前回の記録: {formatDateTime(lastSheet.generated_at)}
           </p>
         )}
@@ -164,7 +164,7 @@ export async function MeetingSheetPageD1({
           <h2 className="text-title font-bold text-text-primary">
             {coupleName || target.case_code} 様 打ち合わせ前準備シート
           </h2>
-          <dl className="mt-2 grid grid-cols-2 gap-1 text-label sm:grid-cols-4">
+          <dl className="mt-2 grid grid-cols-2 gap-1 text-body sm:grid-cols-4">
             <Item label="案件番号" value={target.case_code} />
             <Item
               label="挙式日"
@@ -180,14 +180,14 @@ export async function MeetingSheetPageD1({
 
         <section>
           <h3 className="section-head">やることの進み具合</h3>
-          <p className="mt-1 text-label text-text-secondary">
+          <p className="mt-1 text-body text-text-secondary">
             {taskRows.length === 0
               ? 'やることはまだ割り当てられていません。'
               : `${taskRows.length}件中 ${done.length}件が完了しています。`}
           </p>
           {pending.length > 0 && (
             <>
-              <h4 className="mt-3 text-label font-bold text-text-primary">
+              <h4 className="mt-3 text-body font-bold text-text-primary">
                 これからご提出いただくもの（{pending.length}件）
               </h4>
               <table className="table mt-1">
@@ -221,7 +221,7 @@ export async function MeetingSheetPageD1({
             </>
           )}
           {done.length > 0 && (
-            <p className="mt-2 text-caption text-text-muted">
+            <p className="mt-2 text-label text-text-muted">
               完了: {done.map((t) => t.title).join('、')}
             </p>
           )}
@@ -230,11 +230,11 @@ export async function MeetingSheetPageD1({
         <section>
           <h3 className="section-head">直近の連絡</h3>
           {communications.length === 0 ? (
-            <p className="mt-1 text-label text-text-muted">記録はまだありません。</p>
+            <p className="mt-1 text-body text-text-muted">記録はまだありません。</p>
           ) : (
             <ul className="mt-1 space-y-1">
               {communications.map((row) => (
-                <li key={row.id} className="text-label text-text-secondary">
+                <li key={row.id} className="text-body text-text-secondary">
                   {formatDateTime(row.created_at)} ／ {row.summary}
                 </li>
               ))}
@@ -245,11 +245,11 @@ export async function MeetingSheetPageD1({
         <section>
           <h3 className="section-head">フォロー記録</h3>
           {followLogs.length === 0 ? (
-            <p className="mt-1 text-label text-text-muted">記録はまだありません。</p>
+            <p className="mt-1 text-body text-text-muted">記録はまだありません。</p>
           ) : (
             <ul className="mt-1 space-y-1">
               {followLogs.map((row) => (
-                <li key={row.id} className="text-label text-text-secondary">
+                <li key={row.id} className="text-body text-text-secondary">
                   {formatDateTime(row.followed_at)} ／ {FOLLOW_METHOD_LABEL[row.method]}
                   {row.note ? ` ／ ${row.note}` : ''}
                 </li>
@@ -261,7 +261,7 @@ export async function MeetingSheetPageD1({
         {sheetDraft && (
           <section>
             <h3 className="section-head">要点（AIによる下書き・確認済み）</h3>
-            <p className="mt-1 whitespace-pre-wrap text-label text-text-secondary">
+            <p className="mt-1 whitespace-pre-wrap text-body text-text-secondary">
               {sheetDraft.text}
             </p>
           </section>

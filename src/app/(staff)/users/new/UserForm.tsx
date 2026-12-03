@@ -102,7 +102,7 @@ export function UserForm({ roleLabel, fixedVenueName, venueOptions }: Props) {
     return (
       <div className="card space-y-3">
         <h2 className="section-head">登録が完了しました</h2>
-        <p className="text-label">
+        <p className="text-body">
           {created.displayName} さん（{created.email}）を{roleLabel}として登録しました。
         </p>
         {created.mailDelivered ? (
@@ -189,8 +189,8 @@ export function UserForm({ roleLabel, fixedVenueName, venueOptions }: Props) {
 
       <div>
         <span className="field-label">利用者種別</span>
-        <p className="text-label">{roleLabel}</p>
-        <p className="mt-1 text-caption text-text-muted">
+        <p className="text-body">{roleLabel}</p>
+        <p className="mt-1 text-label text-text-muted">
           登録者の権限に応じて自動で決まります。この画面では変更できません。
         </p>
       </div>
@@ -219,8 +219,8 @@ export function UserForm({ roleLabel, fixedVenueName, venueOptions }: Props) {
       ) : (
         <div>
           <span className="field-label">所属式場</span>
-          <p className="text-label">{fixedVenueName}</p>
-          <p className="mt-1 text-caption text-text-muted">
+          <p className="text-body">{fixedVenueName}</p>
+          <p className="mt-1 text-label text-text-muted">
             ご自身の所属式場に固定されます。この画面では変更できません。
           </p>
         </div>
