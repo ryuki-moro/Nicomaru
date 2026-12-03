@@ -13,13 +13,18 @@ import { readFile } from 'node:fs/promises';
 import { getPlatformProxy } from 'wrangler';
 import { seedAppFixtures, ids } from '../../scripts/d1-fixtures.mjs';
 import { encryptPii } from '../../src/lib/crypto.ts';
+import { todayInJst } from '../../src/lib/format.ts';
 import {
   forEachActiveCaseD1,
   listBatchRuns,
   runBatchD1,
   BatchFailure,
 } from '../../src/lib/d1/batches.ts';
-import { recalculateCaseRiskD1, getCurrentRiskD1 } from '../../src/lib/d1/risk.ts';
+import {
+  recalculateCaseRiskD1,
+  getCurrentRiskD1,
+  collectRiskInputD1,
+} from '../../src/lib/d1/risk.ts';
 import { caseRow, listCases, setCaseArchived } from '../../src/lib/d1/cases.ts';
 import {
   getNotificationSettingsD1,
@@ -154,6 +159,68 @@ test('risk: ルールが無い案件は low / 0 で根拠なし (未算出と区
   const current = await getCurrentRiskD1(db, ids.caseB);
   assert.ok(current);
   assert.equal(current.score_value, result.scoreValue);
+});
+
+test('risk: 最終ログイン (session作成時刻) は有効な新郎新婦のものだけが最終アクティビティになる', async () => {
+  const insertSession = (id, userId, createdAt) =>
+    db
+      .prepare(
+        'INSERT INTO "session"(id,expiresAt,token,createdAt,updatedAt,userId) VALUES (?,?,?,?,?,?)',
+      )
+      .bind(id, '2999-01-01T00:00:00.000Z', `token-${id}`, createdAt, createdAt, userId)
+      .run();
+  const lastActivity = async (caseId) =>
+    (await collectRiskInputD1(db, caseId)).input.lastActivityAt;
+  const daysAgo = (n) => new Date(Date.now() - n * 86400000).toISOString();
+  // risk.ts は JST の日付に丸めるので、期待値も同じ関数で作る (UTC/JST の日付ずれを避ける)。
+  const jstDay = (n) => todayInJst(new Date(Date.now() - n * 86400000));
+
+  // caseA2 は新郎新婦が未登録: 担当者のログインは数えない
+  await insertSession('s-planner', ids.plannerA2, daysAgo(1));
+  assert.equal(await lastActivity(ids.caseA2), null);
+
+  // 新婦 (active couple) のログインは数える。ISO 文字列でも ms epoch でも読める
+  await insertSession('s-couple-old', ids.coupleA, daysAgo(10));
+  await insertSession('s-couple-new', ids.coupleA, daysAgo(2));
+  assert.equal(await lastActivity(ids.caseA), jstDay(2));
+  await db.prepare('DELETE FROM "session" WHERE userId=?').bind(ids.coupleA).run();
+  await insertSession('s-couple-epoch', ids.coupleA, Date.now() - 86400000);
+  assert.equal(await lastActivity(ids.caseA), jstDay(1));
+
+  // 未来日時は数えない
+  await db.prepare('DELETE FROM "session" WHERE userId=?').bind(ids.coupleA).run();
+  await insertSession('s-couple-future', ids.coupleA, '2999-01-01T00:00:00.000Z');
+  assert.equal(await lastActivity(ids.caseA), null);
+
+  // 停止中の新婦のログインは数えない
+  const stamp = new Date().toISOString();
+  await db.batch([
+    db
+      .prepare(
+        'INSERT INTO "user"(id,name,email,emailVerified,createdAt,updatedAt) VALUES (?,?,?,1,?,?)',
+      )
+      .bind('susp-couple', 'susp', 'susp-couple@example.test', stamp, stamp),
+    db
+      .prepare(
+        "INSERT INTO user_profiles(id,venue_id,role,status) VALUES (?,?,'couple','suspended')",
+      )
+      .bind('susp-couple', ids.venueA),
+    db
+      .prepare(
+        "UPDATE couple_profiles SET user_id='susp-couple' WHERE case_id=? AND partner_role='bride'",
+      )
+      .bind(ids.caseA2),
+  ]);
+  await insertSession('s-susp', 'susp-couple', daysAgo(1));
+  assert.equal(await lastActivity(ids.caseA2), null);
+  await db.prepare("UPDATE user_profiles SET status='active' WHERE id='susp-couple'").run();
+  assert.equal(await lastActivity(ids.caseA2), jstDay(1));
+
+  // 無関係な更新 (案件の更新・user の updatedAt) は活動に数えない
+  await db.prepare('DELETE FROM "session" WHERE userId=?').bind('susp-couple').run();
+  await db.prepare("UPDATE wedding_cases SET notes='更新' WHERE id=?").bind(ids.caseA2).run();
+  await db.prepare('UPDATE "user" SET "updatedAt"=? WHERE id=?').bind(stamp, 'susp-couple').run();
+  assert.equal(await lastActivity(ids.caseA2), null);
 });
 
 test('notifications extra: ログ記録と CSV 导出用取得 (式場・案件番号つき)', async () => {
