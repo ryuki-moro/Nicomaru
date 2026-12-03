@@ -324,7 +324,7 @@ export default async function CaseListPage({ searchParams }: Props) {
       )}
 
       {(page > 1 || hasNext) && (
-        <div className="flex items-center justify-between text-label">
+        <div className="flex items-center justify-between text-body">
           {page > 1 ? (
             <Link href={linkTo({ page: page - 1 })} className="btn-ghost">
               前の{LIST_PAGE_SIZE}件
@@ -343,7 +343,7 @@ export default async function CaseListPage({ searchParams }: Props) {
       )}
 
       {keyword && truncated && (
-        <p className="text-caption text-text-muted">
+        <p className="text-label text-text-muted">
           該当が多いため先頭{SEARCH_SCAN_LIMIT}件までを対象に検索しています。
           キーワードを追加すると絞り込めます。
         </p>

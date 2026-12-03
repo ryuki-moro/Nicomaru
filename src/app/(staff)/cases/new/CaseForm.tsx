@@ -167,7 +167,7 @@ export function CaseForm({ plans, today }: Props) {
         <ErrorSummary message={summary} />
 
         <div className="card space-y-3">
-          <p className="text-caption text-text-muted">
+          <p className="text-label text-text-muted">
             案件番号は登録時に自動で採番されます。入力の必要はありません。
           </p>
 
@@ -252,7 +252,7 @@ export function CaseForm({ plans, today }: Props) {
                 </option>
               ))}
             </select>
-            <p className="mt-1 text-caption text-text-muted">
+            <p className="mt-1 text-label text-text-muted">
               下の連絡先メールは、こちらで選んだ方の連絡先として登録します。
             </p>
             <FieldError id="primaryContact-error" message={fieldErrors.primaryContact} />
@@ -309,7 +309,7 @@ export function CaseForm({ plans, today }: Props) {
               onChange={(e) => update('guestCount', e.target.value)}
               {...fieldA11y('guestCount', 'guest-count-help')}
             />
-            <p id="guest-count-help" className="mt-1 text-caption text-text-muted">
+            <p id="guest-count-help" className="mt-1 text-label text-text-muted">
               人数が未定の場合は空欄にしてください。
             </p>
             <FieldError id="guestCount-error" message={fieldErrors.guestCount} />
@@ -341,11 +341,11 @@ export function CaseForm({ plans, today }: Props) {
         <section className="card space-y-2">
           <h2 className="section-head">割り当てるやることのプレビュー</h2>
           {preview.length === 0 ? (
-            <p className="text-label text-text-muted">
+            <p className="text-body text-text-muted">
               挙式日とプラン種別を選ぶと、割り当てるやることと期限を確認できます。
             </p>
           ) : (
-            <ul className="space-y-1 text-label">
+            <ul className="space-y-1 text-body">
               {preview.map((item) => (
                 <li
                   key={item.id}

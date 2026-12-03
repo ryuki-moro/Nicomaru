@@ -50,15 +50,15 @@ export default async function GuestRsvpPage({
   return (
     <div className="flex flex-col gap-4">
       <div className="card-hero">
-        <p className="text-label text-primary-dark">ご出欠のご回答</p>
+        <p className="text-body text-primary-dark">ご出欠のご回答</p>
         <h1 className="mt-1 text-title font-bold text-primary-darker">
           {partnerNames.groom && partnerNames.bride
             ? `${partnerNames.groom}・${partnerNames.bride}の結婚式`
             : '結婚式のご案内'}
         </h1>
-        <p className="mt-1 text-label text-primary-dark">{formatDateJp(form.wedding_date)}</p>
+        <p className="mt-1 text-body text-primary-dark">{formatDateJp(form.wedding_date)}</p>
       </div>
-      <p className="text-label text-text-secondary">
+      <p className="text-body text-text-secondary">
         {'お手数ですが、ご出欠と当日のご準備に必要な事項をお知らせください。' +
           'ご家族などでご一緒に出席される方は、同伴者としてまとめてご回答いただけます。'}
       </p>
@@ -80,7 +80,7 @@ function InvalidForm() {
   return (
     <div className="space-y-4">
       <h1 className="section-head">この回答URLは使えません</h1>
-      <p className="text-label text-text-secondary">
+      <p className="text-body text-text-secondary">
         URLが切り替えられたか、受付が終了しています。お手数ですが、新郎新婦へ新しいURLをお問い合わせください。
       </p>
     </div>

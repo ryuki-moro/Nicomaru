@@ -199,7 +199,7 @@ export default async function SubmissionReviewPage({
         <h1 className="section-head">{task.title}</h1>
         <ReviewStatusBadge status={submission.review_status} />
       </div>
-      <p className="mt-1 text-caption text-text-muted">
+      <p className="mt-1 text-label text-text-muted">
         <Link href={`/cases/${task.case_id}`} className="btn-ghost mr-2">
           {weddingCase.case_code}
         </Link>
@@ -207,7 +207,7 @@ export default async function SubmissionReviewPage({
       </p>
 
       <section className="card mt-4">
-        <h2 className="text-label font-bold text-text-primary">提出内容</h2>
+        <h2 className="text-body font-bold text-text-primary">提出内容</h2>
 
         {/* 確認の主役は回答そのもの。本文を最上部に大きく置き、提出形式・日時などは下に小さく添える */}
         <div className="mt-2">
@@ -236,7 +236,7 @@ export default async function SubmissionReviewPage({
             ))}
 
           {submission.submission_type === 'file' && submission.storage_files?.file_size_bytes && (
-            <p className="mt-1 text-caption text-text-muted">
+            <p className="mt-1 text-label text-text-muted">
               {formatFileSize(submission.storage_files.file_size_bytes)}
             </p>
           )}
@@ -265,8 +265,8 @@ export default async function SubmissionReviewPage({
 
         {submission.comment && (
           <div className="mt-3 border-t border-border-light pt-3">
-            <p className="text-caption text-text-muted">新郎新婦からの補足</p>
-            <p className="mt-1 whitespace-pre-wrap text-label text-text-primary">
+            <p className="text-label text-text-muted">新郎新婦からの補足</p>
+            <p className="mt-1 whitespace-pre-wrap text-body text-text-primary">
               {submission.comment}
             </p>
           </div>
@@ -283,8 +283,8 @@ export default async function SubmissionReviewPage({
 
       {isPending ? (
         <section className="card mt-4">
-          <h2 className="text-label font-bold text-text-primary">確認結果を登録する</h2>
-          <p className="mb-3 mt-1 text-caption text-text-muted">
+          <h2 className="text-body font-bold text-text-primary">確認結果を登録する</h2>
+          <p className="mb-3 mt-1 text-label text-text-muted">
             「不備あり」を選んだ場合は、どこを直していただきたいかをコメントに書いてください。
           </p>
           <ReviewForm
@@ -300,10 +300,10 @@ export default async function SubmissionReviewPage({
         </section>
       ) : (
         <section className="card mt-4">
-          <h2 className="text-label font-bold text-text-primary">
+          <h2 className="text-body font-bold text-text-primary">
             {isWaived ? 'このやることは「対応不要」です' : '確認済みの内容'}
           </h2>
-          <p className="mt-1 text-label text-text-secondary">
+          <p className="mt-1 text-body text-text-secondary">
             {isWaived
               ? '案件詳細で「対応不要」に設定されているため、確認の必要はありません。' +
                 '確認が必要な場合は、案件詳細で対応不要を解除してください。'
@@ -312,7 +312,7 @@ export default async function SubmissionReviewPage({
                 : 'この提出はすでに確認が終わっています。'}
           </p>
           {submission.planner_feedback && (
-            <p className="mt-2 whitespace-pre-wrap text-label text-text-primary">
+            <p className="mt-2 whitespace-pre-wrap text-body text-text-primary">
               {submission.planner_feedback}
             </p>
           )}

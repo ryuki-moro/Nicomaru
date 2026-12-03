@@ -75,11 +75,11 @@ export function SeatingChartReview({ caseId, chart, layout, info, editable }: Pr
         </div>
       )}
       {chart.status === 'approved' && chart.feedback && (
-        <p className="text-caption text-text-secondary">プランナーからの連絡: {chart.feedback}</p>
+        <p className="text-label text-text-secondary">プランナーからの連絡: {chart.feedback}</p>
       )}
 
       {!layout ? (
-        <p className="text-caption text-text-secondary">
+        <p className="text-label text-text-secondary">
           {chart.layoutId
             ? '選ばれた配置パターンは削除されています。'
             : '配置パターンがまだ選ばれていません。'}
@@ -105,7 +105,7 @@ export function SeatingChartReview({ caseId, chart, layout, info, editable }: Pr
           />
           <ul className="flex flex-col gap-1">
             {layout.tables.map((t) => (
-              <li key={t.id} className="text-caption">
+              <li key={t.id} className="text-label">
                 <strong>{t.name}</strong>:{' '}
                 {(chart.seating[t.id] ?? [])
                   .map((id) => info[id]?.name ?? '（確認済みでなくなった方）')

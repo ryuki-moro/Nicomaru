@@ -10,7 +10,7 @@
  */
 import { ConfirmedAnswer } from '@/app/(couple)/mypage/tasks/[taskId]/ConfirmedAnswer';
 import { SubmitForm } from '@/app/(couple)/mypage/tasks/[taskId]/SubmitForm';
-import { taskBackHref } from '@/app/(couple)/mypage/tasks/taskLinks';
+import { taskBackHref, type TaskBackQuery } from '@/app/(couple)/mypage/tasks/taskLinks';
 import { TaskStatusBadge } from '@/components/ui/StatusBadge';
 import { requireRole } from '@/lib/auth/session';
 import {
@@ -78,12 +78,11 @@ export default async function TaskDetailPage({
   params: Promise<{
     taskId: string;
   }>;
-  searchParams: Promise<{
-    from?: string | string[];
-  }>;
+  // from: ホーム・タイムラインから来たとき。tab/page: 宿題一覧から来たときの表示（#301）
+  searchParams: Promise<TaskBackQuery>;
 }) {
   const { taskId } = await params;
-  const backHref = taskBackHref((await searchParams).from);
+  const backHref = taskBackHref(await searchParams);
   const user = await requireRole('couple');
   const taskResult = {
     data: await taskRow(await localDB(), user, taskId).catch((error: unknown) => {
@@ -157,7 +156,7 @@ export default async function TaskDetailPage({
         <h1 className="text-title font-bold text-text-primary">{task.title}</h1>
         <div className="mt-2 flex items-center gap-2">
           <TaskStatusBadge status={task.status} />
-          <span className="text-label text-text-muted">
+          <span className="text-body text-text-muted">
             {formatDateJp(task.due_date)}まで・{TASK_ANSWER_METHOD_LABEL[format]}
           </span>
         </div>
@@ -197,7 +196,7 @@ export default async function TaskDetailPage({
       {task.status === 'waived' ? (
         // waived（マイページ表示は「対応不要」）は提出の対象外（表6-9）
         <>
-          <p className="card text-label text-text-secondary">
+          <p className="card text-body text-text-secondary">
             このやることは対応不要になりました。提出は必要ありません。
           </p>
           <Link href={backHref} className="btn-ghost self-center">
