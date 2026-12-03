@@ -50,6 +50,7 @@ const SECTION_LINKS = [
   { id: 'invitation', label: '招待状況' },
   { id: 'guests', label: 'ゲストの出欠' },
   { id: 'seating', label: '席次' },
+  { id: 'ai', label: 'AIの補助' },
 ] as const;
 interface CaseRow {
   id: string;
@@ -493,22 +494,6 @@ export default async function CaseDetailPage({
         <InvitationSection caseId={row.id} readOnly={archived} />
       </div>
 
-      {aiExt && (
-        <CaseAiPanels
-          caseId={row.id}
-          aiAvailable={aiExt.aiAvailable}
-          lastSeenAt={aiExt.lastSeenAt}
-          handoverFallback={aiExt.handoverFallback}
-          handoverJob={aiExt.handoverJob}
-          rescheduleFallback={aiExt.rescheduleFallback}
-          rescheduleShifts={aiExt.rescheduleShifts}
-          rescheduleJob={aiExt.rescheduleJob}
-          templateFallback={aiExt.templateFallback}
-          templateJob={aiExt.templateJob}
-          canRegisterTemplate={user.role === 'admin'}
-        />
-      )}
-
       {guestBook !== undefined && (
         <section id="guests" className="scroll-mt-14 space-y-3">
           <h2 className="section-head">ゲストの出欠</h2>
@@ -553,6 +538,23 @@ export default async function CaseDetailPage({
             editable={!archived}
           />
         </section>
+      )}
+
+      {/* AIの補助は毎回見るものではないので、閉じた状態でページの最後に置く（info-load 高-3） */}
+      {aiExt && (
+        <CaseAiPanels
+          caseId={row.id}
+          aiAvailable={aiExt.aiAvailable}
+          lastSeenAt={aiExt.lastSeenAt}
+          handoverFallback={aiExt.handoverFallback}
+          handoverJob={aiExt.handoverJob}
+          rescheduleFallback={aiExt.rescheduleFallback}
+          rescheduleShifts={aiExt.rescheduleShifts}
+          rescheduleJob={aiExt.rescheduleJob}
+          templateFallback={aiExt.templateFallback}
+          templateJob={aiExt.templateJob}
+          canRegisterTemplate={user.role === 'admin'}
+        />
       )}
     </div>
   );
