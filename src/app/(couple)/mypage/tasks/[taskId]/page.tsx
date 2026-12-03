@@ -25,7 +25,7 @@ import { localDB } from '@/lib/d1/runtime';
 import { latestSubmission, taskRow } from '@/lib/d1/tasks';
 import { formatDateJp } from '@/lib/format';
 import { type IsoDate } from '@/lib/services/schedule';
-import { TASK_ANSWER_METHOD_LABEL } from '@/lib/task-display';
+import { isResubmission, submitButtonLabel, TASK_ANSWER_METHOD_LABEL } from '@/lib/task-display';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 export const metadata = { title: 'やることの詳細' };
@@ -144,8 +144,9 @@ export default async function TaskDetailPage({
       defaultComment={defaultComment}
       defaultFileId={latest?.file_id ?? null}
       defaultFileName={attachedFileName}
-      // submission_format='none' はボタンのラベルだけを差し替える（表4-13）
-      submitLabel={format === 'none' ? '確認しました' : '提出する'}
+      // submission_format='none' は「確認しました」、提出済みからは「再提出する」（表4-13・#300）
+      submitLabel={submitButtonLabel(format, latest?.review_status)}
+      resubmission={isResubmission(latest?.review_status)}
       canSaveDraft={latest?.review_status !== 'submitted'}
       backHref={backHref}
     />
