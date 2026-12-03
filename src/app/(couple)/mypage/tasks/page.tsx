@@ -142,15 +142,18 @@ export default async function TaskListPage({
                     <span className="block text-label text-text-secondary">
                       回答方法：{TASK_ANSWER_METHOD_LABEL[task.submission_format]}
                     </span>
-                    {/* 期限と残り日数は途中で改行させず1かたまりで出す（行によって折り返しが変わると
-                        間延びして見える）。かっこは半角幅（halt）で組んで幅を抑える。
+                    {/* 期限・残り日数・ラベルはそれぞれ途中で改行させず、折り返すときはかたまりの
+                        境目でだけ折り返す。期限と残り日数を1かたまりにすると、スマホ幅では列より広く
+                        なって状態バッジの下へはみ出す。かっこは半角幅（halt）で組んで幅を抑える。
                         期限が近いことは色だけに頼らず、太字と文字つきのラベルでも示す */}
                     <span
                       className={`mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-label ${dueSoon ? 'font-bold text-warning-text' : 'text-text-muted'}`}
                     >
-                      <span className="whitespace-nowrap [font-feature-settings:'halt']">
-                        {formatDateJp(task.due_date)}まで
-                        {relativeDeadline && <>（{relativeDeadline}）</>}
+                      <span className="min-w-0 [font-feature-settings:'halt']">
+                        <span className="whitespace-nowrap">{formatDateJp(task.due_date)}まで</span>
+                        {relativeDeadline && (
+                          <span className="whitespace-nowrap">（{relativeDeadline}）</span>
+                        )}
                       </span>
                       {dueSoon && daysLeft >= 0 && (
                         <span className="badge-warning whitespace-nowrap font-normal">
