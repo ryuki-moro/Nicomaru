@@ -7,6 +7,7 @@
  * ここでの管理範囲チェックは導線を正すためのもので、実際の防御は API 層と RLS が担う。
  */
 import { Breadcrumbs, homeCrumbFor } from '@/components/layout/Breadcrumbs';
+import { redirectToLogin } from '@/lib/auth/login-redirect';
 import { usersLabelFor } from '@/components/layout/staffNavItems';
 import { getAppUser, type AppUser } from '@/lib/auth/session';
 import { ROLE_LABEL, type Role, type UserStatus } from '@/lib/constants';
@@ -32,7 +33,7 @@ export default async function UserEditPage({
 }) {
   const { userId } = await params;
   const user = await getAppUser();
-  if (!user) redirect('/login');
+  if (!user) return redirectToLogin();
   if (user.role !== 'admin' && user.role !== 'system_admin') redirect('/error?code=403');
   {
     const db = await (await import('@/lib/d1/runtime')).localDB();

@@ -11,6 +11,7 @@
  * 参照は task_templates_select（自式場のみ）が、更新は task_templates_write（admin のみ）が守る。
  */
 import { PlanSetupTabs } from '@/components/layout/PlanSetupTabs';
+import { redirectToLogin } from '@/lib/auth/login-redirect';
 import { Breadcrumbs, DASHBOARD_CRUMB } from '@/components/layout/Breadcrumbs';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { getAppUser } from '@/lib/auth/session';
@@ -65,7 +66,7 @@ export default async function TemplateListPage({
   const page = resolvePage((await searchParams).page);
   const user = await getAppUser();
   // テンプレートは式場ごとの運用差を吸収する仕組み（11章）であり、管理者のみが編集する（表4-10 T01）
-  if (!user) redirect('/login');
+  if (!user) return redirectToLogin();
   if (user.role !== 'admin') redirect('/error?code=403');
   const d1Mode = true;
   // 停止中を下に、準備の早いもの（逆算日数の大きいもの）から並べる。同着は id でタイブレーク（4-3 一覧画面共通）
