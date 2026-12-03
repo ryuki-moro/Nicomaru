@@ -307,27 +307,26 @@ export function SubmitForm({
             <span className="text-label text-text-secondary" aria-live="polite">
               {file ? (
                 <>
-                  {file.name}（{formatFileSize(file.size)}）
+                  {savedFileName ? '差し替え候補: ' : '提出候補: '}{file.name}（{formatFileSize(file.size)}）
                 </>
               ) : pendingFileName ? (
-                <>
-                  {pendingFileName}
+                <>                  {savedFileName ? '差し替え候補: ' : '提出候補: '}{pendingFileName}
                   {busy ? '（送信中）' : '（未保存・再試行できます）'}
                 </>
               ) : savedFileName ? (
-                <>保存済み: {savedFileName}</>
+                <>現在の添付を保持</>
               ) : (
                 <span className="text-text-muted">まだ選んでいません</span>
               )}
             </span>
           </div>
-          {!file && savedFileName && !pendingFileName && (
+          {savedFileName && !pendingFileName && (
             <p className="mt-1 text-caption text-text-muted">
-              現在の添付: {savedFileName}（選び直さなければこのまま提出されます）
+              現在提出されている添付: {savedFileName}（再提出するまで内容は変わりません）
             </p>
           )}
-          {!file && savedFileName && pendingFileName && (
-            <p className="mt-1 text-caption text-text-muted">現在保存済みの添付: {savedFileName}</p>
+          {savedFileName && pendingFileName && (
+            <p className="mt-1 text-caption text-text-muted">現在提出されている添付: {savedFileName}</p>
           )}
           {allowedFileTypes.includes('csv') && (
             <p className="mt-1 text-caption text-text-muted">CSVは UTF-8 で保存してください。</p>
@@ -355,7 +354,7 @@ export function SubmitForm({
 
       <div className="mt-1 flex flex-col gap-[10px]">
         <button type="submit" className="btn-primary" disabled={busy}>
-          {busy ? '送信中…' : submitLabel}
+  {busy ? '送信中…' : !canSaveDraft && defaultFileId ? '再提出する' : submitLabel}
         </button>
         {/* 確認のみの宿題には保存すべき入力が無いので一時保存を出さない（表4-13） */}
         {submissionFormat !== 'none' && canSaveDraft && (
