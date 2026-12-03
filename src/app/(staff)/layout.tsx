@@ -1,6 +1,8 @@
+import { localD1 } from '@/lib/d1/mode';
 import { redirect } from 'next/navigation';
 
 import { AppHeader } from '@/components/layout/AppHeader';
+import { MAIN_CONTENT_ID, SkipLink } from '@/components/layout/SkipLink';
 import { getAppUser } from '@/lib/auth/session';
 import { isStaff } from '@/lib/constants';
 
@@ -14,11 +16,13 @@ export default async function StaffLayout({ children }: { children: React.ReactN
 
   return (
     <div className="min-h-dvh bg-bg">
+      <SkipLink />
       <AppHeader role={user.role} displayName={user.displayName} />
-      <main className="mx-auto w-full max-w-6xl px-4 py-6">
-        {process.env.NICOMARU_DB === 'd1-local' && (
-          <p className="banner-info">
-            ローカル検証：案件の登録・更新・招待、宿題の提出・確認が利用できます。外部への送信は行いません。
+      <main id={MAIN_CONTENT_ID} className="mx-auto w-full max-w-6xl px-4 py-6">
+        {localD1() && (
+          // 画面上の案内なので印刷（準備シートなど）には出さない。
+          <p className="banner-info no-print">
+            ローカル検証：データはこのPCの中だけに保存し、外部への送信は行いません。
           </p>
         )}
         {children}

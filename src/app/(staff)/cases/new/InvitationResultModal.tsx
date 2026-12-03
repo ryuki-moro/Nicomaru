@@ -9,19 +9,23 @@
  * 平文トークンは保存しないため（6-3-6）、このモーダルを閉じるとURLは再表示できない。
  * 「メールで送信」「LINEで送信」も再発行を伴うため、押すたびに表示中のURLは失効し、
  * 新しく発行されたURLに置き換わる。取り違えを防ぐため、応答のURLで必ず表示を更新する。
+ *
+ * 見た目・フォーカス移動は共通モーダル（Modal）にそろえる（Issue #206）。
+ * 閉じるとURLを見られなくなるので、Esc では閉じず「閉じて案件一覧へ」だけで閉じる。
  */
-import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
 
+import { Modal } from '@/components/ui/Modal';
 import { ApiCallError, api } from '@/lib/api/client';
-import { formatDateTime } from '@/lib/format';
 import {
-  CONTACT_CHANNELS,
   CONTACT_CHANNEL_LABEL,
   PARTNER_ROLE_LABEL,
+  SENDABLE_CHANNELS,
   type ContactChannel,
   type PartnerRole,
 } from '@/lib/constants';
+import { formatDateTime } from '@/lib/format';
 
 export interface IssuedInvitation {
   id: string;
@@ -150,18 +154,13 @@ export function InvitationResultModal({
   }
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="invitation-result-title"
-      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-text-primary/40 p-4"
-    >
-      <div className="card mt-8 w-full max-w-2xl space-y-4">
+    <Modal open labelledBy="invitation-result-title">
+      <>
         <div>
           <h2 id="invitation-result-title" className="section-head">
             案件を登録しました
           </h2>
-          <p className="mt-1 text-label text-text-secondary">
+          <p className="mt-1 text-body text-text-secondary">
             案件番号は <span className="font-medium">{caseCode}</span> です。
           </p>
         </div>
@@ -170,12 +169,12 @@ export function InvitationResultModal({
           <div role="alert" className="banner-error">
             <span>
               {assignError}
-              　案件詳細画面から宿題の割り当てをやり直せます。
+              　案件詳細画面からやることの割り当てをやり直せます。
             </span>
           </div>
         ) : (
           <div className="banner-info">
-            <span>宿題を{assignedCount}件割り当て、準備タイムラインを作成しました。</span>
+            <span>やることを{assignedCount}件割り当て、準備タイムラインを作成しました。</span>
           </div>
         )}
 
@@ -190,7 +189,7 @@ export function InvitationResultModal({
           {items.map((item) => (
             <li key={item.id} className="rounded-card border border-border-light p-3">
               <div className="mb-2 flex items-center justify-between gap-2">
-                <span className="text-label font-medium">
+                <span className="text-body font-medium">
                   {PARTNER_ROLE_LABEL[item.targetPartnerRole]}
                 </span>
                 <span className="text-caption text-text-muted">
@@ -208,7 +207,7 @@ export function InvitationResultModal({
 
               {hasEmails?.[item.targetPartnerRole] === false && (
                 <div className="mb-2 space-y-2">
-                  <p className="text-caption">メールで送信する場合は宛先をご入力ください。</p>
+                  <p className="text-label">メールで送信する場合は宛先をご入力ください。</p>
                   <label className="block text-caption">
                     メールアドレス
                     <input
@@ -249,7 +248,7 @@ export function InvitationResultModal({
                 >
                   コピー
                 </button>
-                {CONTACT_CHANNELS.map((channel) => (
+                {SENDABLE_CHANNELS.map((channel) => (
                   <button
                     key={channel}
                     type="button"
@@ -262,7 +261,7 @@ export function InvitationResultModal({
                 ))}
               </div>
 
-              {item.note && <p className="mt-2 text-caption text-text-secondary">{item.note}</p>}
+              {item.note && <p className="mt-2 text-label text-text-secondary">{item.note}</p>}
             </li>
           ))}
         </ul>
@@ -270,7 +269,7 @@ export function InvitationResultModal({
         <button type="button" className="btn-primary" onClick={() => router.push('/cases')}>
           閉じて案件一覧へ
         </button>
-      </div>
-    </div>
+      </>
+    </Modal>
   );
 }

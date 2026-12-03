@@ -108,7 +108,7 @@ test(
       await page.reload();
       assert.equal(await page.getByLabel('回答', { exact: true }).inputValue(), '最初の提出内容');
       await page.getByRole('button', { name: '提出する', exact: true }).click();
-      await page.waitForURL('**/mypage/tasks');
+      await page.waitForURL(/\/mypage\/tasks(?:\?submitted=[^&]+)?$/);
       const getLatest = async () => {
         const p = await getPlatformProxy({
           configPath: 'cloudflare/wrangler.jsonc',
@@ -144,32 +144,43 @@ test(
       assert.equal((await planner.post(review, { data: { decision: 'needs_fix' } })).status(), 400);
       await staffPage.goto(`${origin}/submissions`);
       await staffPage.locator(`a[href="/submissions/${first}"]`).click();
-      await staffPage.getByText('最初の提出内容', { exact: true }).waitFor();
+      // AI翻訳パネルの翻訳元にも提出本文が初期値として入るため、段落に限定する。
+      await staffPage.getByRole('paragraph').filter({ hasText: '最初の提出内容' }).waitFor();
       await staffPage.getByRole('radio', { name: '不備あり', exact: true }).check();
       await staffPage.getByLabel('コメント', { exact: false }).fill('人数を追記してください');
       await staffPage.getByRole('button', { name: '確定する', exact: true }).click();
-      await staffPage.waitForURL(`**/cases/${ids.caseA}`);
+      await staffPage.waitForURL(/\/submissions\?reviewed=[^&]+$/);
       await page.goto(`${origin}/mypage/tasks/${taskId}`);
       await page.getByText('人数を追記してください', { exact: true }).waitFor();
       await page.getByLabel('回答', { exact: true }).fill('人数を追記した回答');
-      await page.getByRole('button', { name: '提出する', exact: true }).click();
-      await page.waitForURL('**/mypage/tasks');
+      await page.getByRole('button', { name: '再提出する', exact: true }).click();
+      await page.waitForURL(/\/mypage\/tasks(?:\?submitted=[^&]+)?$/);
       const second = (await getLatest()).id;
       assert.notEqual(first, second);
       assert.equal((await planner.post(review, { data: { decision: 'confirmed' } })).status(), 409);
       await staffPage.goto(`${origin}/submissions/${second}`);
       await staffPage.getByRole('radio', { name: '確認済', exact: true }).check();
       await staffPage.getByRole('button', { name: '確定する', exact: true }).click();
-      await staffPage.waitForURL(`**/cases/${ids.caseA}`);
+      await staffPage.waitForURL(/\/submissions\?reviewed=[^&]+$/);
       await page.goto(`${origin}/mypage/tasks/${taskId}`);
       await page
-        .getByText('確認済みです。内容を変えたいときは、入力し直して提出してください。')
+        .getByText('確認済みです。内容を変えたいときは「内容を変更する」を押してください。')
         .waitFor();
+      // 確認済は読み取り表示。入力欄と「再提出する」は「内容を変更する」を押すまで出ない。
+      await page.getByText('人数を追記した回答', { exact: true }).waitFor();
+      assert.equal(await page.getByRole('button', { name: '再提出する', exact: true }).count(), 0);
+      assert.equal(await page.getByLabel('回答', { exact: true }).count(), 0);
       await mkdir('.wrangler/app-local/evidence', { recursive: true });
       await page.screenshot({
         path: '.wrangler/app-local/evidence/tasks-confirmed.png',
         fullPage: true,
       });
+      await page.getByRole('button', { name: '内容を変更する', exact: true }).click();
+      assert.equal(
+        await page.getByLabel('回答', { exact: true }).inputValue(),
+        '人数を追記した回答',
+      );
+      await page.getByRole('button', { name: '再提出する', exact: true }).waitFor();
       // select / none とファイルも同じ本体APIで送信する。
       const select = await add(planner, 'select', { options: { choices: ['参加', '欠席'] } });
       assert.equal(

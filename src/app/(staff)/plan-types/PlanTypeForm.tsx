@@ -4,7 +4,6 @@
  * 正本: 基本設計書 Version 1.2 4-3 表4-18。
  *   割当テンプレートは複数選択とし、行ごとに表示順とプラン固有の逆算日数上書きを設定できる。
  *
- * 保存は page.tsx の Server Action（Supabase クライアント経由・RLS適用）で行い、
  * plan_task_templates は差分更新する。ここは入力と表示だけを持つ。
  */
 'use client';
@@ -116,7 +115,7 @@ export function PlanTypeForm({ mode, initial, templates, save }: Props) {
 
     const selected = templates.filter((t) => assignments[t.id]?.selected);
     if (selected.length === 0) {
-      localErrors.assignments = '宿題テンプレートを1件以上選択してください';
+      localErrors.assignments = 'やることテンプレートを1件以上選択してください';
     }
 
     const rows: {
@@ -272,14 +271,14 @@ export function PlanTypeForm({ mode, initial, templates, save }: Props) {
 
       <fieldset className="space-y-2">
         <legend className="field-label">割当テンプレート（1件以上）</legend>
-        <p className="text-caption text-text-muted">
-          チェックした宿題が、このプラン種別の案件に一括で割り当てられます。
-          逆算日数を空欄にすると、宿題テンプレート側の日数がそのまま使われます。
+        <p className="text-label text-text-muted">
+          チェックしたやることが、このプラン種別の案件に一括で割り当てられます。
+          逆算日数を空欄にすると、やることテンプレート側の日数がそのまま使われます。
         </p>
 
         {templates.length === 0 ? (
           <p className="banner-info">
-            先に宿題テンプレートを登録してください。宿題テンプレート画面から追加できます。
+            先にやることテンプレートを登録してください。やることテンプレート画面から追加できます。
           </p>
         ) : (
           <div className="table-wrap">
@@ -287,7 +286,7 @@ export function PlanTypeForm({ mode, initial, templates, save }: Props) {
               <thead>
                 <tr>
                   <th scope="col">割当</th>
-                  <th scope="col">宿題名</th>
+                  <th scope="col">やることの名前</th>
                   <th scope="col">既定の逆算日数</th>
                   <th scope="col">表示順</th>
                   <th scope="col">逆算日数の上書き</th>
@@ -355,11 +354,11 @@ export function PlanTypeForm({ mode, initial, templates, save }: Props) {
       </fieldset>
 
       <div>
-        <label className="flex items-center gap-2 text-label">
+        <label className="flex items-center gap-2 text-body">
           <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
           利用中にする
         </label>
-        <p className="mt-1 text-caption text-text-muted">
+        <p className="mt-1 text-label text-text-muted">
           オフにすると、これから登録する案件で選べなくなります。すでに登録済みの案件はそのままです。
         </p>
       </div>

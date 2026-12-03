@@ -7,21 +7,17 @@
  *   - phase_name（例：3か月前・1か月前・直前）で見出しをまとめる。値は割当時に
  *     サービス層の phaseNameFor() で決まっており、ここでは再計算しない（6-6-2）。
  *
- * 読み取りのみなので Supabase クライアントから直接 select する（6-5）。
  * 対象案件の絞り込みは付録A の RLS に委ねる。
  */
-import Link from 'next/link';
-
 import { taskDetailHref } from '@/app/(couple)/mypage/tasks/taskLinks';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { requirePageUser } from '@/lib/auth/session';
 import { LIST_PAGE_SIZE } from '@/lib/constants';
 import { formatDateJp } from '@/lib/format';
-import { type IsoDate } from '@/lib/services/schedule';
 import { resolvePage } from '@/lib/pagination';
-import { createSupabaseServerClient } from '@/lib/supabase/server';
-
-export const metadata = { title: '準備タイムライン' };
-
+import { phaseNameFor, type IsoDate } from '@/lib/services/schedule';
+import Link from 'next/link';
+export const metadata = { title: '準備の流れ' };
 interface TimelineRow {
   id: string;
   title: string;
@@ -30,12 +26,10 @@ interface TimelineRow {
   phase_name: string | null;
   related_task_id: string | null;
 }
-
 interface PhaseGroup {
   phase: string;
   items: TimelineRow[];
 }
-
 /**
  * due_date 昇順で並んだ行を phase_name ごとにまとめる。
  * 並び替えはせず「先頭から連続する同じ見出しをまとめる」だけにして、
@@ -51,26 +45,44 @@ function groupByPhase(rows: readonly TimelineRow[]): PhaseGroup[] {
   }
   return groups;
 }
-
+async function loadD1Timeline(from: number) {
+  const user = await requirePageUser('couple');
+  const { localDB } = await import('@/lib/d1/runtime');
+  const { listCases, caseRow } = await import('@/lib/d1/cases');
+  try {
+    const db = await localDB();
+    const id = (await listCases(db, user)).items[0]?.id;
+    if (!id) return { data: [] as TimelineRow[], error: null };
+    const row = await caseRow(db, user, id);
+    const data: TimelineRow[] = row.case_tasks
+      .slice(from, from + LIST_PAGE_SIZE + 1)
+      .map((task) => ({
+        id: task.id,
+        title: task.title,
+        description: task.description,
+        due_date: task.due_date as IsoDate,
+        phase_name:
+          task.phase_name ?? phaseNameFor(row.wedding_date as IsoDate, task.due_date as IsoDate),
+        related_task_id: task.id,
+      }));
+    return { data, error: null };
+  } catch (error) {
+    console.error('[timeline] D1の読み込みに失敗しました', error);
+    return { data: null, error: true };
+  }
+}
 export default async function TimelinePage({
   searchParams,
 }: {
-  searchParams: Promise<{ page?: string | string[] }>;
+  searchParams: Promise<{
+    page?: string | string[];
+  }>;
 }) {
   const page = resolvePage((await searchParams).page);
-  const supabase = await createSupabaseServerClient();
-
   // 既定の表示件数は50件、以降はページング（4-3 一覧画面共通）。
   // 1件多く取り、次ページの有無を件数の追加問い合わせなしで判定する。
   const from = (page - 1) * LIST_PAGE_SIZE;
-  const { data, error } = await supabase
-    .from('timeline_items')
-    .select('id, title, description, due_date, phase_name, related_task_id')
-    .order('due_date', { ascending: true })
-    .order('display_order', { ascending: true })
-    .order('id', { ascending: true })
-    .range(from, from + LIST_PAGE_SIZE);
-
+  const { data, error } = await loadD1Timeline(from);
   if (error) {
     return (
       <div role="alert" className="banner-error">
@@ -78,14 +90,12 @@ export default async function TimelinePage({
       </div>
     );
   }
-
   const fetched = (data ?? []) as TimelineRow[];
   const hasNext = fetched.length > LIST_PAGE_SIZE;
   const groups = groupByPhase(fetched.slice(0, LIST_PAGE_SIZE));
-
   return (
     <div>
-      <h1 className="section-head mb-3">準備タイムライン</h1>
+      <h1 className="section-head mb-3">準備の流れ</h1>
 
       {groups.length === 0 ? (
         <EmptyState
@@ -99,15 +109,15 @@ export default async function TimelinePage({
         <div className="flex flex-col gap-5">
           {groups.map((group) => (
             <section key={group.phase}>
-              <h2 className="mb-2 text-label font-bold text-primary-dark">{group.phase}</h2>
+              <h2 className="mb-2 text-body font-bold text-primary-dark">{group.phase}</h2>
               {/* 縦線で時系列であることを示す（design_guide 5.9 timeline-link 行の派生） */}
               <ol className="flex flex-col gap-[10px] border-l-2 border-border-light pl-4">
                 {group.items.map((item) => (
                   <li key={item.id} className="card">
-                    <p className="text-label text-text-muted">{formatDateJp(item.due_date)}</p>
+                    <p className="text-body text-text-muted">{formatDateJp(item.due_date)}</p>
                     <p className="text-base text-text-primary">{item.title}</p>
                     {item.description && (
-                      <p className="mt-1 whitespace-pre-wrap text-label text-text-secondary">
+                      <p className="mt-1 whitespace-pre-wrap text-body text-text-secondary">
                         {item.description}
                       </p>
                     )}
@@ -116,7 +126,7 @@ export default async function TimelinePage({
                         href={taskDetailHref(item.related_task_id, 'timeline')}
                         className="btn-ghost mt-2"
                       >
-                        関連宿題を見る
+                        関連するやることを見る
                       </Link>
                     )}
                   </li>

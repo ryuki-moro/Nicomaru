@@ -6,6 +6,12 @@ import { readFile } from 'node:fs/promises';
 import { getPlatformProxy } from 'wrangler';
 import { seedAppFixtures, ids } from '../../scripts/d1-fixtures.mjs';
 import { caseRow, listCases, patchCase } from '../../src/lib/d1/cases.ts';
+import { readMailbox } from '../../src/lib/d1/mailbox.ts';
+import {
+  createNotification,
+  listNotifications,
+  markNotificationsRead,
+} from '../../src/lib/d1/notifications.ts';
 
 let platform;
 let db;
@@ -18,10 +24,18 @@ const actor = (role, id, venueId = ids.venueA) => ({
   email: 'test@example.test',
 });
 before(async () => {
+  process.env.NICOMARU_DB = 'd1-local';
   process.env.PII_ENCRYPTION_KEY = randomBytes(32).toString('base64');
   platform = await getPlatformProxy({ configPath: 'cloudflare/wrangler.jsonc', persist: false });
   db = platform.env.DB;
-  for (const file of ['0001_auth.sql', '0002_cases.sql', '0003_onboarding.sql', '0004_tasks.sql']) {
+  for (const file of [
+    '0001_auth.sql',
+    '0002_cases.sql',
+    '0003_onboarding.sql',
+    '0004_tasks.sql',
+    '0022_follow.sql',
+    '0005_notifications.sql',
+  ]) {
     const sql = await readFile(`cloudflare/migrations/${file}`, 'utf8');
     await db.batch(
       sql
@@ -37,12 +51,121 @@ after(async () => {
   await platform?.dispose();
 });
 
+test('通知は本人と担当者だけが閲覧でき、既読化は本人だけが行える', async () => {
+  await db
+    .prepare(
+      "INSERT INTO notifications(id,case_id,recipient_user_id,channel,notification_type,title,body,created_at) VALUES ('notice-test',?,?, 'email','info','お知らせ','本文','2028-01-01')",
+    )
+    .bind(ids.caseA, ids.coupleA)
+    .run();
+  assert.equal((await listNotifications(db, actor('couple', ids.coupleA), 0)).length, 1);
+  assert.equal((await listNotifications(db, actor('planner', ids.plannerA), 0)).length, 1);
+  assert.equal((await listNotifications(db, actor('planner', ids.plannerA2), 0)).length, 0);
+  assert.equal(
+    (await listNotifications(db, actor('couple', ids.coupleB, ids.venueB), 0)).length,
+    0,
+  );
+  await markNotificationsRead(db, actor('planner', ids.plannerA), ['notice-test']);
+  assert.equal(
+    (await db.prepare("SELECT read_at FROM notifications WHERE id='notice-test'").first()).read_at,
+    null,
+  );
+  await markNotificationsRead(db, actor('couple', ids.coupleA), ['notice-test']);
+  assert.ok(
+    (await db.prepare("SELECT read_at FROM notifications WHERE id='notice-test'").first()).read_at,
+  );
+});
+
+test('system_admin は受信者に入っていても案件の通知を読めず、既読にもできない', async () => {
+  await db
+    .prepare(
+      "INSERT INTO notifications(id,case_id,recipient_user_id,channel,notification_type,title,body,created_at) VALUES ('notice-system',?,?, 'in_app','info','お知らせ','本文','2028-01-02')",
+    )
+    .bind(ids.caseA, ids.system)
+    .run();
+  const system = actor('system_admin', ids.system, null);
+  assert.equal((await listNotifications(db, system, 0)).length, 0);
+  await markNotificationsRead(db, system, ['notice-system']);
+  assert.equal(
+    (await db.prepare("SELECT read_at FROM notifications WHERE id='notice-system'").first())
+      .read_at,
+    null,
+  );
+  await db.prepare("DELETE FROM notifications WHERE id='notice-system'").run();
+});
+
+test('担当者がアプリ内通知を作成でき、担当外と別案件の宿題を拒否する', async () => {
+  const input = {
+    caseId: ids.caseA,
+    recipientUserId: ids.coupleA,
+    channel: 'in_app',
+    notificationType: 'info',
+    message: 'ご確認ください',
+  };
+  await assert.rejects(createNotification(db, actor('planner', ids.plannerA2), input));
+  await assert.rejects(
+    createNotification(db, actor('planner', ids.plannerA), {
+      ...input,
+      taskId: '10000000-0000-4000-8000-000000000999',
+    }),
+  );
+  const created = await createNotification(db, actor('planner', ids.plannerA), input);
+  assert.equal(created.delivered, true);
+  assert.ok(
+    (await listNotifications(db, actor('couple', ids.coupleA), 0)).some(
+      (n) => n.id === created.notificationId,
+    ),
+  );
+  const email = await createNotification(db, actor('planner', ids.plannerA), {
+    ...input,
+    channel: 'email',
+  });
+  assert.equal(email.delivered, false);
+  assert.equal(
+    (
+      await db
+        .prepare('SELECT status FROM notifications WHERE id=?')
+        .bind(email.notificationId)
+        .first()
+    ).status,
+    'pending',
+  );
+  const mail = (await readMailbox(db)).find((item) => item.kind === 'notification');
+  assert.equal(mail.email, 'couplea@example.test');
+  assert.match(mail.text, /ご確認ください/);
+});
+
+test('受信箱への保存が失敗した場合は通知も保存しない', async () => {
+  const before = await db.prepare('SELECT count(*) AS n FROM notifications').first();
+  await db
+    .prepare(
+      "CREATE TRIGGER mailbox_fail BEFORE INSERT ON local_mailbox BEGIN SELECT RAISE(ABORT,'failure'); END",
+    )
+    .run();
+  try {
+    await assert.rejects(
+      createNotification(db, actor('planner', ids.plannerA), {
+        caseId: ids.caseA,
+        recipientUserId: ids.coupleA,
+        channel: 'email',
+        notificationType: 'info',
+        message: 'ご確認ください',
+      }),
+    );
+    assert.equal((await db.prepare('SELECT count(*) AS n FROM notifications').first()).n, before.n);
+  } finally {
+    await db.prepare('DROP TRIGGER mailbox_fail').run();
+  }
+});
+
 test('4ロールの参照範囲と他式場・同僚担当の拒否', async () => {
-  assert.equal((await listCases(db, actor('system_admin', ids.system))).items.length, 3);
+  // system_admin は式場と職員の管理が役目で、案件の中身は一件も見えない
+  assert.equal((await listCases(db, actor('system_admin', ids.system, null))).items.length, 0);
   assert.equal((await listCases(db, actor('admin', ids.adminA))).items.length, 2);
   assert.equal((await listCases(db, actor('planner', ids.plannerA))).items.length, 1);
   assert.equal((await listCases(db, actor('couple', ids.coupleA))).items.length, 1);
   for (const user of [
+    actor('system_admin', ids.system, null),
     actor('admin', ids.adminA),
     actor('planner', ids.plannerA),
     actor('couple', ids.coupleA),
@@ -67,7 +190,11 @@ test('coupleの更新、plannerの担当変更、他式場の更新を拒否し�
   await assert.rejects(patchCase(db, actor('admin', ids.adminA), ids.caseB, { guestCount: 99 }), {
     code: 'NOT_FOUND',
   });
-  assert.equal((await caseRow(db, actor('system_admin', ids.system), ids.caseB)).guest_count, 50);
+  const stored = await db
+    .prepare('SELECT guest_count FROM wedding_cases WHERE id=?')
+    .bind(ids.caseB)
+    .first();
+  assert.equal(stored.guest_count, 50);
 });
 test('本体編集項目を更新し、日程のプレビューは未確定の間書き込まない', async () => {
   const user = actor('planner', ids.plannerA);
@@ -124,7 +251,7 @@ test('氏名・メールを暗号化し、一覧では復号して検索でき�
   );
 });
 
-test('adminはアーカイブ・復元、system_adminは別式場の更新が可能', async () => {
+test('adminはアーカイブ・復元でき、system_adminは案件を更新できない', async () => {
   const admin = actor('admin', ids.adminA);
   await patchCase(db, admin, ids.caseA2, { archived: true });
   await assert.rejects(caseRow(db, actor('planner', ids.plannerA2), ids.caseA2), {
@@ -133,8 +260,14 @@ test('adminはアーカイブ・復元、system_adminは別式場の更新が可
   assert.equal((await listCases(db, admin, { scope: 'archived' })).items.length, 1);
   await patchCase(db, admin, ids.caseA2, { archived: false });
   const system = actor('system_admin', ids.system, null);
-  await patchCase(db, system, ids.caseB, { guestCount: 65 });
-  assert.equal((await caseRow(db, system, ids.caseB)).guest_count, 65);
+  for (const input of [{ guestCount: 65 }, { archived: true }]) {
+    await assert.rejects(patchCase(db, system, ids.caseB, input), { code: 'NOT_FOUND' });
+  }
+  const stored = await db
+    .prepare('SELECT guest_count,archived_at FROM wedding_cases WHERE id=?')
+    .bind(ids.caseB)
+    .first();
+  assert.deepEqual({ ...stored }, { guest_count: 50, archived_at: null });
 });
 
 test('同式場のプラン変更も差分確認後に適用し、宿題の追加・waivedを維持', async () => {

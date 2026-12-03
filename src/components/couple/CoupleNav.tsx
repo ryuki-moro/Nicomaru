@@ -1,10 +1,7 @@
 'use client';
-
+import { isCoupleNavActive, type CoupleNavItem } from '@/components/couple/coupleNavActive';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-
-import { isCoupleNavActive, type CoupleNavItem } from '@/components/couple/coupleNavActive';
-
 /**
  * couple 側の主要導線を下部に固定表示する（4-3 全画面共通仕様）。
  *
@@ -28,7 +25,7 @@ const ITEMS: readonly CoupleNavItem[] = [
   },
   {
     href: '/mypage/tasks',
-    label: '宿題',
+    label: 'やること',
     icon: [
       'M9 5h-2a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-12a2 2 0 0 0 -2 -2h-2',
       'M9 5a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2a2 2 0 0 1 -2 2h-2a2 2 0 0 1 -2 -2z',
@@ -54,26 +51,30 @@ const ITEMS: readonly CoupleNavItem[] = [
     icon: ['M19.5 12.572l-7.5 7.428l-7.5 -7.428a5 5 0 1 1 7.5 -6.566a5 5 0 1 1 7.5 6.572'],
   },
   {
+    href: '/mypage/chat',
+    label: 'チャット',
+    icon: [
+      'M3 20l1.3 -3.9a9 8 0 1 1 3.4 2.9l-4.7 1',
+      'M12 12l0 .01',
+      'M8 12l0 .01',
+      'M16 12l0 .01',
+    ],
+  },
+  {
     href: '/mypage/account',
     label: 'アカウント',
     icon: ['M8 7a4 4 0 1 0 8 0a4 4 0 0 0 -8 0', 'M6 21v-2a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v2'],
   },
 ];
-
 export function CoupleNav() {
   const pathname = usePathname();
-
   return (
     <nav
       aria-label="主要メニュー"
       className="no-print fixed inset-x-0 bottom-0 z-10 border-t border-border-light bg-surface"
     >
       <ul className="mx-auto flex max-w-phone">
-        {ITEMS.filter(
-          (item) =>
-            process.env.NEXT_PUBLIC_NICOMARU_DB !== 'd1-local' ||
-            ['/mypage', '/mypage/tasks'].includes(item.href),
-        ).map((item) => {
+        {ITEMS.map((item) => {
           const active = isCoupleNavActive(item, pathname);
           return (
             <li key={item.href} className="flex-1">

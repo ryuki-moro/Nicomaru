@@ -7,21 +7,42 @@
  */
 import { z } from 'zod';
 
+import { aiJobInputSchema } from '@/lib/ai/schemas';
 import {
   ALLOWED_FILE_TYPES,
-  CONTACT_CHANNELS,
   FOLLOW_METHODS,
+  GUEST_AGE_CATEGORIES,
+  GUEST_ASSISTANCE_NEEDS,
+  GUEST_GENDERS,
+  GUEST_RELATIONSHIPS,
+  GUEST_RESPONSE_MAX_PEOPLE,
+  GUEST_SEAT_ROLES,
+  GUEST_SEAT_TITLE_MAX,
   IMPORTANCE_LEVELS,
   INPUT_LIMITS,
   PARTNER_ROLES,
   PASSWORD_MIN_LENGTH,
   REVIEW_DECISIONS,
+  SENDABLE_CHANNELS,
   SUBMISSION_FORMATS,
 } from '@/lib/constants';
 import { type ErrorDetail } from '@/lib/errors';
 import { todayInJst } from '@/lib/format';
-import { aiJobInputSchema } from '@/lib/ai/schemas';
+import { GUEST_TAG_MAX_PER_CASE, GUEST_TAG_NAME_MAX } from '@/lib/guest-tags';
 import { NOTIFICATION_TYPES } from '@/lib/notify/templates';
+import {
+  HALL_SHAPES,
+  LAYOUT_NAME_MAX,
+  TABLE_CAPACITY_MAX,
+  TABLE_CAPACITY_MIN,
+  TABLE_NAME_MAX,
+  TABLE_SCALE_DEFAULT,
+  TABLE_SCALE_MAX,
+  TABLE_SCALE_MIN,
+  TABLE_SHAPES,
+  TABLE_TAGS_MAX,
+  TABLES_PER_LAYOUT_MAX,
+} from '@/lib/seating/layout';
 
 /**
  * staff が /api/ai/jobs から投入できる job_type。
@@ -38,7 +59,22 @@ const AI_CORE_JOB_TYPES_FOR_STAFF = [
   'translation',
 ] as const;
 
-const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, '日付の形式が正しくありません');
+/**
+ * 実在する暦日か（2028-02-31 のような存在しない日付を弾く）。
+ * setUTCFullYear で年を直接指定し、月日の繰り上がりがあれば不一致として検出する。
+ */
+const isRealCalendarDate = (value: string) => {
+  const [year, month, day] = value.split('-').map(Number);
+  const date = new Date(0);
+  date.setUTCFullYear(year, month - 1, day);
+  return (
+    date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
+  );
+};
+const isoDate = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, '日付の形式が正しくありません')
+  .refine(isRealCalendarDate, '存在しない日付です');
 const shortText = z.string().trim().min(1, '入力してください').max(INPUT_LIMITS.shortText);
 const optionalTextArea = z.string().trim().max(INPUT_LIMITS.textArea).optional().nullable();
 const email = z
@@ -118,7 +154,7 @@ export const caseCreateSchema = z.object({
   contactEmail: email,
   /** K03「主連絡先」。選択した側に is_primary_contact=true と recipient_email を設定する（6-6-1） */
   primaryContact: z.enum(PARTNER_ROLES),
-  contactChannel: z.enum(CONTACT_CHANNELS),
+  contactChannel: z.enum(SENDABLE_CHANNELS),
   guestCount: z.number().int().min(0).optional().nullable(),
   planTypeId: z.string().uuid('プラン種別を選択してください'),
   venueRoom: z.string().trim().max(INPUT_LIMITS.shortText).optional().nullable(),
@@ -211,7 +247,9 @@ export const planTypeSchema = z
     description: z.string().trim().max(INPUT_LIMITS.templateDescription).optional().nullable(),
     defaultGuestCountMin: z.number().int().min(0).optional().nullable(),
     defaultGuestCountMax: z.number().int().min(0).optional().nullable(),
-    taskTemplateIds: z.array(z.string().uuid()).min(1, '宿題テンプレートを1件以上選択してください'),
+    taskTemplateIds: z
+      .array(z.string().uuid())
+      .min(1, 'やることテンプレートを1件以上選択してください'),
     displayOrder: z.number().int().min(0).default(0),
     active: z.boolean().default(true),
   })
@@ -247,12 +285,153 @@ export const reviewSubmissionSchema = z
     }
   });
 
+// ------------------------------------------------------------ ゲストの出欠回答
+const guestPersonSchema = z
+  .object({
+    fullName: shortText,
+    kana: z.string().trim().max(INPUT_LIMITS.shortText).optional().nullable(),
+    ageCategory: z.enum(GUEST_AGE_CATEGORIES, { message: '年齢区分を選択してください' }),
+    gender: z.enum(GUEST_GENDERS, { message: '性別を選択してください' }),
+    /** 空欄は「アレルギーなし」。欠席の回答では保存しない */
+    allergyNote: z.string().trim().max(INPUT_LIMITS.guestAllergyNote).optional().nullable(),
+    /** 身体的なご事情の区分（足腰・車いすなど）。空配列は「特になし」。欠席の回答では保存しない */
+    assistanceNeeds: z
+      .array(z.enum(GUEST_ASSISTANCE_NEEDS, { message: 'ご事情の区分が正しくありません' }))
+      .max(GUEST_ASSISTANCE_NEEDS.length)
+      .default([]),
+    assistanceNote: z.string().trim().max(INPUT_LIMITS.guestAssistanceNote).optional().nullable(),
+  })
+  .refine((v) => !v.assistanceNeeds.includes('other') || Boolean(v.assistanceNote), {
+    path: ['assistanceNote'],
+    message: '「その他」を選んだ場合は内容をご記入ください',
+  });
+
+/** 先頭が回答者本人、2人目以降が同伴者。欠席の回答に同伴者は付けない。 */
+export const guestResponseSchema = z
+  .object({
+    attending: z.boolean({ message: 'ご出席・ご欠席を選択してください' }),
+    guestSide: z.enum(PARTNER_ROLES, { message: '新郎側・新婦側を選択してください' }),
+    relationship: z.enum(GUEST_RELATIONSHIPS, { message: 'ご関係を選択してください' }),
+    guests: z.array(guestPersonSchema).min(1).max(GUEST_RESPONSE_MAX_PEOPLE),
+  })
+  .refine((v) => v.attending || v.guests.length === 1, {
+    path: ['guests'],
+    message: 'ご欠席の場合、同伴者は登録できません',
+  });
+
+/** ゲストの自由タグ（作成・名前変更）。 */
+export const guestTagSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1, 'タグ名を入力してください')
+    .max(GUEST_TAG_NAME_MAX, `${GUEST_TAG_NAME_MAX}文字以内で入力してください`),
+});
+
+/** ゲスト1人の自由タグの付け替え。指定した内容に置き換える。 */
+export const guestTagAssignmentSchema = z.object({
+  tagIds: z.array(z.string().uuid()).max(GUEST_TAG_MAX_PER_CASE),
+});
+
+/**
+ * ゲスト1人の確認・修正（#179）。送った項目だけを更新する。
+ * seatRole／seatTitle は null で「なし」「自動の候補に戻す」。
+ */
+export const guestReviewSchema = z
+  .object({
+    checked: z.boolean().optional(),
+    relationship: z.enum(GUEST_RELATIONSHIPS, { message: 'ご関係を選択してください' }).optional(),
+    seatRole: z.enum(GUEST_SEAT_ROLES, { message: '役割が正しくありません' }).nullable().optional(),
+    seatTitle: z
+      .string()
+      .trim()
+      .max(GUEST_SEAT_TITLE_MAX, `${GUEST_SEAT_TITLE_MAX}文字以内で入力してください`)
+      .nullable()
+      .optional(),
+  })
+  .strict()
+  .refine((v) => Object.keys(v).length > 0, { message: '変更する項目がありません' });
+
+// ------------------------------------------------------ 卓の配置パターン（#180）
+/** 卓の「座れる人」に使えるタグのキー（src/lib/guest-tags.ts のキーと同じ形） */
+const SEATING_TAG_KEY =
+  /^(side|relationship|age|assistance|role):[a-z_]+$|^allergy$|^tag:[0-9a-f-]{36}$/;
+
+export const seatingTableSchema = z.object({
+  id: z.string().uuid().optional(),
+  name: z
+    .string()
+    .trim()
+    .min(1, '卓の名前を入力してください')
+    .max(TABLE_NAME_MAX, `卓の名前は${TABLE_NAME_MAX}文字以内で入力してください`),
+  capacity: z
+    .number()
+    .int('定員は整数で入力してください')
+    .min(TABLE_CAPACITY_MIN, `定員は${TABLE_CAPACITY_MIN}名以上にしてください`)
+    .max(TABLE_CAPACITY_MAX, `定員は${TABLE_CAPACITY_MAX}名以下にしてください`),
+  shape: z.enum(TABLE_SHAPES),
+  // 大きさを送らない古い画面・クライアントからの保存は標準の大きさにする
+  scale: z
+    .number()
+    .min(TABLE_SCALE_MIN, `卓の大きさは${TABLE_SCALE_MIN * 100}%以上にしてください`)
+    .max(TABLE_SCALE_MAX, `卓の大きさは${TABLE_SCALE_MAX * 100}%以下にしてください`)
+    .default(TABLE_SCALE_DEFAULT),
+  x: z.number().min(0).max(1),
+  y: z.number().min(0).max(1),
+  allowedTags: z
+    .array(z.string().regex(SEATING_TAG_KEY, '座れる人の条件の形が正しくありません'))
+    .max(TABLE_TAGS_MAX),
+});
+
+/** 配置パターンの保存（新規・更新とも、卓は全件を送る。送らなかった卓は消える） */
+export const seatingLayoutSchema = z
+  .object({
+    name: z
+      .string()
+      .trim()
+      .min(1, '配置の名前を入力してください')
+      .max(LAYOUT_NAME_MAX, `配置の名前は${LAYOUT_NAME_MAX}文字以内で入力してください`),
+    hallShape: z.enum(HALL_SHAPES),
+    tables: z.array(seatingTableSchema).min(1).max(TABLES_PER_LAYOUT_MAX),
+  })
+  .strict();
+
+/** 新郎新婦に送る／送るのをやめる */
+export const seatingLayoutOfferSchema = z.object({ offered: z.boolean() }).strict();
+
+// ------------------------------------------------------------ 席次（#181・#182）
+/** 席次の保存。version は読み込んだときの版（まだ席次が無ければ 0）。送らなかった人は未配置になる */
+export const seatingChartSaveSchema = z
+  .object({
+    layoutId: z.string().uuid().nullable(),
+    version: z.number().int().min(0),
+    assignments: z
+      .array(z.object({ guestId: z.string().uuid(), tableId: z.string().uuid() }).strict())
+      .max(500),
+  })
+  .strict();
+
+/** 席次の提出 */
+export const seatingChartSubmitSchema = z.object({ version: z.number().int().min(0) }).strict();
+
+/** 席次の確認（#182）。差し戻しはコメント必須、承認でも任意で付けられる */
+export const seatingChartReviewSchema = z
+  .object({
+    decision: z.enum(['approved', 'returned']),
+    feedback: z.string().trim().max(1000).optional().nullable(),
+  })
+  .strict()
+  .refine((v) => v.decision !== 'returned' || Boolean(v.feedback), {
+    path: ['feedback'],
+    message: '修正のお願いには、直してほしい内容を入力してください',
+  });
+
 // ------------------------------------------------------ 招待・フォロー・利用者
 export const invitationIssueSchema = z
   .object({
     targetPartnerRole: z.enum(PARTNER_ROLES),
     /** 発行と同時に送信する場合に指定する。省略時は発行のみ（URLを応答で1度だけ返す） */
-    send: z.enum(CONTACT_CHANNELS).optional(),
+    send: z.enum(SENDABLE_CHANNELS).optional(),
     recipientEmail: email.optional(),
   })
   .refine((v) => !v.recipientEmail || v.send === 'email', {
@@ -262,7 +441,7 @@ export const invitationIssueSchema = z
 
 export const invitationSendSchema = z
   .object({
-    channel: z.enum(CONTACT_CHANNELS),
+    channel: z.enum(SENDABLE_CHANNELS),
     recipientEmail: email.optional(),
   })
   .refine((v) => !v.recipientEmail || v.channel === 'email', {
@@ -343,7 +522,7 @@ export const planTypeSaveSchema = z
       .nullable(),
     assignments: z
       .array(planTaskTemplateAssignmentSchema)
-      .min(1, '宿題テンプレートを1件以上選択してください'),
+      .min(1, 'やることテンプレートを1件以上選択してください'),
     displayOrder: z.number().int().min(0, '0以上の整数で入力してください').default(0),
     active: z.boolean().default(true),
   })
@@ -356,7 +535,7 @@ export const planTypeSaveSchema = z
   )
   .refine(
     (v) => new Set(v.assignments.map((a) => a.taskTemplateId)).size === v.assignments.length,
-    { message: '同じ宿題テンプレートが重複しています', path: ['assignments'] },
+    { message: '同じやることテンプレートが重複しています', path: ['assignments'] },
   );
 
 // ------------------------------------------------------- U03 初回設定リンクの再送
@@ -380,19 +559,12 @@ export const casePatchSchema = caseUpdateSchema.extend({
 });
 
 // ------------------------------------------------- 認証（追記。P03／/api/auth/**）
-/**
- * /api/auth/complete-invite の本文。
- * 対象行は呼び出し元JWTの auth.uid() から決まるため入力項目を持たない（6-3-1）。
- * 利用者IDを本文で受け取らないこと自体が「他人の行を active にできない」担保になる。
- */
-export const completeInviteSchema = z.object({});
-
 /** POST /api/notifications/send（機能7-1、Phase 2）。文面は付録D のテンプレートから組む。 */
 export const notificationSendSchema = z
   .object({
     caseId: z.string().uuid(),
     recipientUserId: z.string().uuid(),
-    channel: z.enum(['line', 'email', 'in_app']),
+    channel: z.enum(['email', 'in_app']),
     notificationType: z.enum(NOTIFICATION_TYPES),
     taskId: z.string().uuid().optional().nullable(),
     taskName: z.string().trim().max(120).optional().nullable(),
@@ -440,17 +612,16 @@ export const venueUpdateSchema = z
     message: '更新する項目を指定してください',
   });
 
-/** POST /api/line/link（機能1-3、Phase 2）。linkToken は follow イベント経由で受け取った値。 */
-export const lineLinkSchema = z.object({
-  linkToken: z.string().trim().min(1).max(200),
-});
-
 /** POST /api/ai/jobs（機能9-6、Phase 3）。faq_answer は専用APIから投入する（7-3）。 */
 export const aiJobCreateSchema = z.object({
   caseId: z.string().uuid(),
   jobType: z.enum(AI_CORE_JOB_TYPES_FOR_STAFF),
   relatedTaskId: z.string().uuid().optional().nullable(),
   input: aiJobInputSchema,
+});
+/** D1版の宿題IDはUUIDに限らない（検証用データ）。範囲はD1側の権限SQLで縛る。 */
+export const aiJobCreateSchemaD1 = aiJobCreateSchema.extend({
+  relatedTaskId: z.string().min(1).max(64).optional().nullable(),
 });
 
 /**
@@ -465,3 +636,28 @@ export const aiJobReviewSchema = z.object({
   decision: z.enum(['confirmed', 'discarded']),
   output: z.unknown().optional(),
 });
+
+/** POST /api/cases/{caseId}/messages。前後の空白を除いて、本文か添付のどちらかが必要（添付は3件まで） */
+export const chatMessageSchema = z
+  .object({
+    body: z.string().trim().max(INPUT_LIMITS.textArea).default(''),
+    refs: z
+      .array(
+        z.object({
+          type: z.enum(['task', 'guest', 'seating']),
+          id: z.string().min(1).max(100),
+        }),
+      )
+      .max(3, '添付は3件までです')
+      .default([]),
+  })
+  .refine((v) => v.body !== '' || v.refs.length > 0, {
+    path: ['body'],
+    message: '入力してください',
+  });
+/** GET /api/cases/{caseId}/chat-refs。添付する項目の候補検索 */
+export const chatRefQuerySchema = z.object({
+  type: z.enum(['task', 'guest', 'seating']),
+  q: z.string().trim().max(100).default(''),
+});
+export const chatReadSchema = z.object({ cursor: z.string().min(1).max(100) });

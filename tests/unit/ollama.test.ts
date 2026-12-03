@@ -32,6 +32,14 @@ describe('Ollama client', () => {
     });
   });
 
+  it('ワーカーが渡した出力スキーマをそのまま format に使う', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(Response.json({ response: '{}' }));
+    vi.stubGlobal('fetch', fetchMock);
+    const schema = { type: 'object', properties: { labels: { type: 'array' } } };
+    await callOllama('pi-default', '分類する', '予算', schema);
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).format).toEqual(schema);
+  });
+
   it.each([
     [Response.json({}, { status: 503 }), 'Ollama がエラーを返しました: 503'],
     [Response.json({ response: '' }), 'Ollama の応答が空でした'],

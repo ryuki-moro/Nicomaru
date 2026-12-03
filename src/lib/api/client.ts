@@ -26,6 +26,7 @@ const ERROR_CODES = new Set<ErrorCode>([
   'RATE_LIMITED',
   'INTERNAL_ERROR',
   'SERVICE_UNAVAILABLE',
+  'CHAT_UNAVAILABLE',
 ]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -114,6 +115,7 @@ export const api = {
   get: <T>(path: string) => request<T>('GET', path),
   post: <T>(path: string, body?: unknown) => request<T>('POST', path, body ?? {}),
   patch: <T>(path: string, body?: unknown) => request<T>('PATCH', path, body ?? {}),
+  put: <T>(path: string, body?: unknown) => request<T>('PUT', path, body ?? {}),
   del: <T>(path: string, body?: unknown) => request<T>('DELETE', path, body),
 };
 

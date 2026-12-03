@@ -16,13 +16,13 @@ if (-not $created) {
 }
 
 try {
-    foreach ($required in @($NodePath, '.env.local', '.env.ai-worker', '.env.dev-admin.json', 'node_modules\tsx')) {
+    foreach ($required in @($NodePath, '.env.ai-worker', 'node_modules\tsx')) {
         if (-not (Test-Path -LiteralPath $required)) {
             throw "起動に必要なファイルがありません: $required"
         }
     }
     $services = @(
-        @{ Name = 'app'; Arguments = @('--import', 'tsx', 'scripts/dev-admin.mts'); Process = $null },
+        @{ Name = 'app'; Arguments = @('--import', 'tsx', 'scripts/d1-local.mjs'); Process = $null },
         @{ Name = 'worker'; Arguments = @('--env-file=.env.ai-worker', '--import', 'tsx', 'worker/ai-worker.ts'); Process = $null }
     )
     while ($true) {

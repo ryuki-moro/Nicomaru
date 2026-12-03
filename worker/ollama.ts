@@ -1,4 +1,17 @@
-export async function callOllama(model: string, prompt: string, input: string): Promise<unknown> {
+/**
+ * Ollama を呼ぶ（7-6 生成エンジン）。ワーカーと実機確認スクリプト（test:ai:live）で共用する。
+ *
+ * format に出力スキーマを渡すのは、出力を zod で検証する前提だから（7-6 出力検証）。
+ * 自由文で返させると検証がほぼ必ず落ち、リトライを空振りさせる。
+ * スキーマを渡さない呼び出しは JSON モードで返させる。
+ * Raspberry Pi など遅い機器でも止まり続けないよう、推論は180秒で打ち切る。
+ */
+export async function callOllama(
+  model: string,
+  prompt: string,
+  input: string,
+  format: Record<string, unknown> | 'json' = 'json',
+): Promise<unknown> {
   const endpoint = (process.env.OLLAMA_ENDPOINT ?? 'http://localhost:11434').replace(/\/$/, '');
   const apiKey = process.env.OLLAMA_API_KEY;
   const response = await fetch(`${endpoint}/api/generate`, {
@@ -11,10 +24,11 @@ export async function callOllama(model: string, prompt: string, input: string): 
     body: JSON.stringify({
       model,
       prompt: `${prompt}\n\n---\n${input}`,
-      format: 'json',
+      format,
       stream: false,
       think: false,
-      options: { temperature: 0.2, num_predict: 1024 },
+      ...(process.env.OLLAMA_KEEP_ALIVE ? { keep_alive: process.env.OLLAMA_KEEP_ALIVE } : {}),
+      options: { temperature: 0.2 },
     }),
   });
 

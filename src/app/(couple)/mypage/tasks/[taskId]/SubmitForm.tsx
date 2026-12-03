@@ -40,8 +40,10 @@ interface Props {
   /** 既存提出の添付。差し替えなければそのまま引き継ぐ */
   defaultFileId: string | null;
   defaultFileName: string | null;
-  /** 「提出する」のラベル。none の宿題では「確認しました」になる */
+  /** 主ボタンのラベル。none は「確認しました」、提出済みからは「再提出する」 */
   submitLabel: string;
+  /** 一時保存以外の提出が既にあるか。添付の表示を「提出済み」と「差し替え候補」に分ける */
+  resubmission: boolean;
   /**
    * 一時保存を出すか。提出済み（review_status='submitted'）の内容を draft へ戻すと
    * case_tasks.status と食い違うため、その場合は出さない（サーバー側も 422 で拒否する）。
@@ -113,6 +115,7 @@ export function SubmitForm({
   defaultFileId,
   defaultFileName,
   submitLabel,
+  resubmission,
   canSaveDraft,
   backHref,
 }: Props) {
@@ -122,6 +125,8 @@ export function SubmitForm({
   const [comment, setComment] = useState(defaultComment);
   const [file, setFile] = useState<File | null>(null);
   const [fileId, setFileId] = useState<string | null>(defaultFileId);
+  const [savedFileName, setSavedFileName] = useState(defaultFileName);
+  const [pendingFileName, setPendingFileName] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -136,6 +141,7 @@ export function SubmitForm({
 
     try {
       let attachedId = fileId;
+      let attachedName = pendingFileName ?? savedFileName;
       if (submissionFormat === 'file' && file) {
         const localError = validateFile(file, allowedFileTypes);
         if (localError) {
@@ -143,8 +149,12 @@ export function SubmitForm({
           return;
         }
         attachedId = await uploadFile(taskId, file);
+        attachedName = file.name;
         setFileId(attachedId);
+        setPendingFileName(file.name);
         setFile(null);
+        const fileInput = document.getElementById('answer-file');
+        if (fileInput instanceof HTMLInputElement) fileInput.value = '';
       }
 
       await api.post(`/api/tasks/${taskId}/submit`, {
@@ -158,6 +168,10 @@ export function SubmitForm({
 
       if (draft) {
         // 一時保存はその場に留まる。保存済みの内容をサーバーから取り直す。
+        if (submissionFormat === 'file' && attachedId) {
+          setSavedFileName(attachedName);
+          setPendingFileName(null);
+        }
         setNotice('入力中の内容を保存しました。あとから続きを入力できます。');
         router.refresh();
       } else {
@@ -176,6 +190,9 @@ export function SubmitForm({
       setBusy(false);
     }
   }
+
+  // 提出済みの宿題では「今プランナーに届いている添付」、未提出なら一時保存した添付。
+  const attachedLabel = resubmission ? '提出済みの添付' : '現在の添付';
 
   // 受入形式から accept を組み立てる。拡張子と MIME の両方を並べる。
   const accept = allowedFileTypes
@@ -211,7 +228,7 @@ export function SubmitForm({
             onChange={(event) => setText(event.target.value)}
             aria-invalid={fieldErrors.textValue ? true : undefined}
           />
-          <p className="mt-1 text-right text-caption text-text-muted">
+          <p className="mt-1 text-right text-label text-text-muted">
             {text.length} / {INPUT_LIMITS.answerText}
           </p>
           <FieldError message={fieldErrors.textValue} />
@@ -267,8 +284,23 @@ export function SubmitForm({
               type="file"
               accept={accept}
               className="peer sr-only"
+              disabled={busy}
               aria-labelledby="answer-file-label answer-file-button"
-              onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+              onChange={(event) => {
+                const chosen = event.target.files?.[0] ?? null;
+                setFile(chosen);
+                // 選び直した時点で、ファイルについての指摘と上部のサマリを消す。
+                // 残したままだと「選んだのにまだ直っていない」ように見える。
+                if (chosen && (fieldErrors.file || fieldErrors.fileId)) {
+                  setFieldErrors((current) => {
+                    const rest = { ...current };
+                    delete rest.file;
+                    delete rest.fileId;
+                    return rest;
+                  });
+                  setError(null);
+                }
+              }}
               aria-invalid={fieldErrors.file || fieldErrors.fileId ? true : undefined}
             />
             <label
@@ -278,23 +310,45 @@ export function SubmitForm({
             >
               ファイルを選ぶ
             </label>
-            <span className="text-label text-text-secondary" aria-live="polite">
+            <span className="text-body text-text-secondary" aria-live="polite">
               {file ? (
                 <>
+                  {savedFileName ? '差し替え候補: ' : ''}
                   {file.name}（{formatFileSize(file.size)}）
+                </>
+              ) : pendingFileName ? (
+                <>
+                  {pendingFileName}
+                  {busy ? '（送信中）' : '（未保存・再試行できます）'}
+                </>
+              ) : savedFileName ? (
+                <>
+                  {attachedLabel}: {savedFileName}
                 </>
               ) : (
                 <span className="text-text-muted">まだ選んでいません</span>
               )}
             </span>
           </div>
-          {!file && defaultFileName && (
-            <p className="mt-1 text-caption text-text-muted">
-              現在の添付: {defaultFileName}（選び直さなければこのまま提出されます）
+          {/* 添付名は上の1か所にだけ出し、ここでは差し替えの扱いだけを補う（#300）。
+              差し替え候補があるときだけ、確定するまで変わらない今の添付を並べて示す。 */}
+          {savedFileName && (file || pendingFileName) && (
+            <p className="mt-1 text-label text-text-muted">
+              {attachedLabel}: {savedFileName}
+              {resubmission
+                ? `（「${submitLabel}」を押すまで変わりません）`
+                : '（保存か提出をするまで変わりません）'}
+            </p>
+          )}
+          {savedFileName && !file && !pendingFileName && (
+            <p className="mt-1 text-label text-text-muted">
+              {resubmission
+                ? `差し替えるときだけファイルを選び、「${submitLabel}」を押してください。`
+                : '選び直さなければこのまま提出されます。'}
             </p>
           )}
           {allowedFileTypes.includes('csv') && (
-            <p className="mt-1 text-caption text-text-muted">CSVは UTF-8 で保存してください。</p>
+            <p className="mt-1 text-label text-text-muted">CSVは UTF-8 で保存してください。</p>
           )}
           <FieldError message={fieldErrors.file ?? fieldErrors.fileId} />
         </div>

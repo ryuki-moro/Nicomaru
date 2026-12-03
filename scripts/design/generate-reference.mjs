@@ -127,7 +127,7 @@ save(
     '## 共通契約',
     '',
     '- ブラウザ更新API: 同一Originを本文解析より先に確認する。認証後もRLSで式場/案件の可視性を制限する。',
-    '- 内部定期API: Originの代わりに共有secretを検証する。Service Role用途は src/lib/supabase/admin.ts の明示許可表に限定。',
+    '- 内部定期API: Originの代わりに共有secretを検証する。D1で所属・担当範囲を検証する。',
     '- LINE webhook: 生の本文に対する署名を検証し、イベントIDをDBで重複排除する。',
     '- 正常: JSONまたは204。異常: { error: { code, message, details: [{ field, reason }] } }。401は未認証、403は停止/権限/Origin拒否、404は対象不可視/不存在、409は競合、429は制限、503は一時的な接続失敗。',
     '- Server Componentsは読み取りをRLSクライアントで直接実施。Server Actionsも認証/役割を確認し、ユーザー権限のRPC/RLSを使用する。',
@@ -207,7 +207,7 @@ save(
       schema.columns.length +
       '件、RLS policy ' +
       schema.policies.length +
-      '件。Issue50起票時の31件にusage_snapshots/system_alertsが追加された。venue_knowledgeは未実装の条件付き候補。',
+      '件。Issue50起票時の31件にusage_snapshots/system_alertsが追加された。案件チャットのcase_messages/case_message_reads(D1、RLSなし・アプリ層で制御)はmigration 0028から手で追記している。venue_knowledgeは未実装の条件付き候補。',
     '',
     '## ロール',
     '',
@@ -228,7 +228,7 @@ save(
         [
           'system_admin',
           '全式場の管理用途',
-          '式場/利用状況/通知CSV/監視。経路で明示的にrequireRole',
+          '式場/職員/利用状況/通知CSV/監視。案件・提出物・通知の中身は不可（件数のみ）',
         ],
         [
           'service_role',

@@ -4,7 +4,8 @@
  * 正本: 基本設計書 Version 1.2 表4-10 K02（主な利用者 planner／admin／couple・Phase 1）、
  * 表9 機能2-3「案件詳細表示」（利用者に couple を含む・Phase 1）、4-3 K02。
  *
- *   - 表示するのは「基本情報（案件番号・挙式日・新郎新婦氏名・人数・プラン種別）」と「宿題進捗」だけ。
+ *   - 表示するのは「基本情報（挙式日・新郎新婦氏名・人数・プラン）」と「やることの進捗」だけ。
+ *   - 案件番号はスタッフが案件を照合する内部の識別子として維持し、新郎新婦向け画面には出さない。
  *   - 4-3 K02 が招待状況セクションと宿題一覧セクションを planner／admin に限って
  *     「couple には本セクションの操作を表示しない」と書き分けているのは、
  *     基本情報と宿題進捗は couple にも見せる前提だからである。よって招待の発行・再発行、
@@ -15,13 +16,10 @@
  *
  * couple が見られるのは自分の案件だけ（付録A accessible_case_ids()）なので、
  * M01 と同じくパスに caseId を取らず、参照できる案件から挙式日が近いものを主として解決する。
- * 読み取りのみなので Route Handler を経由せず Supabase クライアント（RLS適用）で直接 select する（6-5）。
  */
-import Link from 'next/link';
-
 import { EmptyState } from '@/components/ui/EmptyState';
+import { requirePageUser } from '@/lib/auth/session';
 import {
-  COUPLE_PROFILE_COLUMNS,
   INCOMPLETE_TASK_STATUSES,
   PARTNER_ROLES,
   PARTNER_ROLE_LABEL,
@@ -29,92 +27,74 @@ import {
 } from '@/lib/constants';
 import { readPii } from '@/lib/crypto';
 import { formatDateJp } from '@/lib/format';
-import { createSupabaseServerClient } from '@/lib/supabase/server';
-
+import Link from 'next/link';
 export const metadata = { title: '挙式情報' };
-
 interface CaseRow {
   id: string;
-  case_code: string;
   wedding_date: string;
   wedding_time: string | null;
   guest_count: number | null;
-  plan_types: { name: string } | null;
+  plan_types: {
+    name: string;
+  } | null;
 }
-
 interface ProfileRow {
   partner_role: PartnerRole;
   full_name: string | null;
 }
-
-export default async function CoupleCasePage() {
-  const supabase = await createSupabaseServerClient();
-
-  // 案件の絞り込みは書かない。どれが見えるかは付録A の RLS が決める（6-5）。
-  // 同着は id を最終タイブレークに用いる（4-3 一覧画面共通）。
-  const { data, error } = await supabase
-    .from('wedding_cases')
-    .select('id, case_code, wedding_date, wedding_time, guest_count, plan_types ( name )')
-    .order('wedding_date', { ascending: true })
-    .order('id', { ascending: true })
-    .limit(1)
-    .maybeSingle();
-
-  if (error) {
-    return (
-      <div role="alert" className="banner-error">
-        <span>挙式の情報を読み込めませんでした。時間をおいて開き直してください。</span>
-      </div>
-    );
+async function D1CoupleCase() {
+  const user = await requirePageUser('couple');
+  const { localDB } = await import('@/lib/d1/runtime');
+  const { listCases, caseRow } = await import('@/lib/d1/cases');
+  let row;
+  try {
+    const db = await localDB();
+    const id = (await listCases(db, user)).items[0]?.id;
+    row = id ? await caseRow(db, user, id) : null;
+  } catch (error) {
+    console.error('[mypage/case] D1の読み込みに失敗しました', error);
+    return <LoadError />;
   }
-
-  if (!data) {
-    return (
-      <EmptyState message="担当プランナーが準備を進めています。案件の情報が届くまでお待ちください。" />
-    );
-  }
-
-  // plan_types の埋め込みを含む select は supabase-js の型パーサが行の形を推論しきれないため、
-  // 上の CaseRow を正本として扱う。
-  const weddingCase = data as unknown as CaseRow;
-
-  const [profileResult, totalResult, incompleteResult] = await Promise.all([
-    supabase.from('couple_profiles').select(COUPLE_PROFILE_COLUMNS).eq('case_id', weddingCase.id),
-    // 進捗は件数だけあれば足りるので、行を運ばず count で取る（8-3 の初期表示3秒以内）
-    supabase
-      .from('case_tasks')
-      .select('id', { count: 'exact', head: true })
-      .eq('case_id', weddingCase.id),
-    supabase
-      .from('case_tasks')
-      .select('id', { count: 'exact', head: true })
-      .eq('case_id', weddingCase.id)
-      .in('status', [...INCOMPLETE_TASK_STATUSES]),
-  ]);
-
-  // COUPLE_PROFILE_COLUMNS は連結で組み立てた string のため、行の形は ProfileRow が正本。
-  // 案件登録時に groom／bride の2行が必ず作られる（6-6-1）ので、
-  // 取得結果を並べ替えるのではなく PARTNER_ROLES の順に引き当てる。
-  // こうすると片方が欠けても・読み込めなくても、基本情報から新郎新婦の欄自体が消えない。
-  const profileByRole = new Map(
-    ((profileResult.data ?? []) as unknown as ProfileRow[]).map((p) => [p.partner_role, p]),
+  if (!row) return <Waiting />;
+  const incomplete = row.case_tasks.filter((t) => INCOMPLETE_TASK_STATUSES.includes(t.status));
+  return (
+    <CaseView
+      weddingCase={{ ...row, plan_types: row.plan_types ? { name: row.plan_types.name } : null }}
+      profileByRole={new Map(row.couple_profiles.map((p) => [p.partner_role, p]))}
+      total={row.case_tasks.length}
+      done={row.case_tasks.length - incomplete.length}
+    />
   );
-
-  // 進捗の数え方は K02（式場側）と揃える。confirmed／waived を完了として数える。
-  const total = totalResult.count ?? 0;
-  const done = total - (incompleteResult.count ?? 0);
-
+}
+const LoadError = () => (
+  <div role="alert" className="banner-error">
+    <span>挙式の情報を読み込めませんでした。時間をおいて開き直してください。</span>
+  </div>
+);
+const Waiting = () => (
+  <EmptyState message="担当プランナーが準備を進めています。案件の情報が届くまでお待ちください。" />
+);
+export default async function CoupleCasePage() {
+  return D1CoupleCase();
+}
+function CaseView({
+  weddingCase,
+  profileByRole,
+  total,
+  done,
+}: {
+  weddingCase: CaseRow;
+  profileByRole: Map<PartnerRole, ProfileRow>;
+  total: number;
+  done: number;
+}) {
   return (
     <div className="flex flex-col gap-[14px]">
       <h1 className="section-head">挙式情報</h1>
 
       <section className="card">
-        <h2 className="text-label font-bold text-text-primary">基本情報</h2>
+        <h2 className="text-body font-bold text-text-primary">基本情報</h2>
         <dl className="mt-3 flex flex-col gap-[10px]">
-          <div>
-            <dt className="text-caption text-text-muted">案件番号</dt>
-            <dd className="text-base text-text-primary">{weddingCase.case_code}</dd>
-          </div>
           <div>
             <dt className="text-caption text-text-muted">挙式日</dt>
             <dd className="text-base text-text-primary">
@@ -148,19 +128,26 @@ export default async function CoupleCasePage() {
       </section>
 
       {/* 宿題進捗。M01 と同じく件数を淡々と示し、遅れを責める配色・文言にしない（4-3 M01） */}
-      <section className="card flex items-center justify-between gap-3">
-        <span className="text-label text-text-secondary">宿題の進みぐあい</span>
-        <span className="text-title font-bold text-text-primary">
+      {/* 狭い幅では語の途中で折り返さず、件数ごと次の行へ回す */}
+      <section className="card flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <span className="whitespace-nowrap text-body text-text-secondary">
+          やることの進みぐあい
+        </span>
+        <span className="whitespace-nowrap text-title font-bold text-text-primary">
           {total === 0 ? '準備中' : `${done} / ${total} 件（${Math.round((done / total) * 100)}%）`}
         </span>
       </section>
 
-      <p className="text-caption text-text-muted">
+      <p className="text-label text-text-muted">
         内容の変更が必要なときは、担当プランナーへお知らせください。
       </p>
 
+      <Link href="/mypage/guests" className="btn-secondary block text-center">
+        ゲストの出欠を見る
+      </Link>
+
       <Link href="/mypage/tasks" className="btn-secondary block text-center">
-        宿題・提出物を見る
+        やること・提出物を見る
       </Link>
     </div>
   );

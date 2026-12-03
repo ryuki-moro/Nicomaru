@@ -1,47 +1,32 @@
 /**
- * 画面のスクリーンショットを撮り直す（Issue #28）。
+ * 画面のスクリーンショットを撮り直す（Issue #28・#210）。
  *
- * 前提:
- *   - npx supabase start 済み（Mailpit が 127.0.0.1:54324 で動いている）
- *   - npm run dev 済み（APP_BASE_URL の値で開ける）
- *   - npm run demo:reset -- --login-links 済み（模擬データ・プランナーのパスワードを揃える）
+ * 前提: 別のターミナルで `npm run demo -- --reset` を起動しておく（http://127.0.0.1:3105）。
  * 実行: npm run screenshots
  *
- * 新郎新婦はメールアドレスを入力し、Mailpit に届いた6桁のコードでログインする（UI と同じ経路）。
- * 撮影のたびに同じ画面を撮り直せるよう、ログインリンクやトークンは使わず、ファイルにも残さない。
+ * ログインはデモのログイン画面と同じ操作で行う（入力は空欄のまま）。
+ *   - 「確認コードを送信」… 新郎新婦（demo-02 の新郎）としてログイン
+ *   - 「パスワードでログイン」… プランナーとしてログイン
+ *   - 「式場管理者としてログイン」「システム管理者としてログイン」… それぞれの管理者としてログイン
+ * パスワードやコードはスクリプトにもファイルにも持たない。
  *
  * PC 版（1440px）は長い画面を全体（fullPage）で撮る。スマホ版（iPhone 13 = 390px 幅）は
  * 1画面ぶん（viewport）で撮る。新郎新婦側の下部ナビは固定配置のため、全体撮影では途中に写り込む。
  * そこで PC の全体撮影では下部ナビを隠し、スマホの1画面撮影では本来の見た目のまま残す。
  * Next.js の開発用バッジ（左下の N）は、どの撮影でも隠す。
+ *
+ * 新しい画面を足すときは、既存の番号（01〜32）を変えず、33 以降に続ける。
+ * プランナーの「席次の確認」は、新郎新婦が席次を提出してから中身が出る。デモの案件には
+ * 出席のゲストがまだいないため提出できず、撮っていない（撮るときは 33 番にする）。
  */
-import { readFileSync } from 'node:fs';
 import { mkdirSync } from 'node:fs';
 import { chromium, devices, type Locator, type Page } from '@playwright/test';
 
-// .env.local の APP_BASE_URL をそのまま使う（送信元検証は APP_BASE_URL と一致する必要がある）。
-// プロセスに既に値があれば上書きしない（playwright.config.ts と同じ扱い）。
-function loadEnvLocal() {
-  try {
-    for (const line of readFileSync('.env.local', 'utf-8').split('\n')) {
-      const m = line.match(/^([A-Z0-9_]+)=(.*)$/);
-      if (m) process.env[m[1]] ??= m[2].replace(/^"(.*)"$/, '$1');
-    }
-  } catch {
-    // .env.local が無ければ既定値で動かす
-  }
-}
-loadEnvLocal();
-
-const BASE = process.env.APP_BASE_URL ?? 'http://localhost:3000';
-const MAILPIT = process.env.MAILPIT_URL ?? 'http://127.0.0.1:54324';
+const BASE = process.env.SCREENSHOT_BASE_URL ?? 'http://127.0.0.1:3105';
 const OUT_DIR = 'docs/screenshots';
 
-// demo:reset の模擬データ（scripts/demo/scenario.ts）。案件は「不備ありの差し戻し」と「確認待ち」が両方ある demo-02 を使う。
-const PLANNER_EMAIL = 'planner@nicomaru.test';
-const PLANNER_PASSWORD = 'Passw0rd-Demo!';
-const COUPLE_EMAIL = 'demo-02-groom@demo.nicomaru.test';
-const DEMO_CASE_CODE = 'BRIDAL01-2026-0003';
+// デモの模擬データ（scripts/d1-demo-fixtures.mjs）。新郎新婦は demo-02（石井さま）の案件に入る。
+const DEMO_CASE_CODE = 'BRIDAL01-2027-0001';
 
 const PC = { viewport: { width: 1440, height: 900 } };
 const SP = { ...devices['iPhone 13'] };
@@ -49,66 +34,44 @@ const COMMON = { locale: 'ja-JP', timezoneId: 'Asia/Tokyo' };
 
 mkdirSync(OUT_DIR, { recursive: true });
 
-// ---- Mailpit から6桁コードを取る ---------------------------------------------
-
-interface MailpitList {
-  messages: Array<{ ID: string; To: Array<{ Address: string }> }>;
-}
-interface MailpitMessage {
-  HTML: string;
-  Text: string;
-}
-
-async function mailIds(): Promise<Set<string>> {
-  const res = await fetch(`${MAILPIT}/api/v1/messages?limit=200`);
-  const json = (await res.json()) as MailpitList;
-  return new Set(json.messages.map((m) => m.ID));
-}
-
-/** 送信前に届いていたメールを除き、宛先の新しいメールから6桁コードを取り出す。 */
-async function waitForOtp(email: string, seenBefore: Set<string>): Promise<string> {
-  for (let attempt = 0; attempt < 30; attempt++) {
-    const res = await fetch(`${MAILPIT}/api/v1/messages?limit=50`);
-    const { messages } = (await res.json()) as MailpitList;
-    const fresh = messages.find(
-      (m) => !seenBefore.has(m.ID) && m.To.some((to) => to.Address === email),
-    );
-    if (fresh) {
-      const detail = (await (
-        await fetch(`${MAILPIT}/api/v1/message/${fresh.ID}`)
-      ).json()) as MailpitMessage;
-      const body = detail.HTML || detail.Text;
-      // メール本文の <strong> に入るコードを優先する（リンクの token と取り違えない）
-      const code = body.match(/<strong>\s*(\d{6})\s*<\/strong>/) ?? body.match(/\b(\d{6})\b/);
-      if (code) return code[1];
-    }
-    await new Promise((resolve) => setTimeout(resolve, 1000));
-  }
-  throw new Error(`${email} 宛のワンタイムコードが Mailpit に届きませんでした`);
-}
-
 // ---- ログイン -----------------------------------------------------------------
+
+/** デモのログインは API の応答後に画面を移る。移らなかったときは着地点を直接開く。 */
+async function landOn(page: Page, path: RegExp, fallback: string) {
+  await page.waitForURL(path, { timeout: 20_000 }).catch(async () => {
+    await page.goto(`${BASE}${fallback}`);
+  });
+  if (!path.test(new URL(page.url()).pathname)) {
+    throw new Error(`ログイン後に ${fallback} を開けませんでした（${page.url()}）`);
+  }
+}
 
 async function loginAsPlanner(page: Page) {
   await page.goto(`${BASE}/login`);
   await page.getByRole('button', { name: 'パスワードでログイン（プランナー・管理者）' }).click();
-  await page.getByLabel('メールアドレス').fill(PLANNER_EMAIL);
-  await page.getByLabel('パスワード', { exact: true }).fill(PLANNER_PASSWORD);
+  const response = page.waitForResponse((r) => r.url().endsWith('/api/auth/demo-login'));
   await page.getByRole('button', { name: 'パスワードでログイン', exact: true }).click();
-  await page.waitForURL(/\/dashboard/, { timeout: 15_000 });
+  if (!(await response).ok()) throw new Error('プランナーとしてログインできませんでした');
+  await landOn(page, /^\/(cases|dashboard)/, '/dashboard');
+}
+
+async function loginAsAdmin(
+  page: Page,
+  label: '式場管理者としてログイン' | 'システム管理者としてログイン',
+) {
+  await page.goto(`${BASE}/login`);
+  const response = page.waitForResponse((r) => r.url().endsWith('/api/auth/demo-login'));
+  await page.getByRole('button', { name: label, exact: true }).click();
+  if (!(await response).ok()) throw new Error(`${label}でログインできませんでした`);
+  await landOn(page, /^\/dashboard/, '/dashboard');
 }
 
 async function loginAsCouple(page: Page) {
   await page.goto(`${BASE}/login`);
-  const seenBefore = await mailIds();
-  await page.getByLabel('メールアドレス').fill(COUPLE_EMAIL);
-  await page.getByRole('button', { name: 'ログインリンクを送信', exact: true }).click();
-  const code = await waitForOtp(COUPLE_EMAIL, seenBefore);
-  // OtpInput は1マスずつ入力する。6桁そろうと自動で認証に進む
-  for (const [index, digit] of [...code].entries()) {
-    await page.getByLabel(`ワンタイムコード ${index + 1}桁目`).fill(digit);
-  }
-  await page.waitForURL((url) => !url.pathname.startsWith('/login'), { timeout: 15_000 });
+  const response = page.waitForResponse((r) => r.url().endsWith('/api/auth/demo-login'));
+  await page.getByRole('button', { name: '確認コードを送信', exact: true }).click();
+  if (!(await response).ok()) throw new Error('新郎新婦としてログインできませんでした');
+  await landOn(page, /^\/mypage/, '/mypage');
 }
 
 // ---- 撮影 -----------------------------------------------------------------------
@@ -129,13 +92,19 @@ async function prepare(page: Page, hideBottomNav: boolean) {
   }, hideBottomNav);
 }
 
-async function shot(page: Page, name: string, opts: { device: 'pc' | 'sp'; scrollTo?: Locator }) {
+async function shot(
+  page: Page,
+  name: string,
+  opts: { device: 'pc' | 'sp'; scrollTo?: Locator; element?: Locator },
+) {
   await page.waitForLoadState('networkidle').catch(() => {});
   const fullPage = opts.device === 'pc';
   await prepare(page, fullPage);
   if (opts.scrollTo) await opts.scrollTo.first().scrollIntoViewIfNeeded();
   await page.waitForTimeout(300);
-  await page.screenshot({ path: `${OUT_DIR}/${name}.png`, fullPage });
+  const path = `${OUT_DIR}/${name}.png`;
+  if (opts.element) await opts.element.first().screenshot({ path });
+  else await page.screenshot({ path, fullPage });
   console.log('saved', name);
 }
 
@@ -147,8 +116,47 @@ async function hrefFor(page: Page, prefix: string, text: string): Promise<string
   return href;
 }
 
+/** 表の中で、指定の文字列をすべて含む行から、prefix で始まるリンクを取る。 */
+async function rowHrefFor(page: Page, prefix: string, texts: string[]): Promise<string> {
+  let row = page.locator('tbody tr');
+  for (const text of texts) row = row.filter({ hasText: text });
+  const href = await row
+    .first()
+    .locator(`a[href^="${prefix}"]`)
+    .first()
+    .getAttribute('href', { timeout: 10_000 })
+    .catch(() => null);
+  if (!href) throw new Error(`表に「${texts.join('・')}」の行が見つかりませんでした`);
+  return href;
+}
+
+/**
+ * 席次の画面に写すものが無いと空の案内だけになるので、配置パターンが1つも無ければ
+ * プランナーの画面操作で1つ作り（既定のひな形のまま）、新郎新婦に送る。
+ * デモのデータを変えるので、撮り直す前は `npm run demo -- --reset` で作り直す。
+ */
+async function prepareSeating(page: Page) {
+  const section = sectionByHeading(page, '卓の配置パターン');
+  if (await section.getByRole('button', { name: 'この配置を新郎新婦に送る' }).count()) return;
+  if (await section.getByRole('button', { name: '送るのをやめる' }).count()) return;
+  await section.getByRole('button', { name: '配置を作る', exact: true }).click();
+  await section.getByRole('button', { name: 'この内容で作る', exact: true }).click();
+  const offer = section.getByRole('button', { name: 'この配置を新郎新婦に送る' });
+  await offer.waitFor({ timeout: 15_000 });
+  await offer.click();
+  await section.getByRole('button', { name: '送るのをやめる' }).waitFor({ timeout: 15_000 });
+}
+
+/** 見出しの文字で、案件詳細のセクションを取る。 */
+function sectionByHeading(page: Page, heading: string): Locator {
+  return page.locator('section').filter({ has: page.getByRole('heading', { name: heading }) });
+}
+
 async function main() {
-  const browser = await chromium.launch();
+  // tests/d1/*.browser.mjs と同じく、Playwright のブラウザが無い環境では手元の Chrome／Edge を指定できる
+  const browser = await chromium.launch({
+    executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
+  });
   try {
     // ================= プランナー（PC） =================
     const staffPc = await browser.newContext({ ...PC, ...COMMON });
@@ -158,19 +166,31 @@ async function main() {
     await shot(staffPcPage, '01-login', { device: 'pc' });
 
     await loginAsPlanner(staffPcPage);
+    await staffPcPage.goto(`${BASE}/dashboard`);
     await shot(staffPcPage, '02-planner-dashboard', { device: 'pc' });
 
     await staffPcPage.goto(`${BASE}/cases`);
     await shot(staffPcPage, '03-case-list', { device: 'pc' });
 
-    const caseHref = await hrefFor(staffPcPage, '/cases/', DEMO_CASE_CODE);
+    const caseHref = await rowHrefFor(staffPcPage, '/cases/', [DEMO_CASE_CODE]);
+    await staffPcPage.goto(`${BASE}${caseHref}`);
+    await prepareSeating(staffPcPage);
     await staffPcPage.goto(`${BASE}${caseHref}`);
     await shot(staffPcPage, '04-case-detail', { device: 'pc' });
+    // 席次（#180〜#182）は案件詳細の中のセクション。セクションだけを切り出して撮る
+    await shot(staffPcPage, '32-seating-layout', {
+      device: 'pc',
+      element: sectionByHeading(staffPcPage, '卓の配置パターン'),
+    });
 
     await staffPcPage.goto(`${BASE}/submissions`);
     await shot(staffPcPage, '05-submissions-list', { device: 'pc' });
 
-    const reviewHref = await hrefFor(staffPcPage, '/submissions/', DEMO_CASE_CODE);
+    // 一覧のどこにリンクがあっても（案件番号・宿題名）見つかるよう、行の中身で探す
+    const reviewHref = await rowHrefFor(staffPcPage, '/submissions/', [
+      DEMO_CASE_CODE,
+      '料理コースの選択',
+    ]);
     await staffPcPage.goto(`${BASE}${reviewHref}`);
     await shot(staffPcPage, '06-submission-review', { device: 'pc' });
 
@@ -192,16 +212,15 @@ async function main() {
 
     // 提出画面は形式ごとに撮る（select・text・file）
     const selectHref = await hrefFor(couplePcPage, '/mypage/tasks/', '引き出物の選択');
+    const textHref = await hrefFor(couplePcPage, '/mypage/tasks/', 'BGMリクエスト');
+    const fileHref = await hrefFor(couplePcPage, '/mypage/tasks/', 'ゲストリスト提出');
+
     await couplePcPage.goto(`${BASE}${selectHref}`);
     await shot(couplePcPage, '10-couple-task-submit', { device: 'pc' });
 
-    await couplePcPage.goto(`${BASE}/mypage/tasks`);
-    const textHref = await hrefFor(couplePcPage, '/mypage/tasks/', 'BGMリクエスト');
     await couplePcPage.goto(`${BASE}${textHref}`);
     await shot(couplePcPage, '16-couple-task-submit-text', { device: 'pc' });
 
-    await couplePcPage.goto(`${BASE}/mypage/tasks`);
-    const fileHref = await hrefFor(couplePcPage, '/mypage/tasks/', 'ゲストリスト提出');
     await couplePcPage.goto(`${BASE}${fileHref}`);
     await shot(couplePcPage, '17-couple-task-submit-file', { device: 'pc' });
 
@@ -213,6 +232,9 @@ async function main() {
 
     await couplePcPage.goto(`${BASE}/mypage/account`);
     await shot(couplePcPage, '20-couple-account', { device: 'pc' });
+
+    await couplePcPage.goto(`${BASE}/mypage/seating`);
+    await shot(couplePcPage, '31-couple-seating-editor', { device: 'pc' });
 
     const coupleState = await couplePc.storageState();
 
@@ -240,10 +262,7 @@ async function main() {
     await shot(staffSpPage, '22-mobile-submissions-list', { device: 'sp' });
 
     await staffSpPage.goto(`${BASE}${reviewHref}`);
-    await shot(staffSpPage, '23-mobile-submission-review', {
-      device: 'sp',
-      scrollTo: staffSpPage.getByText('AIによる下書き（要確認）'),
-    });
+    await shot(staffSpPage, '23-mobile-submission-review', { device: 'sp' });
 
     await staffSpPage.goto(`${BASE}${caseHref}/sheet`);
     await shot(staffSpPage, '24-mobile-prep-sheet', { device: 'sp' });
@@ -279,6 +298,25 @@ async function main() {
 
     await staffPc.close();
     await couplePc.close();
+
+    // ================= 管理者（PC） =================
+    const adminPc = await browser.newContext({ ...PC, ...COMMON });
+    const adminPcPage = await adminPc.newPage();
+    await loginAsAdmin(adminPcPage, '式場管理者としてログイン');
+    await shot(adminPcPage, '33-admin-dashboard', { device: 'pc' });
+    await adminPcPage.goto(`${BASE}/plan-types`);
+    await shot(adminPcPage, '34-admin-plan-setup', { device: 'pc' });
+    await adminPc.close();
+
+    const systemPc = await browser.newContext({ ...PC, ...COMMON });
+    const systemPcPage = await systemPc.newPage();
+    await loginAsAdmin(systemPcPage, 'システム管理者としてログイン');
+    await shot(systemPcPage, '35-system-dashboard', { device: 'pc' });
+    await systemPcPage.goto(`${BASE}${await hrefFor(systemPcPage, '/venues/', 'サンプル式場')}`);
+    await shot(systemPcPage, '36-system-venue-detail', { device: 'pc' });
+    await systemPcPage.goto(`${BASE}/system`);
+    await shot(systemPcPage, '37-system-status', { device: 'pc' });
+    await systemPc.close();
     console.log('done');
   } finally {
     await browser.close();
