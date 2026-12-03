@@ -3,8 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { SUBMISSION_FORMATS, TASK_STATUSES } from '@/lib/constants';
 import { todayInJst } from '@/lib/format';
 import {
+  isResubmission,
   MISSING_ANSWER_REASON,
   relativeTaskDeadline,
+  submitButtonLabel,
   TASK_ANSWER_METHOD_LABEL,
 } from '@/lib/task-display';
 
@@ -56,5 +58,26 @@ describe('回答方法の短いラベル', () => {
       'ファイルを送る',
       '確認のみ',
     ]);
+  });
+});
+
+describe('M03 の主ボタン（#300）', () => {
+  it('まだ提出していない宿題は「提出する」', () => {
+    expect(submitButtonLabel('file', null)).toBe('提出する');
+    expect(submitButtonLabel('file', 'draft')).toBe('提出する');
+    expect(isResubmission('draft')).toBe(false);
+  });
+
+  it('提出済み・不備あり・確認済みからは結果が分かる「再提出する」', () => {
+    for (const status of ['submitted', 'needs_fix', 'confirmed'] as const) {
+      expect(submitButtonLabel('file', status)).toBe('再提出する');
+      expect(submitButtonLabel('text', status)).toBe('再提出する');
+      expect(isResubmission(status)).toBe(true);
+    }
+  });
+
+  it('確認のみの宿題は提出の有無にかかわらず「確認しました」', () => {
+    expect(submitButtonLabel('none', null)).toBe('確認しました');
+    expect(submitButtonLabel('none', 'submitted')).toBe('確認しました');
   });
 });
