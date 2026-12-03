@@ -312,6 +312,13 @@ export const PASSWORD_MIN_LENGTH = 12;
 /** 初回パスワード設定リンクの有効期限（6-3-1）。 */
 export const INVITE_LINK_TTL_HOURS = 72;
 
+/**
+ * ログインセッション（6-3-1）。最後の操作から ttlSeconds 操作が無ければ切れる。
+ * 操作のたびに延ばすと書き込みが増えるので、DBの期限は refreshAfterSeconds 以上たってから延ばし、
+ * その遅れの分だけDBの期限を長くとる（Cookie の期限が ttlSeconds）。
+ */
+export const SESSION = { ttlSeconds: 3600, refreshAfterSeconds: 300 } as const;
+
 /** ワンタイムコード（6-3-1／5-3 auth_rate_limits の初期値）。 */
 export const OTP = {
   length: 6,
@@ -334,6 +341,7 @@ export const RATE_LIMITS = {
   otp_verify_failure: { windowSeconds: OTP.ttlSeconds, max: OTP.verifyFailuresBeforeInvalidation },
   initial_register: { windowSeconds: 3600, max: 10 },
   password_reset: { windowSeconds: 3600, max: 10 },
+  /** 送信元IP＋メールごとの失敗回数。成功したログインは数えない */
   password_login: { windowSeconds: 3600, max: 20 },
   /** ゲストの出欠回答。同じ回線から家族分を続けて送れるよう、認証系より緩める */
   guest_rsvp: { windowSeconds: 3600, max: 30 },

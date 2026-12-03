@@ -6,6 +6,8 @@
  * 認可（どのデータに触れられるか）は RLS が最終防衛線であり、
  * ここでの遮断は導線を正すためのものにすぎない（6-5）。
  */
+import { REQUEST_PATH_HEADER } from '@/lib/auth/next';
+import { extendSessionCookie } from '@/lib/auth/session-cookie';
 import { demoMailbox, isLocalD1Origin, localD1 } from '@/lib/d1/mode';
 import { NextResponse, type NextRequest } from 'next/server';
 /**
@@ -161,7 +163,12 @@ export async function middleware(request: NextRequest) {
         { status: 503 },
       );
     }
-    return NextResponse.next({ request });
+    // 画面が未ログインをログインへ送るとき、戻り先に使う（src/lib/auth/login-redirect.ts）
+    const forwarded = new Headers(request.headers);
+    forwarded.set(REQUEST_PATH_HEADER, path + request.nextUrl.search);
+    const response = NextResponse.next({ request: { headers: forwarded } });
+    extendSessionCookie(request, response);
+    return response;
   }
 }
 export const config = {

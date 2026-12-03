@@ -5,6 +5,7 @@
  * 案件の中身は出さない（system_admin は案件を担当しない）。
  */
 import { Breadcrumbs, homeCrumbFor } from '@/components/layout/Breadcrumbs';
+import { redirectToLogin } from '@/lib/auth/login-redirect';
 import { getAppUser } from '@/lib/auth/session';
 import type { VenueOverviewRow } from '@/lib/d1/admin';
 import { LIST_PAGE_SIZE } from '@/lib/constants';
@@ -32,7 +33,7 @@ export default async function VenueEditPage({
   searchParams: Promise<{ page?: string | string[] }>;
 }) {
   const user = await getAppUser();
-  if (!user) redirect('/login');
+  if (!user) return redirectToLogin();
   if (user.role !== 'system_admin') redirect('/error?code=403');
   const { venueId } = await params;
   if (!z.string().uuid().safeParse(venueId).success) notFound();

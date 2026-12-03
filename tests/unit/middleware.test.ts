@@ -82,6 +82,48 @@ describe('Cloudflare本番のD1（NICOMARU_DB=d1）', () => {
     expect(other.status).toBe(503);
   });
 
+  it('開こうとした画面のパスとクエリを画面へ渡し、利用者が送った同名ヘッダーは上書きする', async () => {
+    const response = await middleware(
+      new NextRequest('https://nicomaru.example.test/cases?tab=done', {
+        headers: { 'x-nicomaru-request-path': '//evil.example' },
+      }),
+    );
+    expect(response.headers.get('x-middleware-request-x-nicomaru-request-path')).toBe(
+      '/cases?tab=done',
+    );
+  });
+
+  it('セッションCookieがあれば同じ値・属性のまま期限を延ばす', async () => {
+    // 署名は base64 なので、エンコード済みの '+' '/' '=' が値に含まれる
+    const raw = 'token.sig%2Babc%2Fdef%3D';
+    const response = await middleware(
+      new NextRequest('https://nicomaru.example.test/cases', {
+        headers: { cookie: `__Secure-better-auth.session_token=${raw}; other=1` },
+      }),
+    );
+    const cookies = response.headers.getSetCookie();
+    expect(cookies).toHaveLength(1);
+    const cookie = cookies[0]!;
+    expect(cookie.startsWith(`__Secure-better-auth.session_token=${raw};`)).toBe(true);
+    expect(cookie).toMatch(/Max-Age=3600/i);
+    expect(cookie).toMatch(/HttpOnly/i);
+    expect(cookie).toMatch(/Secure/i);
+    expect(cookie).toMatch(/SameSite=lax/i);
+    expect(cookie).toMatch(/Path=\//i);
+  });
+
+  it('セッションCookieが無い要求とログイン・ログアウトのAPIではCookieを書かない', async () => {
+    const anonymous = await middleware(new NextRequest('https://nicomaru.example.test/cases'));
+    expect(anonymous.headers.getSetCookie()).toEqual([]);
+    const signOut = await middleware(
+      new NextRequest('https://nicomaru.example.test/api/auth/sign-out', {
+        method: 'POST',
+        headers: { cookie: '__Secure-better-auth.session_token=token.sig' },
+      }),
+    );
+    expect(signOut.headers.getSetCookie()).toEqual([]);
+  });
+
   it('APP_BASE_URL未設定では処理しない', async () => {
     vi.stubEnv('APP_BASE_URL', undefined);
     const response = await middleware(new NextRequest('https://nicomaru.example.test/cases'));

@@ -5,6 +5,7 @@
  * 直近の連絡・フォロー記録は src/lib/d1/follow.ts（0022_follow）から新しい順に出す。
  */
 import { revalidatePath } from 'next/cache';
+import { redirectToLogin } from '@/lib/auth/login-redirect';
 import { redirect } from 'next/navigation';
 
 import { Breadcrumbs, DASHBOARD_CRUMB } from '@/components/layout/Breadcrumbs';
@@ -42,7 +43,7 @@ async function recordSheetAction(formData: FormData) {
   const summary = String(formData.get('summary') ?? '{}');
   if (!caseId) return;
   const actor = await getAppUser();
-  if (!actor) redirect('/login');
+  if (!actor) return redirectToLogin();
   if (!CASE_WORK_ROLES.includes(actor.role)) redirect('/error?code=403');
   let parsed: unknown = {};
   try {
@@ -61,7 +62,7 @@ async function requestSheetDraftAction(formData: FormData) {
   const caseId = String(formData.get('caseId') ?? '');
   if (!caseId) return;
   const actor = await getAppUser();
-  if (!actor) redirect('/login');
+  if (!actor) return redirectToLogin();
   if (!CASE_WORK_ROLES.includes(actor.role)) redirect('/error?code=403');
   await requestSheetDraft(await localDB(), actor, caseId).catch((error: unknown) => {
     console.warn('[sheet] 下書きを依頼できませんでした', error);

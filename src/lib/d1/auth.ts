@@ -1,5 +1,5 @@
 import type { AppUser, ResolvedUser } from '@/lib/auth/session';
-import { OTP, PASSWORD_MIN_LENGTH } from '@/lib/constants';
+import { OTP, PASSWORD_MIN_LENGTH, SESSION } from '@/lib/constants';
 import { hmacHash } from '@/lib/crypto';
 import type { D1Database } from '@cloudflare/workers-types';
 import { betterAuth } from 'better-auth';
@@ -94,7 +94,14 @@ ${passwordLink('reset', token)}
         },
       }),
     ],
-    session: { expiresIn: 3600, cookieCache: { enabled: false } },
+    // 最後の操作から1時間で切れる。updateAge を既定（1日）のままにすると期限が延びず、
+    // 操作中でもログインから1時間で締め出される。DBの期限は更新間隔ごとにしか延びないので、
+    // その分だけ長く持たせ、ちょうど1時間の判定は middleware が延ばす Cookie の期限に任せる。
+    session: {
+      expiresIn: SESSION.ttlSeconds + SESSION.refreshAfterSeconds,
+      updateAge: SESSION.refreshAfterSeconds,
+      cookieCache: { enabled: false },
+    },
     rateLimit: {
       enabled: true,
       storage: 'database',

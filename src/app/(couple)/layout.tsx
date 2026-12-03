@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation';
+import { redirectToLogin } from '@/lib/auth/login-redirect';
 
 import { CoupleNav } from '@/components/couple/CoupleNav';
 import { AppHeader } from '@/components/layout/AppHeader';
@@ -18,7 +19,7 @@ export const dynamic = 'force-dynamic';
  */
 export default async function CoupleLayout({ children }: { children: React.ReactNode }) {
   const user = await getAppUser();
-  if (!user) redirect('/login');
+  if (!user) return redirectToLogin();
   if (user.role !== 'couple') redirect('/dashboard');
 
   return (
