@@ -57,6 +57,7 @@ const MIGRATIONS = [
   '0022_follow.sql',
   '0028_case_messages.sql',
   '0029_chat_links.sql',
+  '0030_notification_delivery.sql',
 ];
 
 before(async () => {

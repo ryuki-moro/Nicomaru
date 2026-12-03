@@ -114,7 +114,15 @@ async function sendViaGmail(
   }
 }
 
-export async function sendMail(message: MailMessage): Promise<SendResult> {
+export interface DeliveryOptions {
+  /** Resend の Idempotency-Key。同じ通知の再試行で二重に送らない（Gmail SMTP は対象外）。 */
+  idempotencyKey?: string;
+}
+
+export async function sendMail(
+  message: MailMessage,
+  options: DeliveryOptions = {},
+): Promise<SendResult> {
   const gmailUser = process.env.GMAIL_USER;
   const gmailPassword = process.env.GMAIL_APP_PASSWORD;
   if (gmailUser && gmailPassword) return sendViaGmail(message, gmailUser, gmailPassword);
@@ -133,7 +141,11 @@ export async function sendMail(message: MailMessage): Promise<SendResult> {
   try {
     const response = await fetch(RESEND_ENDPOINT, {
       method: 'POST',
-      headers: { authorization: `Bearer ${apiKey}`, 'content-type': 'application/json' },
+      headers: {
+        authorization: `Bearer ${apiKey}`,
+        'content-type': 'application/json',
+        ...(options.idempotencyKey ? { 'Idempotency-Key': options.idempotencyKey } : {}),
+      },
       body: JSON.stringify({
         from,
         to: [message.to],
