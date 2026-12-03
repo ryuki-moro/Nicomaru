@@ -32,6 +32,8 @@ interface Props {
   aiAvailable: boolean;
   lastSeenAt: string | null;
   onAdopt: (text: string) => void;
+  /** 呼び出し側が「AI補助を利用できません」をまとめて案内しているとき、この欄では重ねて出さない */
+  hideUnavailableNotice?: boolean;
 }
 
 export function TranslationPanel({
@@ -41,6 +43,7 @@ export function TranslationPanel({
   aiAvailable,
   lastSeenAt,
   onAdopt,
+  hideUnavailableNotice = false,
 }: Props) {
   const { job, track, setJob, timedOut } = useAiJob(null);
   const [target, setTarget] = useState<'en' | 'ja'>('en');
@@ -100,7 +103,7 @@ export function TranslationPanel({
         AIによる翻訳（要確認）
       </AiHeading>
 
-      {!aiAvailable && !shown && (
+      {!aiAvailable && !shown && !hideUnavailableNotice && (
         <AiUnavailable
           lastSeenAt={lastSeenAt}
           fallback="AI翻訳は使えませんが、下の「辞書で翻訳する」で定型表現だけはその場で訳せます。コメントは手入力でも登録できます。"
@@ -114,7 +117,7 @@ export function TranslationPanel({
         />
       )}
       {timedOut && (job?.status === 'queued' || job?.status === 'processing') && (
-        <p className="text-caption text-text-muted">
+        <p className="text-label text-text-muted">
           時間がかかっています。辞書翻訳で先に進めることもできます。
         </p>
       )}
@@ -150,16 +153,16 @@ export function TranslationPanel({
 
       {shown && (
         <div className="mt-3">
-          <p className="whitespace-pre-wrap rounded-field border border-border-light bg-surface px-3 py-2 text-label text-text-primary">
+          <p className="whitespace-pre-wrap rounded-field border border-border-light bg-surface px-3 py-2 text-body text-text-primary">
             {shown.text}
           </p>
           {dict && !output && (
-            <p className="mt-1 text-caption text-text-muted">
+            <p className="mt-1 text-label text-text-muted">
               辞書で訳せた文: {dict.matched} / {dict.total} 文
             </p>
           )}
           {shown.cautions.length > 0 && (
-            <ul className="mt-2 list-disc pl-5 text-caption text-text-muted">
+            <ul className="mt-2 list-disc pl-5 text-label text-text-muted">
               {shown.cautions.map((c, i) => (
                 <li key={i}>{c}</li>
               ))}

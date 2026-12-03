@@ -29,6 +29,8 @@ before(async () => {
     '0010_ai.sql',
     '0014_sheet.sql',
     '0015_meeting.sql',
+    '0028_case_messages.sql',
+    '0029_chat_links.sql',
   ]) {
     const sql = await readFile(`cloudflare/migrations/${file}`, 'utf8');
     await db.batch(
@@ -80,7 +82,7 @@ test('準備シートAI下書き: 依頼→ワーカー処理→採用でシー�
   assert.ok(jobId);
   const claimed = await workerClaim(db, 'gpu-sheet', ['draft']);
   assert.equal(claimed.id, jobId);
-  assert.match(claimed.input_ref.text, /未提出の宿題/);
+  assert.match(claimed.input_ref.text, /未提出のやること/);
   assert.match(claimed.prompt_text, /下書き/);
   assert.equal(
     await workerComplete(db, 'gpu-sheet', {

@@ -17,7 +17,7 @@ import { formatDateJp } from '@/lib/format';
 import { resolvePage } from '@/lib/pagination';
 import { phaseNameFor, type IsoDate } from '@/lib/services/schedule';
 import Link from 'next/link';
-export const metadata = { title: '準備タイムライン' };
+export const metadata = { title: '準備の流れ' };
 interface TimelineRow {
   id: string;
   title: string;
@@ -95,7 +95,7 @@ export default async function TimelinePage({
   const groups = groupByPhase(fetched.slice(0, LIST_PAGE_SIZE));
   return (
     <div>
-      <h1 className="section-head mb-3">準備タイムライン</h1>
+      <h1 className="section-head mb-3">準備の流れ</h1>
 
       {groups.length === 0 ? (
         <EmptyState
@@ -109,15 +109,15 @@ export default async function TimelinePage({
         <div className="flex flex-col gap-5">
           {groups.map((group) => (
             <section key={group.phase}>
-              <h2 className="mb-2 text-label font-bold text-primary-dark">{group.phase}</h2>
+              <h2 className="mb-2 text-body font-bold text-primary-dark">{group.phase}</h2>
               {/* 縦線で時系列であることを示す（design_guide 5.9 timeline-link 行の派生） */}
               <ol className="flex flex-col gap-[10px] border-l-2 border-border-light pl-4">
                 {group.items.map((item) => (
                   <li key={item.id} className="card">
-                    <p className="text-label text-text-muted">{formatDateJp(item.due_date)}</p>
+                    <p className="text-body text-text-muted">{formatDateJp(item.due_date)}</p>
                     <p className="text-base text-text-primary">{item.title}</p>
                     {item.description && (
-                      <p className="mt-1 whitespace-pre-wrap text-label text-text-secondary">
+                      <p className="mt-1 whitespace-pre-wrap text-body text-text-secondary">
                         {item.description}
                       </p>
                     )}
@@ -126,7 +126,7 @@ export default async function TimelinePage({
                         href={taskDetailHref(item.related_task_id, 'timeline')}
                         className="btn-ghost mt-2"
                       >
-                        関連宿題を見る
+                        関連するやることを見る
                       </Link>
                     )}
                   </li>

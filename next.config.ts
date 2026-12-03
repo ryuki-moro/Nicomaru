@@ -18,15 +18,16 @@ const nextConfig: NextConfig = {
       : process.env.NICOMARU_DEMO_LOGIN === 'true'
         ? '.next-demo'
         : '.next-d1',
+  // デモは起動時に主な画面を先にコンパイルする（scripts/d1-local.mjs）。
+  // 既定では60秒・5画面で捨てられ、発表中に再コンパイルを待つため保持し続ける。
+  ...(process.env.NICOMARU_DEMO_LOGIN === 'true' && {
+    onDemandEntries: { maxInactiveAge: 24 * 60 * 60 * 1000, pagesBufferLength: 100 },
+  }),
   // middlewareの転送先127.0.0.1をNext.jsがlocalhostへ書き換えないようにする。
   // ログインCookieと更新APIの同一Origin検証を、設定したURLで一致させる。
   skipMiddlewareUrlNormalize: true,
-  // npm run demo は発表で投影するため、開発中の目印（左下の N）を出さない。
-  // 温めた画面・APIも捨てない（既定は60秒・5件で捨て、確定時の再コンパイルとHMRで画面遷移が消える）
-  ...(process.env.NICOMARU_DEMO_LOGIN === 'true' && {
-    devIndicators: false as const,
-    onDemandEntries: { maxInactiveAge: 24 * 60 * 60 * 1000, pagesBufferLength: 100 },
-  }),
+  // npm run demo は発表で投影するため、開発中の目印（左下の N）を出さない
+  ...(process.env.NICOMARU_DEMO_LOGIN === 'true' && { devIndicators: false as const }),
   webpack: (config, { dev, isServer, nextRuntime }) => {
     // 開発時のサーバー側は node_modules をパッケージ単位の1ファイル(next は 7MB 超)に束ね、
     // 画面を初めて開くたびに書き直す。Windows Defender は書き直された大きなファイルを

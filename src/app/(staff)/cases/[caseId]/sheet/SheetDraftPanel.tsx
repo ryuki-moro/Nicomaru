@@ -94,11 +94,11 @@ export function SheetDraftPanel({ initialJob, aiAvailable, lastSeenAt, requestSl
 
       {output && job?.status === 'done' && (
         <div>
-          <p className="whitespace-pre-wrap rounded-field border border-border-light bg-bg px-3 py-2 text-label text-text-primary">
+          <p className="whitespace-pre-wrap rounded-field border border-border-light bg-bg px-3 py-2 text-body text-text-primary">
             {output.text}
           </p>
           {output.cautions.length > 0 && (
-            <ul className="mt-2 list-disc pl-5 text-caption text-text-muted">
+            <ul className="mt-2 list-disc pl-5 text-label text-text-muted">
               {output.cautions.map((caution, i) => (
                 <li key={i}>{caution}</li>
               ))}
@@ -110,7 +110,7 @@ export function SheetDraftPanel({ initialJob, aiAvailable, lastSeenAt, requestSl
       {job?.status === 'confirmed' && (
         <>
           <AiOutcomeTombstone status="confirmed" />
-          <p className="mt-1 text-label text-text-secondary">
+          <p className="mt-1 text-body text-text-secondary">
             下書きをシートに載せました。内容はシート本体でご確認ください。
           </p>
         </>

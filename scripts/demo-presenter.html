@@ -138,10 +138,6 @@
         width: 100%;
         height: 100%;
         border: 0;
-        visibility: hidden;
-      }
-      #left iframe.active {
-        visibility: visible;
       }
       #right {
         width: 430px;
@@ -207,9 +203,7 @@
       <button id="backup" title="AIが遅い・止まったときに、この場面の画像を出します">
         予備の画像
       </button>
-      <button id="memo" title="第1幕でメモ欄に貼る打ち合わせメモをコピーします">
-        メモをコピー
-      </button>
+      <button id="memo" title="第1幕で貼る打ち合わせメモをコピーします">メモをコピー</button>
       <button id="refresh" title="新郎新婦の画面を開き直します">右を更新</button>
       <button id="reset" title="データを初期状態に戻します（AIワーカーはそのまま）">
         やり直す
@@ -223,7 +217,7 @@
     <div id="body">
       <main id="stage">
         <div id="live">
-          <div id="left"></div>
+          <div id="left"><iframe id="planner" title="プランナー"></iframe></div>
           <div id="right">
             <span class="label">新郎新婦のスマホ</span>
             <div id="phone"><iframe id="couple" title="新郎新婦"></iframe></div>
@@ -236,29 +230,22 @@
       <aside id="script" aria-label="台本"></aside>
     </div>
     <script>
-      // 発表台本.md の流れ。左はダッシュボードから始めて、各幕の画面までその場でたどる（場面ごとに先に開いておくと、どこから来たか伝わらないため）。
-      // 新郎新婦に届いた様子は右のスマホで見せる。backup は AI が遅いときの docs/発表/AIデモ/画面/ の番号。
+      // 発表台本.md の流れ。左は1画面で、各幕の画面まで本番でたどる。backup は docs/発表/AIデモ/画面/ の番号
       const STEPS = [
-        {
-          label: '導入',
-          section: '導入',
-          caption: 'プランナーの「読む・書く」をAIが下ごしらえ',
-          live: true,
-        },
+        { label: '導入', section: '導入', caption: 'プランナーの「読む・書く」をAIが下ごしらえ' },
         {
           label: '第1幕',
           section: '第1幕',
-          caption: '第1幕　打ち合わせメモ → AIが宿題の案',
-          live: true,
+          caption: '第1幕　打ち合わせメモ → AIがやることの案 → 新郎新婦に届く',
           backup: ['02'],
         },
         {
           label: '第2幕',
           section: '第2幕',
-          caption: '第2幕　ゲストリスト → AIの不備チェック → 差し戻し文',
-          live: true,
+          caption: '第2幕　ゲストリスト → AIの不備チェック → 差し戻し文が届く',
           backup: ['04', '05'],
         },
+        { label: '締め', section: '締め', caption: 'AIが下ごしらえして、人が決める', title: true },
       ];
       const port = location.port;
       const loginUrl = (role, next) =>
@@ -279,7 +266,6 @@
         $('prev').disabled = current === 0;
         $('next').disabled = current === STEPS.length - 1;
         $('backup').disabled = !step.backup;
-        $('planner')?.classList.toggle('active', Boolean(step.live));
         const slide = $('slide');
         const image = backupIndex >= 0 ? step.backup?.[backupIndex] : undefined;
         slide.replaceChildren();
@@ -320,8 +306,6 @@
         current = Math.max(0, Math.min(STEPS.length - 1, index));
         backupIndex = -1;
         render();
-        // 左で登録・確定したあと場面を進めたとき、右が古いままにならないように
-        if (STEPS[current].live && dirty) refreshCouple();
       }
       async function refreshCouple() {
         const s = await fetch('/__demo/state').then((r) => r.json());
@@ -345,17 +329,9 @@
             return b;
           }),
         );
-        const f = document.createElement('iframe');
-        f.id = 'planner';
-        f.title = 'プランナー';
-        $('left').append(f);
         render();
-        // プランナーと新郎新婦を順に開く（同時に開くとログインが重なるため）
-        await new Promise((done) => {
-          f.onload = done;
-          f.src = loginUrl('planner', '/dashboard');
-        });
-        $('couple').src = loginUrl('couple', '/mypage');
+        $('planner').src = loginUrl('planner', '/dashboard');
+        $('couple').src = loginUrl('couple', s.coupleUrl);
       }
 
       // 経過時間（3分の目安）。最初に「次へ」を押したときから数える
@@ -428,15 +404,28 @@
         render();
       };
       $('refresh').onclick = refreshCouple;
+      // 押した操作のうちにコピーできるよう、メモは先に読んでおく
+      const memo = fetch('/__demo/memo').then((r) => r.text());
       $('memo').onclick = async () => {
-        await navigator.clipboard.writeText(await fetch('/__demo/memo').then((r) => r.text()));
-        $('memo').textContent = 'コピーしました';
-        setTimeout(() => ($('memo').textContent = 'メモをコピー'), 2000);
+        const text = await memo;
+        // クリップボードAPIが拒まれる環境では、選択してコピーする方法に切り替える
+        const copied = await navigator.clipboard.writeText(text).then(
+          () => true,
+          () => {
+            const area = document.createElement('textarea');
+            area.value = text;
+            document.body.append(area);
+            area.select();
+            const ok = document.execCommand('copy');
+            area.remove();
+            return ok;
+          },
+        );
+        $('status').textContent = copied ? 'メモをコピーしました' : 'メモをコピーできませんでした';
       };
       // 左を操作したあとマウスが右に入ったら、右を開き直す
       setInterval(() => {
-        if ([...document.querySelectorAll('#left iframe')].includes(document.activeElement))
-          dirty = true;
+        if (document.activeElement === $('planner')) dirty = true;
       }, 300);
       $('right').addEventListener('pointerenter', () => dirty && refreshCouple());
       $('reset').onclick = async () => {

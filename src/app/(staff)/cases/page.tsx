@@ -11,11 +11,13 @@ import type { listCases } from '@/lib/d1/cases';
  *
  * Route Handler は経由しない。
  */
+import { UnreadBadge } from '@/components/chat/UnreadBadge';
 import { Breadcrumbs, DASHBOARD_CRUMB } from '@/components/layout/Breadcrumbs';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { RiskBadge, RiskNotCalculated } from '@/components/ui/RiskBadge';
 import { getAppUser, requirePageUser } from '@/lib/auth/session';
 import { CASE_STATUS_LABEL, LIST_PAGE_SIZE } from '@/lib/constants';
+import { caseProgressLabel } from '@/lib/case-display';
 import { formatDate } from '@/lib/format';
 import { resolvePage } from '@/lib/pagination';
 import { SEARCH_SCAN_LIMIT, type CaseListItem } from '@/lib/services/cases';
@@ -34,8 +36,8 @@ async function restoreCase(formData: FormData) {
   const caseId = String(formData.get('caseId') ?? '');
   if (!caseId) return;
   const actor = await getAppUser();
-  if (!actor || (actor.role !== 'admin' && actor.role !== 'system_admin'))
-    redirect('/error?code=403');
+  // Server Action は layout の判定を通らないため、ここでも admin に限る
+  if (!actor || actor.role !== 'admin') redirect('/error?code=403');
   try {
     {
       const { localDB } = await import('@/lib/d1/runtime');
@@ -58,7 +60,7 @@ interface Props {
   }>;
 }
 export default async function CaseListPage({ searchParams }: Props) {
-  const user = await requirePageUser('planner', 'admin', 'system_admin');
+  const user = await requirePageUser('planner', 'admin');
   const params = await searchParams;
   const canSeeArchived = user.role === 'admin' || user.role === 'system_admin';
   // 案件登録（K03）は planner／admin のみ。ボタンと空状態の案内をこの判定でそろえる
@@ -75,6 +77,7 @@ export default async function CaseListPage({ searchParams }: Props) {
   let hasNext = false;
   let truncated = false;
   let loadError = false;
+  let chatUnread: Record<string, number> = {};
   try {
     const load = async (options: Parameters<typeof listCases>[2]) => {
       const { localDB } = await import('@/lib/d1/runtime');
@@ -90,6 +93,18 @@ export default async function CaseListPage({ searchParams }: Props) {
     visible = result.items;
     hasNext = result.hasNext;
     truncated = result.truncated;
+    // チャットの未読件数。補助表示なので、取れなくても一覧は出す
+    try {
+      const { localDB } = await import('@/lib/d1/runtime');
+      const { unreadCounts } = await import('@/lib/d1/messages');
+      chatUnread = await unreadCounts(
+        await localDB(),
+        user,
+        visible.map((row) => row.id),
+      );
+    } catch {
+      chatUnread = {};
+    }
   } catch {
     loadError = true;
   }
@@ -163,7 +178,7 @@ export default async function CaseListPage({ searchParams }: Props) {
           </label>
           <select id="sort" name="sort" defaultValue={sort} className="field">
             <option value="wedding_date">挙式日順</option>
-            <option value="risk">リスクが高い順</option>
+            <option value="risk">遅れそうな順</option>
           </select>
         </div>
 
@@ -205,7 +220,54 @@ export default async function CaseListPage({ searchParams }: Props) {
       )}
 
       {visible.length > 0 && (
-        <div className="table-wrap">
+        /*
+          スマホ（640px未満）では表を横に送らないと進捗と遅れの度合いが見えない（#302）。
+          案件ごとのカードにし、カップル名・挙式日・進捗・遅れの度合いを縦に並べる。
+          PCは従来どおりの表。両方を描画し、画面幅で片方だけを出す。
+        */
+        <ul className="space-y-2 sm:hidden" aria-label="案件一覧">
+          {visible.map((row) => (
+            <li key={row.id} className="card space-y-2">
+              <div>
+                <Link href={`/cases/${row.id}`} className="table-link">
+                  {row.coupleName || '（氏名未登録）'}
+                </Link>
+                <UnreadBadge count={chatUnread[row.id] ?? 0} />
+                <p className="text-caption text-text-muted">
+                  <span className="whitespace-nowrap">{row.caseCode}</span>・{row.planTypeName}・
+                  {CASE_STATUS_LABEL[row.status]}
+                </p>
+              </div>
+              <dl className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1 text-label">
+                <dt className="text-caption text-text-muted">挙式日</dt>
+                <dd>{formatDate(row.weddingDate)}</dd>
+                <dt className="text-caption text-text-muted">やることの進捗</dt>
+                <dd>{caseProgressLabel(row.done, row.total)}</dd>
+                <dt className="text-caption text-text-muted">遅れの度合い</dt>
+                <dd>
+                  {/* カードでは「—」だけだと何もないのか読めないため、未算出を文字で出す */}
+                  {row.risk ? (
+                    <RiskBadge level={row.risk.score_level} reasons={row.risk.reasons ?? []} />
+                  ) : (
+                    <span className="text-text-muted">未算出</span>
+                  )}
+                </dd>
+              </dl>
+              {scope === 'archived' && canSeeArchived && (
+                <form action={restoreCase}>
+                  <input type="hidden" name="caseId" value={row.id} />
+                  <button type="submit" className="btn-ghost">
+                    復元する
+                  </button>
+                </form>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {visible.length > 0 && (
+        <div className="table-wrap hidden sm:block">
           <table className="table">
             <thead>
               <tr>
@@ -213,8 +275,8 @@ export default async function CaseListPage({ searchParams }: Props) {
                 <th scope="col">カップル名</th>
                 <th scope="col">挙式日</th>
                 <th scope="col">プラン種別</th>
-                <th scope="col">宿題進捗</th>
-                <th scope="col">リスク</th>
+                <th scope="col">やることの進捗</th>
+                <th scope="col">遅れの度合い</th>
                 <th scope="col">状態</th>
                 {scope === 'archived' && canSeeArchived && <th scope="col">操作</th>}
               </tr>
@@ -222,24 +284,18 @@ export default async function CaseListPage({ searchParams }: Props) {
             <tbody>
               {visible.map((row) => (
                 <tr key={row.id}>
-                  {/* 案件番号は途中で折り返すと読み違えやすいので1行に保つ（スマホでは表を横に送る） */}
-                  <td className="whitespace-nowrap">
-                    <Link href={`/cases/${row.id}`} className="btn-ghost">
-                      {row.caseCode}
-                    </Link>
-                  </td>
+                  {/* 案件番号は途中で折り返すと読み違えやすいので1行に保つ */}
+                  <td className="whitespace-nowrap">{row.caseCode}</td>
+                  {/* 案件詳細を開くリンクは行に1つ（カップル名）。案件番号と2つ並べない */}
                   <td>
-                    <Link href={`/cases/${row.id}`} className="btn-ghost">
+                    <Link href={`/cases/${row.id}`} className="table-link">
                       {row.coupleName || '（氏名未登録）'}
                     </Link>
+                    <UnreadBadge count={chatUnread[row.id] ?? 0} />
                   </td>
                   <td>{formatDate(row.weddingDate)}</td>
                   <td>{row.planTypeName}</td>
-                  <td>
-                    {row.total === 0
-                      ? '未割当'
-                      : `${row.done} / ${row.total} 件（${Math.round((row.done / row.total) * 100)}%）`}
-                  </td>
+                  <td>{caseProgressLabel(row.done, row.total)}</td>
                   <td>
                     {/* 6-8: 現在値を読むだけ。ここでは再計算しない。
                     未算出を空欄にすると「リスクが低い」と読まれるため明示する */}
@@ -268,7 +324,7 @@ export default async function CaseListPage({ searchParams }: Props) {
       )}
 
       {(page > 1 || hasNext) && (
-        <div className="flex items-center justify-between text-label">
+        <div className="flex items-center justify-between text-body">
           {page > 1 ? (
             <Link href={linkTo({ page: page - 1 })} className="btn-ghost">
               前の{LIST_PAGE_SIZE}件
@@ -287,7 +343,7 @@ export default async function CaseListPage({ searchParams }: Props) {
       )}
 
       {keyword && truncated && (
-        <p className="text-caption text-text-muted">
+        <p className="text-label text-text-muted">
           該当が多いため先頭{SEARCH_SCAN_LIMIT}件までを対象に検索しています。
           キーワードを追加すると絞り込めます。
         </p>

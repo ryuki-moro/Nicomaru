@@ -136,7 +136,7 @@ export function FollowForm({ caseId }: { caseId: string }) {
           onChange={(event) => setNote(event.target.value)}
           placeholder="話した内容や、次にご案内する予定などをご記入ください"
         />
-        <p className="mt-1 text-caption text-text-muted">
+        <p className="mt-1 text-label text-text-muted">
           {note.length} / {INPUT_LIMITS.textArea}字
         </p>
         <FieldError message={fieldErrors.note} />

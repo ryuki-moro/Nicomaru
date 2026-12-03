@@ -90,7 +90,7 @@ export function DraftAssist({
         relatedTaskId: taskId,
         input: {
           text: [
-            `宿題: ${taskTitle}`,
+            `やること: ${taskTitle}`,
             `状況: ${situation}`,
             memo.trim() && `伝えたいこと: ${memo.trim()}`,
             notes.length > 0 && `直していただきたい箇所:\n${listWithinLimit(notes)}`,
@@ -190,11 +190,11 @@ export function DraftAssist({
 
       {output && (
         <div className="mt-1">
-          <p className="whitespace-pre-wrap rounded-field border border-border-light bg-surface px-3 py-2 text-label text-text-primary">
+          <p className="whitespace-pre-wrap rounded-field border border-border-light bg-surface px-3 py-2 text-body text-text-primary">
             {output.text}
           </p>
           {output.cautions.length > 0 && (
-            <ul className="mt-2 list-disc pl-5 text-caption text-text-muted">
+            <ul className="mt-2 list-disc pl-5 text-label text-text-muted">
               {output.cautions.map((caution, i) => (
                 <li key={i}>{caution}</li>
               ))}
@@ -269,12 +269,12 @@ export function DraftAssist({
       {job?.status === 'confirmed' && <AiOutcomeTombstone status="confirmed" />}
 
       {!canRequest && aiAvailable && (
-        <p className="mt-2 text-caption text-text-muted">
+        <p className="mt-2 text-label text-text-muted">
           確認結果を選び、伝えたいことをコメント欄に書いてから依頼してください。
         </p>
       )}
       {notes.length > 0 && !job && (
-        <p className="mt-2 text-caption text-text-muted">
+        <p className="mt-2 text-label text-text-muted">
           一次チェックの指摘{notes.length}件（行番号つき）を材料に下書きします。
         </p>
       )}

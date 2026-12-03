@@ -18,6 +18,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 
 import { ErrorSummary, FieldError } from '@/components/ui/ErrorSummary';
+import { Modal } from '@/components/ui/Modal';
 import { api, handleApiError } from '@/lib/api/client';
 import {
   CONTACT_CHANNEL_LABEL,
@@ -42,6 +43,20 @@ export interface CaseEditInitial {
   planTypeId: string;
   primaryPlannerId: string;
 }
+
+/** 画面上の並び順。id は各入力欄の id と同じ */
+const FIELD_ORDER: (keyof CaseEditInitial)[] = [
+  'weddingDate',
+  'weddingTime',
+  'groomName',
+  'brideName',
+  'primaryContact',
+  'contactEmail',
+  'contactChannel',
+  'guestCount',
+  'planTypeId',
+  'primaryPlannerId',
+];
 
 interface PlanChangePreview {
   weddingDate: string;
@@ -72,44 +87,24 @@ export function CaseEditForm({ caseId, caseCode, initial, plans, planners }: Pro
   const [summary, setSummary] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [preview, setPreview] = useState<PlanChangePreview | null>(null);
-  const dialogRef = useRef<HTMLDialogElement>(null);
   const cancelButtonRef = useRef<HTMLButtonElement>(null);
   const updateButtonRef = useRef<HTMLButtonElement>(null);
-  const dialogWasOpen = useRef(false);
+
+  // 画面は読み込み中の仮表示から段階的に描かれ、操作できるようになる前に入力されることがある。
+  // その入力は state に入らず、未変更として送られてしまうため、操作可能になった時点の値を取り込む。
+  useEffect(() => {
+    const typed: Partial<CaseEditInitial> = {};
+    for (const field of FIELD_ORDER) {
+      const el = document.getElementById(field) as HTMLInputElement | HTMLSelectElement | null;
+      if (el && el.value !== initial[field]) Object.assign(typed, { [field]: el.value });
+    }
+    // 画面の外(DOM)の値を一度だけ取り込む同期で、派生した状態ではない
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (Object.keys(typed).length) setForm((prev) => ({ ...prev, ...typed }));
+  }, [initial]);
 
   useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-
-    if (preview) {
-      if (!dialog.open) dialog.showModal();
-      dialogWasOpen.current = true;
-      cancelButtonRef.current?.focus();
-      return;
-    }
-
-    if (submitting) return;
-    if (dialog.open) dialog.close();
-    if (dialogWasOpen.current) {
-      dialogWasOpen.current = false;
-      updateButtonRef.current?.focus();
-    }
-  }, [preview, submitting]);
-
-  useEffect(() => {
-    const fieldOrder = [
-      'weddingDate',
-      'weddingTime',
-      'groomName',
-      'brideName',
-      'primaryContact',
-      'contactEmail',
-      'contactChannel',
-      'guestCount',
-      'planTypeId',
-      'primaryPlannerId',
-    ];
-    const firstInvalid = fieldOrder.find((field) => fieldErrors[field]);
+    const firstInvalid = FIELD_ORDER.find((field) => fieldErrors[field]);
     if (!firstInvalid) return;
     const input = document.getElementById(firstInvalid);
     input?.focus({ preventScroll: true });
@@ -196,7 +191,7 @@ export function CaseEditForm({ caseId, caseCode, initial, plans, planners }: Pro
         <div className="card space-y-3">
           <div>
             <span className="field-label">案件番号</span>
-            <p className="text-label">{caseCode}（変更できません）</p>
+            <p className="text-body">{caseCode}（変更できません）</p>
           </div>
 
           <div>
@@ -390,49 +385,33 @@ export function CaseEditForm({ caseId, caseCode, initial, plans, planners }: Pro
         </div>
       </form>
 
-      <dialog
-        ref={dialogRef}
-        aria-labelledby="case-diff-title"
-        onKeyDown={(event) => {
-          if (event.key !== 'Tab') return;
-          event.preventDefault();
-          const buttons = Array.from(
-            event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'),
-          );
-          if (buttons.length === 0) return;
-          const current = buttons.findIndex((button) => button === document.activeElement);
-          const next =
-            current < 0
-              ? event.shiftKey
-                ? buttons.length - 1
-                : 0
-              : (current + (event.shiftKey ? -1 : 1) + buttons.length) % buttons.length;
-          buttons[next]?.focus();
-        }}
-        onCancel={(event) => {
-          event.preventDefault();
-          if (!submitting) setPreview(null);
-        }}
-        className="fixed inset-0 z-50 m-0 h-full w-full max-h-none max-w-none overflow-y-auto border-0 bg-transparent p-4 backdrop:bg-text-primary/40"
+      {/* 開閉・Esc・フォーカス移動は共通モーダル（Modal）にそろえる（Issue #206） */}
+      <Modal
+        open={preview !== null}
+        labelledBy="case-diff-title"
+        busy={submitting}
+        onClose={() => setPreview(null)}
+        initialFocusRef={cancelButtonRef}
+        returnFocusRef={updateButtonRef}
       >
         {preview && (
-          <div className="card mx-auto mt-8 w-full max-w-2xl space-y-4">
+          <>
             <h2 id="case-diff-title" className="section-head">
               変更内容の確認
             </h2>
-            <p className="text-label text-text-secondary">
+            <p className="text-body text-text-secondary">
               挙式日{preview.planChanged ? '・プラン種別' : ''}
-              の変更にともない、宿題の内容が次のように変わります。
+              の変更にともない、やることの内容が次のように変わります。
             </p>
 
             <section>
-              <h3 className="text-label font-medium">
-                期限が変わる宿題（{preview.dueChanges.length}件）
+              <h3 className="text-body font-medium">
+                期限が変わるやること（{preview.dueChanges.length}件）
               </h3>
               {preview.dueChanges.length === 0 ? (
-                <p className="text-caption text-text-muted">ありません。</p>
+                <p className="text-label text-text-muted">ありません。</p>
               ) : (
-                <ul className="text-label">
+                <ul className="text-body">
                   {preview.dueChanges.map((change) => (
                     <li
                       key={change.id}
@@ -449,11 +428,13 @@ export function CaseEditForm({ caseId, caseCode, initial, plans, planners }: Pro
             </section>
 
             <section>
-              <h3 className="text-label font-medium">追加される宿題（{preview.added.length}件）</h3>
+              <h3 className="text-body font-medium">
+                追加されるやること（{preview.added.length}件）
+              </h3>
               {preview.added.length === 0 ? (
-                <p className="text-caption text-text-muted">ありません。</p>
+                <p className="text-label text-text-muted">ありません。</p>
               ) : (
-                <ul className="text-label">
+                <ul className="text-body">
                   {preview.added.map((task) => (
                     <li
                       key={task.taskTemplateId}
@@ -468,13 +449,13 @@ export function CaseEditForm({ caseId, caseCode, initial, plans, planners }: Pro
             </section>
 
             <section>
-              <h3 className="text-label font-medium">
-                対応不要になる宿題（{preview.waived.length}件）
+              <h3 className="text-body font-medium">
+                対応不要になるやること（{preview.waived.length}件）
               </h3>
               {preview.waived.length === 0 ? (
-                <p className="text-caption text-text-muted">ありません。</p>
+                <p className="text-label text-text-muted">ありません。</p>
               ) : (
-                <ul className="text-label">
+                <ul className="text-body">
                   {preview.waived.map((task) => (
                     <li key={task.id} className="border-b border-border-light py-1">
                       {task.title}
@@ -482,8 +463,8 @@ export function CaseEditForm({ caseId, caseCode, initial, plans, planners }: Pro
                   ))}
                 </ul>
               )}
-              <p className="mt-1 text-caption text-text-muted">
-                対応不要にした宿題は削除されず、マイページでは「対応不要」と表示されます。
+              <p className="mt-1 text-label text-text-muted">
+                対応不要にしたやることは削除されず、マイページでは「対応不要」と表示されます。
               </p>
             </section>
 
@@ -506,9 +487,9 @@ export function CaseEditForm({ caseId, caseCode, initial, plans, planners }: Pro
                 やめる
               </button>
             </div>
-          </div>
+          </>
         )}
-      </dialog>
+      </Modal>
     </>
   );
 }

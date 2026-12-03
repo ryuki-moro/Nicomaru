@@ -1,5 +1,5 @@
 {
-  "source": "supabase/migrations/*.sql applied to isolated PGlite; catalog only, no application data",
+  "source": "supabase/migrations/*.sql applied to isolated PGlite; catalog only, no application data ／ case_messages・case_message_reads・case_message_refs と case_tasks.source_message_id は cloudflare/migrations/0028_case_messages.sql・0029_chat_links.sql (D1) から手で追記。列の型はD1のTEXT、policy欄はRLSでなくアプリ層の制御",
   "tables": [
     {
       "name": "ai_jobs",
@@ -32,6 +32,18 @@
     {
       "name": "case_invitations",
       "rls": true
+    },
+    {
+      "name": "case_message_refs",
+      "rls": false
+    },
+    {
+      "name": "case_message_reads",
+      "rls": false
+    },
+    {
+      "name": "case_messages",
+      "rls": false
     },
     {
       "name": "case_tasks",
@@ -745,6 +757,132 @@
       "column_default": "now()"
     },
     {
+      "table_name": "case_message_refs",
+      "column_name": "message_id",
+      "data_type": "text",
+      "is_nullable": "NO",
+      "column_default": null
+    },
+    {
+      "table_name": "case_message_refs",
+      "column_name": "position",
+      "data_type": "integer",
+      "is_nullable": "NO",
+      "column_default": null
+    },
+    {
+      "table_name": "case_message_refs",
+      "column_name": "ref_type",
+      "data_type": "text",
+      "is_nullable": "NO",
+      "column_default": null
+    },
+    {
+      "table_name": "case_message_refs",
+      "column_name": "ref_id",
+      "data_type": "text",
+      "is_nullable": "NO",
+      "column_default": null
+    },
+    {
+      "table_name": "case_message_reads",
+      "column_name": "case_id",
+      "data_type": "text",
+      "is_nullable": "NO",
+      "column_default": null
+    },
+    {
+      "table_name": "case_message_reads",
+      "column_name": "user_id",
+      "data_type": "text",
+      "is_nullable": "NO",
+      "column_default": null
+    },
+    {
+      "table_name": "case_message_reads",
+      "column_name": "last_read_at",
+      "data_type": "text",
+      "is_nullable": "NO",
+      "column_default": null
+    },
+    {
+      "table_name": "case_message_reads",
+      "column_name": "last_read_id",
+      "data_type": "text",
+      "is_nullable": "NO",
+      "column_default": null
+    },
+    {
+      "table_name": "case_message_reads",
+      "column_name": "updated_at",
+      "data_type": "text",
+      "is_nullable": "NO",
+      "column_default": null
+    },
+    {
+      "table_name": "case_messages",
+      "column_name": "id",
+      "data_type": "text",
+      "is_nullable": "NO",
+      "column_default": null
+    },
+    {
+      "table_name": "case_messages",
+      "column_name": "case_id",
+      "data_type": "text",
+      "is_nullable": "NO",
+      "column_default": null
+    },
+    {
+      "table_name": "case_messages",
+      "column_name": "sender_user_id",
+      "data_type": "text",
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "case_messages",
+      "column_name": "body_enc",
+      "data_type": "text",
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "case_messages",
+      "column_name": "created_at",
+      "data_type": "text",
+      "is_nullable": "NO",
+      "column_default": null
+    },
+    {
+      "table_name": "case_messages",
+      "column_name": "deleted_at",
+      "data_type": "text",
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "case_messages",
+      "column_name": "kind",
+      "data_type": "text",
+      "is_nullable": "NO",
+      "column_default": "'user'"
+    },
+    {
+      "table_name": "case_messages",
+      "column_name": "event_type",
+      "data_type": "text",
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "case_messages",
+      "column_name": "actor_user_id",
+      "data_type": "text",
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
       "table_name": "case_tasks",
       "column_name": "id",
       "data_type": "uuid",
@@ -876,6 +1014,13 @@
       "data_type": "timestamp with time zone",
       "is_nullable": "NO",
       "column_default": "now()"
+    },
+    {
+      "table_name": "case_tasks",
+      "column_name": "source_message_id",
+      "data_type": "text",
+      "is_nullable": "YES",
+      "column_default": null
     },
     {
       "table_name": "communication_logs",
@@ -3049,6 +3194,168 @@
       "definition": "NOT NULL use_count"
     },
     {
+      "table_name": "case_message_refs",
+      "name": "case_message_refs_message_id_not_null",
+      "type": "n",
+      "definition": "NOT NULL message_id"
+    },
+    {
+      "table_name": "case_message_refs",
+      "name": "case_message_refs_position_not_null",
+      "type": "n",
+      "definition": "NOT NULL position"
+    },
+    {
+      "table_name": "case_message_refs",
+      "name": "case_message_refs_ref_type_not_null",
+      "type": "n",
+      "definition": "NOT NULL ref_type"
+    },
+    {
+      "table_name": "case_message_refs",
+      "name": "case_message_refs_ref_id_not_null",
+      "type": "n",
+      "definition": "NOT NULL ref_id"
+    },
+    {
+      "table_name": "case_message_refs",
+      "name": "case_message_refs_pkey",
+      "type": "p",
+      "definition": "PRIMARY KEY (message_id, position)"
+    },
+    {
+      "table_name": "case_message_refs",
+      "name": "case_message_refs_message_id_fkey",
+      "type": "f",
+      "definition": "FOREIGN KEY (message_id) REFERENCES case_messages(id) ON DELETE CASCADE"
+    },
+    {
+      "table_name": "case_message_refs",
+      "name": "case_message_refs_position_check",
+      "type": "c",
+      "definition": "CHECK (position BETWEEN 0 AND 2)"
+    },
+    {
+      "table_name": "case_message_refs",
+      "name": "case_message_refs_ref_type_check",
+      "type": "c",
+      "definition": "CHECK (ref_type IN ('task','guest','seating'))"
+    },
+    {
+      "table_name": "case_message_reads",
+      "name": "case_message_reads_case_id_not_null",
+      "type": "n",
+      "definition": "NOT NULL case_id"
+    },
+    {
+      "table_name": "case_message_reads",
+      "name": "case_message_reads_last_read_at_not_null",
+      "type": "n",
+      "definition": "NOT NULL last_read_at"
+    },
+    {
+      "table_name": "case_message_reads",
+      "name": "case_message_reads_last_read_id_not_null",
+      "type": "n",
+      "definition": "NOT NULL last_read_id"
+    },
+    {
+      "table_name": "case_message_reads",
+      "name": "case_message_reads_updated_at_not_null",
+      "type": "n",
+      "definition": "NOT NULL updated_at"
+    },
+    {
+      "table_name": "case_message_reads",
+      "name": "case_message_reads_user_id_not_null",
+      "type": "n",
+      "definition": "NOT NULL user_id"
+    },
+    {
+      "table_name": "case_message_reads",
+      "name": "case_message_reads_pkey",
+      "type": "p",
+      "definition": "PRIMARY KEY (case_id, user_id)"
+    },
+    {
+      "table_name": "case_message_reads",
+      "name": "case_message_reads_case_id_fkey",
+      "type": "f",
+      "definition": "FOREIGN KEY (case_id) REFERENCES wedding_cases(id) ON DELETE CASCADE"
+    },
+    {
+      "table_name": "case_message_reads",
+      "name": "case_message_reads_user_id_fkey",
+      "type": "f",
+      "definition": "FOREIGN KEY (user_id) REFERENCES user_profiles(id)"
+    },
+    {
+      "table_name": "case_messages",
+      "name": "case_messages_case_id_not_null",
+      "type": "n",
+      "definition": "NOT NULL case_id"
+    },
+    {
+      "table_name": "case_messages",
+      "name": "case_messages_created_at_not_null",
+      "type": "n",
+      "definition": "NOT NULL created_at"
+    },
+    {
+      "table_name": "case_messages",
+      "name": "case_messages_id_not_null",
+      "type": "n",
+      "definition": "NOT NULL id"
+    },
+    {
+      "table_name": "case_messages",
+      "name": "case_messages_pkey",
+      "type": "p",
+      "definition": "PRIMARY KEY (id)"
+    },
+    {
+      "table_name": "case_messages",
+      "name": "case_messages_case_id_fkey",
+      "type": "f",
+      "definition": "FOREIGN KEY (case_id) REFERENCES wedding_cases(id) ON DELETE CASCADE"
+    },
+    {
+      "table_name": "case_messages",
+      "name": "case_messages_sender_user_id_fkey",
+      "type": "f",
+      "definition": "FOREIGN KEY (sender_user_id) REFERENCES user_profiles(id)"
+    },
+    {
+      "table_name": "case_messages",
+      "name": "case_messages_kind_not_null",
+      "type": "n",
+      "definition": "NOT NULL kind"
+    },
+    {
+      "table_name": "case_messages",
+      "name": "case_messages_actor_user_id_fkey",
+      "type": "f",
+      "definition": "FOREIGN KEY (actor_user_id) REFERENCES user_profiles(id)"
+    },
+    {
+      "table_name": "case_messages",
+      "name": "case_messages_kind_check",
+      "type": "c",
+      "definition": "CHECK (kind IN ('user','system'))"
+    },
+    {
+      "table_name": "case_messages",
+      "name": "case_messages_event_type_check",
+      "type": "c",
+      "definition": "CHECK (event_type IN ('task_submitted','task_approved','task_returned','task_due_soon','task_overdue','seating_submitted','seating_approved','seating_returned','task_created'))"
+    },
+    {
+      "table_name": "case_messages",
+      "name": "case_messages_kind_sender_check",
+      "type": "c",
+      "definition": "CHECK ((kind='user' AND sender_user_id IS NOT NULL AND event_type IS NULL) OR (kind='system' AND sender_user_id IS NULL AND event_type IS NOT NULL))"
+    },
+    {
       "table_name": "case_tasks",
       "name": "case_tasks_allowed_file_types_not_null",
       "type": "n",
@@ -3173,6 +3480,12 @@
       "name": "case_tasks_updated_at_not_null",
       "type": "n",
       "definition": "NOT NULL updated_at"
+    },
+    {
+      "table_name": "case_tasks",
+      "name": "case_tasks_source_message_id_fkey",
+      "type": "f",
+      "definition": "FOREIGN KEY (source_message_id) REFERENCES case_messages(id) ON DELETE SET NULL"
     },
     {
       "table_name": "communication_logs",
@@ -5033,6 +5346,38 @@
       "cmd": "UPDATE",
       "qual": "((case_id IN ( SELECT accessible_case_ids() AS accessible_case_ids)) AND case_is_visible(case_id) AND (EXISTS ( SELECT 1\n   FROM current_app_user() u(id, role, venue_id)\n  WHERE (u.role = ANY (ARRAY['planner'::text, 'admin'::text, 'system_admin'::text])))))",
       "with_check": "((case_id IN ( SELECT accessible_case_ids() AS accessible_case_ids)) AND case_is_visible(case_id) AND (EXISTS ( SELECT 1\n   FROM current_app_user() u(id, role, venue_id)\n  WHERE (u.role = ANY (ARRAY['planner'::text, 'admin'::text, 'system_admin'::text])))))"
+    },
+    {
+      "table_name": "case_message_reads",
+      "policyname": "case_message_reads_app_own",
+      "roles": ["staff", "couple"],
+      "cmd": "ALL",
+      "qual": "自分の既読位置(user_id=本人)だけ読み書きできる。(last_read_at, last_read_id) は後戻りしない。",
+      "with_check": null
+    },
+    {
+      "table_name": "case_messages",
+      "policyname": "case_messages_app_select",
+      "roles": ["staff", "couple"],
+      "cmd": "SELECT",
+      "qual": "D1にRLSは無い。アプリ層(src/lib/d1/cases.ts の scope)で、案件の参加者(担当者・同じ式場の管理者・自案件の新郎新婦)だけに限る。アーカイブ済みは管理者のみ。",
+      "with_check": null
+    },
+    {
+      "table_name": "case_messages",
+      "policyname": "case_messages_app_insert",
+      "roles": ["staff", "couple"],
+      "cmd": "INSERT",
+      "qual": "D1にRLSは無い。アプリ層(src/lib/d1/cases.ts の scope)で、案件の参加者(担当者・同じ式場の管理者・自案件の新郎新婦)だけに限る。アーカイブ済みは管理者のみ。 本文は暗号化(body_enc)。",
+      "with_check": null
+    },
+    {
+      "table_name": "case_messages",
+      "policyname": "case_messages_app_retract",
+      "roles": ["sender"],
+      "cmd": "UPDATE",
+      "qual": "送信者本人が送信から15分以内だけ。本文を消して deleted_at のみ残す。",
+      "with_check": null
     },
     {
       "table_name": "case_tasks",
