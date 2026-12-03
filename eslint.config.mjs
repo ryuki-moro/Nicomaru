@@ -21,13 +21,27 @@ const config = [
       'test-results/**',
       'Nicomaru/**',
       'Nicomaru-1/**',
+      // ローカル専用の作業フォルダ（worktree・調査用コピー）。リポジトリには含まれない。
+      '.claude/worktrees/**',
+      '.codex-work/**',
+      '.work/**',
+      '.isolated/**',
+      '_isolated/**',
+      '_sessions/**',
+      '.local-review/**',
+      '.local-archive/**',
+      '.spike-qr/**',
     ],
   },
   // Next 16 exports flat configs, but the pinned Next 14 plugin's vitals config is legacy.
-  // The base config already registers that plugin; apply only its vitals rules here.
+  // The base config already registers that plugin; apply only its vitals rules here,
+  // limited to the same files so other extensions (e.g. .cjs) never see unregistered rules.
   ...fixupConfigRules([
     ...nextBase,
-    { rules: nextPlugin.configs['core-web-vitals'].rules },
+    {
+      files: nextBase.find((entry) => entry.plugins?.['@next/next']).files,
+      rules: nextPlugin.configs['core-web-vitals'].rules,
+    },
     ...nextTypescript,
   ]),
 ];
