@@ -134,7 +134,10 @@ export default async function TaskListPage({
               task.status !== 'confirmed' && task.status !== 'waived' && daysLeft <= DUE_SOON_DAYS;
             return (
               <li key={task.id}>
-                <Link href={taskDetailHref(task.id)} className="card flex items-center gap-3">
+                <Link
+                  href={taskDetailHref(task.id, 'tasks', { tab: tab.key, page })}
+                  className="card flex items-center gap-3"
+                >
                   <span className="min-w-0 flex-1">
                     <span className="block break-words text-base text-text-primary">
                       {task.title}

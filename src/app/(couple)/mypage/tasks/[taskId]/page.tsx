@@ -80,10 +80,13 @@ export default async function TaskDetailPage({
   }>;
   searchParams: Promise<{
     from?: string | string[];
+    tab?: string | string[];
+    page?: string | string[];
   }>;
 }) {
   const { taskId } = await params;
-  const backHref = taskBackHref((await searchParams).from);
+  const query = await searchParams;
+  const backHref = taskBackHref(query.from, query.tab, query.page);
   const user = await requireRole('couple');
   const taskResult = {
     data: await taskRow(await localDB(), user, taskId).catch((error: unknown) => {
