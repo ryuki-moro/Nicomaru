@@ -11,7 +11,7 @@
  * 「自分の案件だけ」の絞り込みは付録A の RLS が担保するため、ここでは case_id を指定しない。
  */
 import { TaskFilterTabs } from '@/app/(couple)/mypage/tasks/TaskFilterTabs';
-import { taskDetailHref } from '@/app/(couple)/mypage/tasks/taskLinks';
+import { taskDetailHref, taskListHref } from '@/app/(couple)/mypage/tasks/taskLinks';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { TaskStatusBadge } from '@/components/ui/StatusBadge';
 import { requireRole } from '@/lib/auth/session';
@@ -44,13 +44,6 @@ interface TaskRow {
 /** ?tab= を TASK_FILTER_TABS のキーへ解決する。未知の値は既定タブへ寄せる。 */
 function resolveTab(raw: string | undefined) {
   return TASK_FILTER_TABS.find((tab) => tab.key === raw) ?? TASK_FILTER_TABS[0];
-}
-function pageHref(tabKey: string, page: number): string {
-  const query = new URLSearchParams();
-  if (tabKey !== 'all') query.set('tab', tabKey);
-  if (page > 1) query.set('page', String(page));
-  const search = query.toString();
-  return search ? `/mypage/tasks?${search}` : '/mypage/tasks';
 }
 async function submittedD1Notice(taskId: string | undefined): Promise<string | null> {
   if (!isUuid(taskId)) return null;
@@ -134,7 +127,11 @@ export default async function TaskListPage({
               task.status !== 'confirmed' && task.status !== 'waived' && daysLeft <= DUE_SOON_DAYS;
             return (
               <li key={task.id}>
-                <Link href={taskDetailHref(task.id)} className="card flex items-center gap-3">
+                {/* いまのタブ・ページを詳細へ渡し、「戻る」で同じ一覧へ戻す（#301） */}
+                <Link
+                  href={taskDetailHref(task.id, { tab: tab.key, page })}
+                  className="card flex items-center gap-3"
+                >
                   <span className="min-w-0 flex-1">
                     <span className="block break-words text-base text-text-primary">
                       {task.title}
@@ -171,14 +168,14 @@ export default async function TaskListPage({
       {(page > 1 || hasNext) && (
         <nav aria-label="ページ送り" className="mt-4 flex items-center justify-between">
           {page > 1 ? (
-            <Link href={pageHref(tab.key, page - 1)} className="btn-ghost">
+            <Link href={taskListHref({ tab: tab.key, page: page - 1 })} className="btn-ghost">
               前の50件
             </Link>
           ) : (
             <span />
           )}
           {hasNext && (
-            <Link href={pageHref(tab.key, page + 1)} className="btn-ghost">
+            <Link href={taskListHref({ tab: tab.key, page: page + 1 })} className="btn-ghost">
               次の50件
             </Link>
           )}
