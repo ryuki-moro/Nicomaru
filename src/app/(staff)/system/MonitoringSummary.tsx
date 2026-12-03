@@ -39,7 +39,7 @@ function Capacity({
     <div className="card">
       <p className="font-semibold">{label}</p>
       <p className="mt-1">{used === null ? '使用量を取得できていません' : bytesLabel(used)}</p>
-      <p className="text-caption text-text-muted">
+      <p className="text-label text-text-muted">
         {limit === null ? '容量上限が未設定です' : `設定上限 ${bytesLabel(limit)}`}
       </p>
       {used !== null && limit !== null && (
@@ -66,7 +66,7 @@ export function UsageSummary({
   const stale = checkedAt - Date.parse(snapshot.measured_at) > 2 * 86_400_000;
   return (
     <div className="mt-3 space-y-2">
-      <p className="text-caption text-text-muted">
+      <p className="text-label text-text-muted">
         最終集計: {formatDateTime(snapshot.measured_at)}（日付は日本時間）
       </p>
       {stale && <p role="alert">集計から2日以上経過しています。現在の使用量を判断できません。</p>}
@@ -82,11 +82,11 @@ export function UsageSummary({
           limit={snapshot.storage_limit_bytes}
         />
       </div>
-      <p className="text-caption text-text-muted">
+      <p className="text-label text-text-muted">
         提出ファイル {snapshot.file_count} 件 / 当日の通知作成 {snapshot.notification_count} 件 /
         当日の送信失敗 {snapshot.notification_failure_count} 件
       </p>
-      <p className="text-caption text-text-muted">
+      <p className="text-label text-text-muted">
         使用率は設定した容量上限との比較です。契約プランの上限変更時は設定を更新してください。
         ファイル保存領域はアップロードされたファイルの合計、データベースは保存データの大きさです。
       </p>
@@ -114,7 +114,7 @@ export function MonitoringSummary({ alerts, failed }: { alerts: SystemAlert[]; f
   return (
     <section>
       <h2 className="section-head">システムの確認事項</h2>
-      <p className="mt-1 text-caption text-text-muted">
+      <p className="mt-1 text-label text-text-muted">
         システムが自動で見つけた問題です。同じ問題が続く間は1時間ごとにまとめ、直ると「解消済み」になります。
       </p>
       <details className="mt-1 text-caption text-text-muted">
@@ -137,7 +137,7 @@ export function MonitoringSummary({ alerts, failed }: { alerts: SystemAlert[]; f
               <p className="font-semibold">
                 {alert.resolved_at ? '解消済み' : '要確認'}: {alertLabel(alert.alert_key)}
               </p>
-              <p className="mt-1 text-caption text-text-muted">
+              <p className="mt-1 text-label text-text-muted">
                 対象: {alert.source} / 最終検知: {formatDateTime(alert.last_detected_at)}
                 {alert.resolved_at && ` / 解消: ${formatDateTime(alert.resolved_at)}`}
               </p>

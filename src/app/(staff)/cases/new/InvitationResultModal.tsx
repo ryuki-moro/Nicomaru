@@ -160,7 +160,7 @@ export function InvitationResultModal({
           <h2 id="invitation-result-title" className="section-head">
             案件を登録しました
           </h2>
-          <p className="mt-1 text-label text-text-secondary">
+          <p className="mt-1 text-body text-text-secondary">
             案件番号は <span className="font-medium">{caseCode}</span> です。
           </p>
         </div>
@@ -189,7 +189,7 @@ export function InvitationResultModal({
           {items.map((item) => (
             <li key={item.id} className="rounded-card border border-border-light p-3">
               <div className="mb-2 flex items-center justify-between gap-2">
-                <span className="text-label font-medium">
+                <span className="text-body font-medium">
                   {PARTNER_ROLE_LABEL[item.targetPartnerRole]}
                 </span>
                 <span className="text-caption text-text-muted">
@@ -207,7 +207,7 @@ export function InvitationResultModal({
 
               {hasEmails?.[item.targetPartnerRole] === false && (
                 <div className="mb-2 space-y-2">
-                  <p className="text-caption">メールで送信する場合は宛先をご入力ください。</p>
+                  <p className="text-label">メールで送信する場合は宛先をご入力ください。</p>
                   <label className="block text-caption">
                     メールアドレス
                     <input
@@ -261,7 +261,7 @@ export function InvitationResultModal({
                 ))}
               </div>
 
-              {item.note && <p className="mt-2 text-caption text-text-secondary">{item.note}</p>}
+              {item.note && <p className="mt-2 text-label text-text-secondary">{item.note}</p>}
             </li>
           ))}
         </ul>

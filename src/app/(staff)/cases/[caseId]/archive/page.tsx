@@ -87,7 +87,7 @@ export default async function CaseArchivePage({
       )}
 
       <div className="card space-y-3">
-        <dl className="space-y-1 text-label">
+        <dl className="space-y-1 text-body">
           <div>
             <dt className="text-caption text-text-muted">案件番号</dt>
             <dd>{row.case_code}</dd>

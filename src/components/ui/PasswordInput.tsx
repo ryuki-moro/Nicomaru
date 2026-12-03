@@ -30,7 +30,7 @@ export function PasswordInput({
         aria-label="パスワードを表示"
         disabled={props.disabled}
         onClick={() => setVisible((current) => !current)}
-        className="absolute inset-y-0 right-0 flex min-w-[44px] items-center justify-center rounded-r-field px-3 text-label text-link hover:underline disabled:cursor-not-allowed disabled:opacity-50 aria-pressed:font-bold"
+        className="absolute inset-y-0 right-0 flex min-w-[44px] items-center justify-center rounded-r-field px-3 text-body text-link hover:underline disabled:cursor-not-allowed disabled:opacity-50 aria-pressed:font-bold"
       >
         {/* 文言を「隠す」に変えると読み上げ名（パスワードを表示）と食い違うので固定し、
             押されている状態は aria-pressed と太字で示す */}
