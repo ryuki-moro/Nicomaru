@@ -16,7 +16,7 @@
  * fetch の例外を握っておらず、上の方針とは逆に「送信の失敗で発行応答ごと 500」になっていた。
  */
 import type { ContactChannel } from '@/lib/constants';
-import { sendMail, type SendResult } from '@/lib/notify/mailer';
+import { sendMail, type DeliveryOptions, type SendResult } from '@/lib/notify/mailer';
 
 // 結果の型は mailer.ts に1つだけ置く。呼び出し側が送信手段を意識せず使えるよう再公開する。
 export type { SendResult };
@@ -55,8 +55,13 @@ function buildBody(message: InvitationMessage): string {
  * Resend への POST は mailer.ts の sendMail に一本化してあるので、ここは本文を組んで結果を写すだけ。
  * 未構成・HTTPエラー・例外はすべて sendMail が SendResult へ畳んで返す。
  */
-export function sendEmail(to: string, subject: string, text: string): Promise<SendResult> {
-  return sendMail({ to, subject, text });
+export function sendEmail(
+  to: string,
+  subject: string,
+  text: string,
+  options?: DeliveryOptions,
+): Promise<SendResult> {
+  return sendMail({ to, subject, text }, options);
 }
 
 export interface InvitationTarget {
