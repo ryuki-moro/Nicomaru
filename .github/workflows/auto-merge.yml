@@ -8,6 +8,8 @@
 #   - 古いPR（番号が小さい順）から処理する。マージを先に行い、そのあと取り込む
 #   - 必須でないチェック（Vercel 等）が未完了の UNSTABLE でも、必須チェックが通っていればマージする
 #   - CI完了時に加え、30分ごとにも見回る（Dependabot起点やラベル変更の取りこぼし対策）
+#   - マージしたPRが `Closes #番号` でリンクしている Issue は、ここで閉じる
+#     （GITHUB_TOKEN でのマージでは、GitHub の自動クローズが働かないため）
 name: 自動マージ
 
 on:
@@ -21,6 +23,7 @@ on:
 permissions:
   contents: write
   pull-requests: write
+  issues: write
   actions: write
 
 concurrency:
@@ -75,6 +78,19 @@ jobs:
             if gh pr merge "$num" --merge --match-head-commit "$sha"; then
               echo "::notice::#$num をマージしました"
               merged="$num"
+              # GITHUB_TOKEN でマージすると、本文の `Closes #番号` があっても Issue は自動で閉じない。
+              # リンクされた Issue のうち、このリポジトリのものを閉じる（失敗してもマージの流れは止めない）
+              issues=$(gh pr view "$num" --json closingIssuesReferences \
+                --jq ".closingIssuesReferences[] | select(.url | startswith(\"https://github.com/$GH_REPO/issues/\")) | .number" \
+                || echo "")
+              for issue in $issues; do
+                if [ "$(gh issue view "$issue" --json state --jq .state || true)" = "OPEN" ]; then
+                  gh issue close "$issue" --reason completed \
+                    --comment "#$num のマージで閉じます（自動マージ）。" \
+                    && echo "::notice::#$issue を閉じました" \
+                    || echo "::warning::#$issue を閉じられませんでした"
+                fi
+              done
               break
             fi
             echo "::warning::#$num のマージに失敗しました"
