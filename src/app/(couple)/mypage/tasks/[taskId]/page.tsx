@@ -9,6 +9,7 @@
  * /api/tasks/{taskId}/submit に寄せる。どの宿題が見えるかは付録A の RLS が決める。
  */
 import { ConfirmedAnswer } from '@/app/(couple)/mypage/tasks/[taskId]/ConfirmedAnswer';
+import { TranslatableText } from '@/app/(couple)/mypage/tasks/[taskId]/TranslatableText';
 import { SubmitForm } from '@/app/(couple)/mypage/tasks/[taskId]/SubmitForm';
 import { taskBackHref, type TaskBackQuery } from '@/app/(couple)/mypage/tasks/taskLinks';
 import { TaskStatusBadge } from '@/components/ui/StatusBadge';
@@ -21,6 +22,7 @@ import {
   type TaskStatus,
 } from '@/lib/constants';
 import { isEncrypted, readPii } from '@/lib/crypto';
+import { confirmedTranslations } from '@/lib/d1/ai';
 import { localDB } from '@/lib/d1/runtime';
 import { latestSubmission, taskRow } from '@/lib/d1/tasks';
 import { formatDateJp } from '@/lib/format';
@@ -123,6 +125,17 @@ export default async function TaskDetailPage({
         } | null
       )?.original_filename ?? null;
   }
+  // 9-11 翻訳補助: プランナーが確認済みにした英訳だけを、原文と切り替えて見せる（正は原文）
+  const showsFeedback =
+    (task.status === 'needs_fix' || task.status === 'confirmed') && !!latest?.planner_feedback;
+  const translations = await confirmedTranslations(
+    await localDB(),
+    (task as unknown as { case_id: string }).case_id,
+    task.id,
+    [task.description, showsFeedback ? latest?.planner_feedback : null]
+      .map((text) => text?.trim() ?? '')
+      .filter(Boolean),
+  );
   const format = task.submission_format;
   const defaultText = initialText(latest?.text_value ?? null);
   const defaultComment = latest?.comment ?? '';
@@ -164,7 +177,11 @@ export default async function TaskDetailPage({
       </header>
 
       {task.description && (
-        <p className="card whitespace-pre-wrap text-body text-text-secondary">{task.description}</p>
+        <TranslatableText
+          original={task.description}
+          translation={translations.get(task.description.trim()) ?? null}
+          className="card whitespace-pre-wrap text-body text-text-secondary"
+        />
       )}
 
       {/* 不備あり・確認済み時のプランナーコメント。責める調子にならないよう情報バナーで示す（4-3 M01 の方針）。
@@ -173,7 +190,11 @@ export default async function TaskDetailPage({
         <div className="banner-info">
           <span>
             <span className="block font-bold">プランナーからのご連絡</span>
-            <span className="block whitespace-pre-wrap">{latest.planner_feedback}</span>
+            <TranslatableText
+              original={latest.planner_feedback}
+              translation={translations.get(latest.planner_feedback.trim()) ?? null}
+              className="block whitespace-pre-wrap"
+            />
           </span>
         </div>
       )}

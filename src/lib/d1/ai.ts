@@ -132,6 +132,35 @@ export async function jobList(db: D1Database, user: Actor, caseId?: string, jobT
   return rows.results.map(view);
 }
 
+/**
+ * 新郎新婦に見せてよい英訳（9-11）。プランナーが確認済み（confirmed）にしたものだけを返す（7-1）。
+ * 訳したときの原文が今の原文と一致するものに限る。原文が書き換わったあとは訳を出さない。
+ * 呼び出し側で taskRow により宿題が見えることを確認済みであること。
+ */
+export async function confirmedTranslations(
+  db: D1Database,
+  caseId: string,
+  taskId: string,
+  sources: readonly string[],
+) {
+  const rows = await db
+    .prepare(
+      "SELECT input_ref,output,reviewed_output FROM ai_jobs WHERE case_id=? AND related_task_id=? AND job_type='translation' AND status='confirmed' ORDER BY confirmed_at DESC LIMIT 200",
+    )
+    .bind(caseId, taskId)
+    .all<Pick<StoredJob, 'input_ref' | 'output' | 'reviewed_output'>>();
+  const found = new Map<string, string>();
+  for (const row of rows.results) {
+    const input = open(row.input_ref) as { text?: string; params?: { language?: string } } | null;
+    const source = input?.text?.trim();
+    if (!source || input?.params?.language !== 'en' || !sources.includes(source)) continue;
+    if (found.has(source)) continue;
+    const out = validateAiOutput('translation', open(row.reviewed_output) ?? open(row.output));
+    if (out.ok) found.set(source, (out.value as { text: string }).text);
+  }
+  return found;
+}
+
 async function insertJob(
   db: D1Database,
   caseId: string,
