@@ -15,6 +15,7 @@
  */
 import { TASK_FILTER_TABS } from '@/lib/constants';
 import { resolvePage } from '@/lib/pagination';
+import { isoDate } from '@/lib/validation';
 
 const ORIGINS = {
   home: '/mypage',
@@ -32,6 +33,7 @@ export interface TaskListState {
 /** 「戻る」の行き先を決めるために詳細画面が受け取るクエリ。 */
 export interface TaskBackQuery {
   from?: string | string[];
+  date?: string | string[];
   tab?: string | string[];
   page?: string | string[];
 }
@@ -56,9 +58,15 @@ export function taskListHref(state?: TaskListState): string {
  * M03 へのリンク。ホーム・タイムラインからは from を、
  * 宿題一覧からは一覧の表示（タブ・ページ）を付ける。
  */
-export function taskDetailHref(taskId: string, from?: TaskOrigin | TaskListState): string {
+export function taskDetailHref(
+  taskId: string,
+  from?: TaskOrigin | TaskListState | { calendarDate: string },
+): string {
   const base = `${TASK_LIST}/${taskId}`;
   if (typeof from === 'string') return `${base}?from=${from}`;
+  if (from && 'calendarDate' in from) {
+    return `${base}?${new URLSearchParams({ from: 'calendar', date: from.calendarDate })}`;
+  }
   const search = listQuery(from);
   return search ? `${base}?${search}` : base;
 }
@@ -77,6 +85,10 @@ function resolveListTab(raw: string | string[] | undefined): string {
  */
 export function taskBackHref(query: TaskBackQuery = {}): string {
   const from = typeof query.from === 'string' ? query.from : undefined;
+  if (from === 'calendar') {
+    const date = isoDate.safeParse(query.date);
+    return `${ORIGINS.timeline}?view=calendar${date.success ? `&date=${date.data}` : ''}`;
+  }
   if (from && Object.hasOwn(ORIGINS, from)) return ORIGINS[from as TaskOrigin];
   if (query.from !== undefined) return TASK_LIST;
   return taskListHref({ tab: resolveListTab(query.tab), page: resolvePage(query.page) });

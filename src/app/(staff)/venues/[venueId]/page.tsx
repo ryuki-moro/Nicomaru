@@ -142,6 +142,22 @@ export default async function VenueEditPage({
             </section>
 
             <section className="space-y-2">
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="section-head">会場</h2>
+                <Link
+                  href={`/venues/${venue.id}/halls`}
+                  prefetch={false}
+                  className="btn-secondary w-auto whitespace-nowrap px-5 text-center"
+                >
+                  会場の一覧
+                </Link>
+              </div>
+              <p className="text-caption text-text-muted">
+                披露宴会場の幅・奥行きと高砂の位置を登録します。式場管理者とプランナーも登録できます。
+              </p>
+            </section>
+
+            <section className="space-y-2">
               <h2 className="section-head">式場情報の変更</h2>
               <VenueEditForm
                 venueId={venue.id}

@@ -22,7 +22,7 @@ type Actor = Pick<AppUser, 'id' | 'role' | 'venueId'>;
 
 const isUniqueError = (e: unknown) => e instanceof Error && /UNIQUE constraint/i.test(e.message);
 
-async function audit(
+export async function audit(
   db: D1Database,
   actorId: string,
   action: string,

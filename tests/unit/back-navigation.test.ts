@@ -12,6 +12,19 @@ import { DASHBOARD_CRUMB, homeCrumbFor, visibleCrumbs } from '@/components/layou
 const TASK_ID = '00000000-0000-4000-8000-000000000001';
 
 describe('宿題詳細（M03）の戻り先', () => {
+  it('月表示から開いた宿題は同じ日付に戻る', () => {
+    const url = new URL(
+      taskDetailHref(TASK_ID, { calendarDate: '2028-02-29' }),
+      'https://app.test',
+    );
+    expect(taskBackHref(Object.fromEntries(url.searchParams))).toBe(
+      '/mypage/timeline?view=calendar&date=2028-02-29',
+    );
+    expect(taskBackHref({ from: 'calendar', date: '2027-02-29' })).toBe(
+      '/mypage/timeline?view=calendar',
+    );
+  });
+
   it('入口を from に載せる。宿題一覧からは付けない', () => {
     expect(taskDetailHref(TASK_ID)).toBe(`/mypage/tasks/${TASK_ID}`);
     expect(taskDetailHref(TASK_ID, 'home')).toBe(`/mypage/tasks/${TASK_ID}?from=home`);
