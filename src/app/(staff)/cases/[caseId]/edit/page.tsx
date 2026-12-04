@@ -11,6 +11,12 @@ import { requirePageUser } from '@/lib/auth/session';
 import { type ContactChannel, type PartnerRole } from '@/lib/constants';
 import { readPii } from '@/lib/crypto';
 import { redirect } from 'next/navigation';
+import {
+  caseDetailHref,
+  caseListHref,
+  resolveCaseListState,
+  type CaseListQuery,
+} from '../../caseListLinks';
 import { HandoverPanel } from '../HandoverPanel';
 import { CaseEditForm, type CaseEditInitial } from './CaseEditForm';
 export const dynamic = 'force-dynamic';
@@ -33,13 +39,20 @@ interface CaseRow {
 }
 export default async function CaseEditPage({
   params,
+  searchParams,
 }: {
   params: Promise<{
     caseId: string;
   }>;
+  searchParams?: Promise<CaseListQuery>;
 }) {
   const user = await requirePageUser('planner', 'admin');
   const { caseId } = await params;
+  // 詳細から引き継いだ一覧の検索条件（#394）。保存・キャンセルで戻る詳細にそのまま載せる
+  const listState = resolveCaseListState((await searchParams) ?? {}, {
+    canSeeArchived: user.role === 'admin' || user.role === 'system_admin',
+  });
+  const detailHref = caseDetailHref(caseId, listState);
   let row: CaseRow;
   let plans: {
     id: string;
@@ -124,8 +137,8 @@ export default async function CaseEditPage({
       <Breadcrumbs
         items={[
           DASHBOARD_CRUMB,
-          { label: '案件一覧', href: '/cases' },
-          { label: row.case_code, href: `/cases/${row.id}` },
+          { label: '案件一覧', href: caseListHref(listState) },
+          { label: row.case_code, href: detailHref },
           { label: '案件変更' },
         ]}
       />
@@ -135,6 +148,7 @@ export default async function CaseEditPage({
       <CaseEditForm
         caseId={row.id}
         caseCode={row.case_code}
+        detailHref={detailHref}
         initial={initial}
         plans={plans}
         planners={planners}
