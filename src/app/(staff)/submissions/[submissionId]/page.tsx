@@ -20,7 +20,7 @@ import {
 } from '@/app/(staff)/submissions/[submissionId]/ReviewForm';
 import { Breadcrumbs, DASHBOARD_CRUMB } from '@/components/layout/Breadcrumbs';
 import { ReviewStatusBadge } from '@/components/ui/StatusBadge';
-import { adoptedOutput } from '@/lib/ai/assist';
+import { adoptedOutput, type AiJobStatus } from '@/lib/ai/assist';
 import type { DefectFinding } from '@/lib/ai/defectCheck';
 import { csvSchemaOf } from '@/lib/ai/submissionCheck';
 import { requireStaff } from '@/lib/auth/session';
@@ -185,6 +185,23 @@ export default async function SubmissionReviewPage({
       lastSeenAt={aiStatus.lastSeenAt}
     />
   );
+  // AI補助の折りたたみに何を入れるか。DefectPanel は検査対象外（ruleFindings=null）で何も出さない。
+  // 分類欄はAI停止中は結果があるときだけ出す（結果の無い欄は確認フォーム内の1行の案内にまとめる）。
+  const showDefect = ruleFindings !== null;
+  const showClassification = aiStatus.available || classificationJob !== null;
+  const defectCount = (ruleFindings?.length ?? 0) + aiDefects.length;
+  const aiSummary = [
+    showDefect &&
+      `不備チェック ${defectCount > 0 ? `${defectCount}件の指摘` : '指摘なし'}` +
+        (defectJob?.status === 'queued' || defectJob?.status === 'processing'
+          ? '（AI確認中）'
+          : ''),
+    showClassification &&
+      (classificationJob ? CLASSIFICATION_STATE_LABEL[classificationJob.status] : '分類 未依頼'),
+    !aiStatus.available && 'AIは現在使えません',
+  ]
+    .filter(Boolean)
+    .join('／');
 
   return (
     <div>
@@ -275,13 +292,10 @@ export default async function SubmissionReviewPage({
       </section>
 
       {/*
-        AIが使えないあいだは、結果の無い分類欄を出さない。確認結果の入力（ReviewForm）の中の
-        1行の案内にまとめ、入力欄が提出内容のすぐ下に来るようにする。
-        すでに付いている分類結果は消さず、確認結果の入力のあとに出す。
+        主作業の順序は AI の稼働状態・結果の有無にかかわらず「提出内容 → 確認結果」で固定する。
+        AI補助（分類・不備チェック）は確認結果のあとの折りたたみ「AIの補助」にまとめ、
+        見出しの1行で件数・状態だけを先に示す。
       */}
-      {aiStatus.available && classificationPanel}
-      {aiStatus.available && defectPanel}
-
       {isPending ? (
         <section className="card mt-4">
           <h2 className="text-body font-bold text-text-primary">確認結果を登録する</h2>
@@ -329,12 +343,42 @@ export default async function SubmissionReviewPage({
         </section>
       )}
 
-      {/* AI停止中は確認フォームを提出内容の直後に置き、補助チェックは後ろへ回す。 */}
-      {!aiStatus.available && defectPanel}
-      {!aiStatus.available && classificationJob && classificationPanel}
+      {(showDefect || showClassification) && (
+        <section aria-labelledby="ai-assist-heading" className="card mt-4">
+          <details className="group">
+            {/* summary を flex にすると既定の ▶ が消えるので、開閉の目印を右端に自前で置く */}
+            <summary className="flex min-h-[44px] cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1 [&::-webkit-details-marker]:hidden">
+              <h2 id="ai-assist-heading" className="text-body font-bold text-text-primary">
+                AIの補助
+              </h2>
+              <span className="order-last basis-full text-label text-text-muted">{aiSummary}</span>
+              <span className="ml-auto flex shrink-0 items-center gap-1 text-body text-text-secondary">
+                <span className="group-open:hidden">開く</span>
+                <span className="hidden group-open:inline">閉じる</span>
+                <span aria-hidden="true" className="transition-transform group-open:rotate-180">
+                  ▾
+                </span>
+              </span>
+            </summary>
+            <div className="mt-3 divide-y divide-border-light">
+              {showDefect && <div className="pb-4">{defectPanel}</div>}
+              {showClassification && <div className="py-4 first:pt-0">{classificationPanel}</div>}
+            </div>
+          </details>
+        </section>
+      )}
     </div>
   );
 }
+/** 分類ジョブの状態を、折りたたみの見出しに添える短い言葉にする。 */
+const CLASSIFICATION_STATE_LABEL: Record<AiJobStatus, string> = {
+  queued: '分類 作成中',
+  processing: '分類 作成中',
+  done: '分類 確認待ち',
+  confirmed: '分類 採用済み',
+  discarded: '分類 破棄済み',
+  failed: '分類 作成できませんでした',
+};
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex gap-3">
