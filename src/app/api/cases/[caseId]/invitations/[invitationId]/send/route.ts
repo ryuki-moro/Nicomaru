@@ -1,6 +1,6 @@
 /**
  * POST /api/cases/{caseId}/invitations/{invitationId}/send
- *   指定の招待を再発行し、新しい招待URLをメール（Resend）またはLINEで送信する。
+ *   指定の招待を再発行し、新しい招待URLをメール（Resend）で送信する。
  *
  * 正本: 基本設計書 Version 1.2 4-3 K02／6-3-6／6-5 表6-6。
  *
