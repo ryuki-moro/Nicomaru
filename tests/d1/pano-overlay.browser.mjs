@@ -257,9 +257,17 @@ test(
         );
       });
       assert.equal(await markers.count(), 9, '卓8つと高砂');
+      // ボタンを押すと画面がスクロールするので、写真の枠からの位置で比べる
       const takasagoAfter = await markers.filter({ hasText: '高砂' }).boundingBox();
-      assert.ok(Math.abs(takasagoAfter.x - takasago.x) < 1, '高砂の印が動かない');
-      assert.ok(Math.abs(takasagoAfter.y - takasago.y) < 1, '高砂の印が動かない');
+      const areaAfter = await page.getByRole('application').boundingBox();
+      const moved = [
+        takasagoAfter.x - areaAfter.x - (takasago.x - area.x),
+        takasagoAfter.y - areaAfter.y - (takasago.y - area.y),
+      ];
+      assert.ok(
+        moved.every((d) => Math.abs(d) < 1),
+        `高砂の印が動かない（ずれ ${moved}）`,
+      );
       await shot(page, 'staff-venue-seating-reception');
 
       // 別の配置パターンに切り替えると、その卓名になり、ゲスト名は出さない
