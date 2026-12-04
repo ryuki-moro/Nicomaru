@@ -176,7 +176,7 @@ test(
       failNextUpload = true;
       await saveDraft();
       await page
-        .getByRole('alert')
+        .locator('#submit-form-errors')
         .filter({ hasText: 'ファイルを送信できませんでした。' })
         .waitFor();
       assert.equal(await page.getByText(savedNotice, { exact: true }).count(), 0);
