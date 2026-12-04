@@ -17,7 +17,13 @@ import {
   prepareReschedule,
   prepareTemplateDraft,
 } from '../../src/lib/d1/ai-ext.ts';
-import { workerClaim, workerComplete, workerPing } from '../../src/lib/d1/ai.ts';
+import {
+  confirmedTranslations,
+  reviewJob,
+  workerClaim,
+  workerComplete,
+  workerPing,
+} from '../../src/lib/d1/ai.ts';
 
 let platform, db;
 const planner = { id: ids.plannerA, role: 'planner' };
@@ -121,6 +127,44 @@ test('① translation: ジョブ投入→完了→表示データ取得', async 
   await assert.rejects(workerComplete(db, 'gpu-ext', { id: bad, output: { text: 123 } }), {
     status: 422,
   });
+});
+
+test('① translation: 新郎新婦に見せるのは確認済み・原文一致・英語の訳だけ', async () => {
+  const source = '席次表のご希望をお知らせください。';
+  const translated = { text: 'Please tell us your seating wishes.', language: 'en', cautions: [] };
+  const visible = () => confirmedTranslations(db, ids.caseA, 'task-caseA', [source]);
+
+  const id = await enqueueTranslation(db, planner, {
+    caseId: ids.caseA,
+    relatedTaskId: 'task-caseA',
+    text: ` ${source} `,
+    language: 'en',
+  });
+  const claimed = await runJob('translation', translated);
+  assert.equal(claimed.id, id);
+  // AIが訳しただけ（done）では見せない
+  assert.equal((await visible()).size, 0);
+
+  await reviewJob(db, planner, id, 'confirmed');
+  assert.equal((await visible()).get(source), translated.text);
+  // 原文が書き換わったあとは、古い訳を出さない
+  assert.equal(
+    (await confirmedTranslations(db, ids.caseA, 'task-caseA', ['書き換えた説明'])).size,
+    0,
+  );
+  // 別の宿題には出ない
+  assert.equal((await confirmedTranslations(db, ids.caseA, 'task-other', [source])).size, 0);
+
+  // 英語以外・破棄は対象外
+  const ja = await enqueueTranslation(db, planner, {
+    caseId: ids.caseA,
+    relatedTaskId: 'task-caseA',
+    text: source,
+    language: 'ja',
+  });
+  await runJob('translation', { ...translated, text: 'JA', language: 'ja' });
+  await reviewJob(db, planner, ja, 'confirmed');
+  assert.equal((await visible()).get(source), translated.text);
 });
 
 test('② template_draft: ルール生成 + ジョブ投入→完了→表示', async () => {

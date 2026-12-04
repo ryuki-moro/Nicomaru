@@ -295,6 +295,7 @@ export default async function SubmissionReviewPage({
             aiAvailable={aiStatus.available}
             lastSeenAt={aiStatus.lastSeenAt}
             sourceText={textValue ?? ''}
+            taskDescription={task.description ?? ''}
             defectNotes={defectNotes}
           />
         </section>
