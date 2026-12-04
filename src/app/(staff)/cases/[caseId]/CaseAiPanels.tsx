@@ -25,6 +25,8 @@ import type { ReschedulePlanOutput, RescheduleShift } from '@/lib/ai/reschedule'
 import type { TemplateDraftOutput } from '@/lib/ai/template-draft';
 import { ApiCallError, api } from '@/lib/api/client';
 
+import { HandoverPanel } from './HandoverPanel';
+
 interface Props {
   caseId: string;
   aiAvailable: boolean;
@@ -74,12 +76,10 @@ function useExtJob(initial: AiJobView | null, caseId: string, jobType: string) {
 }
 
 export function CaseAiPanels(props: Props) {
-  const handover = useExtJob(props.handoverJob, props.caseId, 'handover_summary');
   const reschedule = useExtJob(props.rescheduleJob, props.caseId, 'reschedule_plan');
   const template = useExtJob(props.templateJob, props.caseId, 'template_draft');
   const [shiftDays, setShiftDays] = useState(7);
 
-  const handoverOut = adoptedOutput('handover_summary', handover.job) ?? props.handoverFallback;
   const rescheduleOut =
     adoptedOutput('reschedule_plan', reschedule.job) ?? props.rescheduleFallback;
   const templateOut = adoptedOutput('template_draft', template.job) ?? props.templateFallback;
@@ -130,57 +130,14 @@ export function CaseAiPanels(props: Props) {
             </div>
           )}
           {/* 9-9 引継ぎサマリー */}
-          <section className="py-4 first:pt-0">
-            <AiHeading note="案件の状態を集約した引継ぎ用の要約です。内容を確認してから引き継ぎに使ってください。">
-              AIによる引継ぎサマリー（要確認）
-            </AiHeading>
-            {handover.job && (
-              <AiJobState
-                status={handover.job.status}
-                errorMessage={handover.job.error_message}
-                fallback="集計による要約を表示しています。"
-              />
-            )}
-            <p className="mt-2 whitespace-pre-wrap text-body text-text-primary">
-              {handoverOut.summary}
-            </p>
-            {handoverOut.decisions.length > 0 && (
-              <>
-                <p className="mt-3 text-label font-bold text-text-secondary">確定済み・決定事項</p>
-                <ul className="list-disc pl-5 text-body text-text-primary">
-                  {handoverOut.decisions.map((d, i) => (
-                    <li key={i}>{d}</li>
-                  ))}
-                </ul>
-              </>
-            )}
-            {handoverOut.cautions.length > 0 && (
-              <>
-                <p className="mt-3 text-label font-bold text-text-secondary">注意点</p>
-                <ul className="list-disc pl-5 text-body text-text-primary">
-                  {handoverOut.cautions.map((c, i) => (
-                    <li key={i}>{c}</li>
-                  ))}
-                </ul>
-              </>
-            )}
-            <FieldError message={handover.error ?? undefined} />
-            {props.aiAvailable && (
-              <button
-                type="button"
-                className="btn-secondary mt-3 sm:w-56"
-                disabled={handover.pending}
-                onClick={() =>
-                  handover.request({
-                    text: handoverOut.summary,
-                    params: { source: 'handover_panel' },
-                  })
-                }
-              >
-                {handover.pending ? '依頼中…' : 'AIにサマリーを作り直してもらう'}
-              </button>
-            )}
-          </section>
+          <div className="py-4 first:pt-0">
+            <HandoverPanel
+              caseId={props.caseId}
+              aiAvailable={props.aiAvailable}
+              fallback={props.handoverFallback}
+              job={props.handoverJob}
+            />
+          </div>
 
           {/* 9-8 リスケジュール案 */}
           {showReschedule && (

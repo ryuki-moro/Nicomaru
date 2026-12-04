@@ -117,7 +117,7 @@ export async function middleware(request: NextRequest) {
       /^\/cases\/[^/]+(?:\/edit|\/sheet|\/meeting-notes|\/archive|\/follow|\/chat)?$/.test(path) &&
       path !== '/cases/new';
     const caseApi =
-      /^\/api\/cases\/[^/]+(?:\/(?:archive|follow-logs|assign-tasks|invitations)(?:\/[^/]+\/send)?|\/risk\/recalculate)?$/.test(
+      /^\/api\/cases\/[^/]+(?:\/(?:archive|follow-logs|handover|assign-tasks|invitations)(?:\/[^/]+\/send)?|\/risk\/recalculate)?$/.test(
         path,
       );
     const tasks =
