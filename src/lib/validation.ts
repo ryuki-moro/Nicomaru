@@ -71,7 +71,7 @@ const isRealCalendarDate = (value: string) => {
     date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
   );
 };
-const isoDate = z
+export const isoDate = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, '日付の形式が正しくありません')
   .refine(isRealCalendarDate, '存在しない日付です');
