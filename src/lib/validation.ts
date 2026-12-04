@@ -30,6 +30,7 @@ import { type ErrorDetail } from '@/lib/errors';
 import { todayInJst } from '@/lib/format';
 import { GUEST_TAG_MAX_PER_CASE, GUEST_TAG_NAME_MAX } from '@/lib/guest-tags';
 import { NOTIFICATION_TYPES } from '@/lib/notify/templates';
+import { PANORAMA_HEIGHT_MAX, PANORAMA_HEIGHT_MIN } from '@/lib/panorama';
 import {
   HALL_METERS_MAX,
   HALL_METERS_MIN,
@@ -425,6 +426,27 @@ export const venueHallSchema = z
     takasagoX: hallRatio('高砂の左右の位置'),
     takasagoY: hallRatio('高砂の前後の位置'),
     active: z.boolean(),
+  })
+  .strict();
+
+/** 360度写真の地点（#414）。位置は会場図の割合、高さは床からの m */
+export const hallPanoramaSchema = z
+  .object({
+    x: hallRatio('地点の左右の位置'),
+    y: hallRatio('地点の前後の位置'),
+    heightM: z
+      .number({ message: 'カメラの高さを数字で入力してください' })
+      .min(PANORAMA_HEIGHT_MIN, `カメラの高さは${PANORAMA_HEIGHT_MIN}m以上で入力してください`)
+      .max(PANORAMA_HEIGHT_MAX, `カメラの高さは${PANORAMA_HEIGHT_MAX}m以内で入力してください`),
+    capturedAt: isoDate.nullable(),
+    active: z.boolean(),
+  })
+  .strict();
+
+/** 地点間のつながり（全体を置き換える） */
+export const hallPanoramaLinksSchema = z
+  .object({
+    links: z.array(z.tuple([z.string().uuid(), z.string().uuid()])).max(1000),
   })
   .strict();
 

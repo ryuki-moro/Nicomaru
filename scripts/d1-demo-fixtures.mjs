@@ -9,6 +9,7 @@ import {
   DEMO_PLAN_TYPES,
   DEMO_SYSTEM_ADMIN,
 } from './demo/scenario.ts';
+import { autoLinks } from '../src/lib/panorama.ts';
 
 const VENUE_ID = '11111111-1111-4111-8111-111111111111';
 const PLANNER_ID = '41111111-1111-4111-8111-111111111111';
@@ -203,9 +204,28 @@ export async function seedDemoFixtures(db, encode, password, files) {
       title,
       body,
     );
-  // 会場（#412）。架空の実寸。案件の一部に設定し、席次の会場図が実寸の縦横比で出ることを見せる
+  // 会場（#412）。架空の実寸。案件の一部に設定し、席次の会場図が実寸の縦横比で出ることを見せる。
+  // 2つ目は #413 の3DCGの会場（demo/venue-360/venue.json）で、360度写真（#414）も入れる
+  const venue360 = JSON.parse(
+    await readFile(new URL('../demo/venue-360/venue.json', import.meta.url), 'utf8'),
+  );
+  const tourHall = {
+    hallShape: venue360.hall.hall_shape,
+    widthM: venue360.hall.width_m,
+    depthM: venue360.hall.depth_m,
+    takasagoX: venue360.hall.takasago_x,
+    takasagoY: venue360.hall.takasago_y,
+  };
   const halls = [
     ['グランドホール', 'wide', 18, 12, 0.5, 0.04],
+    [
+      venue360.hall.name.replace('（架空）', ''),
+      tourHall.hallShape,
+      tourHall.widthM,
+      tourHall.depthM,
+      tourHall.takasagoX,
+      tourHall.takasagoY,
+    ],
     ['ガーデンルーム', 'tall', 10, 16, 0.5, 0.05],
   ].map(([name, shape, width, depth, tx, ty], index) => {
     const id = uuid('b1111111', index + 1);
@@ -222,6 +242,29 @@ export async function seedDemoFixtures(db, encode, password, files) {
     );
     return id;
   });
+  // 360度写真は通常照明だけを入れる（照明の切り替えは #419）。向きのずれは度からラジアンへ
+  const tourPoints = venue360.panoramas
+    .filter((p) => p.variant === 'normal')
+    .map((p, index) => ({ ...p, id: uuid('b2111111', index + 1) }));
+  for (const [index, p] of tourPoints.entries()) {
+    const bytes = await readFile(new URL(`../demo/venue-360/${p.file}`, import.meta.url));
+    const objectKey = `halls/${halls[1]}/${p.id}.webp`;
+    uploads.push(files.put(objectKey, bytes, { httpMetadata: { contentType: 'image/webp' } }));
+    run(
+      'INSERT INTO hall_panoramas(id,hall_id,object_key,size_bytes,x,y,height_m,yaw_offset,sort_order) VALUES (?,?,?,?,?,?,?,?,?)',
+      p.id,
+      halls[1],
+      objectKey,
+      bytes.byteLength,
+      p.x,
+      p.y,
+      p.height_m,
+      (p.yaw_offset_deg * Math.PI) / 180,
+      index + 1,
+    );
+  }
+  for (const [a, b] of autoLinks(tourPoints, tourHall))
+    run('INSERT INTO hall_panorama_links(from_id,to_id) VALUES (?,?)', a, b);
   addUser(PLANNER_ID, DEMO_PLANNER.displayName, DEMO_PLANNER.email, 'planner');
   addUser(ADMIN_ID, DEMO_ADMIN.displayName, DEMO_ADMIN.email, 'admin');
   addUser(
@@ -284,8 +327,9 @@ export async function seedDemoFixtures(db, encode, password, files) {
       `BRIDAL01-${year}-${String(counters.get(year)).padStart(4, '0')}`,
       weddingDate,
       demo.guestCount,
-      // 最初の2件だけ会場を設定する（残りは未設定のまま、今までの会場図）
-      halls[caseIndex] ?? null,
+      // 最初の2件だけ会場を設定する（残りは未設定のまま、今までの会場図）。
+      // ログインする新郎新婦の案件（demo-02）は360度写真のある会場
+      caseIndex < 2 ? halls[caseIndex] : null,
     );
     if (demo.key === DEMO_COUPLE_KEY) scenes.meeting = `/cases/${caseId}/meeting-notes?memo=demo`;
     let coupleUser;

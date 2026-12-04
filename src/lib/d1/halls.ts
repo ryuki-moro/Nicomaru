@@ -48,7 +48,7 @@ const toHall = (row: HallRow): VenueHall => ({
 });
 
 /** 式場の会場を扱えるか。2つの ? に actor.id と式場の id を入れる */
-const canManage = `EXISTS (SELECT 1 FROM user_profiles a WHERE a.id=? AND a.status='active' AND (
+export const canManage = `EXISTS (SELECT 1 FROM user_profiles a WHERE a.id=? AND a.status='active' AND (
   a.role='system_admin' OR (a.role IN ('admin','planner') AND a.venue_id=?)))`;
 
 /** 式場名と会場の一覧（利用中を先に名前順）。扱えない式場は 403、無い式場は 404。 */
