@@ -38,6 +38,12 @@ import { AUTO_GUEST_TAGS, customTagKey } from '@/lib/guest-tags';
 import { seatGuestsFromBook } from '@/lib/seating/guests';
 import { needsFrom } from '@/lib/seating/layout';
 import { redirect } from 'next/navigation';
+import {
+  caseEditHref,
+  caseListHref,
+  resolveCaseListState,
+  type CaseListQuery,
+} from '../caseListLinks';
 import { CaseActions, CaseBasicInfo } from './CaseOverview';
 import { InvitationSection } from './InvitationSection';
 import { RiskSection, type CaseRisk } from './RiskSection';
@@ -133,13 +139,20 @@ async function loadD1GuestBook(
 }
 export default async function CaseDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{
     caseId: string;
   }>;
+  searchParams?: Promise<CaseListQuery>;
 }) {
   const user = await requirePageUser('planner', 'admin');
   const { caseId } = await params;
+  // 一覧から開いたときの検索語・並び順・ページ・表示範囲（#394）。
+  // 「案件一覧」と「編集」へ引き継ぎ、同じ条件の一覧へ戻れるようにする
+  const listState = resolveCaseListState((await searchParams) ?? {}, {
+    canSeeArchived: user.role === 'admin' || user.role === 'system_admin',
+  });
   const d1 = true;
   let row: CaseRow;
   {
@@ -351,7 +364,11 @@ export default async function CaseDetailPage({
   return (
     <div className="space-y-5">
       <Breadcrumbs
-        items={[DASHBOARD_CRUMB, { label: '案件一覧', href: '/cases' }, { label: row.case_code }]}
+        items={[
+          DASHBOARD_CRUMB,
+          { label: '案件一覧', href: caseListHref(listState) },
+          { label: row.case_code },
+        ]}
       />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -372,6 +389,7 @@ export default async function CaseDetailPage({
       {!archived && (
         <CaseActions
           caseId={row.id}
+          editHref={caseEditHref(row.id, listState)}
           isAdmin={isAdmin}
           chatUnread={chatUnread}
           demoMemo={demoLogin()}
