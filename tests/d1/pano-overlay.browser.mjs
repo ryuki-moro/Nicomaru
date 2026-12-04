@@ -121,7 +121,7 @@ test(
       return (await response.json()).id;
     };
     const chartLayout = await created('重ね表示の配置', '卓');
-    const otherLayout = await created('別の配置', '別');
+    await created('別の配置', '別');
     assert.equal(
       (await plannerApi.patch(`${layoutUrl}/${chartLayout}`, { data: { offered: true } })).status(),
       204,
@@ -221,7 +221,8 @@ test(
       await page.waitForURL(`**/cases/${ids.caseA}/venue`);
       await viewerReady(page);
       const markers = page.locator('.seat-marker');
-      await markers.filter({ hasText: guestName }).waitFor();
+      // 画面の外にある卓の名札は隠れているので、置かれたことだけを待つ
+      await markers.filter({ hasText: guestName }).waitFor({ state: 'attached' });
       assert.equal(await markers.count(), 9, '卓8つと高砂');
       assert.match(
         (await markers.filter({ hasText: '卓1' }).textContent()) ?? '',
@@ -235,7 +236,7 @@ test(
 
       // 別の配置パターンに切り替えると、その卓名になり、ゲスト名は出さない
       await page.getByLabel('配置パターン').selectOption({ label: '別の配置' });
-      await markers.filter({ hasText: '別1' }).waitFor();
+      await markers.filter({ hasText: '別1' }).waitFor({ state: 'attached' });
       assert.equal(await markers.filter({ hasText: guestName }).count(), 0);
       assert.equal(await markers.count(), 9);
 
@@ -251,10 +252,15 @@ test(
       await couplePage.getByRole('link', { name: /360度で見る/ }).click();
       await couplePage.waitForURL(`**/mypage/venue?layout=${chartLayout}`);
       await viewerReady(couplePage);
-      await couplePage.locator('.seat-marker').filter({ hasText: guestName }).waitFor();
-      assert.equal(await couplePage.getByLabel('配置パターン').count(), 0);
+      await couplePage
+        .locator('.seat-marker')
+        .filter({ hasText: guestName })
+        .waitFor({ state: 'attached' });
+      assert.equal(
+        await couplePage.locator('#seating-tour-layout option', { hasText: '別の配置' }).count(),
+        0,
+      );
       await shot(couplePage, 'couple-venue-seating');
-      assert.ok(otherLayout);
     } finally {
       await browser.close();
     }
