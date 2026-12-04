@@ -92,6 +92,16 @@ test(
     };
     await point('center-normal.webp', 0.5, 0.57);
     const front = await point('takasago-front-normal.webp', 0.5, 0.33);
+    // 照明が複数ある地点（#419）でも通常照明で開くこと
+    assert.equal(
+      (
+        await plannerApi.put(`${base}/${front}/photos/reception`, {
+          data: await readFile('demo/venue-360/panoramas/takasago-front-reception.webp'),
+          headers: { 'content-type': 'image/webp' },
+        })
+      ).status(),
+      200,
+    );
     // 写真の向きのずれがあっても、高砂を向いて開くこと
     await db.prepare('UPDATE hall_panoramas SET yaw_offset=0.7 WHERE id=?').bind(front).run();
     const { hall_id: originalHall } = await db
@@ -168,6 +178,10 @@ test(
       assert.match((await status.textContent()) ?? '', /「眺2」からの眺め.*地点2（卓から約2\.3m）/);
       assert.equal(await status.getByText('目安').count(), 0);
       await facesTakasago(page);
+      const shown = await page.evaluate(
+        () => document.querySelector('.venue-tour').photoSphereViewer.config.panorama,
+      );
+      assert.ok(shown.includes(`/panoramas/${front}/image?variant=normal`), shown);
       await shot(page, 'staff-seat-view');
 
       // 撮影地点から遠い卓（卓8、中央の地点まで約6.5m）は目安と出る
