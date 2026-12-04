@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { aggregateHandover, buildHandoverFallback } from '@/lib/ai/handover';
+import { aggregateHandover, buildHandoverFallback, redactForHandover } from '@/lib/ai/handover';
 import { buildReschedulePlan } from '@/lib/ai/reschedule';
 import { buildTemplateDraft } from '@/lib/ai/template-draft';
 import { translateWithDictionary } from '@/lib/ai/translation-fallback';
@@ -97,5 +97,33 @@ describe('reschedule rule', () => {
       ],
     });
     expect(plan.shifts[0].to).toBe('2027-06-04');
+  });
+});
+
+describe('handover 個人情報の伏せ字', () => {
+  it('氏名・メール・電話・URL を伏せ、200字に切る', () => {
+    const known = [
+      { value: '山田 太郎', label: '新郎' },
+      { value: 'yamada@example.test', label: '[メール]' },
+    ];
+    const out = redactForHandover(
+      '山田さん(太郎) yamada@example.test 03-1234-5678 https://example.test/a ' + 'あ'.repeat(300),
+      known,
+    );
+    expect(out).not.toMatch(/山田|太郎|example|1234/);
+    expect(out).toContain('新郎');
+    expect(out).toContain('[電話]');
+    expect(out).toContain('[URL]');
+    expect(out.length).toBeLessThanOrEqual(200);
+  });
+
+  it('期限の日付は残し、括弧付きの電話番号は伏せる', () => {
+    const out = redactForHandover(
+      '提出期限は2026-12-15です。携帯 090(1234)5678 / 03 (1234) 5678',
+      [],
+    );
+    expect(out).toContain('2026-12-15');
+    expect(out).not.toMatch(/1234|5678/);
+    expect(out.match(/\[電話\]/g)).toHaveLength(2);
   });
 });
