@@ -151,6 +151,55 @@ const DEMO_SEATING = [
 
 const uuid = (prefix, n) => `${prefix}-0000-4000-8000-${String(n).padStart(12, '0')}`;
 
+/**
+ * 演出ピン（#417）のデモ。キーは DEMO_CASES の並び（1 = demo-02、2 = 3件目）。どちらもホール・ミナモ。
+ * 位置は demo/venue-360/venue.json の会場（扉は下の中央、スクリーンは右上、高砂ステージは上の中央）に合わせる
+ */
+const STAGE_DEMO = {
+  1: {
+    status: 'submitted',
+    pins: [
+      {
+        kind: 'route',
+        label: '新郎新婦の入場',
+        note: '扉から中央をまっすぐ高砂へ。中央で一度止まって一礼',
+        path: [
+          [0.5, 0.98],
+          [0.5, 0.57],
+          [0.5, 0.27],
+        ],
+      },
+      { kind: 'bgm', label: '入場曲スタート', note: '扉が開く合図で流す', x: 0.56, y: 0.95 },
+      { kind: 'spotlight', label: '入場のスポット', x: 0.5, y: 0.62, heightM: 4 },
+      { kind: 'flowers', label: '高砂の装花', note: '白と淡いピンク', x: 0.5, y: 0.2 },
+      { kind: 'screen', label: 'プロフィール映像', x: 0.84, y: 0.05, heightM: 2.4 },
+      {
+        kind: 'cake_photo',
+        label: 'ケーキ入刀',
+        note: 'ゲストが前に出て撮れるように',
+        x: 0.72,
+        y: 0.3,
+      },
+    ],
+  },
+  2: {
+    status: 'approved',
+    feedback: '当日は入場の5分前に扉の前へお越しください',
+    pins: [
+      {
+        kind: 'route',
+        label: '入場',
+        path: [
+          [0.5, 0.98],
+          [0.5, 0.27],
+        ],
+      },
+      { kind: 'flowers', label: '高砂の装花', x: 0.5, y: 0.2 },
+      { kind: 'position', label: '両親への手紙', note: '花束贈呈もここで', x: 0.5, y: 0.86 },
+    ],
+  },
+};
+
 export async function seedDemoFixtures(db, encode, password, files) {
   const hash = await hashPassword(password);
   // 提出済みの添付（scenario の file）。アプリの保存（src/lib/d1/files.ts）と同じく object_path は id
@@ -344,10 +393,41 @@ export async function seedDemoFixtures(db, encode, password, files) {
       `BRIDAL01-${year}-${String(counters.get(year)).padStart(4, '0')}`,
       weddingDate,
       demo.guestCount,
-      // 最初の2件だけ会場を設定する（残りは未設定のまま、今までの会場図）。
-      // ログインする新郎新婦の案件（demo-02）は360度写真のある会場
-      caseIndex < 2 ? halls[caseIndex] : null,
+      // 最初の3件だけ会場を設定する（残りは未設定のまま、今までの会場図）。
+      // ログインする新郎新婦の案件（demo-02）と3件目は360度写真のある会場
+      caseIndex < 3 ? halls[Math.min(caseIndex, 1)] : null,
     );
+    // 演出ピン（#417）。demo-02 は提出済み（プランナーが確定・差し戻しを試せる）、3件目は確定済み
+    const stage = STAGE_DEMO[caseIndex];
+    if (stage) {
+      run(
+        'INSERT INTO stage_plans(case_id,status,version,feedback,submitted_at,created_at,updated_at) VALUES (?,?,?,?,?,?,?)',
+        caseId,
+        stage.status,
+        stage.status === 'approved' ? 3 : 2,
+        stage.feedback ?? null,
+        `${shift(today, -3)}T10:00:00.000Z`,
+        `${shift(today, -10)}T10:00:00.000Z`,
+        `${shift(today, -3)}T10:00:00.000Z`,
+      );
+      stage.pins.forEach((pin, i) =>
+        run(
+          'INSERT INTO stage_pins(id,case_id,kind,label,note,x,y,height_m,path_json,sort_order,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+          uuid('b3111111', caseIndex * 100 + i + 1),
+          caseId,
+          pin.kind,
+          pin.label,
+          pin.note ?? null,
+          pin.path ? pin.path[0][0] : pin.x,
+          pin.path ? pin.path[0][1] : pin.y,
+          pin.heightM ?? null,
+          pin.path ? JSON.stringify(pin.path) : null,
+          i,
+          `${shift(today, -10)}T10:00:00.000Z`,
+          `${shift(today, -3)}T10:00:00.000Z`,
+        ),
+      );
+    }
     if (demo.key === DEMO_COUPLE_KEY) scenes.meeting = `/cases/${caseId}/meeting-notes?memo=demo`;
     let coupleUser;
     for (const role of ['groom', 'bride']) {

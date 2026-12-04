@@ -32,6 +32,14 @@ import { GUEST_TAG_MAX_PER_CASE, GUEST_TAG_NAME_MAX } from '@/lib/guest-tags';
 import { NOTIFICATION_TYPES } from '@/lib/notify/templates';
 import { PANORAMA_HEIGHT_MAX, PANORAMA_HEIGHT_MIN } from '@/lib/panorama';
 import {
+  STAGE_LABEL_MAX,
+  STAGE_NOTE_MAX,
+  STAGE_PIN_HEIGHT_MAX,
+  STAGE_PIN_KINDS,
+  STAGE_PINS_MAX,
+  STAGE_ROUTE_POINTS_MAX,
+} from '@/lib/stage';
+import {
   HALL_METERS_MAX,
   HALL_METERS_MIN,
   HALL_NAME_MAX,
@@ -483,6 +491,74 @@ export const seatingChartReviewSchema = z
   .object({
     decision: z.enum(['approved', 'returned']),
     feedback: z.string().trim().max(1000).optional().nullable(),
+  })
+  .strict()
+  .refine((v) => v.decision !== 'returned' || Boolean(v.feedback), {
+    path: ['feedback'],
+    message: '修正のお願いには、直してほしい内容を入力してください',
+  });
+
+// ------------------------------------------------------------ 演出ピン（#417）
+const stagePinSchema = z
+  .object({
+    /** 保存済みのピンは id を送る。新しいピンは省略する（サーバーが付ける） */
+    id: z.string().uuid().optional(),
+    kind: z.enum(STAGE_PIN_KINDS),
+    label: z
+      .string()
+      .trim()
+      .min(1, 'ピンの名前を入力してください')
+      .max(STAGE_LABEL_MAX, `ピンの名前は${STAGE_LABEL_MAX}文字以内で入力してください`),
+    note: z
+      .string()
+      .trim()
+      .max(STAGE_NOTE_MAX, `メモは${STAGE_NOTE_MAX}文字以内で入力してください`)
+      .nullable()
+      .transform((v) => (v ? v : null)),
+    x: hallRatio('ピンの左右の位置'),
+    y: hallRatio('ピンの前後の位置'),
+    heightM: z
+      .number({ message: '高さを数字で入力してください' })
+      .min(0, '高さは0m以上で入力してください')
+      .max(STAGE_PIN_HEIGHT_MAX, `高さは${STAGE_PIN_HEIGHT_MAX}m以内で入力してください`)
+      .nullable(),
+    path: z
+      .array(z.tuple([hallRatio('ルートの点'), hallRatio('ルートの点')]))
+      .max(STAGE_ROUTE_POINTS_MAX, `ルートの点は${STAGE_ROUTE_POINTS_MAX}個までです`)
+      .nullable(),
+  })
+  .strict()
+  .refine((p) => (p.kind === 'route') === (p.path !== null), {
+    path: ['path'],
+    message: 'ルートの点は入場ルートのピンだけが持てます',
+  })
+  .refine((p) => p.path === null || p.path.length >= 2, {
+    path: ['path'],
+    message: '入場ルートは2点以上で引いてください',
+  });
+
+/** 演出ピンの保存（全体を置き換える）。version は読み込んだときの版（まだ無ければ 0） */
+export const stagePlanSaveSchema = z
+  .object({
+    version: z.number().int().min(0),
+    pins: z
+      .array(stagePinSchema)
+      .max(STAGE_PINS_MAX, `ピンは${STAGE_PINS_MAX}個までです`)
+      .refine((pins) => {
+        const ids = pins.flatMap((p) => (p.id ? [p.id] : []));
+        return new Set(ids).size === ids.length;
+      }, '同じピンが2回送られました'),
+  })
+  .strict();
+
+export const stagePlanSubmitSchema = z.object({ version: z.number().int().min(0) }).strict();
+
+/** 演出の確認。差し戻しはコメント必須（席次と同じ）。version は確認した画面の版 */
+export const stagePlanReviewSchema = z
+  .object({
+    decision: z.enum(['approved', 'returned']),
+    feedback: z.string().trim().max(1000).optional().nullable(),
+    version: z.number().int().min(0),
   })
   .strict()
   .refine((v) => v.decision !== 'returned' || Boolean(v.feedback), {
