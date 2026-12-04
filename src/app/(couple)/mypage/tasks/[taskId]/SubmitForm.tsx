@@ -6,6 +6,8 @@
  *   - ボタンは「提出する」「一時保存」「戻る」。submission_format='none' の宿題は
  *     入力欄を出さず、ラベルを「確認しました」とした1ボタンのみにする。
  *   - 入力検証エラーは項目直下、APIエラーはフォーム上部にサマリ表示する（4-3 エラー表示規約）。
+ *   - 項目のエラーは aria-describedby／aria-invalid で入力欄に結び付け、送信に失敗したら
+ *     上部の要約へフォーカスを移して原因と該当欄への移動手段を示す（#367）。
  *
  * ここでの検証は体感速度のための一次チェックにすぎず、
  * 受理可否の判断はすべてサーバー側（/api/tasks/{taskId}/submit・/api/files/upload）が行う。
@@ -13,6 +15,7 @@
 'use client';
 
 import { useState } from 'react';
+import { flushSync } from 'react-dom';
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -51,6 +54,27 @@ interface Props {
   canSaveDraft: boolean;
   /** 「戻る」の行き先。M03 へ入ってきた画面（taskBackHref） */
   backHref: string;
+}
+
+/** 送信失敗時にフォーカスを移す、フォーム上部の要約の id。 */
+export const ERROR_SUMMARY_ID = 'submit-form-errors';
+
+/**
+ * 項目エラーのキー（サーバーの details[].field と同じ名前）→ 入力欄・エラー文の id と、
+ * 要約で示す項目名。file と fileId はどちらも添付欄のエラーとして扱う。
+ */
+const FIELD_TARGETS: Record<string, { inputId: string; errorId: string; label: string }> = {
+  textValue: { inputId: 'answer-text', errorId: 'answer-text-error', label: '回答' },
+  selectedValue: { inputId: 'answer-choice-0', errorId: 'answer-choice-error', label: '回答' },
+  file: { inputId: 'answer-file', errorId: 'answer-file-error', label: '添付ファイル' },
+  fileId: { inputId: 'answer-file', errorId: 'answer-file-error', label: '添付ファイル' },
+  comment: { inputId: 'answer-comment', errorId: 'answer-comment-error', label: '補足' },
+};
+
+/** 要約へフォーカスを移す。flushSync で要約を描画し終えてから呼ぶ。 */
+function focusErrorSummary() {
+  if (typeof document === 'undefined') return;
+  document.getElementById(ERROR_SUMMARY_ID)?.focus();
 }
 
 /** 拡張子の正規化。サーバー側 /api/files/upload と同じ規則にそろえる。 */
@@ -145,7 +169,12 @@ export function SubmitForm({
       if (submissionFormat === 'file' && file) {
         const localError = validateFile(file, allowedFileTypes);
         if (localError) {
-          setFieldErrors({ file: localError });
+          // ローカルの検証でもサーバーのエラーと同じく、要約に出してフォーカスを移す。
+          flushSync(() => {
+            setError('添付ファイルを確認してください。');
+            setFieldErrors({ file: localError });
+          });
+          focusErrorSummary();
           return;
         }
         attachedId = await uploadFile(taskId, file);
@@ -182,14 +211,45 @@ export function SubmitForm({
     } catch (caught) {
       // 4-3 エラー表示規約: 権限エラー・不存在は P04 へ遷移する。
       // プランナーが宿題を「対応不要」にした直後の提出などがここに来る。
-      handleApiError(caught, router, {
-        onSummary: setError,
-        onFieldErrors: setFieldErrors,
+      let navigated = false;
+      flushSync(() => {
+        navigated = handleApiError(caught, router, {
+          onSummary: setError,
+          onFieldErrors: setFieldErrors,
+        });
       });
+      if (!navigated) focusErrorSummary();
     } finally {
       setBusy(false);
     }
   }
+
+  /**
+   * 入力し直した項目のエラーを消す。消すと aria-invalid／aria-describedby も外れる。
+   * 項目のエラーがすべて無くなったら上部の要約も消す（残すと直っていないように見える）。
+   */
+  function clearFieldErrors(...keys: string[]) {
+    if (!keys.some((key) => fieldErrors[key])) return;
+    setFieldErrors((current) => {
+      const rest = { ...current };
+      for (const key of keys) delete rest[key];
+      return rest;
+    });
+    if (Object.keys(fieldErrors).every((key) => keys.includes(key))) setError(null);
+  }
+
+  /** エラーがあるときだけ入力欄に付ける属性。 */
+  function errorProps(...keys: string[]) {
+    const key = keys.find((k) => fieldErrors[k]);
+    if (!key) return {};
+    return { 'aria-invalid': true, 'aria-describedby': FIELD_TARGETS[key]!.errorId } as const;
+  }
+
+  // 要約に並べる「項目名: エラー文」。同じ入力欄（file と fileId）は1件にまとめる。
+  const summaryItems = Object.entries(fieldErrors)
+    .filter(([key]) => FIELD_TARGETS[key])
+    .map(([key, message]) => ({ ...FIELD_TARGETS[key]!, message }))
+    .filter((item, index, all) => all.findIndex((i) => i.inputId === item.inputId) === index);
 
   // 提出済みの宿題では「今プランナーに届いている添付」、未提出なら一時保存した添付。
   const attachedLabel = resubmission ? '提出済みの添付' : '現在の添付';
@@ -208,7 +268,31 @@ export function SubmitForm({
       }}
       className="flex flex-col gap-3"
     >
-      <ErrorSummary message={error} />
+      {/* 送信に失敗したらここへフォーカスを移す。項目のエラーは該当欄へ移れるリンクで示す。
+          エラーが無いときは要素ごと出さない（空の要素でフォームの上に余白ができないように）。 */}
+      {error && (
+        <div id={ERROR_SUMMARY_ID} tabIndex={-1} className="outline-none">
+          <ErrorSummary message={error} />
+          {summaryItems.length > 0 && (
+            <ul className="mb-3 flex flex-col gap-1 text-label">
+              {summaryItems.map((item) => (
+                <li key={item.inputId}>
+                  <a
+                    href={`#${item.inputId}`}
+                    className="text-danger underline"
+                    onClick={(event) => {
+                      event.preventDefault();
+                      document.getElementById(item.inputId)?.focus();
+                    }}
+                  >
+                    {item.label}: {item.message}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
       {notice && (
         <div role="status" className="banner-info">
           <span>{notice}</span>
@@ -225,13 +309,16 @@ export function SubmitForm({
             className="field min-h-32"
             maxLength={INPUT_LIMITS.answerText}
             value={text}
-            onChange={(event) => setText(event.target.value)}
-            aria-invalid={fieldErrors.textValue ? true : undefined}
+            onChange={(event) => {
+              setText(event.target.value);
+              clearFieldErrors('textValue');
+            }}
+            {...errorProps('textValue')}
           />
           <p className="mt-1 text-right text-label text-text-muted">
             {text.length} / {INPUT_LIMITS.answerText}
           </p>
-          <FieldError message={fieldErrors.textValue} />
+          <FieldError id="answer-text-error" message={fieldErrors.textValue} />
         </div>
       )}
 
@@ -239,7 +326,7 @@ export function SubmitForm({
         <fieldset>
           <legend className="field-label">回答</legend>
           <div className="flex flex-col gap-2">
-            {choices.map((choice) => {
+            {choices.map((choice, index) => {
               const checked = selected === choice;
               // 選択中は枠を太く・色を変えるうえで「選択中」の文字も出す（色だけに頼らない）。
               // native radio はそのまま残し、キーボード操作とフォーカス表示を保つ。
@@ -251,12 +338,17 @@ export function SubmitForm({
                   }`}
                 >
                   <input
+                    id={`answer-choice-${index}`}
                     type="radio"
                     name="answer-choice"
                     value={choice}
                     checked={checked}
-                    onChange={() => setSelected(choice)}
+                    onChange={() => {
+                      setSelected(choice);
+                      clearFieldErrors('selectedValue');
+                    }}
                     className="accent-primary"
+                    {...errorProps('selectedValue')}
                   />
                   <span className={`flex-1 ${checked ? 'font-bold' : ''}`}>{choice}</span>
                   {checked && <span className="badge bg-primary text-white">選択中</span>}
@@ -264,7 +356,7 @@ export function SubmitForm({
               );
             })}
           </div>
-          <FieldError message={fieldErrors.selectedValue} />
+          <FieldError id="answer-choice-error" message={fieldErrors.selectedValue} />
         </fieldset>
       )}
 
@@ -291,17 +383,9 @@ export function SubmitForm({
                 setFile(chosen);
                 // 選び直した時点で、ファイルについての指摘と上部のサマリを消す。
                 // 残したままだと「選んだのにまだ直っていない」ように見える。
-                if (chosen && (fieldErrors.file || fieldErrors.fileId)) {
-                  setFieldErrors((current) => {
-                    const rest = { ...current };
-                    delete rest.file;
-                    delete rest.fileId;
-                    return rest;
-                  });
-                  setError(null);
-                }
+                if (chosen) clearFieldErrors('file', 'fileId');
               }}
-              aria-invalid={fieldErrors.file || fieldErrors.fileId ? true : undefined}
+              {...errorProps('file', 'fileId')}
             />
             <label
               id="answer-file-button"
@@ -350,7 +434,7 @@ export function SubmitForm({
           {allowedFileTypes.includes('csv') && (
             <p className="mt-1 text-label text-text-muted">CSVは UTF-8 で保存してください。</p>
           )}
-          <FieldError message={fieldErrors.file ?? fieldErrors.fileId} />
+          <FieldError id="answer-file-error" message={fieldErrors.file ?? fieldErrors.fileId} />
         </div>
       )}
 
@@ -364,10 +448,13 @@ export function SubmitForm({
             className="field min-h-20"
             maxLength={INPUT_LIMITS.textArea}
             value={comment}
-            onChange={(event) => setComment(event.target.value)}
-            aria-invalid={fieldErrors.comment ? true : undefined}
+            onChange={(event) => {
+              setComment(event.target.value);
+              clearFieldErrors('comment');
+            }}
+            {...errorProps('comment')}
           />
-          <FieldError message={fieldErrors.comment} />
+          <FieldError id="answer-comment-error" message={fieldErrors.comment} />
         </div>
       )}
 
