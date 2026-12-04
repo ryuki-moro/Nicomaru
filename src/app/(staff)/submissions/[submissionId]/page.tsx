@@ -19,7 +19,7 @@ import {
   SubmissionFileLink,
 } from '@/app/(staff)/submissions/[submissionId]/ReviewForm';
 import { Breadcrumbs, DASHBOARD_CRUMB } from '@/components/layout/Breadcrumbs';
-import { ReviewStatusBadge, TaskStatusBadge } from '@/components/ui/StatusBadge';
+import { ReviewStatusBadge } from '@/components/ui/StatusBadge';
 import { adoptedOutput } from '@/lib/ai/assist';
 import type { DefectFinding } from '@/lib/ai/defectCheck';
 import { csvSchemaOf } from '@/lib/ai/submissionCheck';
@@ -35,7 +35,7 @@ import { aiAssistStatus, checkStoredCsv, latestJobForTask as d1AiJob } from '@/l
 import { localDB, localFiles } from '@/lib/d1/runtime';
 import { coupleNames as d1CoupleNames, submissionRow } from '@/lib/d1/tasks';
 import { fromPostgresError } from '@/lib/errors';
-import { formatDate, formatDateTime } from '@/lib/format';
+import { formatDate, formatDateTime, todayInJst } from '@/lib/format';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 interface SubmissionDetail {
@@ -133,6 +133,8 @@ export default async function SubmissionReviewPage({
     ) &&
     submission.review_status === 'submitted' &&
     !isWaived;
+  // 一覧（/submissions）と同じ判定: 確認待ちのあいだ、期限日の翌日から期限切れとして示す。
+  const isOverdue = isPending && task.due_date < todayInJst();
   const textValue = readPii(submission.text_value);
   // ---------------------------------------------------------------- AI補助（7-2）
   // ワーカーの死活と、この宿題に紐づく最新ジョブ。
@@ -197,7 +199,9 @@ export default async function SubmissionReviewPage({
 
       <div className="flex flex-wrap items-center gap-2">
         <h1 className="section-head">{task.title}</h1>
+        {/* 状態はタイトル横の1か所にまとめる。期限切れは色だけに頼らず文字で並べて示す */}
         <ReviewStatusBadge status={submission.review_status} />
+        {isOverdue && <span className="badge-danger whitespace-nowrap">期限切れ</span>}
       </div>
       <p className="mt-1 text-label text-text-muted">
         <Link href={`/cases/${task.case_id}`} className="btn-ghost mr-2">
@@ -258,9 +262,6 @@ export default async function SubmissionReviewPage({
           <Row label="提出形式">{SUBMISSION_FORMAT_LABEL[submission.submission_type]}</Row>
           <Row label="提出日時">{formatDateTime(submission.submitted_at)}</Row>
           <Row label="やることの期限">{formatDate(task.due_date)}</Row>
-          <Row label="やることの状態">
-            <TaskStatusBadge status={task.status} />
-          </Row>
         </dl>
 
         {submission.comment && (
