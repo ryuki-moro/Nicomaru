@@ -5,7 +5,9 @@ import { format, resolveConfig } from 'prettier';
 const root = process.cwd();
 const target = join(root, 'docs/詳細設計');
 const schema = JSON.parse(readFileSync(join(target, 'schema.json'), 'utf8'));
-const progress = JSON.parse(readFileSync('docs/implementation-progress.json', 'utf8'));
+const progress = JSON.parse(
+  readFileSync('docs/archive/implementation-progress-20261127.json', 'utf8'),
+);
 const features = progress.tasks.filter((task) => task.id.startsWith('F-'));
 if (features.length !== 49 || progress.screens.length !== 31)
   throw new Error('機能49件・画面31件の対応を再確認してください');
@@ -32,7 +34,7 @@ save(
   [
     '# 機能49件・画面31件の実装対応',
     '',
-    '参照元: 基本設計3-2、docs/implementation-progress.json、現在の作業ブランチ。main反映の判定は実装進捗一覧を参照する。',
+    '参照元: 基本設計3-2、docs/archive/implementation-progress-20261127.json、現在の作業ブランチ。進捗はGitHub Issueで管理する。',
     '',
     '## 機能',
     '',
