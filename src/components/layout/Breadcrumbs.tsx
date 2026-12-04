@@ -9,7 +9,8 @@
  *   - 起点はそのロールの着地点（landingPathFor）にする。planner は案件一覧、
  *     admin・system_admin はダッシュボード
  *   - 最後の項目が現在地。href を渡さず、aria-current="page" で示す
- *   - 起点と次の項目が同じ画面名なら起点を省き、現在地だけになったら出さない（visibleCrumbs）
+ *   - 1階層目（起点＋現在地だけ）では出さない。起点と次の項目が同じ画面名なら起点を省き、
+ *     現在地だけになったら出さない（visibleCrumbs）
  */
 import { visibleCrumbs, type Crumb } from '@/components/layout/breadcrumbItems';
 import Link from 'next/link';

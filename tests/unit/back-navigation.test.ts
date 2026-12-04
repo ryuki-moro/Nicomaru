@@ -131,6 +131,21 @@ describe('パンくずに表示する項目', () => {
     expect(visibleCrumbs(items)).toEqual(items.slice(1));
   });
 
+  it('1階層目（起点と現在地だけ）では出さない', () => {
+    expect(visibleCrumbs([DASHBOARD_CRUMB, { label: '案件一覧' }])).toEqual([]);
+    expect(visibleCrumbs([DASHBOARD_CRUMB, { label: '提出物確認' }])).toEqual([]);
+    expect(visibleCrumbs([homeCrumbFor('system_admin'), { label: '職員管理' }])).toEqual([]);
+  });
+
+  it('2階層目以下は今までどおり出す', () => {
+    const items = [
+      DASHBOARD_CRUMB,
+      { label: '提出物確認', href: '/submissions' },
+      { label: '席次表の提出' },
+    ];
+    expect(visibleCrumbs(items)).toEqual(items);
+  });
+
   it('現在地だけになるなら見出しと重なるので出さない', () => {
     expect(visibleCrumbs([{ label: '案件一覧', href: '/cases' }, { label: '案件一覧' }])).toEqual(
       [],
