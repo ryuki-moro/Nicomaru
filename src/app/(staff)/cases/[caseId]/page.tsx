@@ -111,12 +111,14 @@ async function loadD1Seating(
   try {
     const { localDB } = await import('@/lib/d1/runtime');
     const { loadSeatingChart, loadSeatingLayouts } = await import('@/lib/d1/seating');
+    const { loadCaseHallSize } = await import('@/lib/d1/halls');
     const db = await localDB();
-    const [layouts, chart] = await Promise.all([
+    const [layouts, chart, hallSize] = await Promise.all([
       loadSeatingLayouts(db, user, caseId),
       loadSeatingChart(db, user, caseId),
+      loadCaseHallSize(db, user, caseId),
     ]);
-    return { layouts, chart };
+    return { layouts, chart, hallSize };
   } catch (error) {
     console.error('[case] D1の席次を読み込めませんでした', error);
     return null;
@@ -519,6 +521,7 @@ export default async function CaseDetailPage({
               attendingPeople={attendingPeople}
               tagOptions={seatingTagOptions}
               editable={!archived}
+              hallSize={seating.hallSize}
             />
           )}
         </section>
@@ -533,6 +536,7 @@ export default async function CaseDetailPage({
             layout={seatingLayout}
             info={seatingInfo}
             editable={!archived}
+            hallSize={seating.hallSize}
           />
         </section>
       )}

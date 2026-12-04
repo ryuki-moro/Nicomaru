@@ -112,7 +112,7 @@ export default async function MyPage() {
     <div className="flex flex-col gap-[14px]">
       {/* 見た目上の画面名はヘッダーとナビで足りるので、見出し移動用に読み上げだけに置く */}
       <h1 className="sr-only">マイページ</h1>
-      {/* 挙式カウントダウン（design_guide 5.8） */}
+      {/* 挙式カウントダウン */}
       <section className="card-hero" aria-label="挙式までの残り日数">
         {/* 不透明度で薄めるとトークンのコントラスト検証（QA-08）を外れるので、トークン色をそのまま使う */}
         <p className="text-body text-primary-dark">
@@ -210,7 +210,7 @@ export default async function MyPage() {
     </div>
   );
 }
-/** Tabler Icons の chevron-right（design_guide 6 のアイコンセット）。 */
+/** Tabler Icons の chevron-right。 */
 function ChevronRight() {
   return (
     <svg

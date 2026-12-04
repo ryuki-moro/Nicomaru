@@ -5,6 +5,7 @@
  *   - K03 と同一項目（登録済み値を初期表示。案件番号は変更不可）
  *   - 「担当プランナー」を追加し、自式場の planner から選択する（変更は admin のみ）
  *   - 挙式日・プラン種別の変更時は確定前に差分確認ダイアログ（実装は CaseEditForm）
+ *   - 会場（#412）は自式場の利用中の会場から選ぶ。席次の会場図が実寸の縦横比になる
  */
 import { Breadcrumbs, DASHBOARD_CRUMB } from '@/components/layout/Breadcrumbs';
 import { requirePageUser } from '@/lib/auth/session';
@@ -29,6 +30,7 @@ interface CaseRow {
   guest_count: number | null;
   plan_type_id: string | null;
   primary_planner_id: string;
+  hall_id: string | null;
   archived_at: string | null;
   couple_profiles: {
     partner_role: PartnerRole;
@@ -55,6 +57,10 @@ export default async function CaseEditPage({
   const detailHref = caseDetailHref(caseId, listState);
   let row: CaseRow;
   let plans: {
+    id: string;
+    name: string;
+  }[];
+  let halls: {
     id: string;
     name: string;
   }[];
@@ -96,6 +102,18 @@ export default async function CaseEditPage({
           name: string;
         }>()
     ).results;
+    // 停止中の会場は選べないが、今の案件に設定済みならそのまま出す
+    halls = (
+      await db
+        .prepare(
+          'SELECT id,name FROM venue_halls WHERE venue_id=? AND (active=1 OR id=?) ORDER BY name,id',
+        )
+        .bind(venueId, row.hall_id)
+        .all<{
+          id: string;
+          name: string;
+        }>()
+    ).results;
     if (user.role === 'admin' || user.role === 'system_admin')
       planners = (
         await db
@@ -130,6 +148,7 @@ export default async function CaseEditPage({
     contactChannel: row.contact_channel,
     guestCount: row.guest_count === null ? '' : String(row.guest_count),
     planTypeId: row.plan_type_id ?? '',
+    hallId: row.hall_id ?? '',
     primaryPlannerId: row.primary_planner_id,
   };
   return (
@@ -151,6 +170,7 @@ export default async function CaseEditPage({
         detailHref={detailHref}
         initial={initial}
         plans={plans}
+        halls={halls}
         planners={planners}
       />
 
