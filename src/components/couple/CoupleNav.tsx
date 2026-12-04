@@ -50,9 +50,12 @@ function NavIcon({
  * 現在地は色だけに頼らず、上部のバー・太字・線の太いアイコンでも示す。その他にまとめた画面を開いているときは
  * 「その他」ボタンを現在地として示し、メニューの中でも左のバー・太字・チェックで示す。
  *
- * 「その他」は開閉ボタン（aria-expanded）と、その上に出るリンクの一覧。キーボードでは
- * Enter／Space で開閉、開くと先頭のリンクへ移り、↑↓／Home／End で移動、Esc で閉じてボタンへ戻る。
- * メニューの外を押す・フォーカスが外へ出る・画面を移ると閉じる。
+ * 「その他」は開閉ボタン（aria-expanded）と、その上に出るリンクの一覧（APG の Disclosure パターン）。
+ * クリック・Enter・Space で開閉し、フォーカスはボタンに残す（もう一度押せば閉じる）。
+ * ボタンで ↓ を押すと先頭、↑ を押すと末尾のリンクへ移る（閉じていれば開く）。Tab でもリンクへ進める。
+ * メニューの中では ↑↓／Home／End で移動し、Esc で閉じてボタンへ戻る。
+ * メニューの外を押す・フォーカスが外へ出る・画面を移ると閉じる。表示中の画面のリンクを押したときは
+ * 画面が移らないので、閉じてボタンへフォーカスを戻す。
  *
  * `fixed inset-x-0 bottom-0` は scripts/screenshots.mts が PC の全体撮影で隠すときの目印にしている。
  */
@@ -62,22 +65,38 @@ export function CoupleNav() {
   const wrapperRef = useRef<HTMLLIElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLUListElement>(null);
-  // 開いた画面のパスを持つ。画面を移ればパスが変わるので、そのまま閉じた扱いになる。
-  const [openedAt, setOpenedAt] = useState<string | null>(null);
-  const open = openedAt === pathname;
+  const [open, setOpen] = useState(false);
+  // 画面を移ったら閉じる。戻る・進むで元の画面に戻っても開き直さないよう、パスが変わった時点で false にする
+  // （描画中に前回のパスと比べる React の推奨形。effect で閉じると一瞬開いた状態が描かれる）。
+  const [shownPath, setShownPath] = useState(pathname);
+  if (shownPath !== pathname) {
+    setShownPath(pathname);
+    setOpen(false);
+  }
+  // ↑↓で開いたとき、開いた直後に移すリンク（クリック・Enter・Space では移さない）。
+  const focusOnOpen = useRef<'first' | 'last' | null>(null);
   const activeMore = activeCoupleNavItem(COUPLE_NAV_MORE, pathname);
 
   const menuLinks = () => Array.from(menuRef.current?.querySelectorAll('a') ?? []);
+  const focusLink = (which: 'first' | 'last') => {
+    const links = menuLinks();
+    links[which === 'first' ? 0 : links.length - 1]?.focus();
+  };
   const close = (returnFocus: boolean) => {
-    setOpenedAt(null);
+    setOpen(false);
     if (returnFocus) buttonRef.current?.focus();
   };
 
   useEffect(() => {
     if (!open) return;
-    menuRef.current?.querySelector('a')?.focus();
+    if (focusOnOpen.current) {
+      const which = focusOnOpen.current;
+      focusOnOpen.current = null;
+      const links = Array.from(menuRef.current?.querySelectorAll('a') ?? []);
+      links[which === 'first' ? 0 : links.length - 1]?.focus();
+    }
     const onPointerDown = (event: PointerEvent) => {
-      if (!wrapperRef.current?.contains(event.target as Node)) setOpenedAt(null);
+      if (!wrapperRef.current?.contains(event.target as Node)) setOpen(false);
     };
     document.addEventListener('pointerdown', onPointerDown);
     return () => document.removeEventListener('pointerdown', onPointerDown);
@@ -128,7 +147,7 @@ export function CoupleNav() {
           className="relative -mt-px min-w-0 flex-1"
           onBlur={(event) => {
             if (open && !event.currentTarget.contains(event.relatedTarget as Node | null)) {
-              setOpenedAt(null);
+              setOpen(false);
             }
           }}
         >
@@ -137,18 +156,26 @@ export function CoupleNav() {
             type="button"
             aria-expanded={open}
             aria-controls={menuId}
-            onClick={() => setOpenedAt(open ? null : pathname)}
+            onClick={() => setOpen(!open)}
             onKeyDown={(event) => {
               if (event.key === 'Escape' && open) {
                 event.preventDefault();
                 close(false);
-              } else if ((event.key === 'ArrowUp' || event.key === 'ArrowDown') && !open) {
+              } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
                 event.preventDefault();
-                setOpenedAt(pathname);
+                const which = event.key === 'ArrowDown' ? 'first' : 'last';
+                if (open) {
+                  focusLink(which);
+                } else {
+                  focusOnOpen.current = which;
+                  setOpen(true);
+                }
               }
             }}
-            className={`${TAB_CLASS} ${tabState(Boolean(activeMore))} ${
-              open && !activeMore ? 'text-text-primary' : ''
+            className={`${TAB_CLASS} ${
+              activeMore
+                ? 'border-primary font-bold text-primary'
+                : `border-transparent ${open ? 'text-text-primary' : 'text-text-muted'}`
             }`}
           >
             <NavIcon paths={COUPLE_NAV_MORE_ICON} active={Boolean(activeMore)} />
@@ -173,7 +200,7 @@ export function CoupleNav() {
                     href={item.href}
                     prefetch={false}
                     aria-current={active ? 'page' : undefined}
-                    onClick={() => setOpenedAt(null)}
+                    onClick={() => close(active)}
                     className={`flex min-h-12 items-center gap-3 border-l-4 px-4 py-2 text-body ${
                       active
                         ? 'border-primary bg-hero-bg font-bold text-primary'
