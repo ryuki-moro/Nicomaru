@@ -12,6 +12,7 @@ import { ErrorSummary } from '@/components/ui/ErrorSummary';
 import { ApiCallError, api } from '@/lib/api/client';
 import type { SeatingChart, SeatingLayout } from '@/lib/d1/seating';
 import type { SeatGuestInfo } from '@/lib/seating/guests';
+import type { HallSize } from '@/lib/seating/layout';
 
 interface Props {
   caseId: string;
@@ -21,6 +22,8 @@ interface Props {
   info: Record<string, SeatGuestInfo>;
   /** アーカイブ済みの案件では false（閲覧のみ） */
   editable: boolean;
+  /** 案件の会場の実寸（#412）。未設定なら null */
+  hallSize: HallSize | null;
 }
 
 const STATUS_BADGE: Record<SeatingChart['status'], { label: string; cls: string }> = {
@@ -30,7 +33,7 @@ const STATUS_BADGE: Record<SeatingChart['status'], { label: string; cls: string 
   returned: { label: '修正のお願い済み', cls: 'badge-danger' },
 };
 
-export function SeatingChartReview({ caseId, chart, layout, info, editable }: Props) {
+export function SeatingChartReview({ caseId, chart, layout, info, editable, hallSize }: Props) {
   const router = useRouter();
   const [feedback, setFeedback] = useState('');
   const [pending, setPending] = useState(false);
@@ -88,6 +91,7 @@ export function SeatingChartReview({ caseId, chart, layout, info, editable }: Pr
         <>
           <HallMap
             hall={layout.hallShape}
+            hallSize={hallSize}
             tables={layout.tables.map((t) => ({ ...t, key: t.id }))}
             selectedKey={null}
             editable={false}

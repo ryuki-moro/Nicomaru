@@ -114,6 +114,7 @@ export async function middleware(request: NextRequest) {
       '/venues',
       '/venues/new',
       '/api/venues',
+      '/halls',
     ];
     const casePage =
       /^\/cases\/[^/]+(?:\/edit|\/sheet|\/meeting-notes|\/archive|\/follow|\/chat)?$/.test(path) &&
@@ -141,8 +142,9 @@ export async function middleware(request: NextRequest) {
         path,
       );
     const adminPages =
-      /^\/(?:templates\/[^/]+|venues\/[^/]+|api\/venues\/[^/]+)$/.test(path) &&
-      path !== '/venues/new';
+      /^\/(?:templates\/[^/]+|venues\/[^/]+(?:\/halls)?|api\/venues\/[^/]+(?:\/halls(?:\/[^/]+)?)?)$/.test(
+        path,
+      ) && path !== '/venues/new';
     if (
       !allowed.includes(path) &&
       !staffUser &&

@@ -10,8 +10,14 @@ const labels = (role: Parameters<typeof staffNavItemsFor>[0]) =>
   staffNavItemsFor(role).map((item) => item.label);
 
 describe('プランナー側のグローバルナビ', () => {
-  it('planner には共通の4画面だけを出す', () => {
-    expect(labels('planner')).toEqual(['ダッシュボード', '案件一覧', '提出物確認', '通知履歴']);
+  it('planner には共通の4画面と会場を出す', () => {
+    expect(labels('planner')).toEqual([
+      'ダッシュボード',
+      '案件一覧',
+      '提出物確認',
+      '通知履歴',
+      '会場',
+    ]);
   });
 
   it('admin には式場内の管理画面を足す', () => {
@@ -20,6 +26,7 @@ describe('プランナー側のグローバルナビ', () => {
       '案件一覧',
       '提出物確認',
       '通知履歴',
+      '会場',
       'プランとやること',
       'プランナー管理',
     ]);
