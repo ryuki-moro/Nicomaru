@@ -17,7 +17,7 @@ import {
   prepareReschedule,
   prepareTemplateDraft,
 } from '../../src/lib/d1/ai-ext.ts';
-import { workerClaim, workerComplete, workerPing } from '../../src/lib/d1/ai.ts';
+import { reviewJob, workerClaim, workerComplete, workerPing } from '../../src/lib/d1/ai.ts';
 
 let platform, db;
 const planner = { id: ids.plannerA, role: 'planner' };
@@ -33,7 +33,10 @@ before(async () => {
     '0003_onboarding.sql',
     '0004_tasks.sql',
     '0010_ai.sql',
+    '0015_meeting.sql',
+    '0022_follow.sql',
     '0023_ai_ext.sql',
+    '0032_issue328_handover_prompt.sql',
   ]) {
     const sql = await readFile(`cloudflare/migrations/${file}`, 'utf8');
     await db.batch(
@@ -153,6 +156,60 @@ test('③ handover_summary: 集約フォールバック + ジョブ投入→完�
   const shown = await latestExtJob(db, planner, ids.caseA, 'handover_summary');
   assert.equal(shown.status, 'done');
   assert.match(shown.output.summary, /A-001/);
+});
+
+test('③ handover_summary: フォロー・打ち合わせ記録を入力に含め、氏名・連絡先・記録者は含めない', async () => {
+  const now = new Date().toISOString();
+  await db.batch([
+    db
+      .prepare(
+        "INSERT INTO follow_logs(id,case_id,planner_id,method,note,followed_at) VALUES ('f1',?,?,'phone',?,'2026-12-01T10:00:00Z')",
+      )
+      .bind(
+        ids.caseA,
+        ids.plannerA,
+        '太郎さんの携帯 090-1234-5678 に電話。a-001@example.test へ資料を送る約束',
+      ),
+    db
+      .prepare(
+        "INSERT INTO meeting_notes(id,case_id,created_by,meeting_date,participants,body,created_at,updated_at) VALUES ('m1',?,?,'2026-11-20','参加者秘密氏名',?,?,?)",
+      )
+      .bind(
+        ids.caseA,
+        ids.plannerA,
+        '花子さんはドレスを再検討。詳細は https://example.test/x',
+        now,
+        now,
+      ),
+  ]);
+  const { id } = await enqueueHandover(db, planner, ids.caseA);
+  const claimed = await workerClaim(db, 'gpu-ext', ['handover_summary']);
+  assert.equal(claimed.id, id);
+  const text = claimed.input_ref.text;
+  assert.match(text, /フォロー記録/);
+  assert.match(text, /約束/);
+  assert.match(text, /打ち合わせ記録/);
+  assert.match(text, /ドレスを再検討/);
+  for (const secret of [
+    '太郎',
+    '花子',
+    '090',
+    'a-001@example.test',
+    'example.test',
+    '参加者秘密氏名',
+  ])
+    assert.ok(!text.includes(secret), `入力に ${secret} を含めない`);
+  assert.match(claimed.prompt_text, /フォロー記録/, 'v2 プロンプトが選ばれる');
+  const draft = { summary: '下書き', decisions: [], cautions: [] };
+  assert.equal(await workerComplete(db, 'gpu-ext', { id, output: draft }), true);
+
+  // 前任・後任が直して保存すると、採用済みの修正が表示に使われる
+  const revised = { summary: '修正後の要約', decisions: ['決定A'], cautions: [] };
+  await reviewJob(db, planner, id, 'confirmed', revised);
+  const shown = await latestExtJob(db, planner, ids.caseA, 'handover_summary');
+  assert.equal(shown.status, 'confirmed');
+  assert.deepEqual(shown.reviewed_output, revised);
+  assert.deepEqual(shown.output, draft);
 });
 
 test('④ reschedule_plan: 日付はルール計算のみ + ジョブは説明文だけ', async () => {

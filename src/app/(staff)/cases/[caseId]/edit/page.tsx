@@ -11,6 +11,7 @@ import { requirePageUser } from '@/lib/auth/session';
 import { type ContactChannel, type PartnerRole } from '@/lib/constants';
 import { readPii } from '@/lib/crypto';
 import { redirect } from 'next/navigation';
+import { HandoverPanel } from '../HandoverPanel';
 import { CaseEditForm, type CaseEditInitial } from './CaseEditForm';
 export const dynamic = 'force-dynamic';
 interface CaseRow {
@@ -50,6 +51,8 @@ export default async function CaseEditPage({
         displayName: string;
       }[]
     | null = null;
+  let handover: Awaited<ReturnType<typeof import('@/lib/d1/ai-ext').handoverPanelData>> | null =
+    null;
   {
     const { localDB } = await import('@/lib/d1/runtime');
     const { caseRow } = await import('@/lib/d1/cases');
@@ -92,6 +95,11 @@ export default async function CaseEditPage({
             displayName: string;
           }>()
       ).results;
+    // 担当を変えるのは admin だけ。引継ぎサマリーの下書きもここから依頼する（9-9）。
+    if (planners) {
+      const { handoverPanelData } = await import('@/lib/d1/ai-ext');
+      handover = await handoverPanelData(db, user, caseId);
+    }
   }
   const groom = row.couple_profiles.find((p) => p.partner_role === 'groom');
   const bride = row.couple_profiles.find((p) => p.partner_role === 'bride');
@@ -131,6 +139,20 @@ export default async function CaseEditPage({
         plans={plans}
         planners={planners}
       />
+
+      {handover && (
+        <section className="card" aria-labelledby="handover-heading">
+          <h2 id="handover-heading" className="section-head">
+            担当の引継ぎ
+          </h2>
+          <HandoverPanel
+            caseId={row.id}
+            aiAvailable={handover.aiAvailable}
+            fallback={handover.fallback}
+            job={handover.job}
+          />
+        </section>
+      )}
     </div>
   );
 }

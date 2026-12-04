@@ -1,7 +1,7 @@
 /**
  * K02 案件詳細の AI拡張パネル（Issue #118、9-8 リスケ / 9-9 引継ぎ / 9-10 テンプレート案）。
  *
- * 正本: 基本設計書 7-5。いずれも「案を出すだけ」で、登録・日付変更・送信は行わない（7-1）。
+ * 正本: 基本設計書 7-5。いずれも「案を出すだけ」で、登録・送信は行わない（7-1）。リスケ案の期限変更だけは、プランナーが日付を確認して押したときに限り既存の期限変更APIで反映する。
  * サーバー側で計算したルール結果（フォールバック）を最初から表示し、
  * AI ワーカーが居る場合はジョブ結果で上書きできるようにする二段構えにする。
  * これによりワーカー未起動のデモでも、各機能の意味と出力の形を確認できる。
@@ -14,6 +14,7 @@
  */
 'use client';
 
+import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
 import { AiHeading, AiJobState, AiUnavailable } from '@/components/ai/AiNotice';
@@ -25,6 +26,8 @@ import type { ReschedulePlanOutput, RescheduleShift } from '@/lib/ai/reschedule'
 import type { TemplateDraftOutput } from '@/lib/ai/template-draft';
 import { ApiCallError, api } from '@/lib/api/client';
 
+import { HandoverPanel } from './HandoverPanel';
+
 interface Props {
   caseId: string;
   aiAvailable: boolean;
@@ -33,6 +36,8 @@ interface Props {
   handoverJob: AiJobView | null;
   rescheduleFallback: ReschedulePlanOutput;
   rescheduleShifts: RescheduleShift[];
+  /** 案の日付として許す範囲（今日〜挙式前日） */
+  rescheduleBounds: { min: string; max: string };
   rescheduleJob: AiJobView | null;
   templateFallback: TemplateDraftOutput;
   templateJob: AiJobView | null;
@@ -74,12 +79,37 @@ function useExtJob(initial: AiJobView | null, caseId: string, jobType: string) {
 }
 
 export function CaseAiPanels(props: Props) {
-  const handover = useExtJob(props.handoverJob, props.caseId, 'handover_summary');
   const reschedule = useExtJob(props.rescheduleJob, props.caseId, 'reschedule_plan');
   const template = useExtJob(props.templateJob, props.caseId, 'template_draft');
   const [shiftDays, setShiftDays] = useState(7);
+  const router = useRouter();
+  const [edited, setEdited] = useState<Record<string, string>>({});
+  const [applying, setApplying] = useState(false);
+  const [applyError, setApplyError] = useState<string | null>(null);
+  const { min, max } = props.rescheduleBounds;
+  const proposed = (s: RescheduleShift) => edited[s.id] ?? s.to;
+  const allInRange = props.rescheduleShifts.every((s) => proposed(s) >= min && proposed(s) <= max);
+  // 案はプランナーが日付を確認・修正して押したときだけ、1件ずつ既存の期限変更APIで反映する
+  async function applyShifts() {
+    setApplyError(null);
+    setApplying(true);
+    try {
+      for (const s of props.rescheduleShifts)
+        await api.patch(`/api/cases/${props.caseId}/tasks/${s.id}`, { dueDate: proposed(s) });
+      setEdited({});
+      router.refresh();
+    } catch (cause) {
+      setApplyError(
+        cause instanceof ApiCallError
+          ? cause.message
+          : '通信に失敗しました。時間をおいてお試しください',
+      );
+      router.refresh();
+    } finally {
+      setApplying(false);
+    }
+  }
 
-  const handoverOut = adoptedOutput('handover_summary', handover.job) ?? props.handoverFallback;
   const rescheduleOut =
     adoptedOutput('reschedule_plan', reschedule.job) ?? props.rescheduleFallback;
   const templateOut = adoptedOutput('template_draft', template.job) ?? props.templateFallback;
@@ -130,62 +160,19 @@ export function CaseAiPanels(props: Props) {
             </div>
           )}
           {/* 9-9 引継ぎサマリー */}
-          <section className="py-4 first:pt-0">
-            <AiHeading note="案件の状態を集約した引継ぎ用の要約です。内容を確認してから引き継ぎに使ってください。">
-              AIによる引継ぎサマリー（要確認）
-            </AiHeading>
-            {handover.job && (
-              <AiJobState
-                status={handover.job.status}
-                errorMessage={handover.job.error_message}
-                fallback="集計による要約を表示しています。"
-              />
-            )}
-            <p className="mt-2 whitespace-pre-wrap text-body text-text-primary">
-              {handoverOut.summary}
-            </p>
-            {handoverOut.decisions.length > 0 && (
-              <>
-                <p className="mt-3 text-label font-bold text-text-secondary">確定済み・決定事項</p>
-                <ul className="list-disc pl-5 text-body text-text-primary">
-                  {handoverOut.decisions.map((d, i) => (
-                    <li key={i}>{d}</li>
-                  ))}
-                </ul>
-              </>
-            )}
-            {handoverOut.cautions.length > 0 && (
-              <>
-                <p className="mt-3 text-label font-bold text-text-secondary">注意点</p>
-                <ul className="list-disc pl-5 text-body text-text-primary">
-                  {handoverOut.cautions.map((c, i) => (
-                    <li key={i}>{c}</li>
-                  ))}
-                </ul>
-              </>
-            )}
-            <FieldError message={handover.error ?? undefined} />
-            {props.aiAvailable && (
-              <button
-                type="button"
-                className="btn-secondary mt-3 sm:w-56"
-                disabled={handover.pending}
-                onClick={() =>
-                  handover.request({
-                    text: handoverOut.summary,
-                    params: { source: 'handover_panel' },
-                  })
-                }
-              >
-                {handover.pending ? '依頼中…' : 'AIにサマリーを作り直してもらう'}
-              </button>
-            )}
-          </section>
+          <div className="py-4 first:pt-0">
+            <HandoverPanel
+              caseId={props.caseId}
+              aiAvailable={props.aiAvailable}
+              fallback={props.handoverFallback}
+              job={props.handoverJob}
+            />
+          </div>
 
           {/* 9-8 リスケジュール案 */}
           {showReschedule && (
             <section className="py-4">
-              <AiHeading note="日付の計算はルールで行い、AIは説明文だけを作ります（設計書 7-5）。日付は自動では変わりません。">
+              <AiHeading note="日付の計算はルールで行い、AIは説明文だけを作ります（設計書 7-5）。日付は確認して反映するまで変わりません。">
                 AIによるリスケジュール案（要確認）
               </AiHeading>
               {reschedule.job && (
@@ -214,7 +201,15 @@ export function CaseAiPanels(props: Props) {
                           <td className="stack-full">{s.title}</td>
                           <td data-label="現在の期限">{s.from}</td>
                           <td data-label="案" className="stack-end">
-                            {s.to}
+                            <input
+                              type="date"
+                              className="field w-40"
+                              aria-label={`${s.title}の新しい期限`}
+                              min={min}
+                              max={max}
+                              value={proposed(s)}
+                              onChange={(e) => setEdited({ ...edited, [s.id]: e.target.value })}
+                            />
                           </td>
                         </tr>
                       ))}
@@ -228,6 +223,24 @@ export function CaseAiPanels(props: Props) {
                     <li key={i}>{c}</li>
                   ))}
                 </ul>
+              )}
+              {props.rescheduleShifts.length > 0 && (
+                <div className="mt-3">
+                  <button
+                    type="button"
+                    className="btn-primary sm:w-56"
+                    disabled={applying || !allInRange}
+                    onClick={applyShifts}
+                  >
+                    {applying ? '反映中…' : '確認した日付で期限を変更する'}
+                  </button>
+                  {!allInRange && (
+                    <p className="mt-1 text-label text-text-muted">
+                      日付は今日から挙式前日までの範囲で指定してください。
+                    </p>
+                  )}
+                  <FieldError message={applyError ?? undefined} />
+                </div>
               )}
               <FieldError message={reschedule.error ?? undefined} />
               {/* 日数は AI への依頼にだけ使うので、AI が使えないときは入力欄ごと出さない */}
@@ -261,7 +274,7 @@ export function CaseAiPanels(props: Props) {
                 </div>
               )}
               <p className="mt-2 text-label text-text-muted">
-                案を採用する場合は、案件編集で挙式日・期限を確認してから手動で反映してください。
+                日付を確認・修正して「期限を変更する」を押すまで、期限は変わりません。
               </p>
             </section>
           )}

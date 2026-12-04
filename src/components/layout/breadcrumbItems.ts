@@ -24,10 +24,14 @@ export function d1HomeCrumbFor(role: Role): Required<Crumb> | undefined {
 }
 
 /**
- * 実際に表示する項目。起点と次の項目が同じ画面名なら起点を省き（着地点が一覧画面そのもののとき）、
- * 残りが現在地だけなら見出しと同じ名前が並ぶだけなので、パンくず自体を出さない。
+ * 実際に表示する項目。
+ *   - 起点と現在地だけ（1階層目＝グローバルナビから直接開く画面）なら出さない。
+ *     起点はナビにあり、現在地は直下の見出しと同じ名前なので、どちらも重複になる（#350）
+ *   - 起点と次の項目が同じ画面名なら起点を省く（着地点が一覧画面そのもののとき）
+ *   - 残りが現在地だけなら見出しと同じ名前が並ぶだけなので、パンくず自体を出さない
  */
 export function visibleCrumbs(items: readonly Crumb[]): readonly Crumb[] {
+  if (items.length <= 2) return [];
   const shown = items.length > 1 && items[0].label === items[1].label ? items.slice(1) : items;
   return shown.length > 1 ? shown : [];
 }

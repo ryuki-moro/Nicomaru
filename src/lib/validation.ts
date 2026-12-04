@@ -624,6 +624,28 @@ export const aiJobCreateSchemaD1 = aiJobCreateSchema.extend({
   relatedTaskId: z.string().min(1).max(64).optional().nullable(),
 });
 
+/** POST /api/ai/faq（9-7）。質問は前後の空白を除いて1〜200字。 */
+export const faqAskSchema = z.object({
+  caseId: z.string().min(1).max(64),
+  question: z
+    .string()
+    .trim()
+    .min(1, '質問を入力してください')
+    .max(200, '200文字以内で入力してください'),
+});
+/** 式場の資料（9-7 の知識ソース）。1件=1チャンクで本文は1500字まで。 */
+export const knowledgeCreateSchema = z.object({
+  title: z.string().trim().min(1).max(120),
+  body: z.string().trim().min(1).max(1500),
+});
+export const knowledgePatchSchema = knowledgeCreateSchema
+  .partial()
+  .extend({ active: z.boolean().optional() })
+  .strict()
+  .refine((value) => Object.values(value).some((item) => item !== undefined), {
+    message: '更新する項目を指定してください',
+  });
+
 /**
  * PATCH /api/ai/jobs/{jobId}（7-3）。
  *

@@ -11,14 +11,20 @@
  */
 import { ok, parseBody, route } from '@/lib/api/route';
 import { requireCaseWorker } from '@/lib/auth/session';
+import { badRequest } from '@/lib/errors';
+import { isUuid } from '@/lib/uuid';
 import { notificationSendSchema } from '@/lib/validation';
 export const runtime = 'nodejs';
 export const POST = route(async (request: Request) => {
   const user = await requireCaseWorker();
   const input = await parseBody(request, notificationSendSchema);
+  // 応答が失われても同じ要求の再送で通知を増やさないための任意のキー。意図した別送信は新しいキーで指定する。
+  const idempotencyKey = request.headers.get('Idempotency-Key');
+  if (idempotencyKey !== null && !isUuid(idempotencyKey))
+    throw badRequest([], '送信キーはUUIDで指定してください');
   {
     const { localDB } = await import('@/lib/d1/runtime');
     const { createNotification } = await import('@/lib/d1/notifications');
-    return ok(await createNotification(await localDB(), user, input), 201);
+    return ok(await createNotification(await localDB(), user, input, { idempotencyKey }), 201);
   }
 });
