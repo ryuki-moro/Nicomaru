@@ -13,7 +13,12 @@ import { pathToFileURL } from 'node:url';
 
 export const MONITOR_PORT = 3107;
 const HISTORY = 50;
+const JOB_HISTORY = 30;
 const PREVIEW = 1200;
+const LONG = 6000;
+const REPORT_LIMIT = 512 * 1024;
+/** 1ジョブに残す生成・検査の上限（ワーカーは最大3回なので、超えるのは異常な通知だけ） */
+const PER_JOB = 20;
 
 const clip = (text, max = PREVIEW) =>
   typeof text === 'string' && text.length > max ? `${text.slice(0, max)}…` : (text ?? '');
@@ -99,6 +104,8 @@ export async function startOllamaMonitor({
     gpu: null,
     active: [],
     history: [],
+    // ワーカーから届いたジョブ（新しい順）。入力→生成（試行ごと）→形式チェック→結果 をまとめて持つ
+    jobs: [],
     totals: { requests: 0, ok: 0, failed: 0, outputTokens: 0, totalMs: 0 },
   };
   let seq = 0;
@@ -107,6 +114,61 @@ export async function startOllamaMonitor({
     const chunk = `event: ${type}\ndata: ${JSON.stringify(data)}\n\n`;
     for (const res of clients) res.write(chunk);
   };
+
+  /** ジョブを探し、無ければ作る（通知と生成の到着順は前後しうる） */
+  function job(jobId) {
+    let found = state.jobs.find((j) => j.jobId === jobId);
+    if (!found) {
+      found = { jobId, startedAt: Date.now(), calls: [], checks: [], result: null };
+      state.jobs.unshift(found);
+      state.jobs.length = Math.min(state.jobs.length, JOB_HISTORY);
+    }
+    return found;
+  }
+
+  /** ワーカーからの通知（claimed / validated / finished）を反映する */
+  function applyReport(event) {
+    // 文字列・数値以外の値は捨てる（通知の形が崩れていても落ちないように）
+    const text = (value, max = LONG) => (typeof value === 'string' ? clip(value, max) : '');
+    const num = (value) => (typeof value === 'number' && Number.isFinite(value) ? value : 0);
+    if (typeof event?.jobId !== 'string' || !event.jobId) return false;
+    let target = job(event.jobId);
+    if (event.event === 'claimed') {
+      // 滞留回収で同じジョブがもう一度取り出されたら（前回の完了通知の有無によらず）、
+      // 前回の記録とは分けて最初から数える。受付前に届いた生成だけの仮の記録はそのまま使う
+      if (target.label !== undefined) {
+        state.jobs = state.jobs.filter((j) => j !== target);
+        target = job(event.jobId);
+      }
+      Object.assign(target, {
+        jobType: text(event.jobType, 100),
+        label: text(event.label, 100) || text(event.jobType, 100),
+        model: text(event.model, 200),
+        attempts: num(event.attempts),
+        instruction: text(event.instruction),
+        input: text(event.input),
+      });
+    } else if (event.event === 'validated') {
+      if (target.checks.length >= PER_JOB) return false;
+      target.checks.push({
+        attempt: num(event.attempt),
+        ok: event.ok === true,
+        error: text(event.error, 600) || null,
+        at: Date.now(),
+      });
+    } else if (event.event === 'finished') {
+      target.result = {
+        status: ['done', 'retry', 'failed'].includes(event.status) ? event.status : 'failed',
+        error: text(event.error, 1000) || null,
+        output:
+          event.output === undefined ? null : clip(JSON.stringify(event.output, null, 2), LONG),
+        ms: num(event.ms) || Date.now() - target.startedAt,
+      };
+      target.endedAt = Date.now();
+    } else return false;
+    broadcast('job', target);
+    return true;
+  }
 
   async function poll() {
     const t0 = Date.now();
@@ -173,6 +235,11 @@ export async function startOllamaMonitor({
     const headers = { ...req.headers, host: target.host };
     delete headers['content-length'];
     delete headers['transfer-encoding'];
+    // ワーカーが付けた目印（どのジョブの何回目か）は Ollama へ渡さない
+    const traceId = headers['x-ai-job-id'];
+    const traceAttempt = Number(headers['x-ai-attempt']) || null;
+    delete headers['x-ai-job-id'];
+    delete headers['x-ai-attempt'];
     req.on('data', (c) => chunksIn.push(c));
     req.on('end', () => {
       const body = Buffer.concat(chunksIn);
@@ -191,13 +258,20 @@ export async function startOllamaMonitor({
           startedAt: Date.now(),
           structured: Boolean(payload.format),
           promptChars: prompt.length,
-          instruction: clip(instruction, 400),
-          input: clip(input),
+          instruction: clip(instruction, LONG),
+          input: clip(input, LONG),
           status: 'running',
+          jobId: typeof traceId === 'string' ? traceId : null,
+          attempt: traceAttempt,
         };
         state.active.push(record);
         state.totals.requests++;
         broadcast('start', record);
+        if (record.jobId) {
+          const entry = job(record.jobId);
+          if (entry.calls.length < PER_JOB) entry.calls.push(record);
+          broadcast('job', entry);
+        }
       }
       const upstreamReq = send(
         target,
@@ -227,7 +301,7 @@ export async function startOllamaMonitor({
       const summary = summarizeResponse(text);
       const ok = status >= 200 && status < 300 && !summary.error;
       Object.assign(record, summary, {
-        output: clip(summary.output),
+        output: clip(summary.output, LONG),
         status: ok ? 'ok' : 'failed',
         httpStatus: status,
         error: ok ? null : (summary.error ?? `HTTP ${status}`),
@@ -243,6 +317,7 @@ export async function startOllamaMonitor({
         state.totals.totalMs += record.totalMs;
       } else state.totals.failed++;
       broadcast('end', { record, totals: state.totals });
+      if (record.jobId) broadcast('job', job(record.jobId));
       poll();
     }
   }
@@ -254,6 +329,30 @@ export async function startOllamaMonitor({
     const url = new URL(req.url ?? '/', 'http://x');
     if (url.pathname.startsWith('/ollama/'))
       return proxy(req, res, url.pathname.slice(7) + url.search);
+    if (url.pathname === '/report' && req.method === 'POST') {
+      // JSON 以外は受けない（よそのサイトのフォーム送信など、事前確認の要らない送信で偽の記録を入れさせない）
+      if (!req.headers['content-type']?.startsWith('application/json'))
+        return res.writeHead(415).end();
+      const chunks = [];
+      let size = 0;
+      req.on('data', (c) => {
+        size += c.length;
+        if (size > REPORT_LIMIT) req.destroy();
+        else chunks.push(c);
+      });
+      req.on('end', () => {
+        let event;
+        try {
+          event = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+        } catch {}
+        let applied = false;
+        try {
+          applied = applyReport(event);
+        } catch {}
+        res.writeHead(applied ? 204 : 400).end();
+      });
+      return;
+    }
     if (req.method !== 'GET') return res.writeHead(405).end();
     if (url.pathname === '/') {
       const html = await readFile(new URL('./ollama-monitor.html', import.meta.url), 'utf8');
