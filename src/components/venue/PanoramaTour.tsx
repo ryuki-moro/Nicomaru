@@ -12,6 +12,10 @@
  * id は SEAT_MARKER_PREFIX で始める。ほかの機能のマーカーは消さない。
  * onViewer は作ったビューアを渡す（#417 の演出ピン。印の id は SEAT_MARKER_PREFIX で始めない）。
  * onPick は写真をタップした向きを、写真上の向き（写真の中心が 0）にして返す（高砂タップでの補正用）。
+ *
+ * 照明の切り替え（#419）は、今の地点の写真だけを viewer.setPanorama で差し替える。向き・ズームは
+ * 渡さないので今のまま、地点（virtual-tour のノード）も変わらないので、重ねた印も消えない。
+ * 地点に着いたら同じ地点のほかの照明の写真を先読みしておき、切り替えでちらつかせない。
  */
 import '@photo-sphere-viewer/core/index.css';
 import '@photo-sphere-viewer/map-plugin/index.css';
@@ -22,7 +26,13 @@ import type { Viewer as PsvViewer } from '@photo-sphere-viewer/core';
 import { useEffect, useRef, useState } from 'react';
 
 import type { HallPanorama, PanoramaTourData } from '@/lib/d1/panoramas';
-import { bearing, wrapAngle } from '@/lib/panorama';
+import {
+  PANORAMA_VARIANTS,
+  bearing,
+  pickVariant,
+  wrapAngle,
+  type PanoramaVariant,
+} from '@/lib/panorama';
 
 export const SEAT_MARKER_PREFIX = 'seat-';
 
@@ -39,6 +49,10 @@ function hallMapImage({ hall }: PanoramaTourData) {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect x="1" y="1" width="${w - 2}" height="${h - 2}" fill="#fdf8f6" stroke="#8a6f73" stroke-width="2"/><rect x="${hall.takasagoX * w - stageW / 2}" y="${hall.takasagoY * h - stageH / 2}" width="${stageW}" height="${stageH}" rx="2" fill="#7a4655"/></svg>`;
   return { url: svg, w, h };
 }
+
+const variantsOf = (p: HallPanorama) => p.photos.map((f) => f.variant);
+const photoUrl = (p: HallPanorama, variant: PanoramaVariant) =>
+  p.photos.find((f) => f.variant === variant)!.imageUrl;
 
 export function PanoramaTour({
   tour,
@@ -68,12 +82,26 @@ export function PanoramaTour({
     markersRef.current = markers;
     refreshMarkers.current();
   }, [markers]);
+  /** 今の地点と、見せている照明。地点に着くまでは null */
+  const [shown, setShown] = useState<{ id: string; variant: PanoramaVariant } | null>(null);
+  /** 照明を切り替える。ビューアを開いたら入る */
+  const switchTo = useRef<(variant: PanoramaVariant) => void>(() => {});
+  const tourVariants = PANORAMA_VARIANTS.filter((v) =>
+    tour.panoramas.some((p) => variantsOf(p).includes(v.id)),
+  );
+  const here = tour.panoramas.find((p) => p.id === shown?.id);
+  const available = new Set(here ? variantsOf(here) : []);
 
   useEffect(() => {
     let viewer: PsvViewer | null = null;
     let cancelled = false;
+    // 選んでいる照明。地点を移っても、その地点にあればこの照明で見せる
+    let wanted: PanoramaVariant = 'normal';
+    // 各地点のノードに入れてある写真の照明。今の地点で切り替えた照明はノードに入れないので、
+    // 今の地点では見えている照明と違うことがある（ほかへ移ったときに syncNodes で合わせる）
+    const nodeVariant = new Map<string, PanoramaVariant>();
     (async () => {
-      const [{ Viewer }, { VirtualTourPlugin }, { MapPlugin }, { MarkersPlugin }] =
+      const [{ Viewer: ViewerClass }, { VirtualTourPlugin }, { MapPlugin }, { MarkersPlugin }] =
         await Promise.all([
           import('@photo-sphere-viewer/core'),
           import('@photo-sphere-viewer/virtual-tour-plugin'),
@@ -84,22 +112,25 @@ export function PanoramaTour({
       const map = hallMapImage(tour);
       const names = new Map(tour.panoramas.map((p, i) => [p.id, `地点${i + 1}`]));
       const byId = new Map(tour.panoramas.map((p) => [p.id, p]));
-      const nodes = tour.panoramas.map((p) => ({
-        id: p.id,
-        panorama: p.imageUrl,
-        name: names.get(p.id),
-        caption: names.get(p.id),
-        // 写真上の向き = 会場図の向き + yaw_offset。PSV は「表示の向き = 写真上の向き − pan」なので pan に足す
-        sphereCorrection: { pan: p.yawOffset },
-        map: { x: p.x * map.w, y: p.y * map.h },
-        links: tour.links
-          .filter(([a, b]) => a === p.id || b === p.id)
-          .map(([a, b]) => {
-            const to = byId.get(a === p.id ? b : a)!;
-            return { nodeId: to.id, position: { yaw: bearing(p, to, tour.hall), pitch: 0 } };
-          }),
-      }));
-      const psv = new Viewer({
+      const nodes = tour.panoramas.map((p) => {
+        nodeVariant.set(p.id, pickVariant(variantsOf(p), wanted));
+        return {
+          id: p.id,
+          panorama: photoUrl(p, nodeVariant.get(p.id)!),
+          name: names.get(p.id),
+          caption: names.get(p.id),
+          // 写真上の向き = 会場図の向き + yaw_offset。PSV は「表示の向き = 写真上の向き − pan」なので pan に足す
+          sphereCorrection: { pan: p.yawOffset },
+          map: { x: p.x * map.w, y: p.y * map.h },
+          links: tour.links
+            .filter(([a, b]) => a === p.id || b === p.id)
+            .map(([a, b]) => {
+              const to = byId.get(a === p.id ? b : a)!;
+              return { nodeId: to.id, position: { yaw: bearing(p, to, tour.hall), pitch: 0 } };
+            }),
+        };
+      });
+      const psv = new ViewerClass({
         container: container.current,
         defaultYaw: 0,
         navbar: ['zoom', 'move', 'caption', 'fullscreen'],
@@ -162,6 +193,46 @@ export function PanoramaTour({
         if (panorama && !data.rightclick && !data.marker)
           onPickRef.current?.(panorama, wrapAngle(data.yaw + panorama.yawOffset));
       });
+      // ノードの写真を選んでいる照明に合わせる。今の地点のノードを変えると読み直しになるので、
+      // 今の地点はほかへ移ったときに合わせる
+      const syncNodes = () => {
+        const current = tourPlugin.getCurrentNode()?.id;
+        for (const p of tour.panoramas) {
+          const variant = pickVariant(variantsOf(p), wanted);
+          if (p.id === current || nodeVariant.get(p.id) === variant) continue;
+          nodeVariant.set(p.id, variant);
+          tourPlugin.updateNode({ id: p.id, panorama: photoUrl(p, variant) });
+        }
+      };
+      tourPlugin.addEventListener('node-changed', ({ node }) => {
+        const p = byId.get(node.id)!;
+        setShown({ id: p.id, variant: nodeVariant.get(p.id)! });
+        syncNodes();
+        for (const variant of variantsOf(p))
+          if (variant !== nodeVariant.get(p.id))
+            viewer?.textureLoader.preloadPanorama(photoUrl(p, variant)).catch(() => {});
+      });
+      switchTo.current = (variant) => {
+        const id = tourPlugin.getCurrentNode()?.id;
+        const p = id ? byId.get(id) : undefined;
+        // 地点の移動や前の切り替えの読み込み中は受けない（setPanorama がそちらを止めてしまう）
+        if (
+          !viewer ||
+          viewer.state.loadingPromise !== null ||
+          !p ||
+          !variantsOf(p).includes(variant)
+        )
+          return;
+        wanted = variant;
+        setShown({ id: p.id, variant });
+        syncNodes();
+        viewer
+          .setPanorama(photoUrl(p, variant), {
+            showLoader: false,
+            transition: { effect: 'fade', rotation: false, speed: 500 },
+          })
+          .catch(() => {});
+      };
       onViewer?.(psv);
     })().catch((error) => {
       console.error('[PanoramaTour] ビューアを開けませんでした', error);
@@ -170,6 +241,7 @@ export function PanoramaTour({
     return () => {
       cancelled = true;
       refreshMarkers.current = () => {};
+      switchTo.current = () => {};
       viewer?.destroy();
     };
   }, [tour, onViewer]);
@@ -181,11 +253,33 @@ export function PanoramaTour({
       </p>
     );
   return (
-    <div
-      ref={container}
-      role="application"
-      aria-label="会場の360度ビュー。ドラッグで見回し、矢印で地点を移動します"
-      className="venue-tour h-[70dvh] max-h-[640px] min-h-[320px] w-full overflow-hidden rounded-card bg-black"
-    />
+    <div className="space-y-2">
+      <div
+        ref={container}
+        role="application"
+        aria-label="会場の360度ビュー。ドラッグで見回し、矢印で地点を移動します"
+        className="venue-tour h-[70dvh] max-h-[640px] min-h-[320px] w-full overflow-hidden rounded-card bg-black"
+      />
+      {tourVariants.length > 1 && (
+        <div role="group" aria-label="照明" className="flex flex-wrap gap-2">
+          {tourVariants.map((v) => (
+            <button
+              key={v.id}
+              type="button"
+              className={`min-h-[44px] rounded-full border px-4 text-body disabled:opacity-40 ${
+                shown?.variant === v.id
+                  ? 'border-primary bg-primary font-bold text-white'
+                  : 'border-border-mid text-text-secondary'
+              }`}
+              aria-pressed={shown?.variant === v.id}
+              disabled={!available.has(v.id)}
+              onClick={() => switchTo.current(v.id)}
+            >
+              {v.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }

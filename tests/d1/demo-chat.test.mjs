@@ -126,10 +126,16 @@ test('デモの360度写真: 主役の案件の会場に #413 の地点とつな
   const coupleId = '61111111-0000-4000-8000-000000000002';
   const couple = actor('couple', coupleId);
   const tour = await loadCaseTour(db, couple, caseId('demo-02'));
-  // #413 の3DCGの会場（通常照明の6地点）。向きのずれは度からラジアンにして入れる
+  // #413 の3DCGの会場（6地点）。向きのずれは度からラジアンにして入れる
   assert.equal(tour.hall.name, 'ホール・ミナモ');
   assert.equal(tour.hall.takasagoY, 0.12);
   assert.equal(tour.panoramas.length, 6);
+  // 照明の切り替え（#419）: 6地点すべてに通常と披露宴照明がある
+  for (const p of tour.panoramas)
+    assert.deepEqual(
+      p.photos.map((f) => f.variant),
+      ['normal', 'reception'],
+    );
   assert.ok(tour.panoramas.some((p) => Math.abs(p.yawOffset - Math.PI) < 1e-9));
   assert.ok(tour.links.length >= 3, '全地点を行き来できる');
   const response = await panoramaImage(
@@ -138,6 +144,7 @@ test('デモの360度写真: 主役の案件の会場に #413 の地点とつな
     { id: coupleId, role: 'couple' },
     tour.hall.id,
     tour.panoramas[0].id,
+    'reception',
   );
   assert.equal(response.status, 200);
   // 会場の無い案件には出さない

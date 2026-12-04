@@ -1,5 +1,5 @@
 /**
- * 会場の360度写真（#414、hall_panoramas）の共通部分。サーバーとブラウザーの両方で使う。
+ * 会場の360度写真（#414、hall_panoramas・#419 hall_panorama_photos）の共通部分。サーバーとブラウザーの両方で使う。
  *
  * 座標は会場図と同じ割合（左上 0・右下 1、高砂が上）。実寸は会場（venue_halls）の幅・奥行き。
  * 向きは「会場図の上（高砂側）が 0、右回りが正」のラジアン。写真の中心がどちらを向いているかの
@@ -17,6 +17,24 @@ export const PANORAMA_VENUE_MAX_BYTES = 1024 * 1024 * 1024;
 export const PANORAMA_HEIGHT_DEFAULT = 1.5;
 export const PANORAMA_HEIGHT_MIN = 0.3;
 export const PANORAMA_HEIGHT_MAX = 10;
+
+/** 照明の種類（#419）。1つの地点に種類ごとの写真を1枚ずつ持てる。並びは切り替えのボタンの順 */
+export const PANORAMA_VARIANTS = [
+  { id: 'normal', label: '通常' },
+  { id: 'reception', label: '披露宴' },
+  { id: 'dark', label: '暗転' },
+] as const;
+export type PanoramaVariant = (typeof PANORAMA_VARIANTS)[number]['id'];
+export const PANORAMA_VARIANT_IDS = PANORAMA_VARIANTS.map((v) => v.id) as [
+  PanoramaVariant,
+  ...PanoramaVariant[],
+];
+export const variantLabel = (id: PanoramaVariant) =>
+  PANORAMA_VARIANTS.find((v) => v.id === id)!.label;
+
+/** 地点で見せる照明。選んでいる照明がその地点に無ければ、地点の最初の写真（通常があれば通常） */
+export const pickVariant = (available: readonly PanoramaVariant[], wanted: PanoramaVariant) =>
+  available.includes(wanted) ? wanted : available[0];
 
 export interface PanoramaPoint {
   id: string;

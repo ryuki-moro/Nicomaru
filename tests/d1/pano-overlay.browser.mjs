@@ -77,6 +77,16 @@ test(
       data: { x: 0.5, y: 0.57, heightM: 1.2, capturedAt: null, active: true },
     });
     assert.equal(patched.status(), 200);
+    // 照明の切り替え（#419）で卓が残ることを見るため、同じ地点に披露宴照明の写真を足す
+    assert.equal(
+      (
+        await plannerApi.put(`${base}/${panorama.id}/photos/reception`, {
+          data: await readFile('demo/venue-360/panoramas/center-reception.webp'),
+          headers: { 'content-type': 'image/webp' },
+        })
+      ).status(),
+      200,
+    );
     // 範囲外の向きと、他の式場の人の保存は断る
     assert.equal(
       (
@@ -233,6 +243,32 @@ test(
       const area = await page.getByRole('application').boundingBox();
       assert.ok(Math.abs(takasago.x + takasago.width / 2 - (area.x + area.width / 2)) < 10);
       await shot(page, 'staff-venue-seating');
+
+      // 照明を切り替えても、卓の印はそのまま同じ場所に残る（#419）
+      await page
+        .getByRole('group', { name: '照明' })
+        .getByRole('button', { name: '披露宴' })
+        .click();
+      await page.waitForFunction(() => {
+        const viewer = document.querySelector('.venue-tour').photoSphereViewer;
+        return (
+          viewer.config.panorama.includes('variant=reception') &&
+          viewer.state.loadingPromise === null
+        );
+      });
+      assert.equal(await markers.count(), 9, '卓8つと高砂');
+      // ボタンを押すと画面がスクロールするので、写真の枠からの位置で比べる
+      const takasagoAfter = await markers.filter({ hasText: '高砂' }).boundingBox();
+      const areaAfter = await page.getByRole('application').boundingBox();
+      const moved = [
+        takasagoAfter.x - areaAfter.x - (takasago.x - area.x),
+        takasagoAfter.y - areaAfter.y - (takasago.y - area.y),
+      ];
+      assert.ok(
+        moved.every((d) => Math.abs(d) < 1),
+        `高砂の印が動かない（ずれ ${moved}）`,
+      );
+      await shot(page, 'staff-venue-seating-reception');
 
       // 別の配置パターンに切り替えると、その卓名になり、ゲスト名は出さない
       await page.getByLabel('配置パターン').selectOption({ label: '別の配置' });
