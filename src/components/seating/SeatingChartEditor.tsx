@@ -8,6 +8,7 @@
  *   - 保存・提出のあとは router.refresh() でサーバーの値を読み直す
  *   - 二人が同時に編集したときは、保存時の版（version）の食い違いで 409 になる
  */
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
 
@@ -50,6 +51,8 @@ interface Props {
   chart: SeatingChart;
   /** 案件の会場の実寸（#412）。未設定なら null */
   hallSize: HallSize | null;
+  /** 会場の360度写真があるとき true（#415。「360度で見る」を出す） */
+  hasTour?: boolean;
 }
 
 const CONFLICT_MESSAGE = 'もう一人が先に席次を保存しました。最新の内容を読み込んでください';
@@ -120,6 +123,7 @@ export function SeatingChartEditor({
   tagLabels,
   chart,
   hallSize,
+  hasTour = false,
 }: Props) {
   const router = useRouter();
   const serverSig = JSON.stringify([chart, layouts]);
@@ -519,6 +523,14 @@ export function SeatingChartEditor({
                 )}
                 onDropGuest={readOnly ? undefined : (key, guestId) => placeInto(guestId, key)}
               />
+              {hasTour && (
+                <Link
+                  href={`/mypage/venue?layout=${layout.id}`}
+                  className="btn-secondary w-auto self-start px-5 text-center"
+                >
+                  360度で見る{dirty ? '（保存した席次）' : ''}
+                </Link>
+              )}
               {!readOnly && (
                 <p className="text-label text-text-muted">
                   スマホでは、下の一覧で人を押して選んでから、卓を押すと入ります。PCでは人を卓へドラッグしても入ります。

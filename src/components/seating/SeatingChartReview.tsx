@@ -4,6 +4,7 @@
  * 席次の確認（#182）。プランナーが提出された席次を見て、承認して確定するか、
  * コメント付きで修正をお願いする。結果はアプリ内通知で新郎新婦へ届く。
  */
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
@@ -24,6 +25,8 @@ interface Props {
   editable: boolean;
   /** 案件の会場の実寸（#412）。未設定なら null */
   hallSize: HallSize | null;
+  /** 会場の360度写真を見る画面（#415）。写真が無ければ null */
+  venueHref?: string | null;
 }
 
 const STATUS_BADGE: Record<SeatingChart['status'], { label: string; cls: string }> = {
@@ -33,7 +36,15 @@ const STATUS_BADGE: Record<SeatingChart['status'], { label: string; cls: string 
   returned: { label: '修正のお願い済み', cls: 'badge-danger' },
 };
 
-export function SeatingChartReview({ caseId, chart, layout, info, editable, hallSize }: Props) {
+export function SeatingChartReview({
+  caseId,
+  chart,
+  layout,
+  info,
+  editable,
+  hallSize,
+  venueHref = null,
+}: Props) {
   const router = useRouter();
   const [feedback, setFeedback] = useState('');
   const [pending, setPending] = useState(false);
@@ -107,6 +118,11 @@ export function SeatingChartReview({ caseId, chart, layout, info, editable, hall
               </>
             )}
           />
+          {venueHref && (
+            <Link href={venueHref} className="btn-secondary w-auto self-start px-5 text-center">
+              360度で見る
+            </Link>
+          )}
           <ul className="flex flex-col gap-1">
             {layout.tables.map((t) => (
               <li key={t.id} className="text-label">

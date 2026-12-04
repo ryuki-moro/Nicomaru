@@ -427,6 +427,31 @@ export async function updateHallPanorama(
   return loadPanorama(db, id);
 }
 
+/** 写真の向きのずれ（yaw_offset）を保存する（#415）。値は yawOffsetFromTap で求めたもの */
+export async function setHallPanoramaYaw(
+  db: D1Database,
+  actor: Actor,
+  venueId: string,
+  hallId: string,
+  id: string,
+  yawOffset: number,
+): Promise<HallPanorama> {
+  const row = await db
+    .prepare(
+      `UPDATE hall_panoramas AS p SET yaw_offset=?,updated_at=CURRENT_TIMESTAMP
+       WHERE p.id=? AND p.hall_id=(SELECT h.id FROM venue_halls h WHERE h.id=? AND h.venue_id=?) AND ${canManage}
+       RETURNING id`,
+    )
+    .bind(yawOffset, id, hallId, venueId, actor.id, venueId)
+    .first();
+  if (!row) {
+    await manageableHall(db, actor, venueId, hallId);
+    throw notFound('写真が見つかりません');
+  }
+  await audit(db, actor.id, 'hall_panorama.yaw', 'hall_panoramas', id, { hallId, yawOffset });
+  return loadPanorama(db, id);
+}
+
 /** 地点を消す。D1 の行（写真・つながり）を先に消し、R2 は後から消す（失敗しても見えなくなる） */
 export async function deleteHallPanorama(
   db: D1Database,
@@ -561,4 +586,55 @@ export async function loadCaseTour(
   const panoramas = toPanoramas(results, photos);
   if (panoramas.length === 0) return null;
   return { hall: toHall(hallRow), panoramas, links };
+}
+
+/** 写真に重ねる卓（#415）。ゲスト名は席次で選ばれた配置パターンの卓にだけ入る */
+export interface SeatingOverlayTable {
+  id: string;
+  name: string;
+  x: number;
+  y: number;
+  guests: string[];
+}
+
+export interface SeatingOverlay {
+  id: string;
+  name: string;
+  tables: SeatingOverlayTable[];
+}
+
+/**
+ * 案件の配置パターンを、写真に重ねる形にする（#415）。席次の画面と同じ関数で読むので、
+ * 見える範囲も同じ（新郎新婦は送られた配置パターンだけ、ゲストは確認済みの出席者だけ）。
+ */
+export async function loadSeatingOverlays(
+  db: D1Database,
+  user: Actor,
+  caseId: string,
+): Promise<{ overlays: SeatingOverlay[]; chartLayoutId: string | null }> {
+  const [{ loadSeatingChart, loadSeatingLayouts }, { loadGuestBook }, { seatGuestsFromBook }] =
+    await Promise.all([import('./seating'), import('./guests'), import('@/lib/seating/guests')]);
+  const [layouts, chart, book] = await Promise.all([
+    loadSeatingLayouts(db, user, caseId),
+    loadSeatingChart(db, user, caseId),
+    loadGuestBook(db, user, caseId),
+  ]);
+  const { info } = seatGuestsFromBook(book);
+  return {
+    chartLayoutId: chart.layoutId,
+    overlays: layouts.map((layout) => ({
+      id: layout.id,
+      name: layout.name,
+      tables: layout.tables.map((t) => ({
+        id: t.id,
+        name: t.name,
+        x: t.x,
+        y: t.y,
+        guests:
+          layout.id === chart.layoutId
+            ? (chart.seating[t.id] ?? []).flatMap((id) => (info[id] ? [info[id].name] : []))
+            : [],
+      })),
+    })),
+  };
 }

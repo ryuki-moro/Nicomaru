@@ -8,18 +8,32 @@
  * 各地点は sphereCorrection で写真の向きのずれ（yaw_offset）を打ち消し、どの地点でも
  * 「向き 0 = 会場図の上（高砂側）」に揃える。地点間の矢印の向きは会場図の座標から計算する。
  *
+ * 重ねて出すもの（#415 の卓など）は markers で地点ごとに渡す。位置は表示の向き（会場図の向き）で、
+ * id は SEAT_MARKER_PREFIX で始める。ほかの機能のマーカーは消さない。
+ * onPick は写真をタップした向きを、写真上の向き（写真の中心が 0）にして返す（高砂タップでの補正用）。
+ *
  * 照明の切り替え（#419）は、今の地点の写真だけを viewer.setPanorama で差し替える。向き・ズームは
  * 渡さないので今のまま、地点（virtual-tour のノード）も変わらないので、重ねた印も消えない。
  * 地点に着いたら同じ地点のほかの照明の写真を先読みしておき、切り替えでちらつかせない。
  */
 import '@photo-sphere-viewer/core/index.css';
 import '@photo-sphere-viewer/map-plugin/index.css';
+import '@photo-sphere-viewer/markers-plugin/index.css';
 import '@photo-sphere-viewer/virtual-tour-plugin/index.css';
 import type { Viewer } from '@photo-sphere-viewer/core';
+import type { MarkerConfig, MarkersPlugin as Markers } from '@photo-sphere-viewer/markers-plugin';
 import { useEffect, useRef, useState } from 'react';
 
 import type { HallPanorama, PanoramaTourData } from '@/lib/d1/panoramas';
-import { PANORAMA_VARIANTS, bearing, pickVariant, type PanoramaVariant } from '@/lib/panorama';
+import {
+  PANORAMA_VARIANTS,
+  bearing,
+  pickVariant,
+  wrapAngle,
+  type PanoramaVariant,
+} from '@/lib/panorama';
+
+export const SEAT_MARKER_PREFIX = 'seat-';
 
 /** ミニ会場図の枠の大きさ（px）。会場全体を収め、拡大・縮小の帯は globals.css で消す */
 const MAP_SIZE = 128;
@@ -39,9 +53,28 @@ const variantsOf = (p: HallPanorama) => p.photos.map((f) => f.variant);
 const photoUrl = (p: HallPanorama, variant: PanoramaVariant) =>
   p.photos.find((f) => f.variant === variant)!.imageUrl;
 
-export function PanoramaTour({ tour }: { tour: PanoramaTourData }) {
+export function PanoramaTour({
+  tour,
+  markers,
+  onPick,
+}: {
+  tour: PanoramaTourData;
+  markers?: (panorama: HallPanorama) => MarkerConfig[];
+  onPick?: (panorama: HallPanorama, photoYaw: number) => void;
+}) {
   const container = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState(false);
+  // ビューアを作り直さずに差し替えられるよう、最新の関数を ref に置く
+  const markersRef = useRef(markers);
+  const onPickRef = useRef(onPick);
+  const refreshMarkers = useRef<() => void>(() => {});
+  useEffect(() => {
+    onPickRef.current = onPick;
+  }, [onPick]);
+  useEffect(() => {
+    markersRef.current = markers;
+    refreshMarkers.current();
+  }, [markers]);
   /** 今の地点と、見せている照明。地点に着くまでは null */
   const [shown, setShown] = useState<{ id: string; variant: PanoramaVariant } | null>(null);
   /** 照明を切り替える。ビューアを開いたら入る */
@@ -61,11 +94,13 @@ export function PanoramaTour({ tour }: { tour: PanoramaTourData }) {
     // 今の地点では見えている照明と違うことがある（ほかへ移ったときに syncNodes で合わせる）
     const nodeVariant = new Map<string, PanoramaVariant>();
     (async () => {
-      const [{ Viewer: ViewerClass }, { VirtualTourPlugin }, { MapPlugin }] = await Promise.all([
-        import('@photo-sphere-viewer/core'),
-        import('@photo-sphere-viewer/virtual-tour-plugin'),
-        import('@photo-sphere-viewer/map-plugin'),
-      ]);
+      const [{ Viewer: ViewerClass }, { VirtualTourPlugin }, { MapPlugin }, { MarkersPlugin }] =
+        await Promise.all([
+          import('@photo-sphere-viewer/core'),
+          import('@photo-sphere-viewer/virtual-tour-plugin'),
+          import('@photo-sphere-viewer/map-plugin'),
+          import('@photo-sphere-viewer/markers-plugin'),
+        ]);
       if (cancelled || !container.current) return;
       const map = hallMapImage(tour);
       const names = new Map(tour.panoramas.map((p, i) => [p.id, `地点${i + 1}`]));
@@ -88,7 +123,7 @@ export function PanoramaTour({ tour }: { tour: PanoramaTourData }) {
             }),
         };
       });
-      viewer = new ViewerClass({
+      const psv = new ViewerClass({
         container: container.current,
         defaultYaw: 0,
         navbar: ['zoom', 'move', 'caption', 'fullscreen'],
@@ -104,6 +139,7 @@ export function PanoramaTour({ tour }: { tour: PanoramaTourData }) {
           loadError: '写真を読み込めませんでした',
         },
         plugins: [
+          MarkersPlugin,
           MapPlugin.withConfig({
             static: true,
             // 会場全体を出したまま、現在地の印だけを動かす（virtual-tour の recenter: false と組）
@@ -125,20 +161,43 @@ export function PanoramaTour({ tour }: { tour: PanoramaTourData }) {
           }),
         ],
       });
-      const virtualTour =
-        viewer.getPlugin<InstanceType<typeof VirtualTourPlugin>>(VirtualTourPlugin);
+      viewer = psv;
+      const tourPlugin = psv.getPlugin<InstanceType<typeof VirtualTourPlugin>>(VirtualTourPlugin);
+      const markerPlugin = psv.getPlugin<Markers>(MarkersPlugin);
+      const current = () => byId.get(tourPlugin.getCurrentNode()?.id ?? '');
+      refreshMarkers.current = () => {
+        const panorama = current();
+        if (!panorama) return;
+        markerPlugin.removeMarkers(
+          markerPlugin
+            .getMarkers()
+            .map((m) => m.id)
+            .filter((id) => id.startsWith(SEAT_MARKER_PREFIX)),
+          false,
+        );
+        for (const marker of markersRef.current?.(panorama) ?? [])
+          markerPlugin.addMarker(marker, false);
+        markerPlugin.renderMarkers();
+      };
+      tourPlugin.addEventListener('node-changed', () => refreshMarkers.current());
+      // 写真上の向き = 表示の向き + yaw_offset（sphereCorrection の pan）
+      psv.addEventListener('click', ({ data }) => {
+        const panorama = current();
+        if (panorama && !data.rightclick && !data.marker)
+          onPickRef.current?.(panorama, wrapAngle(data.yaw + panorama.yawOffset));
+      });
       // ノードの写真を選んでいる照明に合わせる。今の地点のノードを変えると読み直しになるので、
       // 今の地点はほかへ移ったときに合わせる
       const syncNodes = () => {
-        const current = virtualTour.getCurrentNode()?.id;
+        const current = tourPlugin.getCurrentNode()?.id;
         for (const p of tour.panoramas) {
           const variant = pickVariant(variantsOf(p), wanted);
           if (p.id === current || nodeVariant.get(p.id) === variant) continue;
           nodeVariant.set(p.id, variant);
-          virtualTour.updateNode({ id: p.id, panorama: photoUrl(p, variant) });
+          tourPlugin.updateNode({ id: p.id, panorama: photoUrl(p, variant) });
         }
       };
-      virtualTour.addEventListener('node-changed', ({ node }) => {
+      tourPlugin.addEventListener('node-changed', ({ node }) => {
         const p = byId.get(node.id)!;
         setShown({ id: p.id, variant: nodeVariant.get(p.id)! });
         syncNodes();
@@ -147,7 +206,7 @@ export function PanoramaTour({ tour }: { tour: PanoramaTourData }) {
             viewer?.textureLoader.preloadPanorama(photoUrl(p, variant)).catch(() => {});
       });
       switchTo.current = (variant) => {
-        const id = virtualTour.getCurrentNode()?.id;
+        const id = tourPlugin.getCurrentNode()?.id;
         const p = id ? byId.get(id) : undefined;
         // 地点の移動や前の切り替えの読み込み中は受けない（setPanorama がそちらを止めてしまう）
         if (
@@ -173,6 +232,7 @@ export function PanoramaTour({ tour }: { tour: PanoramaTourData }) {
     });
     return () => {
       cancelled = true;
+      refreshMarkers.current = () => {};
       switchTo.current = () => {};
       viewer?.destroy();
     };

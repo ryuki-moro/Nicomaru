@@ -7,13 +7,14 @@
  *   - 地点は会場図（HallMap）の上で動かし、「地点を保存」で位置・高さなどを保存する
  *   - つながりは「近い地点同士をつなぐ」で作り、地点ごとに手で足し引きして「つながりを保存」で保存する
  *   - 地点には照明（通常・披露宴・暗転）ごとに写真を1枚ずつ登録・差し替えできる（#419）
+ *   - 向きは「向きを合わせる」で写真を開き、写真の中の高砂をタップして保存する（#415）
  */
 import { useRouter } from 'next/navigation';
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 
 import { HallMap } from '@/components/seating/HallMap';
 import { ErrorSummary, FieldError } from '@/components/ui/ErrorSummary';
-import { PanoramaTour } from '@/components/venue/PanoramaTour';
+import { PanoramaTour, SEAT_MARKER_PREFIX } from '@/components/venue/PanoramaTour';
 import { ApiCallError, api, handleApiError, type ApiErrorBody } from '@/lib/api/client';
 import type { HallPanorama, PanoramaHall } from '@/lib/d1/panoramas';
 import {
@@ -26,6 +27,8 @@ import {
   autoLinks,
   linkKey,
   variantLabel,
+  pointDirection,
+  yawOffsetFromTap,
   type PanoramaLink,
   type PanoramaVariant,
 } from '@/lib/panorama';
@@ -316,6 +319,19 @@ export function PanoramaManager({ venueId, hall, panoramas, links: savedLinks, u
                   return `${names.get(current.id)}の${variantLabel(variant)}の写真を削除しました。`;
                 })
               }
+              calibration={
+                <YawCalibration
+                  hall={hall}
+                  point={current}
+                  busy={busy}
+                  onSave={(yawOffset) =>
+                    run('yaw', async () => {
+                      await api.put(`${base}/panoramas/${current.id}/yaw-offset`, { yawOffset });
+                      return `${names.get(current.id)}の向きを保存しました。高砂の印が写真の高砂に重なっているか確かめてください。`;
+                    })
+                  }
+                />
+              }
               onSave={(values) =>
                 run('save', async () => {
                   await api.patch(`${base}/panoramas/${current.id}`, {
@@ -372,6 +388,7 @@ function PointForm({
   onDeletePhoto,
   onSave,
   onDelete,
+  calibration,
 }: {
   point: HallPanorama;
   name: string;
@@ -384,6 +401,7 @@ function PointForm({
   onDeletePhoto: (variant: PanoramaVariant) => void;
   onSave: (values: { heightM: number; capturedAt: string | null; active: boolean }) => void;
   onDelete: () => void;
+  calibration: React.ReactNode;
 }) {
   const prefix = `pano-${point.id}`;
   const [height, setHeight] = useState(String(point.heightM));
@@ -503,6 +521,7 @@ function PointForm({
           />
         </div>
       </div>
+      {calibration}
       <label className="flex items-center gap-2 text-body">
         <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
         新郎新婦に見せる
@@ -536,5 +555,71 @@ function PointForm({
         </button>
       </div>
     </form>
+  );
+}
+
+/**
+ * 向きの補正（#415）。この地点の写真だけを開き、写真の中の高砂をタップすると、そのタップの向きと
+ * 会場図の上の高砂の向きの差を yaw_offset として保存する。保存後は高砂の印が写真の高砂に重なる。
+ */
+function YawCalibration({
+  hall,
+  point,
+  busy,
+  onSave,
+}: {
+  hall: PanoramaHall;
+  point: HallPanorama;
+  busy: boolean;
+  onSave: (yawOffset: number) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const tour = useMemo(() => ({ hall, panoramas: [point], links: [] }), [hall, point]);
+  const markers = useCallback(
+    (p: HallPanorama) => {
+      const { yaw, pitch } = pointDirection(p, { x: hall.takasagoX, y: hall.takasagoY }, hall);
+      const el = document.createElement('div');
+      el.className = 'seat-marker seat-marker--takasago';
+      el.append(Object.assign(document.createElement('strong'), { textContent: '高砂' }));
+      return [
+        {
+          id: `${SEAT_MARKER_PREFIX}takasago`,
+          element: el,
+          position: { yaw, pitch },
+          anchor: 'bottom center',
+        },
+      ];
+    },
+    [hall],
+  );
+  const onPick = useCallback(
+    (p: HallPanorama, photoYaw: number) => {
+      if (busy) return;
+      const offset = yawOffsetFromTap(p, hall, photoYaw);
+      if (offset !== null) onSave(offset);
+    },
+    [busy, hall, onSave],
+  );
+  const onTakasago = point.x === hall.takasagoX && point.y === hall.takasagoY;
+
+  if (!open)
+    return (
+      <button
+        type="button"
+        className="btn-secondary w-auto self-start px-5"
+        disabled={busy || onTakasago}
+        onClick={() => setOpen(true)}
+      >
+        向きを合わせる
+      </button>
+    );
+  return (
+    <div className="space-y-2">
+      <p className="text-body">写真の中の高砂の中心をタップしてください。</p>
+      <PanoramaTour tour={tour} markers={markers} onPick={onPick} />
+      <button type="button" className="btn-secondary w-auto px-5" onClick={() => setOpen(false)}>
+        閉じる
+      </button>
+    </div>
   );
 }

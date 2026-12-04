@@ -1,4 +1,4 @@
-// 会場の360度写真と地点間のつながり（#414）。
+// 会場の360度写真と地点間のつながり（#414）、向きの補正と席次の重ね表示（#415）。
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
@@ -6,6 +6,12 @@ import { readdir, readFile } from 'node:fs/promises';
 import { getPlatformProxy } from 'wrangler';
 import { ids, seedAppFixtures } from '../../scripts/d1-fixtures.mjs';
 import { encryptPii } from '../../src/lib/crypto.ts';
+import {
+  reissueGuestForm,
+  reviewGuest,
+  submitGuestResponse,
+  loadGuestBook,
+} from '../../src/lib/d1/guests.ts';
 import { createVenueHall } from '../../src/lib/d1/halls.ts';
 import {
   createHallPanorama,
@@ -13,13 +19,21 @@ import {
   deleteHallPanoramaPhoto,
   listHallPanoramas,
   loadCaseTour,
+  loadSeatingOverlays,
   panoramaImage,
   putHallPanoramaPhoto,
   saveHallPanoramaLinks,
+  setHallPanoramaYaw,
   updateHallPanorama,
 } from '../../src/lib/d1/panoramas.ts';
+import {
+  saveSeatingChart,
+  saveSeatingLayout,
+  setSeatingLayoutOffered,
+} from '../../src/lib/d1/seating.ts';
+import { hashInvitationToken } from '../../src/lib/services/invitations.ts';
 import { PANORAMA_VENUE_MAX_BYTES } from '../../src/lib/panorama.ts';
-import { venueHallSchema } from '../../src/lib/validation.ts';
+import { hallPanoramaYawSchema, venueHallSchema } from '../../src/lib/validation.ts';
 
 let platform, db, files, hallId;
 const legacyHall = 'aaaaaaaa-0000-4000-8000-000000000001';
@@ -428,4 +442,99 @@ test('地点を消すと R2 の全照明の写真とつながりも消える', a
   const list = await listHallPanoramas(db, plannerA, ids.venueA, hallId);
   assert.ok(list.links.every((l) => !l.includes(a.id)));
   await code(deleteHallPanorama(db, files, adminA, ids.venueA, hallId, a.id), 'NOT_FOUND');
+});
+
+test('向きのずれは式場のスタッフだけが保存でき、範囲外の値は断る（#415）', async () => {
+  const [a] = (await listHallPanoramas(db, plannerA, ids.venueA, hallId)).panoramas;
+  const saved = await setHallPanoramaYaw(db, plannerA, ids.venueA, hallId, a.id, -0.5);
+  assert.equal(saved.yawOffset, -0.5);
+  assert.equal((await loadCaseTour(db, coupleA, ids.caseA)).panoramas[0].yawOffset, -0.5);
+  await code(setHallPanoramaYaw(db, plannerB, ids.venueA, hallId, a.id, 0), 'FORBIDDEN');
+  await code(setHallPanoramaYaw(db, coupleA, ids.venueA, hallId, a.id, 0), 'FORBIDDEN');
+  await code(setHallPanoramaYaw(db, plannerA, ids.venueA, hallId, 'none', 0), 'NOT_FOUND');
+  // 位置などを変えても向きは残る
+  await updateHallPanorama(db, plannerA, ids.venueA, hallId, a.id, point());
+  assert.equal(
+    (await listHallPanoramas(db, plannerA, ids.venueA, hallId)).panoramas[0].yawOffset,
+    -0.5,
+  );
+  assert.equal(hallPanoramaYawSchema.safeParse({ yawOffset: 4 }).success, false);
+  assert.equal(hallPanoramaYawSchema.safeParse({ yawOffset: Math.PI }).success, true);
+});
+
+test('写真に重ねる卓は席次と同じ範囲で読み、ゲスト名は席次の配置パターンにだけ入る（#415）', async () => {
+  const token = await reissueGuestForm(db, coupleA, ids.caseA);
+  const guest = (fullName) => ({
+    fullName,
+    kana: 'ふりがな',
+    ageCategory: 'adult',
+    gender: 'female',
+    allergyNote: '',
+    assistanceNeeds: [],
+    assistanceNote: '',
+  });
+  await submitGuestResponse(db, hashInvitationToken(token), {
+    attending: true,
+    guestSide: 'bride',
+    relationship: 'friend',
+    guests: [guest('確認済みの友人'), guest('未確認の友人')],
+  });
+  const people = (await loadGuestBook(db, coupleA, ids.caseA)).responses.flatMap((r) => r.people);
+  const checked = people.find((p) => p.fullName === '確認済みの友人');
+  const unchecked = people.find((p) => p.fullName === '未確認の友人');
+  await reviewGuest(db, coupleA, ids.caseA, checked.id, { checked: true });
+
+  const table = (name, x) => ({ name, capacity: 8, shape: 'round', x, y: 0.5, allowedTags: [] });
+  const offered = await saveSeatingLayout(db, plannerA, ids.caseA, null, {
+    name: '送った配置',
+    hallShape: 'tall',
+    tables: [table('1卓', 0.3), table('2卓', 0.7)],
+  });
+  const hidden = await saveSeatingLayout(db, plannerA, ids.caseA, null, {
+    name: '送っていない配置',
+    hallShape: 'tall',
+    tables: [table('A卓', 0.5)],
+  });
+  await setSeatingLayoutOffered(db, plannerA, offered, true);
+  const before = await loadSeatingOverlays(db, plannerA, ids.caseA);
+  assert.equal(before.chartLayoutId, null);
+  assert.ok(before.overlays.every((o) => o.tables.every((t) => t.guests.length === 0)));
+
+  const [first] = before.overlays.find((o) => o.id === offered).tables;
+  await saveSeatingChart(db, coupleA, ids.caseA, {
+    layoutId: offered,
+    version: 0,
+    assignments: [{ guestId: checked.id, tableId: first.id }],
+  });
+  // 確認済みでなくなった人の名前は出さない
+  await db
+    .prepare(
+      'INSERT INTO seating_assignments(guest_id,case_id,table_id,seat_order,created_at) VALUES (?,?,?,?,?)',
+    )
+    .bind(unchecked.id, ids.caseA, first.id, 1, new Date().toISOString())
+    .run();
+
+  const staff = await loadSeatingOverlays(db, plannerA, ids.caseA);
+  assert.equal(staff.chartLayoutId, offered);
+  assert.deepEqual(
+    staff.overlays.map((o) => o.id),
+    [offered, hidden],
+  );
+  const chartLayout = staff.overlays.find((o) => o.id === offered);
+  assert.deepEqual(chartLayout.tables[0], {
+    id: first.id,
+    name: '1卓',
+    x: 0.3,
+    y: 0.5,
+    guests: ['確認済みの友人'],
+  });
+  assert.deepEqual(chartLayout.tables[1].guests, []);
+
+  // 新郎新婦には送られた配置パターンだけ。ほかの案件・式場の人は読めない
+  const couple = await loadSeatingOverlays(db, coupleA, ids.caseA);
+  assert.deepEqual(
+    couple.overlays.map((o) => o.id),
+    [offered],
+  );
+  await code(loadSeatingOverlays(db, plannerB, ids.caseA), 'NOT_FOUND');
 });

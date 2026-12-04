@@ -112,13 +112,15 @@ async function loadD1Seating(
     const { localDB } = await import('@/lib/d1/runtime');
     const { loadSeatingChart, loadSeatingLayouts } = await import('@/lib/d1/seating');
     const { loadCaseHallSize } = await import('@/lib/d1/halls');
+    const { loadCaseTour } = await import('@/lib/d1/panoramas');
     const db = await localDB();
-    const [layouts, chart, hallSize] = await Promise.all([
+    const [layouts, chart, hallSize, tour] = await Promise.all([
       loadSeatingLayouts(db, user, caseId),
       loadSeatingChart(db, user, caseId),
       loadCaseHallSize(db, user, caseId),
+      loadCaseTour(db, user, caseId),
     ]);
-    return { layouts, chart, hallSize };
+    return { layouts, chart, hallSize, hasTour: tour !== null };
   } catch (error) {
     console.error('[case] D1の席次を読み込めませんでした', error);
     return null;
@@ -537,6 +539,7 @@ export default async function CaseDetailPage({
             info={seatingInfo}
             editable={!archived}
             hallSize={seating.hallSize}
+            venueHref={seating.hasTour ? `/cases/${row.id}/venue` : null}
           />
         </section>
       )}
