@@ -1,7 +1,8 @@
 /**
  * 会場を360度で見る（スタッフ、#415）。案件の会場の360度写真に、配置パターンの卓名と
  * 席次のゲスト名を重ねる。配置パターンは選び直せる（?layout= で初めに出すものを指定）。
- * 席次の確認（SeatingChartReview）の「360度で見る」から開く。
+ * 席次の確認（SeatingChartReview）の「360度で見る」から開く。?table= があれば、その卓に近い地点から
+ * 高砂を向いて開く（#416「この席からの眺め」）。
  */
 import Link from 'next/link';
 
@@ -20,10 +21,10 @@ export default async function CaseVenuePage({
   searchParams,
 }: {
   params: Promise<{ caseId: string }>;
-  searchParams: Promise<{ layout?: string | string[] }>;
+  searchParams: Promise<{ layout?: string | string[]; table?: string | string[] }>;
 }) {
   const { caseId } = await params;
-  const { layout } = await searchParams;
+  const { layout, table } = await searchParams;
   const user = await requireStaff();
   const db = await localDB();
   const weddingCase = await caseRow(db, user, caseId);
@@ -50,6 +51,7 @@ export default async function CaseVenuePage({
           overlays={seating.overlays}
           chartLayoutId={seating.chartLayoutId}
           initialLayoutId={typeof layout === 'string' ? layout : seating.chartLayoutId}
+          initialTableId={typeof table === 'string' ? table : null}
         />
       ) : (
         <EmptyState message="この案件の会場には、見られる360度写真がまだありません。" />

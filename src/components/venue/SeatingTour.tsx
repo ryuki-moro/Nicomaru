@@ -4,13 +4,14 @@
  * 会場の360度写真に、配置パターンの卓名と席に着くゲスト名を重ねる（#415）。
  * 位置は会場図の座標から計算する（src/lib/panorama.ts の pointDirection）。
  * ビューアは写真の向きのずれを打ち消して「表示の向き = 会場図の向き」にしているので、yawOffset は渡さない。
+ * initialTableId があれば、その卓にいちばん近い地点から高砂を向いて開く（#416、seatViewStart）。
  */
 import type { MarkerConfig } from '@photo-sphere-viewer/markers-plugin';
 import { useCallback, useState } from 'react';
 
 import { PanoramaTour, SEAT_MARKER_PREFIX } from '@/components/venue/PanoramaTour';
 import type { HallPanorama, PanoramaTourData, SeatingOverlay } from '@/lib/d1/panoramas';
-import { pointDirection } from '@/lib/panorama';
+import { pointDirection, seatViewStart } from '@/lib/panorama';
 
 /** 名札の要素。ゲスト名は利用者の入力なので textContent で入れる */
 function label(title: string, lines: string[], extraClass = '') {
@@ -30,18 +31,33 @@ export function SeatingTour({
   overlays,
   chartLayoutId,
   initialLayoutId,
+  initialTableId = null,
 }: {
   tour: PanoramaTourData;
   overlays: SeatingOverlay[];
   /** 席次で選ばれている配置パターン */
   chartLayoutId: string | null;
   initialLayoutId: string | null;
+  /** 「この席からの眺め」（#416）。初めの配置パターンのこの卓に近い地点から、高砂を向いて開く */
+  initialTableId?: string | null;
 }) {
   const [layoutId, setLayoutId] = useState(
     overlays.some((o) => o.id === initialLayoutId) ? initialLayoutId : (overlays[0]?.id ?? null),
   );
   const overlay = overlays.find((o) => o.id === layoutId) ?? null;
   const { hall } = tour;
+  // 開いたときの卓だけを見る（配置パターンを選び直しても、開いた地点の説明は変えない）
+  const [seatView] = useState(() => {
+    const table = overlay?.tables.find((t) => t.id === initialTableId);
+    const start = table ? seatViewStart(table, tour.panoramas, hall) : null;
+    return table && start
+      ? {
+          table,
+          ...start,
+          pointName: `地点${tour.panoramas.indexOf(start.panorama) + 1}`,
+        }
+      : null;
+  });
 
   const markers = useCallback(
     (panorama: HallPanorama): MarkerConfig[] => {
@@ -89,7 +105,22 @@ export function SeatingTour({
           </select>
         </div>
       )}
-      <PanoramaTour tour={tour} markers={markers} />
+      {seatView && (
+        <p role="status" className="flex flex-wrap items-center gap-2 text-label">
+          <strong>「{seatView.table.name}」からの眺め</strong>
+          <span className="text-text-secondary">
+            {seatView.pointName}（卓から約{seatView.distanceM.toFixed(1)}m）で高砂を向いています
+          </span>
+          {seatView.approximate && (
+            <span className="badge badge-warning">目安（近くで撮った写真がありません）</span>
+          )}
+        </p>
+      )}
+      <PanoramaTour
+        tour={tour}
+        markers={markers}
+        start={seatView && { panoramaId: seatView.panorama.id, yaw: seatView.yaw }}
+      />
     </div>
   );
 }

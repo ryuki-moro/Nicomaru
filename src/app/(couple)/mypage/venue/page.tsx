@@ -1,6 +1,7 @@
 /**
  * 会場を見る（couple 向け、#414）。案件の会場の360度写真を、地点を移りながら見る。
  * 送られた配置パターンの卓名と、席次のゲスト名も重ねる（#415。?layout= で初めに出すものを指定）。
+ * ?table= があれば、その卓に近い地点から高砂を向いて開く（#416「この席からの眺め」）。
  * 会場が未設定か、見られる写真が無ければマイページへ戻す（マイページにも入口を出さない）。
  */
 import { SeatingTour } from '@/components/venue/SeatingTour';
@@ -13,10 +14,10 @@ export const dynamic = 'force-dynamic';
 export default async function CoupleVenuePage({
   searchParams,
 }: {
-  searchParams: Promise<{ layout?: string | string[] }>;
+  searchParams: Promise<{ layout?: string | string[]; table?: string | string[] }>;
 }) {
   const user = await requirePageUser('couple');
-  const { layout } = await searchParams;
+  const { layout, table } = await searchParams;
   type Panoramas = typeof import('@/lib/d1/panoramas');
   let tour: Awaited<ReturnType<Panoramas['loadCaseTour']>> = null;
   let seating: Awaited<ReturnType<Panoramas['loadSeatingOverlays']>> = {
@@ -49,6 +50,7 @@ export default async function CoupleVenuePage({
         overlays={seating.overlays}
         chartLayoutId={seating.chartLayoutId}
         initialLayoutId={typeof layout === 'string' ? layout : seating.chartLayoutId}
+        initialTableId={typeof table === 'string' ? table : null}
       />
       <Link href="/mypage" className="btn-secondary block text-center">
         マイページへ戻る
