@@ -199,6 +199,9 @@ export default async function MyPage() {
             <Link href="/mypage/notifications" prefetch={false} className="btn-ghost">
               お知らせを見る
             </Link>
+            <Link href="/mypage/faq" prefetch={false} className="btn-ghost">
+              よくある質問
+            </Link>
           </nav>
         </div>
       }
