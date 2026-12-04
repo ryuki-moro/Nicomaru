@@ -120,12 +120,16 @@ test('デモの会場: 実寸つきの会場があり、案件の一部（主役
   assert.notEqual(sizes[DEMO_CASES.findIndex((c) => c.key === 'demo-02')], null);
 });
 
-test('デモの360度写真: 主役の案件の会場に地点とつながりがあり、新郎新婦が写真を見られる', async () => {
+test('デモの360度写真: 主役の案件の会場に #413 の地点とつながりがあり、新郎新婦が写真を見られる', async () => {
   const db = platform.env.DB;
   const coupleId = '61111111-0000-4000-8000-000000000002';
   const couple = actor('couple', coupleId);
   const tour = await loadCaseTour(db, couple, caseId('demo-02'));
-  assert.equal(tour.panoramas.length, 4);
+  // #413 の3DCGの会場（通常照明の6地点）。向きのずれは度からラジアンにして入れる
+  assert.equal(tour.hall.name, 'ホール・ミナモ');
+  assert.equal(tour.hall.takasagoY, 0.12);
+  assert.equal(tour.panoramas.length, 6);
+  assert.ok(tour.panoramas.some((p) => Math.abs(p.yawOffset - Math.PI) < 1e-9));
   assert.ok(tour.links.length >= 3, '全地点を行き来できる');
   const response = await panoramaImage(
     db,

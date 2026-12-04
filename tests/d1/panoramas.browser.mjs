@@ -76,8 +76,10 @@ test(
       await page.waitForURL(`**/venues/${ids.venueA}/halls/${hall.id}`);
 
       // 2枚登録する。ブラウザーで WebP に描き直して送る
-      for (const n of [1, 4]) {
-        await page.locator('input[type=file]').setInputFiles(`scripts/demo/panoramas/${n}.webp`);
+      for (const n of ['takasago-front', 'entrance']) {
+        await page
+          .locator('input[type=file]')
+          .setInputFiles(`demo/venue-360/panoramas/${n}-normal.webp`);
         await page.getByRole('status').filter({ hasText: '写真を登録しました' }).waitFor();
       }
       // 2枚目（選択中）を矢印キーで下へ動かして保存
@@ -170,7 +172,7 @@ test('他の式場の職員は写真を見られず、Exif の残る写真や Or
     })
   ).json();
   const url = `/api/venues/${ids.venueA}/halls/${hall.id}/panoramas`;
-  const webp = await readFile('scripts/demo/panoramas/1.webp');
+  const webp = await readFile('demo/venue-360/panoramas/entrance-normal.webp');
   // VP8X の後ろに EXIF を足した WebP
   const exif = Buffer.concat([
     webp.subarray(0, 12),
