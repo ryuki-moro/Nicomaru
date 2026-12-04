@@ -140,14 +140,26 @@ describe('準備シートの表示', () => {
     const html = await render();
     expect(html).toContain('連絡履歴を読み込めませんでした');
     expect(html).toContain('フォロー記録を読み込めませんでした');
-    expect(html).not.toContain('記録はまだありません');
+    expect(html).not.toContain('まだありません');
     expect(html).toContain('招待者リスト');
   });
 
-  it('履歴が本当に空のときは「記録はまだありません」', async () => {
+  it('履歴が本当に空のときは見出しを立てず1行にまとめる', async () => {
     const html = await render();
-    expect(html.match(/記録はまだありません/g)).toHaveLength(2);
+    expect(html).toContain('直近の連絡・フォロー記録</span>：まだありません。');
+    expect(html).not.toContain('<h3 class="section-head">直近の連絡</h3>');
+    expect(html).not.toContain('<h3 class="section-head">フォロー記録</h3>');
     expect(html).not.toContain('読み込めませんでした');
+  });
+
+  it('画面の見出しは1つ。シート本体の見出しは印刷時だけ出す', async () => {
+    const html = await render();
+    const title = '様 打ち合わせ前準備シート';
+    expect(html.match(/<h1[^>]*>[^<]*様 打ち合わせ前準備シート<\/h1>/)).not.toBeNull();
+    expect(html).toMatch(
+      /<h2 class="hidden [^"]*print:block">[^<]*様 打ち合わせ前準備シート<\/h2>/,
+    );
+    expect(html.split(title)).toHaveLength(3);
   });
 });
 
