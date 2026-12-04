@@ -98,6 +98,43 @@ describe('reschedule rule', () => {
     });
     expect(plan.shifts[0].to).toBe('2027-06-04');
   });
+  it('どの入力でも挙式日以降・過去日の案を出さない', () => {
+    const today = '2027-06-01';
+    const weddingDate = '2027-06-20';
+    for (const shiftDays of [0, 1, 14, 90]) {
+      const plan = buildReschedulePlan({
+        weddingDate,
+        today,
+        shiftDays,
+        tasks: [
+          {
+            id: '1',
+            title: 'A',
+            status: 'not_started',
+            due_date: '2027-03-01',
+            due_offset_days: 111,
+          },
+          { id: '2', title: 'B', status: 'needs_fix', due_date: '2027-06-19', due_offset_days: 1 },
+        ],
+      });
+      for (const s of plan.shifts) {
+        expect(s.to < weddingDate).toBe(true);
+        expect(s.to >= today).toBe(true);
+      }
+    }
+  });
+  it('挙式日を過ぎている案件では過去日の案を出さず注意だけ出す', () => {
+    const plan = buildReschedulePlan({
+      weddingDate: '2027-06-20',
+      today: '2027-06-25',
+      tasks: [
+        { id: '1', title: 'A', status: 'not_started', due_date: '2027-06-10', due_offset_days: 10 },
+      ],
+    });
+    expect(plan.shifts).toEqual([]);
+    expect(plan.output.cautions.join('')).toContain('A');
+    expect(plan.output.explanation).not.toContain('遅れているやることはありません');
+  });
 });
 
 describe('handover 個人情報の伏せ字', () => {
