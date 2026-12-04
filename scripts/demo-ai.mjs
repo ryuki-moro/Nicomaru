@@ -3,10 +3,13 @@
 //   --connect "<接続コード>"  ai-agent-lab の「外部連携」で発行したコード（aal://HOST:PORT?model=..&key=..）
 //   --connect local           ai-agent-lab を使わず、このPCの Ollama に直接つなぐ（local?model=qwen2.5:7b も可）
 // 一度渡した値は .ai-lab-connection に覚え、次からは npm run demo:ai だけで同じ相手につなぐ。
+// ワーカーの生成依頼は監視の中継（scripts/ollama-monitor.mjs）を通し、http://127.0.0.1:3107/ で動きを見られるようにする。
 import { spawn } from 'node:child_process';
 import { hkdfSync } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
+
+import { startOllamaMonitor } from './ollama-monitor.mjs';
 
 const CONNECTION_FILE = '.ai-lab-connection';
 const LOCAL_OLLAMA = 'http://127.0.0.1:11434';
@@ -99,12 +102,23 @@ async function main() {
     console.error(problem);
     process.exit(1);
   }
+  // 監視の画面が起動できなくても（ポート使用中など）デモは止めず、Ollama へ直接つなぐ
+  const monitor = await startOllamaMonitor({
+    upstream: endpoint,
+    apiKey,
+    model,
+    log: console.log,
+  }).catch((error) => {
+    console.warn(`LLMの動きを見る画面を起動できませんでした（${error.code ?? error.message}）。`);
+    return null;
+  });
+  const via = monitor?.endpoint ?? endpoint;
   // デモ中にモデルが外れて最初の依頼だけ遅くならないよう、先に読み込んで保持させる。
   // プロンプト無しの読み込みは文脈長などの設定が本番の依頼と異なり読み込み直しになりうるため、
   // 本番と同じ形の短い生成を1回流す
   const keepAlive = process.env.OLLAMA_KEEP_ALIVE ?? '60m';
   console.log(`${model} を読み込んでいます…`);
-  const loaded = await fetch(`${endpoint}/api/generate`, {
+  const loaded = await fetch(`${via}/api/generate`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', ...headers },
     body: JSON.stringify({
@@ -125,7 +139,7 @@ async function main() {
       AI_WORKER_TOKEN: Buffer.from(
         hkdfSync('sha256', Buffer.from(secret, 'hex'), '', 'nicomaru-local-ai-worker', 32),
       ).toString('base64url'),
-      OLLAMA_ENDPOINT: endpoint,
+      OLLAMA_ENDPOINT: via,
       ...(apiKey ? { OLLAMA_API_KEY: apiKey } : {}),
       OLLAMA_MODEL: model,
       OLLAMA_KEEP_ALIVE: keepAlive,

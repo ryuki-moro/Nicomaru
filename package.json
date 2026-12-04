@@ -22,11 +22,11 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "worker:ai": "tsx worker/ai-worker.ts",
+    "worker:ai": "node --env-file-if-exists=.env.ai-worker --import tsx worker/ai-worker.ts",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test:coverage": "vitest run --config vitest.coverage.config.ts",
-    "progress:check": "node scripts/render-progress.mjs --check",
+    "test:ai:live": "node --env-file-if-exists=.env.ai-worker --import tsx scripts/check-ollama.mts",
     "dev:d1": "node --import tsx scripts/d1-local.mjs",
     "db:d1:setup": "node --import tsx scripts/d1-local.mjs --setup-only",
     "test:chat": "node --import tsx --test tests/chat/*.test.mjs",
@@ -35,7 +35,7 @@
     "cf:deploy": "opennextjs-cloudflare deploy",
     "db:d1:migrate:remote": "wrangler d1 migrations apply DB --remote",
     "db:d1:bootstrap-admin": "node scripts/d1-bootstrap-admin.mjs",
-    "test:d1:browser": "node --test --test-concurrency=1 tests/d1/browser.mjs tests/d1/onboarding.browser.mjs tests/d1/tasks.browser.mjs tests/d1/issue-186.browser.mjs tests/d1/issue-187.browser.mjs tests/d1/issue-188.browser.mjs tests/d1/issue-189.browser.mjs tests/d1/chat.browser.mjs tests/d1/chat-links.browser.mjs"
+    "test:d1:browser": "node --test --test-concurrency=1 tests/d1/browser.mjs tests/d1/onboarding.browser.mjs tests/d1/tasks.browser.mjs tests/d1/issue-186.browser.mjs tests/d1/issue-187.browser.mjs tests/d1/issue-188.browser.mjs tests/d1/issue-189.browser.mjs tests/d1/issue-300.browser.mjs tests/d1/chat.browser.mjs tests/d1/chat-links.browser.mjs"
   },
   "dependencies": {
     "better-auth": "1.7.28",

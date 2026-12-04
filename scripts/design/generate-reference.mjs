@@ -1,11 +1,54 @@
 import { readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { format, resolveConfig } from 'prettier';
 
 const root = process.cwd();
 const target = join(root, 'docs/詳細設計');
-const schema = JSON.parse(readFileSync(join(target, 'schema.json'), 'utf8'));
-const progress = JSON.parse(readFileSync('docs/implementation-progress.json', 'utf8'));
+// 本番D1と同じ cloudflare/migrations を空のSQLiteへ順に適用し、その結果の表・列を読む。
+const migrationsDir = 'cloudflare/migrations';
+const migrations = readdirSync(migrationsDir)
+  .filter((file) => file.endsWith('.sql'))
+  .sort();
+const d1 = new DatabaseSync(':memory:');
+for (const file of migrations) d1.exec(readFileSync(join(migrationsDir, file), 'utf8'));
+const checksOf = (sql) => {
+  const checks = [];
+  for (const match of sql.matchAll(/\bCHECK\s*\(/gi)) {
+    let depth = 0;
+    let end = match.index + match[0].length - 1;
+    for (; end < sql.length; end++) {
+      if (sql[end] === '(') depth++;
+      if (sql[end] === ')' && --depth === 0) break;
+    }
+    checks.push(sql.slice(match.index, end + 1).replace(/\s+/g, ' '));
+  }
+  return checks;
+};
+const schema = {
+  tables: d1
+    .prepare(
+      "SELECT name, sql FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name <> 'd1_migrations' ORDER BY name",
+    )
+    .all()
+    .map(({ name, sql }) => {
+      const pragma = (kind, arg = name) => d1.prepare(`PRAGMA ${kind}("${arg}")`).all();
+      return {
+        name,
+        columns: pragma('table_info'),
+        foreignKeys: pragma('foreign_key_list'),
+        indexes: pragma('index_list').map((index) => ({
+          ...index,
+          columns: pragma('index_info', index.name).map((column) => column.name),
+        })),
+        checks: checksOf(sql),
+      };
+    }),
+};
+const columnCount = schema.tables.reduce((sum, tableInfo) => sum + tableInfo.columns.length, 0);
+const progress = JSON.parse(
+  readFileSync('docs/archive/implementation-progress-20261127.json', 'utf8'),
+);
 const features = progress.tasks.filter((task) => task.id.startsWith('F-'));
 if (features.length !== 49 || progress.screens.length !== 31)
   throw new Error('機能49件・画面31件の対応を再確認してください');
@@ -32,7 +75,7 @@ save(
   [
     '# 機能49件・画面31件の実装対応',
     '',
-    '参照元: 基本設計3-2、docs/implementation-progress.json、現在の作業ブランチ。main反映の判定は実装進捗一覧を参照する。',
+    '参照元: 基本設計3-2、docs/archive/implementation-progress-20261127.json、現在の作業ブランチ。進捗はGitHub Issueで管理する。',
     '',
     '## 機能',
     '',
@@ -201,13 +244,19 @@ save(
   [
     '# データ辞書と権限境界',
     '',
-    '最新migrationを隔離PGliteへ適用したcatalogを採取。実利用者データ・秘密値を含まない。publicテーブルは現在' +
+    '本番D1（nicomaru）と同じ ' +
+      migrationsDir +
+      '/*.sql（' +
+      migrations[0] +
+      ' 〜 ' +
+      migrations.at(-1) +
+      '）を空のSQLiteへ適用して採取した。実利用者データ・秘密値を含まない。表は' +
       schema.tables.length +
       '件、列' +
-      schema.columns.length +
-      '件、RLS policy ' +
-      schema.policies.length +
-      '件。Issue50起票時の31件にusage_snapshots/system_alertsが追加された。案件チャットのcase_messages/case_message_reads(D1、RLSなし・アプリ層で制御)はmigration 0028から手で追記している。venue_knowledgeは未実装の条件付き候補。',
+      columnCount +
+      '件（d1_migrations・Cloudflare内部表を除く）。再生成は `node scripts/design/generate-reference.mjs`。',
+    '',
+    'D1にはRLS・DBロール・RPCがない。権限はすべてアプリ層（API/Server Action）で判定する。',
     '',
     '## ロール',
     '',
@@ -216,79 +265,69 @@ save(
       [
         [
           'couple',
-          'couple_profiles.user_profile_id → 自案件',
+          'couple_profiles.user_id → 自案件（アーカイブ済みは不可）',
           '自案件/自宿題のみ。risk/memo/他案件/管理操作は不可',
         ],
         [
           'planner',
-          'venue_id + primary_planner_id',
+          'venue_id + primary_planner_id（アーカイブ済みは不可）',
           '担当案件の進行/招待/確認/フォロー。自分のrole/venue_idを昇格不可',
         ],
-        ['admin', '所属venue_id', '式場内の管理。system_admin作成は不可'],
+        ['admin', '所属venue_id', '式場内の案件と管理。system_admin作成は不可'],
         [
           'system_admin',
           '全式場の管理用途',
-          '式場/職員/利用状況/通知CSV/監視。案件・提出物・通知の中身は不可（件数のみ）',
-        ],
-        [
-          'service_role',
-          '許可用途 + API/cron/signature認証',
-          'RLSを迂回できるためブラウザ/一般CRUD/AI workerには渡さない',
-        ],
-        [
-          'ai_worker',
-          '専用DBロールの限定RPC',
-          'ジョブ取得/結果/心拍のみ。一般テーブルへの無制限アクセスなし',
+          '式場/職員/利用状況/監視。案件・提出物・通知の中身は不可（件数のみ）',
         ],
       ],
     ),
     '',
-    'current_app_user()はactiveのみ。停止・削除・初回設定前はRLSで拒否する。memo列等は列権限と専用RPCを併用し、RLSの行制限だけでは保護できない部分を補う。',
+    '判定の入口は ' +
+      link('src/lib/auth/session.ts') +
+      '（requireAppUser・requireStaff・requireRole・requireCaseWorker）と ' +
+      link('src/lib/d1/cases.ts') +
+      ' の scope（案件の参照・更新で共通のSQL条件）。どちらも user_profiles の現在値を読み、status=activeでない利用者は拒否する。',
     '',
     ...schema.tables.flatMap((tableInfo) => [
       '## ' + tableInfo.name,
       '',
-      'RLS: ' + (tableInfo.rls ? '有効' : '無効'),
-      '',
       table(
-        ['列', '型', 'NULL', '既定値'],
-        schema.columns
-          .filter((column) => column.table_name === tableInfo.name)
-          .map((column) => [
-            column.column_name,
-            column.data_type,
-            column.is_nullable,
-            column.column_default || '—',
-          ]),
+        ['列', '型', 'NULL', '既定値', 'キー'],
+        tableInfo.columns.map((column) => [
+          column.name,
+          column.type || '—',
+          column.notnull || column.pk ? 'NO' : 'YES',
+          column.dflt_value ?? '—',
+          [
+            column.pk ? 'PK' : '',
+            ...tableInfo.foreignKeys
+              .filter((key) => key.from === column.name)
+              .map((key) => 'FK → ' + key.table + '.' + (key.to ?? 'id')),
+          ]
+            .filter(Boolean)
+            .join(' / ') || '—',
+        ]),
       ),
       '',
-      ...schema.constraints
-        .filter(
-          (constraint) =>
-            constraint.table_name === tableInfo.name &&
-            ['p', 'f', 'u', 'c'].includes(constraint.type),
-        )
+      ...tableInfo.foreignKeys
+        .filter((key) => key.on_delete !== 'NO ACTION')
+        .map((key) => '- FK ' + key.from + ': ON DELETE ' + key.on_delete),
+      ...tableInfo.indexes
+        .filter((index) => index.origin !== 'pk')
         .map(
-          (constraint) =>
-            '- ' + constraint.type.toUpperCase() + ': `' + constraint.definition + '`',
+          (index) =>
+            '- ' +
+            (index.unique ? 'UNIQUE' : 'INDEX') +
+            ' ' +
+            (index.origin === 'u' ? '（表定義）' : index.name) +
+            ': (' +
+            index.columns.join(', ') +
+            ')' +
+            (index.partial ? ' 部分索引' : ''),
         ),
-      '',
-      table(
-        ['policy', '操作', '対象role'],
-        schema.policies
-          .filter((policy) => policy.table_name === tableInfo.name)
-          .map((policy) => [policy.policyname, policy.cmd, policy.roles]),
-      ),
+      ...tableInfo.checks.map((check) => '- `' + check.replaceAll('`', "'") + '`'),
       '',
     ]),
-    '## RPC一覧',
-    '',
-    'security_definer=trueは呼出し元より強い権限で動作する。引数の所属/状態検証、検索パス固定、EXECUTE権限とセットでレビューする。ポリシーの完全なqual/with_checkはschema.jsonに保存。',
-    '',
-    table(
-      ['関数', '引数', '結果', 'security_definer'],
-      schema.functions.map((fn) => [fn.name, fn.arguments, fn.result, fn.security_definer]),
-    ),
   ].join('\n'),
 );
 
@@ -306,5 +345,6 @@ console.log(
     apiFiles: api.length,
     actionFiles: actions.length,
     tables: schema.tables.length,
+    columns: columnCount,
   }),
 );

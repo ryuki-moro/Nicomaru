@@ -4,24 +4,21 @@
  * src/lib/d1/sheet.ts（meeting_sheets 0014＋D1 AI基盤）で行う。
  * 直近の連絡・フォロー記録は src/lib/d1/follow.ts（0022_follow）から新しい順に出す。
  */
-import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 
 import { Breadcrumbs, DASHBOARD_CRUMB } from '@/components/layout/Breadcrumbs';
 import { adoptedOutput } from '@/lib/ai/assist';
-import { getAppUser } from '@/lib/auth/session';
-import {
-  CASE_WORK_ROLES,
-  FOLLOW_METHOD_LABEL,
-  INCOMPLETE_TASK_STATUSES,
-  TASK_STATUS_LABEL,
-} from '@/lib/constants';
+import { ReloadButton } from '@/components/ui/ReloadButton';
+import { FOLLOW_METHOD_LABEL, INCOMPLETE_TASK_STATUSES, TASK_STATUS_LABEL } from '@/lib/constants';
 import { listCommunications, listFollowLogs } from '@/lib/d1/follow';
 import { localDB } from '@/lib/d1/runtime';
-import { recordSheet, requestSheetDraft, sheetData, sheetDraftState } from '@/lib/d1/sheet';
+import { sheetData, sheetDraftState } from '@/lib/d1/sheet';
+import { ApiError } from '@/lib/errors';
 import { formatDate, formatDateJp, formatDateTime, todayInJst } from '@/lib/format';
 import { daysBetween } from '@/lib/services/schedule';
 import { PrintButton } from './PrintButton';
+import { recordSheetAction, requestSheetDraftAction } from './actions';
+import { SheetActionForm } from './SheetActionForm';
 import { SheetDraftPanel } from './SheetDraftPanel';
 
 export const dynamic = 'force-dynamic';
@@ -36,39 +33,6 @@ interface CommunicationRow {
   created_at: string;
 }
 
-async function recordSheetAction(formData: FormData) {
-  'use server';
-  const caseId = String(formData.get('caseId') ?? '');
-  const summary = String(formData.get('summary') ?? '{}');
-  if (!caseId) return;
-  const actor = await getAppUser();
-  if (!actor) redirect('/login');
-  if (!CASE_WORK_ROLES.includes(actor.role)) redirect('/error?code=403');
-  let parsed: unknown = {};
-  try {
-    parsed = JSON.parse(summary);
-  } catch {
-    parsed = {};
-  }
-  await recordSheet(await localDB(), actor, caseId, parsed).catch((error: unknown) => {
-    console.warn('[sheet] 記録できませんでした', error);
-  });
-  revalidatePath(`/cases/${caseId}/sheet`);
-}
-
-async function requestSheetDraftAction(formData: FormData) {
-  'use server';
-  const caseId = String(formData.get('caseId') ?? '');
-  if (!caseId) return;
-  const actor = await getAppUser();
-  if (!actor) redirect('/login');
-  if (!CASE_WORK_ROLES.includes(actor.role)) redirect('/error?code=403');
-  await requestSheetDraft(await localDB(), actor, caseId).catch((error: unknown) => {
-    console.warn('[sheet] 下書きを依頼できませんでした', error);
-  });
-  revalidatePath(`/cases/${caseId}/sheet`);
-}
-
 export async function MeetingSheetPageD1({
   caseId,
   user,
@@ -81,26 +45,34 @@ export async function MeetingSheetPageD1({
   let data: Awaited<ReturnType<typeof sheetData>>;
   try {
     data = await sheetData(db, actor, caseId);
-  } catch {
-    redirect('/error?code=404');
+  } catch (error) {
+    // 見つからない・権限外だけ404へ。読み込みの失敗を404に偽装しない。
+    if (error instanceof ApiError && error.code === 'NOT_FOUND') redirect('/error?code=404');
+    console.error('[sheet] 準備シートを読み込めませんでした', error);
+    return (
+      <div role="alert" className="banner-error">
+        <span>情報を読み込めませんでした。時間をおいて開き直してください。</span>
+        <ReloadButton />
+      </div>
+    );
   }
   const { target, lastSheet } = data!;
   const today = todayInJst();
   const { status: aiStatus, job: draftJob } = await sheetDraftState(db, actor, caseId);
   const sheetDraft = draftJob?.status === 'confirmed' ? adoptedOutput('draft', draftJob) : null;
-  // 履歴が読めなくてもシート本体（宿題の状況）は出す。読めなかったときは「記録なし」と同じ扱い。
+  // 履歴が読めなくてもシート本体（宿題の状況）は出す。ただし「記録なし」とは区別して示す。
   const [communications, followLogs] = await Promise.all([
     listCommunications(db, actor, caseId, 0, SHEET_COMMUNICATION_LIMIT)
       .then((rows) => rows as unknown as CommunicationRow[])
       .catch((error: unknown) => {
-        console.warn('[sheet] 連絡履歴を読めませんでした', error);
-        return [] as CommunicationRow[];
+        console.error('[sheet] 連絡履歴を読めませんでした', error);
+        return null;
       }),
     listFollowLogs(db, actor, caseId, 0, SHEET_FOLLOW_LIMIT)
       .then((page) => page.items)
       .catch((error: unknown) => {
-        console.warn('[sheet] フォロー記録を読めませんでした', error);
-        return [];
+        console.error('[sheet] フォロー記録を読めませんでした', error);
+        return null;
       }),
   ]);
 
@@ -113,14 +85,6 @@ export async function MeetingSheetPageD1({
   const taskRows = target.case_tasks;
   const done = taskRows.filter((t) => !INCOMPLETE_TASK_STATUSES.includes(t.status));
   const pending = taskRows.filter((t) => INCOMPLETE_TASK_STATUSES.includes(t.status));
-  const summary = {
-    caseCode: target.case_code,
-    generatedFor: today,
-    totalTasks: taskRows.length,
-    doneTasks: done.length,
-    pendingTasks: pending.map((t) => ({ title: t.title, dueDate: t.due_date, status: t.status })),
-  };
-
   return (
     <div className="space-y-4">
       <div className="no-print space-y-4">
@@ -135,13 +99,11 @@ export async function MeetingSheetPageD1({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="section-head">打ち合わせ前準備シート</h1>
           <div className="flex flex-wrap gap-3">
-            <form action={recordSheetAction}>
-              <input type="hidden" name="caseId" value={caseId} />
-              <input type="hidden" name="summary" value={JSON.stringify(summary)} />
-              <button type="submit" className="btn-secondary w-auto px-5">
-                この内容を記録する
-              </button>
-            </form>
+            <SheetActionForm
+              action={recordSheetAction}
+              caseId={caseId}
+              label="この内容を記録する"
+            />
             <PrintButton />
           </div>
         </div>
@@ -156,12 +118,11 @@ export async function MeetingSheetPageD1({
           aiAvailable={aiStatus.available}
           lastSeenAt={aiStatus.lastSeenAt}
           requestSlot={
-            <form action={requestSheetDraftAction}>
-              <input type="hidden" name="caseId" value={caseId} />
-              <button type="submit" className="btn-secondary w-auto px-5">
-                AIに要点の下書きを頼む
-              </button>
-            </form>
+            <SheetActionForm
+              action={requestSheetDraftAction}
+              caseId={caseId}
+              label="AIに要点の下書きを頼む"
+            />
           }
         />
       </div>
@@ -236,7 +197,11 @@ export async function MeetingSheetPageD1({
 
         <section>
           <h3 className="section-head">直近の連絡</h3>
-          {communications.length === 0 ? (
+          {communications === null ? (
+            <p role="alert" className="mt-1 text-body text-text-muted">
+              連絡履歴を読み込めませんでした。開き直してください。
+            </p>
+          ) : communications.length === 0 ? (
             <p className="mt-1 text-body text-text-muted">記録はまだありません。</p>
           ) : (
             <ul className="mt-1 space-y-1">
@@ -251,7 +216,11 @@ export async function MeetingSheetPageD1({
 
         <section>
           <h3 className="section-head">フォロー記録</h3>
-          {followLogs.length === 0 ? (
+          {followLogs === null ? (
+            <p role="alert" className="mt-1 text-body text-text-muted">
+              フォロー記録を読み込めませんでした。開き直してください。
+            </p>
+          ) : followLogs.length === 0 ? (
             <p className="mt-1 text-body text-text-muted">記録はまだありません。</p>
           ) : (
             <ul className="mt-1 space-y-1">

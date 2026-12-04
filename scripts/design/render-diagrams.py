@@ -11,7 +11,7 @@ OUT = ROOT / "docs" / "詳細設計"
 FIG = OUT / "図"
 FIG.mkdir(parents=True, exist_ok=True)
 schema = json.loads((OUT / "schema.json").read_text(encoding="utf-8"))
-progress = json.loads((ROOT / "docs/implementation-progress.json").read_text(encoding="utf-8"))
+progress = json.loads((ROOT / "docs/archive/implementation-progress-20261127.json").read_text(encoding="utf-8"))
 pdfmetrics.registerFont(TTFont("JP", "C:/Windows/Fonts/meiryo.ttc", subfontIndex=0))
 W, H = 1200, 850
 PINK, INK, GRAY, BG = "#993556", "#2C2C2A", "#5F5E5A", "#F7F5F0"

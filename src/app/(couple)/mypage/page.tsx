@@ -13,6 +13,7 @@ import { taskDetailHref } from '@/app/(couple)/mypage/tasks/taskLinks';
 import { UnreadBadge } from '@/components/chat/UnreadBadge';
 import { InstallGuide } from '@/components/InstallGuide';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { ReloadButton } from '@/components/ui/ReloadButton';
 import { TaskStatusBadge } from '@/components/ui/StatusBadge';
 import { requirePageUser } from '@/lib/auth/session';
 import {
@@ -41,19 +42,25 @@ interface ProfileRow {
 export default async function MyPage() {
   const user = await requirePageUser('couple');
   let local: Awaited<ReturnType<(typeof import('@/lib/d1/cases'))['caseRow']>> | null = null;
-  {
+  let loadFailed = false;
+  try {
     const { localDB } = await import('@/lib/d1/runtime');
     const { listCases, caseRow } = await import('@/lib/d1/cases');
     const db = await localDB();
     const id = (await listCases(db, user)).items[0]?.id;
     if (id) local = await caseRow(db, user, id);
+  } catch (error) {
+    // 読めなかったことを「案件がまだ無い」と取り違えさせない。
+    console.error('[mypage] 案件を読み込めませんでした', error);
+    loadFailed = true;
   }
   // RLS により couple には自分の案件しか見えない。複数ある場合は挙式日が近いものを主とする。
-  const { data: weddingCase, error } = { data: local, error: null };
-  if (error) {
+  const weddingCase = local;
+  if (loadFailed) {
     return (
       <div role="alert" className="banner-error">
         <span>情報を読み込めませんでした。時間をおいて開き直してください。</span>
+        <ReloadButton />
       </div>
     );
   }
@@ -191,6 +198,9 @@ export default async function MyPage() {
             </Link>
             <Link href="/mypage/notifications" prefetch={false} className="btn-ghost">
               お知らせを見る
+            </Link>
+            <Link href="/mypage/faq" prefetch={false} className="btn-ghost">
+              よくある質問
             </Link>
           </nav>
         </div>
