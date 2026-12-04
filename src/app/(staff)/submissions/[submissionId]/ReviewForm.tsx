@@ -35,6 +35,8 @@ interface Props {
   lastSeenAt: string | null;
   /** 9-11 翻訳の初期値（提出の自由記述）。無い画面では空 */
   sourceText?: string;
+  /** 9-11 新郎新婦の画面で訳と切り替えて見せる、宿題の説明 */
+  taskDescription?: string;
   /** 一次チェックの指摘（行番号つき）。差し戻し文の下書きの材料にする */
   defectNotes?: string[];
 }
@@ -46,6 +48,7 @@ export function ReviewForm({
   aiAvailable,
   lastSeenAt,
   sourceText = '',
+  taskDescription = '',
   defectNotes = [],
 }: Props) {
   const router = useRouter();
@@ -119,6 +122,8 @@ export function ReviewForm({
           caseId={caseId}
           taskId={taskId}
           sourceText={sourceText || comment}
+          taskDescription={taskDescription}
+          comment={comment}
           aiAvailable={aiAvailable}
           lastSeenAt={lastSeenAt}
           onAdopt={setComment}

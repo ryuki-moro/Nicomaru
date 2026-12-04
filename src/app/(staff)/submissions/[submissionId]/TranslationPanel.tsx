@@ -29,6 +29,10 @@ interface Props {
   taskId: string;
   /** 翻訳元の初期値（提出の自由記述など）。空ならコメント欄の内容を使う導線を案内する */
   sourceText: string;
+  /** 宿題の説明。新郎新婦の画面で訳と切り替えて見せる対象 */
+  taskDescription?: string;
+  /** コメント欄の今の内容。新郎新婦へのコメントを訳す対象 */
+  comment?: string;
   aiAvailable: boolean;
   lastSeenAt: string | null;
   onAdopt: (text: string) => void;
@@ -40,6 +44,8 @@ export function TranslationPanel({
   caseId,
   taskId,
   sourceText,
+  taskDescription = '',
+  comment = '',
   aiAvailable,
   lastSeenAt,
   onAdopt,
@@ -48,6 +54,7 @@ export function TranslationPanel({
   const { job, track, setJob, timedOut } = useAiJob(null);
   const [target, setTarget] = useState<'en' | 'ja'>('en');
   const [text, setText] = useState(sourceText);
+  const [requestedTarget, setRequestedTarget] = useState<'en' | 'ja'>('en');
   const [dict, setDict] = useState<DictionaryTranslation | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -56,6 +63,7 @@ export function TranslationPanel({
     setError(null);
     setDict(null);
     setPending(true);
+    setRequestedTarget(target);
     try {
       const created = await api.post<{ id: string }>('/api/ai/jobs', {
         caseId,
@@ -78,6 +86,28 @@ export function TranslationPanel({
       );
     } finally {
       setPending(false);
+    }
+  }
+
+  function chooseSource(value: string) {
+    setText(value);
+    setJob(null);
+    setDict(null);
+  }
+
+  /** 新郎新婦の画面に英訳を見せる。確認済みの訳だけが出る（7-1）。コメント欄は書き換えない */
+  async function publish() {
+    if (job?.status !== 'done') return;
+    setError(null);
+    try {
+      await api.patch(`/api/ai/jobs/${job.id}`, { decision: 'confirmed' });
+      setJob({ ...job, status: 'confirmed' });
+    } catch (cause) {
+      setError(
+        cause instanceof ApiCallError
+          ? cause.message
+          : '通信に失敗しました。時間をおいてお試しください',
+      );
     }
   }
 
@@ -125,6 +155,22 @@ export function TranslationPanel({
       <label className="field-label" htmlFor="translation-source">
         翻訳する文面
       </label>
+      <div className="mb-2 flex flex-wrap gap-2">
+        {taskDescription.trim() !== '' && (
+          <button
+            type="button"
+            className="btn-ghost"
+            onClick={() => chooseSource(taskDescription.trim())}
+          >
+            宿題の説明を入れる
+          </button>
+        )}
+        {comment.trim() !== '' && (
+          <button type="button" className="btn-ghost" onClick={() => chooseSource(comment.trim())}>
+            コメント欄の内容を入れる
+          </button>
+        )}
+      </div>
       <textarea
         id="translation-source"
         className="field"
@@ -171,6 +217,11 @@ export function TranslationPanel({
         </div>
       )}
 
+      {job?.status === 'confirmed' && requestedTarget === 'en' && (
+        <p className="mt-2 text-label text-text-muted">
+          確認済みです。この訳は、新郎新婦の画面に原文と切り替えて表示されます。原文を書き換えると表示されなくなります。
+        </p>
+      )}
       <FieldError message={error ?? undefined} />
       <div className="mt-3 flex flex-col gap-2 sm:flex-row">
         {aiAvailable && (
@@ -191,6 +242,11 @@ export function TranslationPanel({
         >
           辞書で翻訳する（AI不要）
         </button>
+        {job?.status === 'done' && requestedTarget === 'en' && (
+          <button type="button" className="btn-secondary sm:w-56" onClick={publish}>
+            新郎新婦に英訳を見せる
+          </button>
+        )}
         {shown && (
           <button
             type="button"
