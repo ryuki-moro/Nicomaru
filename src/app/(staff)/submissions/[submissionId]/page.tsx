@@ -12,6 +12,7 @@
  *   9-4 不備チェック … ①ルールベースはここで毎回かけ、②LLM は画面から依頼（DefectPanel）
  * いずれも失敗しても確認作業は続けられる（7-1「他機能の利用に影響を与えない」）。
  */
+import { AiAssistDetails } from '@/app/(staff)/submissions/[submissionId]/AiAssistDetails';
 import { ClassificationPanel } from '@/app/(staff)/submissions/[submissionId]/ClassificationPanel';
 import { DefectPanel } from '@/app/(staff)/submissions/[submissionId]/DefectPanel';
 import {
@@ -195,13 +196,18 @@ export default async function SubmissionReviewPage({
       `不備チェック ${defectCount > 0 ? `${defectCount}件の指摘` : '指摘なし'}` +
         (defectJob?.status === 'queued' || defectJob?.status === 'processing'
           ? '（AI確認中）'
-          : ''),
+          : defectJob?.status === 'failed'
+            ? '（AIの確認はできませんでした）'
+            : ''),
     showClassification &&
       (classificationJob ? CLASSIFICATION_STATE_LABEL[classificationJob.status] : '分類 未依頼'),
     !aiStatus.available && 'AIは現在使えません',
   ]
     .filter(Boolean)
     .join('／');
+  // 確認してほしいもの（不備の指摘・確認待ちの分類）があるときは開いた状態で始める
+  const aiInitiallyOpen =
+    (showDefect && defectCount > 0) || (showClassification && classificationJob?.status === 'done');
 
   return (
     <div>
@@ -345,26 +351,15 @@ export default async function SubmissionReviewPage({
 
       {(showDefect || showClassification) && (
         <section aria-labelledby="ai-assist-heading" className="card mt-4">
-          <details className="group">
-            {/* summary を flex にすると既定の ▶ が消えるので、開閉の目印を右端に自前で置く */}
-            <summary className="flex min-h-[44px] cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1 [&::-webkit-details-marker]:hidden">
-              <h2 id="ai-assist-heading" className="text-body font-bold text-text-primary">
-                AIの補助
-              </h2>
-              <span className="order-last basis-full text-label text-text-muted">{aiSummary}</span>
-              <span className="ml-auto flex shrink-0 items-center gap-1 text-body text-text-secondary">
-                <span className="group-open:hidden">開く</span>
-                <span className="hidden group-open:inline">閉じる</span>
-                <span aria-hidden="true" className="transition-transform group-open:rotate-180">
-                  ▾
-                </span>
-              </span>
-            </summary>
-            <div className="mt-3 divide-y divide-border-light">
-              {showDefect && <div className="pb-4">{defectPanel}</div>}
-              {showClassification && <div className="py-4 first:pt-0">{classificationPanel}</div>}
-            </div>
-          </details>
+          {/* 見出しと要約は折りたたみ（summary）の外に置き、見出しとして辿れるようにする */}
+          <h2 id="ai-assist-heading" className="text-body font-bold text-text-primary">
+            AIの補助
+          </h2>
+          <p className="mt-1 text-label text-text-muted">{aiSummary}</p>
+          <AiAssistDetails initiallyOpen={aiInitiallyOpen}>
+            {showDefect && <div className="pb-4">{defectPanel}</div>}
+            {showClassification && <div className="py-4 first:pt-0">{classificationPanel}</div>}
+          </AiAssistDetails>
         </section>
       )}
     </div>
