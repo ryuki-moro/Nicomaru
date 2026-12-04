@@ -268,8 +268,11 @@ export const INVITATION_STATE_LABEL: Record<InvitationState, string> = {
   revoked: '失効',
 };
 
-export const FOLLOW_METHODS = ['phone', 'line', 'email', 'meeting', 'other'] as const;
-export type FollowMethod = (typeof FOLLOW_METHODS)[number];
+/** 新規のフォロー記録で選べる連絡方法。LINE連携終了後は新規登録を受け付けない。 */
+export const FOLLOW_METHODS = ['phone', 'email', 'meeting', 'other'] as const;
+export type FollowMethodOption = (typeof FOLLOW_METHODS)[number];
+/** 過去のフォロー記録に残るLINEも表示できるよう、保存データ型は旧値を含める。 */
+export type FollowMethod = FollowMethodOption | 'line';
 
 export const FOLLOW_METHOD_LABEL: Record<FollowMethod, string> = {
   phone: '電話',

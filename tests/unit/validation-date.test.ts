@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { caseTaskCreateSchema } from '@/lib/validation';
+import { caseTaskCreateSchema, followLogSchema } from '@/lib/validation';
+import { CONTACT_CHANNEL_LABEL, FOLLOW_METHOD_LABEL, FOLLOW_METHODS } from '@/lib/constants';
 
 /**
  * isoDate が「形式は合っているが存在しない日付」を弾くことの回帰テスト。
@@ -41,5 +42,20 @@ describe('isoDate（caseTaskCreateSchema.dueDate）', () => {
   it('形式が違う文字列を弾く', () => {
     expect(dueDateOk('2028/02/28')).toBe(false);
     expect(dueDateOk('2028-2-8')).toBe(false);
+  });
+});
+
+describe('LINE連携終了後のフォロー方法', () => {
+  it('新しいフォロー記録ではLINEを選べず、旧ログ表示用の名称は残す', () => {
+    expect(FOLLOW_METHODS).not.toContain('line');
+    expect(FOLLOW_METHOD_LABEL.line).toBe('LINE');
+    expect(CONTACT_CHANNEL_LABEL.line).toBe('公式LINE');
+    expect(
+      followLogSchema.safeParse({
+        method: 'line',
+        followedAt: '2026-11-06T10:00:00Z',
+        note: null,
+      }).success,
+    ).toBe(false);
   });
 });
