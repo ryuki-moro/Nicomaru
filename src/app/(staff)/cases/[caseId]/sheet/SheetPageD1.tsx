@@ -148,7 +148,10 @@ export async function MeetingSheetPageD1({
             <Item label="プラン" value={target.plan_types?.name ?? '未設定'} />
             <Item label="担当" value={target.user_profiles?.display_name ?? '—'} />
             <Item label="会場" value={target.venue_room ?? '—'} />
-            <Item label="人数" value={`${target.guest_count ?? 0}名`} />
+            <Item
+              label="人数"
+              value={target.guest_count == null ? '未定' : `${target.guest_count}名`}
+            />
             <Item label="作成日" value={formatDate(today)} />
           </dl>
         </header>
