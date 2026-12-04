@@ -13,7 +13,7 @@ import {
   registerCouple,
   otpEligible,
 } from '../../src/lib/d1/onboarding.ts';
-import { caseRow } from '../../src/lib/d1/cases.ts';
+import { caseRow, patchCase } from '../../src/lib/d1/cases.ts';
 import { createD1Auth } from '../../src/lib/d1/auth.ts';
 import { readMailbox } from '../../src/lib/d1/mailbox.ts';
 import { authLimit } from '../../src/lib/d1/auth-limits.ts';
@@ -181,6 +181,23 @@ test('案件登録は自式場・自身担当で2招待を発行し、宿題割�
   await assert.rejects(createCase(db, actor(ids.coupleA, 'couple'), input('test@example.test')), {
     code: 'FORBIDDEN',
   });
+});
+test('人数は空欄ならnull、明示した0は0で保存し、編集で消すとnullに戻る (#392)', async () => {
+  const unknown = await createCase(db, planner, {
+    ...input(`${randomUUID()}@example.test`),
+    guestCount: null,
+  });
+  assert.equal((await caseRow(db, planner, unknown.caseId)).guest_count, null);
+  const { guestCount: _omitted, ...omitted } = input(`${randomUUID()}@example.test`);
+  const created = await createCase(db, planner, omitted);
+  assert.equal((await caseRow(db, planner, created.caseId)).guest_count, null);
+  const zero = await createCase(db, planner, {
+    ...input(`${randomUUID()}@example.test`),
+    guestCount: 0,
+  });
+  assert.equal((await caseRow(db, planner, zero.caseId)).guest_count, 0);
+  await patchCase(db, planner, zero.caseId, { guestCount: null });
+  assert.equal((await caseRow(db, planner, zero.caseId)).guest_count, null);
 });
 test('同時登録でも採番は重複せず、子行のDB例外は採番・案件も巻き戻す', async () => {
   const created = await Promise.all([fresh(), fresh()]);
