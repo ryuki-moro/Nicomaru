@@ -98,6 +98,20 @@ export async function requestSheetDraft(db: D1Database, user: AppUser, caseId: s
   });
 }
 
+/** 記録する要約。表示と同じ取得結果から作るため、画面と記録で件数がずれない（案件の宿題は caseRow で認可済み）。 */
+export function sheetSummary(target: Awaited<ReturnType<typeof caseRow>>, today: string) {
+  const pending = target.case_tasks.filter((t) =>
+    (INCOMPLETE_TASK_STATUSES as readonly string[]).includes(t.status),
+  );
+  return {
+    caseCode: target.case_code,
+    generatedFor: today,
+    totalTasks: target.case_tasks.length,
+    doneTasks: target.case_tasks.length - pending.length,
+    pendingTasks: pending.map((t) => ({ title: t.title, dueDate: t.due_date, status: t.status })),
+  };
+}
+
 export async function sheetDraftState(db: D1Database, user: Actor, caseId: string) {
   const [status, job] = await Promise.all([
     aiAssistStatus(db).catch(() => ({ available: false, lastSeenAt: null })),

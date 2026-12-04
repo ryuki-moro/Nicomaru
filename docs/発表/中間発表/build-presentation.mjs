@@ -92,7 +92,7 @@ const versionEvidence = [
   `人の評価: ${status.humanEvaluationStatus}`,
 ].join('\n');
 const progress = JSON.parse(
-  await fs.readFile(path.join(ROOT, 'docs/implementation-progress.json'), 'utf8'),
+  await fs.readFile(path.join(ROOT, 'docs/archive/implementation-progress-20261127.json'), 'utf8'),
 );
 const revision =
   process.argv.find((value) => value.startsWith('--revision='))?.slice(11) ??
@@ -404,7 +404,7 @@ async function screenshot(s, name, x, y, w, h) {
     55,
     `記録済みの検証結果です。${status.verificationLabel}では単体やDB関連の成功${evidence.unit}件、PCとスマートフォンを模擬したブラウザー操作の成功${evidence.browser}件を記録しています。単体・DBジョブのskip${evidence.skipped}件は、実PostgreSQLの別ジョブで${evidence.postgres}件成功しています。${evidence.branch}。依存監査の脆弱性件数は全重大度で${evidence.audit}です。${status.currentIntegrationStatus}。検証対象commitとmain統合commitはノートに分けて記録しています。共有環境への反映や人による評価の完了とは区別します。`,
     [
-      'docs/implementation-progress.json',
+      'docs/archive/implementation-progress-20261127.json',
       `https://github.com/ryuki-moro/Nicomaru/pull/${status.referencePr}`,
       ...(status.ciRunUrl ? [status.ciRunUrl] : []),
       'presentation-status.json',

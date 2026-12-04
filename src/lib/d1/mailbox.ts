@@ -1,6 +1,6 @@
 import { decryptPii, encryptPii } from '@/lib/crypto';
 import { forbidden } from '@/lib/errors';
-import { sendMail, type SendResult } from '@/lib/notify/mailer';
+import { sendMail, type DeliveryOptions, type SendResult } from '@/lib/notify/mailer';
 import type { D1Database } from '@cloudflare/workers-types';
 import { demoMailbox, isLocalD1Origin, localD1 } from './mode';
 
@@ -26,10 +26,11 @@ export const LOCAL_CAPTURED = '外部送信なし。ローカル受信箱に保�
 export async function deliverMail(
   db: D1Database,
   mail: LocalMail & { email: string; subject: string; text: string },
+  options: DeliveryOptions = {},
 ): Promise<SendResult> {
   const demo = demoMailbox();
   if (!localD1() && !demo)
-    return sendMail({ to: mail.email, subject: mail.subject, text: mail.text });
+    return sendMail({ to: mail.email, subject: mail.subject, text: mail.text }, options);
   // OTPの受信箱には本文を重ねて保存しない（コードは code で表示する）。
   const { subject, text, ...rest } = mail;
   await captureMail(db, mail.kind === 'otp' ? rest : { ...rest, subject, text });

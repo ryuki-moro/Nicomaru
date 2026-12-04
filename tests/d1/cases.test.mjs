@@ -35,6 +35,7 @@ before(async () => {
     '0004_tasks.sql',
     '0022_follow.sql',
     '0005_notifications.sql',
+    '0030_notification_delivery.sql',
   ]) {
     const sql = await readFile(`cloudflare/migrations/${file}`, 'utf8');
     await db.batch(

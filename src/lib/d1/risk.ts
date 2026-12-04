@@ -1,7 +1,10 @@
 /**
  * src/lib/services/risk.ts (calculateRisk) をそのまま使う。
  * user_profiles.last_login_at が無いため、最終アクティビティは
- * 宿題提出・フォロー・連絡履歴の最新を使う。
+ * 宿題提出・フォロー・連絡履歴の最新と、新郎新婦の最終ログイン
+ * (better-auth の session.createdAt。ログイン成功時にだけ作られる) の最新を使う。
+ * session は有効期限 (1時間) 後も参照されない限り残るが、ログアウトや期限切れ参照で
+ * 消えうるため「残っている範囲の最終ログイン」であり、完全な履歴ではない。
  * 根拠 (reasons) は必ずスコアとセットで保存・返却する (既存仕様)。
  */
 import type { D1Database } from '@cloudflare/workers-types';
@@ -68,6 +71,20 @@ export async function loadRiskRulesD1(db: D1Database, venueId: string): Promise<
   return [...byKey.values()];
 }
 
+/**
+ * 案件の新郎新婦 (active な couple) の session 作成時刻のうち、未来でないもの。
+ * 停止・招待中・削除済み・担当者などの session は数えない。createdAt は ISO 文字列
+ * でも ms epoch でも読めるよう正規化する。? は案件IDを1つ取る。
+ */
+const LOGIN_ACTIVITY_SQL = `SELECT strftime('%Y-%m-%dT%H:%M:%fZ',
+      CASE WHEN typeof(ss."createdAt") IN ('integer','real') THEN ss."createdAt"/1000.0 ELSE ss."createdAt" END,
+      CASE WHEN typeof(ss."createdAt") IN ('integer','real') THEN 'unixepoch' ELSE '+0 seconds' END) AS login_at
+    FROM "session" ss
+    JOIN couple_profiles cp ON cp.user_id=ss."userId" AND cp.case_id=?
+    JOIN user_profiles up ON up.id=ss."userId" AND up.status='active' AND up.role='couple'
+    WHERE julianday(CASE WHEN typeof(ss."createdAt") IN ('integer','real') THEN ss."createdAt"/1000.0 ELSE ss."createdAt" END,
+      CASE WHEN typeof(ss."createdAt") IN ('integer','real') THEN 'unixepoch' ELSE '+0 seconds' END) <= julianday('now')`;
+
 export async function collectRiskInputD1(
   db: D1Database,
   caseId: string,
@@ -97,9 +114,10 @@ export async function collectRiskInputD1(
     SELECT submitted_at AS at FROM task_submissions s JOIN case_tasks t ON t.id=s.case_task_id WHERE t.case_id=?
     UNION ALL SELECT followed_at FROM follow_logs WHERE case_id=?
     UNION ALL SELECT created_at FROM communication_logs WHERE case_id=?
-  ) ORDER BY julianday(at) DESC LIMIT 1`,
+    UNION ALL ${LOGIN_ACTIVITY_SQL}
+  ) WHERE at IS NOT NULL AND julianday(at) IS NOT NULL ORDER BY julianday(at) DESC LIMIT 1`,
     )
-    .bind(caseId, caseId, caseId)
+    .bind(caseId, caseId, caseId, caseId)
     .first<{ latest: string | null }>();
   const lastSubmitted = activity?.latest;
   return {
