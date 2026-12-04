@@ -55,7 +55,7 @@ export default async function UserCreatePage({
         ]}
       />
 
-      <h1 className="section-head">{createdRoleLabelFor(user.role)}の登録</h1>
+      <h1 className="page-title">{createdRoleLabelFor(user.role)}の登録</h1>
 
       <UserForm
         roleLabel={ROLE_LABEL[createdRole]}

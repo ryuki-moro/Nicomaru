@@ -22,7 +22,7 @@ export default async function StaffLayout({ children }: { children: React.ReactN
       <main id={MAIN_CONTENT_ID} className="mx-auto w-full max-w-6xl px-4 py-6">
         {localD1() && (
           // 画面上の案内なので印刷（準備シートなど）には出さない。
-          <p className="banner-info no-print">
+          <p className="banner-info no-print mb-4">
             ローカル検証：データはこのPCの中だけに保存し、外部への送信は行いません。
           </p>
         )}

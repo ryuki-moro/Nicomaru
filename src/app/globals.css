@@ -63,12 +63,12 @@
 
   /* ---- 入力欄（design_guide 5.3） ---- */
   .field-label {
-    @apply mb-1 block text-label text-text-secondary;
+    @apply mb-1 block text-label font-medium text-text-secondary;
   }
 
   .field {
     @apply w-full rounded-field border border-border-mid bg-surface px-3 py-[10px]
-           text-label text-text-primary placeholder:text-text-muted
+           text-body text-text-primary placeholder:text-text-muted
            focus:border-primary;
     /* iOS Safari は 16px 未満の入力欄にフォーカスすると画面を拡大する。
        text-label の行の高さは残しつつ、文字だけは最低 1rem にそろえる */
@@ -113,7 +113,7 @@
 
   /* ---- カード（design_guide 5.7 / 5.9） ---- */
   .card {
-    @apply rounded-card border border-border-light bg-surface px-4 py-[13px];
+    @apply rounded-card border border-border-light bg-surface px-5 py-4;
   }
 
   .card-hero {
@@ -122,15 +122,20 @@
 
   /* ---- インフォバナー（design_guide 5.5） ---- */
   .banner-info {
-    @apply flex gap-2 rounded-banner bg-info-bg px-[14px] py-3 text-body text-link;
+    @apply flex gap-2 rounded-banner bg-info-bg px-4 py-3 text-body text-link;
   }
 
   .banner-error {
-    @apply flex gap-2 rounded-banner bg-danger-bg px-[14px] py-3 text-body text-danger;
+    @apply flex gap-2 rounded-banner bg-danger-bg px-4 py-3 text-body text-danger;
   }
 
   .banner-warning {
-    @apply flex gap-2 rounded-banner bg-warning-bg px-[14px] py-3 text-body text-warning-text;
+    @apply flex gap-2 rounded-banner bg-warning-bg px-4 py-3 text-body text-warning-text;
+  }
+
+  /* ---- 画面見出し（各画面の h1）。節見出しより一段大きくし、画面の主題を先に読ませる ---- */
+  .page-title {
+    @apply text-title font-bold text-text-primary md:text-page;
   }
 
   /* ---- セクション見出し ---- */
@@ -144,8 +149,10 @@
   }
 
   /* ---- 一覧（planner 側は PC 表示が主） ---- */
+  /* relative: 表内の sr-only（position:absolute）が基準を持たず表の外へ出て、
+     スマホでページ全体が横にはみ出していた。横送りの容器の中に閉じ込める */
   .table-wrap {
-    @apply overflow-x-auto rounded-card border border-border-light bg-surface;
+    @apply relative overflow-x-auto rounded-card border border-border-light bg-surface;
   }
 
   /* 表は毎日長く読むので、本文（text-body 14px）を基準にする。見出し行だけ 13px */
@@ -154,11 +161,20 @@
   }
 
   .table th {
-    @apply border-b border-border-light px-3 py-2 text-left text-label font-normal text-text-secondary;
+    @apply border-b border-border-light bg-field-filled-bg px-3 py-2 text-left text-label font-medium
+           whitespace-nowrap text-text-secondary;
   }
 
   .table td {
     @apply border-b border-border-light px-3 py-3 align-middle;
+  }
+
+  .table tbody tr:last-child td {
+    @apply border-b-0;
+  }
+
+  .table tbody tr {
+    @apply transition-colors hover:bg-field-filled-bg;
   }
 
   /* スマホ幅（640px 未満）では、表を1行＝1枚のカードに組み替える（docs/ui-review/info-load 高-2）。

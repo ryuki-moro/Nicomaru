@@ -75,7 +75,7 @@ export default async function NotificationHistoryPage({ searchParams }: Props) {
     <div className="space-y-4">
       <Breadcrumbs items={[DASHBOARD_CRUMB, { label: '通知履歴' }]} />
 
-      <h1 className="section-head">通知履歴</h1>
+      <h1 className="page-title">通知履歴</h1>
 
       {error && (
         <div role="alert" className="banner-error">

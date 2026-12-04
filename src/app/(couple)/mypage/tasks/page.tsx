@@ -98,7 +98,7 @@ export default async function TaskListPage({
   const today = todayInJst();
   return (
     <div>
-      <h1 className="section-head mb-3">やること・提出物</h1>
+      <h1 className="page-title mb-3">やること・提出物</h1>
       {notice && (
         <div role="status" className="banner-info mb-3">
           <span>{notice}</span>

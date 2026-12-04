@@ -103,7 +103,7 @@ export async function MeetingSheetPageD1({
           ]}
         />
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="section-head">{sheetTitle}</h1>
+          <h1 className="page-title">{sheetTitle}</h1>
           <div className="flex flex-wrap gap-3">
             <SheetActionForm
               action={recordSheetAction}

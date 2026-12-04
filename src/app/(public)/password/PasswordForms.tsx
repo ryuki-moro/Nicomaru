@@ -128,9 +128,7 @@ export function PasswordForms({ mode }: { mode: Mode }) {
   return (
     <div className="flex flex-col gap-4">
       <div>
-        <h1 className="text-title font-bold text-text-primary">
-          {step === 'update' ? copy.title : 'パスワードの再設定'}
-        </h1>
+        <h1 className="page-title">{step === 'update' ? copy.title : 'パスワードの再設定'}</h1>
         <p className="mt-1 text-body text-text-muted">
           {step === 'update'
             ? copy.lead

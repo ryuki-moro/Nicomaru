@@ -47,11 +47,11 @@ export default async function PlannerDashboardPage() {
 
   return (
     <div>
-      <h1 className="section-head">ダッシュボード</h1>
-      <p className="mt-1 text-label text-text-muted">{user.displayName} さんの担当状況です。</p>
+      <h1 className="page-title">ダッシュボード</h1>
+      <p className="mt-1 text-body text-text-secondary">{user.displayName} さんの担当状況です。</p>
 
       {/* 4枚を 2列（スマートフォン）／4列（PC）で並べ、1枚だけ次の段に残らないようにする */}
-      <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <SummaryCard label={caseCountLabel} value={caseCount} unit="件" />
         <SummaryCard
           label="未提出のやること"
@@ -126,7 +126,7 @@ export default async function PlannerDashboardPage() {
 
       <section className="mt-6">
         <h2 className="section-head">よく使う画面</h2>
-        <div className="mt-2 grid gap-3 sm:grid-cols-2">
+        <div className="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <NavCard
             href="/cases"
             title="案件一覧"

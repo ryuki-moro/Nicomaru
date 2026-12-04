@@ -151,7 +151,7 @@ export default async function TemplateEditPage({
         ]}
       />
 
-      <h1 className="section-head">
+      <h1 className="page-title">
         {isNew ? 'やることの新規登録' : `やることの編集：${record?.name ?? ''}`}
       </h1>
 

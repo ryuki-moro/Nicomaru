@@ -90,7 +90,7 @@ function CaseView({
 }) {
   return (
     <div className="flex flex-col gap-[14px]">
-      <h1 className="section-head">挙式情報</h1>
+      <h1 className="page-title">挙式情報</h1>
 
       <section className="card">
         <h2 className="text-body font-bold text-text-primary">基本情報</h2>

@@ -130,7 +130,7 @@ export default async function CaseEditPage({
         ]}
       />
 
-      <h1 className="section-head">案件変更</h1>
+      <h1 className="page-title">案件変更</h1>
 
       <CaseEditForm
         caseId={row.id}

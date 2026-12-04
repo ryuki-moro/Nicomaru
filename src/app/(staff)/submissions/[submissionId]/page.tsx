@@ -198,7 +198,7 @@ export default async function SubmissionReviewPage({
       />
 
       <div className="flex flex-wrap items-center gap-2">
-        <h1 className="section-head">{task.title}</h1>
+        <h1 className="page-title">{task.title}</h1>
         {/* 状態はタイトル横の1か所にまとめる。期限切れは色だけに頼らず文字で並べて示す */}
         <ReviewStatusBadge status={submission.review_status} />
         {isOverdue && <span className="badge-danger whitespace-nowrap">期限切れ</span>}
