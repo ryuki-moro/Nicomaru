@@ -220,6 +220,7 @@ export default async function CaseDetailPage({
     handoverJob: import('@/components/ai/useAiJob').AiJobView | null;
     rescheduleFallback: import('@/lib/ai/reschedule').ReschedulePlanOutput;
     rescheduleShifts: import('@/lib/ai/reschedule').RescheduleShift[];
+    rescheduleBounds: { min: string; max: string };
     rescheduleJob: import('@/components/ai/useAiJob').AiJobView | null;
     templateFallback: import('@/lib/ai/template-draft').TemplateDraftOutput;
     templateJob: import('@/components/ai/useAiJob').AiJobView | null;
@@ -303,6 +304,10 @@ export default async function CaseDetailPage({
         handoverJob,
         rescheduleFallback: reschedule.output,
         rescheduleShifts: reschedule.shifts,
+        rescheduleBounds: {
+          min: today,
+          max: new Date(Date.parse(row.wedding_date) - 86400000).toISOString().slice(0, 10),
+        },
         rescheduleJob,
         templateFallback,
         templateJob,
@@ -513,6 +518,7 @@ export default async function CaseDetailPage({
           handoverJob={aiExt.handoverJob}
           rescheduleFallback={aiExt.rescheduleFallback}
           rescheduleShifts={aiExt.rescheduleShifts}
+          rescheduleBounds={aiExt.rescheduleBounds}
           rescheduleJob={aiExt.rescheduleJob}
           templateFallback={aiExt.templateFallback}
           templateJob={aiExt.templateJob}

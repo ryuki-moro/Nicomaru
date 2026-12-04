@@ -11,6 +11,7 @@ export async function callOllama(
   prompt: string,
   input: string,
   format: Record<string, unknown> | 'json' = 'json',
+  extraHeaders: Record<string, string> = {},
 ): Promise<unknown> {
   const endpoint = (process.env.OLLAMA_ENDPOINT ?? 'http://localhost:11434').replace(/\/$/, '');
   const apiKey = process.env.OLLAMA_API_KEY;
@@ -19,6 +20,7 @@ export async function callOllama(
     headers: {
       'content-type': 'application/json',
       ...(apiKey ? { authorization: `Bearer ${apiKey}` } : {}),
+      ...extraHeaders,
     },
     signal: AbortSignal.timeout(180_000),
     body: JSON.stringify({

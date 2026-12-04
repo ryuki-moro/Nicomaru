@@ -123,6 +123,36 @@ test('0030: 本番に行がある状態（0029まで適用済み）へ適用で�
   }
 });
 
+test('日次生成: 期限切れ通知は新郎新婦宛てのメールとして作られ、メールで届く', async () => {
+  await addTask('nd-ch');
+  // フィクスチャの他の宿題は実行日によって通知対象になるため、この宿題の通知だけを見る
+  const mine = async () =>
+    (await notifications()).filter(
+      (n) => n.notification_type === 'overdue' && n.task_id === 'nd-ch',
+    );
+  // 送信直前（finish で channel が書き換わる前）に、作られた時点のチャネルを読む
+  let createdChannels = null;
+  beforeReply = async () => {
+    const rows = await mine();
+    if (rows.length) createdChannels ??= rows.map((n) => n.channel);
+  };
+  await dispatchNotificationsD1(db);
+  const overdue = await mine();
+  assert.ok(overdue.length > 0);
+  assert.deepEqual(
+    createdChannels,
+    overdue.map(() => 'email'),
+  );
+  const couples = (
+    await db
+      .prepare('SELECT user_id FROM couple_profiles WHERE case_id=? AND user_id IS NOT NULL')
+      .bind(ids.caseA)
+      .all()
+  ).results.map((r) => r.user_id);
+  assert.deepEqual(overdue.map((n) => n.recipient_user_id).sort(), [...couples].sort());
+  assert.ok(overdue.every((n) => n.channel === 'email' && n.status === 'sent'));
+});
+
 test('日次生成: 同じ宿題・宛先・種別・日は一意制約で1通。再実行・同時実行でも増えない', async () => {
   await addTask('nd-a');
   await addTask('nd-b');
@@ -150,6 +180,53 @@ test('日次生成: 同じ宿題・宛先・種別・日は一意制約で1通�
       .bind(ids.caseA, overdue[0].recipient_user_id, new Date().toISOString(), overdue[0].event_on)
       .run(),
   );
+});
+
+test('期限切れ通知は作成時点からメール宛てで、宿題ごとにカップル全員へ作られる', async () => {
+  await db
+    .prepare(
+      'CREATE TABLE notification_channel_insert_audit (notification_id TEXT, recipient_user_id TEXT, channel TEXT, task_id TEXT)',
+    )
+    .run();
+  await db
+    .prepare(
+      `CREATE TRIGGER audit_overdue_notification_channel AFTER INSERT ON notifications
+       WHEN NEW.notification_type='overdue' AND NEW.task_id IS NOT NULL
+       BEGIN
+         INSERT INTO notification_channel_insert_audit(notification_id,recipient_user_id,channel,task_id)
+         VALUES (NEW.id,NEW.recipient_user_id,NEW.channel,NEW.task_id);
+       END`,
+    )
+    .run();
+  try {
+    await addTask('nd-created-email');
+    await dispatchNotificationsD1(db);
+
+    const created = (
+      await db
+        .prepare(
+          'SELECT recipient_user_id,channel FROM notification_channel_insert_audit WHERE task_id=?',
+        )
+        .bind('nd-created-email')
+        .all()
+    ).results;
+    const expectedRecipients = (
+      await db
+        .prepare('SELECT user_id FROM couple_profiles WHERE case_id=? AND user_id IS NOT NULL')
+        .bind(ids.caseA)
+        .all()
+    ).results.map((row) => row.user_id);
+
+    assert.ok(created.length > 0);
+    assert.ok(created.every((row) => row.channel === 'email'));
+    assert.deepEqual(
+      created.map((row) => row.recipient_user_id).sort(),
+      [...expectedRecipients].sort(),
+    );
+  } finally {
+    await db.prepare('DROP TRIGGER audit_overdue_notification_channel').run();
+    await db.prepare('DROP TABLE notification_channel_insert_audit').run();
+  }
 });
 
 test('送信権: 同時に2回実行しても、同じ通知を二重に送らない', async () => {

@@ -12,6 +12,10 @@ import {
   aggregateHandover,
   buildHandoverFallback,
   handoverJobInput,
+  HANDOVER_FOLLOW_LIMIT,
+  HANDOVER_MEETING_LIMIT,
+  redactForHandover,
+  type HandoverRecords,
   type HandoverSummaryOutput,
 } from '@/lib/ai/handover';
 import { buildReschedulePlan, rescheduleJobInput, type ReschedulePlan } from '@/lib/ai/reschedule';
@@ -21,10 +25,11 @@ import {
   templateDraftJobInput,
   type ExistingTemplateLike,
 } from '@/lib/ai/template-draft';
+import { FOLLOW_METHOD_LABEL, type FollowMethod } from '@/lib/constants';
 import { todayInJst } from '@/lib/format';
 import { daysBetween, type IsoDate } from '@/lib/services/schedule';
 
-import { enqueueJob, jobList } from './ai';
+import { aiAssistStatus, enqueueJob, jobList } from './ai';
 import { caseRow } from './cases';
 
 type Actor = { id: string; role?: string };
@@ -61,7 +66,47 @@ export async function prepareHandover(db: D1Database, user: Actor, caseId: strin
     today,
     aggregate,
   });
-  return { aggregate, fallback, weddingDate: row.wedding_date, caseCode: row.case_code };
+  return { aggregate, fallback, weddingDate: row.wedding_date, caseCode: row.case_code, row };
+}
+
+/** AI へ渡す最新のフォロー記録・打ち合わせ記録。氏名・連絡先は伏せ、記録者や参加者は読まない（7-4）。 */
+async function handoverRecords(
+  db: D1Database,
+  caseId: string,
+  profiles: { partner_role: string; full_name: string; email: string | null }[],
+): Promise<HandoverRecords> {
+  const known = profiles.flatMap((p) => {
+    const label = p.partner_role === 'groom' ? '新郎' : '新婦';
+    return [
+      { value: p.full_name, label },
+      { value: p.email, label: '[メール]' },
+    ];
+  });
+  const [follow, meetings] = await Promise.all([
+    db
+      .prepare(
+        'SELECT followed_at,method,note FROM follow_logs WHERE case_id=? ORDER BY followed_at DESC,id DESC LIMIT ?',
+      )
+      .bind(caseId, HANDOVER_FOLLOW_LIMIT)
+      .all<{ followed_at: string; method: FollowMethod; note: string | null }>(),
+    db
+      .prepare(
+        'SELECT meeting_date,body FROM meeting_notes WHERE case_id=? ORDER BY created_at DESC,id DESC LIMIT ?',
+      )
+      .bind(caseId, HANDOVER_MEETING_LIMIT)
+      .all<{ meeting_date: string | null; body: string }>(),
+  ]);
+  return {
+    followLogs: follow.results.map((f) => ({
+      followed_at: f.followed_at,
+      method: FOLLOW_METHOD_LABEL[f.method],
+      note: f.note ? redactForHandover(f.note, known) : null,
+    })),
+    meetingNotes: meetings.results.map((m) => ({
+      meeting_date: m.meeting_date,
+      body: redactForHandover(m.body, known),
+    })),
+  };
 }
 
 export async function enqueueHandover(db: D1Database, user: Actor, caseId: string) {
@@ -70,6 +115,7 @@ export async function enqueueHandover(db: D1Database, user: Actor, caseId: strin
     caseCode: prepared.caseCode,
     weddingDate: prepared.weddingDate,
     aggregate: prepared.aggregate,
+    records: await handoverRecords(db, caseId, prepared.row.couple_profiles),
   });
   const id = await enqueueJob(db, user as never, {
     caseId,
@@ -77,6 +123,26 @@ export async function enqueueHandover(db: D1Database, user: Actor, caseId: strin
     input,
   });
   return { id, fallback: prepared.fallback };
+}
+
+/** K04 担当変更画面の引継ぎパネル用: フォールバック・最新ジョブ・AIの稼働状態。 */
+export async function handoverPanelData(db: D1Database, user: Actor, caseId: string) {
+  const [{ fallback }, job, status] = await Promise.all([
+    prepareHandover(db, user, caseId),
+    latestExtJob(db, user, caseId, 'handover_summary'),
+    aiAssistStatus(db).catch(() => ({ available: false, lastSeenAt: null })),
+  ]);
+  return {
+    fallback,
+    aiAvailable: status.available,
+    job: job && {
+      id: job.id,
+      status: job.status,
+      output: job.output,
+      reviewed_output: job.reviewed_output,
+      error_message: job.error_message,
+    },
+  };
 }
 
 /** ④ リスケ: 日付はルールで先に計算し、ジョブへは説明文の生成だけを依頼する（7-5）。 */

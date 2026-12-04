@@ -4,7 +4,8 @@
  * queued/pending/failed を送る。送信は行ごとの送信権 (claim_token・lease_until) を取った
  * 1ワーカーだけが行い、同時実行や再実行で二重に送らない。
  * 失敗は notification_logs に残し、間隔を空けて MAX_DELIVERY_ATTEMPTS 回まで再試行する。
- * LINE 連携は終了済みのため、line 指定はメールへ倒す (services/notifications の resolveChannel と同じ)。
+ * LINE 連携は終了済みのため、新しい期限切れ通知は作成時点からメール宛てにする。
+ * 旧データに残る line 指定も、ディスパッチ時にメールへ切り替えて送る。
  */
 import type { D1Database } from '@cloudflare/workers-types';
 
@@ -236,7 +237,7 @@ export async function dispatchNotificationsD1(db: D1Database) {
             crypto.randomUUID(),
             caseId,
             recipient.userId,
-            type === 'overdue' ? 'line' : 'in_app',
+            type === 'overdue' ? 'email' : 'in_app',
             type,
             rendered.title,
             rendered.body,

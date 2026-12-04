@@ -9,6 +9,7 @@
  * 書き込みは Server Action に置き、秘匿値やエラー写像をブラウザへ持ち出さない。
  */
 import { Breadcrumbs, DASHBOARD_CRUMB } from '@/components/layout/Breadcrumbs';
+import { redirectToLogin } from '@/lib/auth/login-redirect';
 import { getAppUser } from '@/lib/auth/session';
 import {
   INPUT_LIMITS,
@@ -97,7 +98,7 @@ export default async function TemplateEditPage({
   const { templateId } = await params;
   const draft = await searchParams;
   const user = await getAppUser();
-  if (!user) redirect('/login');
+  if (!user) return redirectToLogin();
   if (user.role !== 'admin') redirect('/error?code=403');
   const isNew = templateId === 'new';
   let record: TemplateRecord | null = null;

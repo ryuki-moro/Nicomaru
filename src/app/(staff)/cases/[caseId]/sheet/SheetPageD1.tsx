@@ -85,6 +85,12 @@ export async function MeetingSheetPageD1({
   const taskRows = target.case_tasks;
   const done = taskRows.filter((t) => !INCOMPLETE_TASK_STATUSES.includes(t.status));
   const pending = taskRows.filter((t) => INCOMPLETE_TASK_STATUSES.includes(t.status));
+  const sheetTitle = `${coupleName || target.case_code} 様 打ち合わせ前準備シート`;
+  // 記録が無いセクションは見出しを立てず、1行にまとめる（#349）。読めなかったときは別扱い。
+  const emptyHistories = [
+    communications?.length === 0 ? '直近の連絡' : null,
+    followLogs?.length === 0 ? 'フォロー記録' : null,
+  ].filter((label): label is string => label !== null);
   return (
     <div className="space-y-4">
       <div className="no-print space-y-4">
@@ -97,7 +103,7 @@ export async function MeetingSheetPageD1({
           ]}
         />
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="section-head">打ち合わせ前準備シート</h1>
+          <h1 className="section-head">{sheetTitle}</h1>
           <div className="flex flex-wrap gap-3">
             <SheetActionForm
               action={recordSheetAction}
@@ -129,10 +135,11 @@ export async function MeetingSheetPageD1({
 
       <article className="sheet space-y-5">
         <header className="border-b border-border-light pb-3">
-          <h2 className="text-title font-bold text-text-primary">
-            {coupleName || target.case_code} 様 打ち合わせ前準備シート
+          {/* 画面では上の h1 が同じ見出しを出すので、紙にだけ出す（#349） */}
+          <h2 className="hidden text-title font-bold text-text-primary print:block">
+            {sheetTitle}
           </h2>
-          <dl className="mt-2 grid grid-cols-2 gap-1 text-body sm:grid-cols-4">
+          <dl className="grid print:mt-2 grid-cols-2 gap-1 text-body sm:grid-cols-4">
             <Item label="案件番号" value={target.case_code} />
             <Item
               label="挙式日"
@@ -195,44 +202,51 @@ export async function MeetingSheetPageD1({
           )}
         </section>
 
-        <section>
-          <h3 className="section-head">直近の連絡</h3>
-          {communications === null ? (
-            <p role="alert" className="mt-1 text-body text-text-muted">
-              連絡履歴を読み込めませんでした。開き直してください。
-            </p>
-          ) : communications.length === 0 ? (
-            <p className="mt-1 text-body text-text-muted">記録はまだありません。</p>
-          ) : (
-            <ul className="mt-1 space-y-1">
-              {communications.map((row) => (
-                <li key={row.id} className="text-body text-text-secondary">
-                  {formatDateTime(row.created_at)} ／ {row.summary}
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+        {communications?.length !== 0 && (
+          <section>
+            <h3 className="section-head">直近の連絡</h3>
+            {communications === null ? (
+              <p role="alert" className="mt-1 text-body text-text-muted">
+                連絡履歴を読み込めませんでした。開き直してください。
+              </p>
+            ) : (
+              <ul className="mt-1 space-y-1">
+                {communications.map((row) => (
+                  <li key={row.id} className="text-body text-text-secondary">
+                    {formatDateTime(row.created_at)} ／ {row.summary}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
 
-        <section>
-          <h3 className="section-head">フォロー記録</h3>
-          {followLogs === null ? (
-            <p role="alert" className="mt-1 text-body text-text-muted">
-              フォロー記録を読み込めませんでした。開き直してください。
-            </p>
-          ) : followLogs.length === 0 ? (
-            <p className="mt-1 text-body text-text-muted">記録はまだありません。</p>
-          ) : (
-            <ul className="mt-1 space-y-1">
-              {followLogs.map((row) => (
-                <li key={row.id} className="text-body text-text-secondary">
-                  {formatDateTime(row.followed_at)} ／ {FOLLOW_METHOD_LABEL[row.method]}
-                  {row.note ? ` ／ ${row.note}` : ''}
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+        {followLogs?.length !== 0 && (
+          <section>
+            <h3 className="section-head">フォロー記録</h3>
+            {followLogs === null ? (
+              <p role="alert" className="mt-1 text-body text-text-muted">
+                フォロー記録を読み込めませんでした。開き直してください。
+              </p>
+            ) : (
+              <ul className="mt-1 space-y-1">
+                {followLogs.map((row) => (
+                  <li key={row.id} className="text-body text-text-secondary">
+                    {formatDateTime(row.followed_at)} ／ {FOLLOW_METHOD_LABEL[row.method]}
+                    {row.note ? ` ／ ${row.note}` : ''}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
+
+        {emptyHistories.length > 0 && (
+          <p className="text-body text-text-muted">
+            <span className="font-bold text-text-primary">{emptyHistories.join('・')}</span>
+            ：まだありません。
+          </p>
+        )}
 
         {sheetDraft && (
           <section>

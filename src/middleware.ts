@@ -6,6 +6,8 @@
  * 認可（どのデータに触れられるか）は RLS が最終防衛線であり、
  * ここでの遮断は導線を正すためのものにすぎない（6-5）。
  */
+import { REQUEST_PATH_HEADER } from '@/lib/auth/next';
+import { extendSessionCookie } from '@/lib/auth/session-cookie';
 import { demoMailbox, isLocalD1Origin, localD1 } from '@/lib/d1/mode';
 import { NextResponse, type NextRequest } from 'next/server';
 /**
@@ -65,6 +67,7 @@ export async function middleware(request: NextRequest) {
       '/mypage/timeline',
       '/mypage/case',
       '/mypage/notifications',
+      '/mypage/faq',
       '/mypage/chat',
       '/mypage/guests',
       '/mypage/seating',
@@ -91,6 +94,8 @@ export async function middleware(request: NextRequest) {
       '/api/dev/mailbox',
       '/api/ai/status',
       '/api/ai/jobs',
+      '/api/ai/faq',
+      '/api/ai/knowledge',
       '/api/internal/ai-worker',
       // Wave1 で D1 化した定期処理と通知ログ出力 (認証は各ハンドラ側: 内部 secret / system_admin)
       '/api/internal/rate-limit-cleanup',
@@ -114,11 +119,11 @@ export async function middleware(request: NextRequest) {
       /^\/cases\/[^/]+(?:\/edit|\/sheet|\/meeting-notes|\/archive|\/follow|\/chat)?$/.test(path) &&
       path !== '/cases/new';
     const caseApi =
-      /^\/api\/cases\/[^/]+(?:\/(?:archive|follow-logs|assign-tasks|invitations)(?:\/[^/]+\/send)?|\/risk\/recalculate)?$/.test(
+      /^\/api\/cases\/[^/]+(?:\/(?:archive|follow-logs|handover|assign-tasks|invitations)(?:\/[^/]+\/send)?|\/risk\/recalculate)?$/.test(
         path,
       );
     const tasks =
-      /^\/(?:mypage\/tasks\/[^/]+|submissions\/[^/]+|api\/tasks\/[^/]+\/submit|api\/submissions\/[^/]+\/(?:review|defect-check)|api\/ai\/jobs\/[^/]+|api\/cases\/[^/]+\/tasks(?:\/[^/]+)?|api\/files\/[^/]+\/download)$/.test(
+      /^\/(?:mypage\/tasks\/[^/]+|submissions\/[^/]+|api\/tasks\/[^/]+\/submit|api\/submissions\/[^/]+\/(?:review|defect-check)|api\/ai\/jobs\/[^/]+|api\/ai\/knowledge\/[^/]+|api\/cases\/[^/]+\/tasks(?:\/[^/]+)?|api\/files\/[^/]+\/download)$/.test(
         path,
       );
     const registration = /^\/register\/[^/]+$/.test(path);
@@ -162,7 +167,12 @@ export async function middleware(request: NextRequest) {
         { status: 503 },
       );
     }
-    return NextResponse.next({ request });
+    // 画面が未ログインをログインへ送るとき、戻り先に使う（src/lib/auth/login-redirect.ts）
+    const forwarded = new Headers(request.headers);
+    forwarded.set(REQUEST_PATH_HEADER, path + request.nextUrl.search);
+    const response = NextResponse.next({ request: { headers: forwarded } });
+    extendSessionCookie(request, response);
+    return response;
   }
 }
 export const config = {

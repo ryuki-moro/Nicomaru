@@ -27,3 +27,14 @@ export function isCoupleNavActive(
   if (item.href === '/mypage' ? pathname === item.href : within(pathname, item.href)) return true;
   return item.children?.some((child) => within(pathname, child)) ?? false;
 }
+
+/**
+ * 「その他」にまとめた項目のうち、いま開いている画面の項目（無ければ undefined）。
+ * 見つかったときは「その他」ボタンを現在地として示し、その項目名も読み上げる。
+ */
+export function activeCoupleNavItem<T extends Pick<CoupleNavItem, 'href' | 'children'>>(
+  items: readonly T[],
+  pathname: string,
+): T | undefined {
+  return items.find((item) => isCoupleNavActive(item, pathname));
+}

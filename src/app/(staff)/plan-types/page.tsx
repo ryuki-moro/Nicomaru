@@ -102,6 +102,16 @@ async function savePlanType(planTypeId: string, values: unknown): Promise<SavePl
     }
   }
 }
+/** AIによるテンプレートセット案の依頼。案を返すだけで保存しない（取捨選択後に通常の保存へ進む）。 */
+async function suggestTemplateSet() {
+  'use server';
+  const user = await getAppUser();
+  if (!user || user.role !== 'admin' || !user.venueId) return null;
+  const { localDB } = await import('@/lib/d1/runtime');
+  const { suggestTemplateSetD1 } = await import('@/lib/d1/admin');
+  return suggestTemplateSetD1(await localDB(), user);
+}
+
 /** 編集対象（?edit=）とページ（?page=）は互いに独立して保つ。 */
 function hrefFor(params: { edit?: string; page?: number }): string {
   const query = new URLSearchParams();
@@ -321,6 +331,7 @@ export default async function PlanTypesPage({
             initial={initial}
             templates={templates}
             save={savePlanType.bind(null, editing)}
+            suggest={suggestTemplateSet}
           />
         </section>
       )}

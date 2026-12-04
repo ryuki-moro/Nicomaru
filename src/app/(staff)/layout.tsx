@@ -1,4 +1,5 @@
 import { localD1 } from '@/lib/d1/mode';
+import { redirectToLogin } from '@/lib/auth/login-redirect';
 import { redirect } from 'next/navigation';
 
 import { AppHeader } from '@/components/layout/AppHeader';
@@ -11,7 +12,7 @@ export const dynamic = 'force-dynamic';
 /** planner／admin／system_admin 向け画面の外枠。パンくずは各画面が Breadcrumbs で描画する（4-3）。 */
 export default async function StaffLayout({ children }: { children: React.ReactNode }) {
   const user = await getAppUser();
-  if (!user) redirect('/login');
+  if (!user) return redirectToLogin();
   if (!isStaff(user.role)) redirect('/mypage');
 
   return (
