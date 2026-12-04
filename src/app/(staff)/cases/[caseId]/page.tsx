@@ -45,6 +45,7 @@ import {
   type CaseListQuery,
 } from '../caseListLinks';
 import { CaseActions, CaseBasicInfo } from './CaseOverview';
+import { CaseUpdatedNotice } from './CaseUpdatedNotice';
 import { InvitationSection } from './InvitationSection';
 import { RiskSection, type CaseRisk } from './RiskSection';
 import { TaskSection, type CaseTaskRow } from './TaskSection';
@@ -371,13 +372,19 @@ export default async function CaseDetailPage({
         ]}
       />
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="page-title">
-          {partners
-            .map((partner) => partner.fullName)
-            .filter(Boolean)
-            .join('・') || '案件詳細'}
-        </h1>
+      <div>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="page-title">
+            {partners
+              .map((partner) => partner.fullName)
+              .filter(Boolean)
+              .join('・') || '案件詳細'}
+          </h1>
+        </div>
+        {/* 案件変更で保存して戻った直後だけ、見出しの下に「案件情報を更新しました」を出す（#395）。
+            知らせの枠は空でも置くので、見出しと同じ囲みに入れて余白を増やさない。
+            案件ごとに作り直し、前の案件の知らせを持ち越さない */}
+        <CaseUpdatedNotice key={row.id} />
       </div>
 
       {/*
