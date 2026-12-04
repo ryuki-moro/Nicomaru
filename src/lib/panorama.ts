@@ -46,14 +46,15 @@ export const TABLE_TOP_M = 0.75;
 export const wrapAngle = (a: number) => a - 2 * Math.PI * Math.floor((a + Math.PI) / (2 * Math.PI));
 
 /**
- * 撮影地点から見た会場図上の点（卓）の、写真上の向き（構想資料 4.2）。
+ * 撮影地点から見た会場図上の点（卓・演出ピン）の、写真上の向き（構想資料 4.2）。
  *   yaw   = atan2(dx, −dy) + yawOffset（dx・dy は実寸の m）
- *   pitch = −atan((カメラの高さ − 卓の高さ) / 距離)。真上・真下（距離 0）は ∓π/2
+ *   pitch = −atan((カメラの高さ − 点の高さ) / 距離)。真上・真下（距離 0）は ∓π/2
+ * 点の高さは省くと卓の天板（TABLE_TOP_M）。演出ピンは床 0 m やスクリーンの高さを渡す。
  * 距離 0 のときは向きが決まらないので yaw は yawOffset（写真の中心）にする。
  */
 export function pointDirection(
   from: { x: number; y: number; heightM: number },
-  to: { x: number; y: number },
+  to: { x: number; y: number; heightM?: number },
   hall: HallSize,
   yawOffset = 0,
 ): { yaw: number; pitch: number; distanceM: number } {
@@ -62,7 +63,7 @@ export function pointDirection(
   const distanceM = Math.hypot(dx, dy);
   return {
     yaw: wrapAngle((distanceM === 0 ? 0 : Math.atan2(dx, -dy)) + yawOffset),
-    pitch: -Math.atan2(from.heightM - TABLE_TOP_M, distanceM),
+    pitch: -Math.atan2(from.heightM - (to.heightM ?? TABLE_TOP_M), distanceM),
     distanceM,
   };
 }
@@ -113,6 +114,26 @@ export function autoLinks(points: PanoramaPoint[], hall: HallSize): PanoramaLink
       .forEach((q) => add(q.a, q.b));
   }
   return [...links.values()].sort((p, q) => p.join(':').localeCompare(q.join(':')));
+}
+
+/**
+ * 写真の中で押した向き（yaw, pitch）を床の点へ戻す（pointDirection の逆、床の高さ 0）。
+ * 向きは表示の向き（会場図の上が 0。yaw_offset は打ち消し済み）で渡す。
+ * 水平より上を押したとき（床に届かない）は null。会場の外に出る分は会場の端へ寄せる。
+ */
+export function floorPointFromPanorama(
+  from: PanoramaPoint,
+  cameraM: number,
+  view: { yaw: number; pitch: number },
+  hall: HallSize,
+): { x: number; y: number } | null {
+  if (view.pitch >= -0.01) return null;
+  const d = cameraM / Math.tan(-view.pitch);
+  const clamp = (v: number) => Math.min(1, Math.max(0, v));
+  return {
+    x: clamp(from.x + (d * Math.sin(view.yaw)) / hall.widthM),
+    y: clamp(from.y - (d * Math.cos(view.yaw)) / hall.depthM),
+  };
 }
 
 /**

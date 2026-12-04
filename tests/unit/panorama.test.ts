@@ -5,6 +5,7 @@ import {
   autoLinks,
   bearing,
   distanceM,
+  floorPointFromPanorama,
   inspectWebp,
   pointDirection,
   wrapAngle,
@@ -28,6 +29,34 @@ describe('向きと距離', () => {
     // 横 0.1×10m=1m、縦 0.1×16m=1.6m
     expect(bearing(at, { id: 'b', x: 0.6, y: 0.4 }, hall)).toBeCloseTo(Math.atan2(1, 1.6));
     expect(distanceM(at, { id: 'b', x: 0.6, y: 0.4 }, hall)).toBeCloseTo(Math.hypot(1, 1.6));
+  });
+});
+
+describe('演出ピンの写真上の位置（#417）', () => {
+  const at = { id: 'a', x: 0.5, y: 0.5 };
+  it('床の点は下向き、高い点は上向きに写る', () => {
+    // 前へ 0.25×16m=4m、カメラ 1.5m
+    const floor = pointDirection({ ...at, heightM: 1.5 }, { x: 0.5, y: 0.25, heightM: 0 }, hall);
+    expect(floor.yaw).toBeCloseTo(0);
+    expect(floor.pitch).toBeCloseTo(-Math.atan(1.5 / 4));
+    const screen = pointDirection({ ...at, heightM: 1.5 }, { x: 0.5, y: 0.25, heightM: 3.5 }, hall);
+    expect(screen.pitch).toBeCloseTo(Math.atan(2 / 4));
+  });
+
+  it('写真で押した床の向きから、会場図の点へ戻せる', () => {
+    const target = { x: 0.8, y: 0.7, heightM: 0 };
+    const view = pointDirection({ ...at, heightM: 1.2 }, target, hall);
+    const back = floorPointFromPanorama(at, 1.2, view, hall)!;
+    expect(back.x).toBeCloseTo(0.8);
+    expect(back.y).toBeCloseTo(0.7);
+  });
+
+  it('水平より上は床に届かないので null、会場の外は端へ寄せる', () => {
+    expect(floorPointFromPanorama(at, 1.5, { yaw: 0, pitch: 0.2 }, hall)).toBeNull();
+    // 真横へ遠く（ほぼ水平の下向き）
+    const far = floorPointFromPanorama(at, 1.5, { yaw: Math.PI / 2, pitch: -0.02 }, hall)!;
+    expect(far.x).toBe(1);
+    expect(far.y).toBeCloseTo(0.5);
   });
 });
 

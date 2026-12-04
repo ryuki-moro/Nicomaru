@@ -26,6 +26,9 @@ export const CHAT_EVENT_TYPES = [
   'seating_approved',
   'seating_returned',
   'task_created',
+  'stage_submitted',
+  'stage_approved',
+  'stage_returned',
 ] as const;
 export type ChatEventType = (typeof CHAT_EVENT_TYPES)[number];
 
@@ -180,6 +183,9 @@ const EVENT_TEXT: Record<ChatEventType, (actor: string, title: string) => string
   seating_approved: (actor) => `${actor}席次を確定しました`,
   seating_returned: (actor) => `${actor}席次の修正を依頼しました`,
   task_created: (actor, title) => `${actor}『${title}』を作成しました`,
+  stage_submitted: (actor) => `${actor}演出を提出しました`,
+  stage_approved: (actor) => `${actor}演出を確定しました`,
+  stage_returned: (actor) => `${actor}演出の修正を依頼しました`,
 };
 
 /** システムメッセージの文面は保存せず、読むたびに組み立てる */

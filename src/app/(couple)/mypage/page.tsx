@@ -79,13 +79,23 @@ export default async function MyPage() {
     chatUnread = 0;
   }
   // 会場の360度写真（#414）。会場が未設定か写真が無ければ入口を出さない。補助表示なので失敗しても画面は出す
+  // 演出（#417）は会場があれば出す（写真が無くても会場図で置ける）
   let hasVenueTour = false;
+  let hasHall = false;
   try {
     const { localDB } = await import('@/lib/d1/runtime');
     const { loadCaseTour } = await import('@/lib/d1/panoramas');
-    hasVenueTour = (await loadCaseTour(await localDB(), user, weddingCase.id)) !== null;
+    const { loadCaseHallSize } = await import('@/lib/d1/halls');
+    const db = await localDB();
+    const [tour, hall] = await Promise.all([
+      loadCaseTour(db, user, weddingCase.id),
+      loadCaseHallSize(db, user, weddingCase.id),
+    ]);
+    hasVenueTour = tour !== null;
+    hasHall = hall !== null;
   } catch {
     hasVenueTour = false;
+    hasHall = false;
   }
   const weddingDate = weddingCase.wedding_date as IsoDate;
   // 「次にやること」と「これから提出する宿題」は同じ母集合から作る。
@@ -215,6 +225,17 @@ export default async function MyPage() {
           className="card flex items-center gap-3 text-base text-text-primary"
         >
           <span className="min-w-0 flex-1">会場を見る（360度）</span>
+          <ChevronRight />
+        </Link>
+      )}
+
+      {hasHall && (
+        <Link
+          href="/mypage/stage"
+          prefetch={false}
+          className="card flex items-center gap-3 text-base text-text-primary"
+        >
+          <span className="min-w-0 flex-1">演出（入場ルート・装花など）</span>
           <ChevronRight />
         </Link>
       )}
