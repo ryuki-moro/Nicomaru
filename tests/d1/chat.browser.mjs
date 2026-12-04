@@ -99,7 +99,11 @@ test(
         timeout: 10000,
       });
       await couple.page.goto(`${origin}/mypage`);
-      await couple.page.getByRole('link', { name: 'プランナーとチャット' }).waitFor();
+      await couple.page.getByRole('link', { name: /^やること・提出物を見る/ }).waitFor();
+      assert.equal(
+        await couple.page.getByRole('link', { name: /プランナーから新しいメッセージ/ }).count(),
+        0,
+      );
       assert.equal(await couple.page.getByRole('img', { name: /^未読/ }).count(), 0);
 
       // 開いたままの相手の画面へ、再読み込みなしで届く
