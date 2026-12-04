@@ -145,6 +145,11 @@ export async function middleware(request: NextRequest) {
       /^\/(?:templates\/[^/]+|venues\/[^/]+(?:\/halls)?|api\/venues\/[^/]+(?:\/halls(?:\/[^/]+)?)?)$/.test(
         path,
       ) && path !== '/venues/new';
+    // 会場の360度写真（#414）: 登録画面・登録API・配信
+    const panoramas =
+      /^\/(?:venues\/[^/]+\/halls\/[^/]+|api\/venues\/[^/]+\/halls\/[^/]+\/(?:panoramas(?:\/[^/]+)?|panorama-links)|api\/halls\/[^/]+\/panoramas\/[^/]+\/image|mypage\/venue)$/.test(
+        path,
+      );
     if (
       !allowed.includes(path) &&
       !staffUser &&
@@ -156,6 +161,7 @@ export async function middleware(request: NextRequest) {
       !tasks &&
       !seating &&
       !chat &&
+      !panoramas &&
       !path.startsWith('/_next/')
     ) {
       return NextResponse.json(

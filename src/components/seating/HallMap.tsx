@@ -78,6 +78,8 @@ interface Props<T extends HallMapTable> {
   onDropGuest?: (tableKey: string, guestId: string) => void;
   /** 小さな見本。卓は押せず、名前も出さない */
   compact?: boolean;
+  /** 卓の下に重ねる絵（360度写真の地点間の線など）。会場図いっぱいに広げる */
+  underlay?: ReactNode;
 }
 
 export function HallMap<T extends HallMapTable>({
@@ -93,6 +95,7 @@ export function HallMap<T extends HallMapTable>({
   tone,
   onDropGuest,
   compact = false,
+  underlay,
 }: Props<T>) {
   const mapRef = useRef<HTMLDivElement>(null);
   const drag = useRef<{
@@ -123,6 +126,7 @@ export function HallMap<T extends HallMapTable>({
       role={compact ? 'img' : 'group'}
       aria-label={`会場図（${HALL_SHAPE_LABEL[hall]}）`}
     >
+      {underlay}
       <div
         className={`absolute w-[34%] -translate-x-1/2 rounded-card ${hallSize ? '-translate-y-1/2' : 'left-1/2 top-2'} bg-primary-dark px-2 text-center font-bold text-white ${
           compact ? 'py-0 text-[9px]' : 'py-1 text-caption'

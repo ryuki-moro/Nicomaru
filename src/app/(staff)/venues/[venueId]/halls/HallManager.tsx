@@ -4,6 +4,7 @@
  * 会場（ホール）の一覧と、登録・変更のフォーム（#412）。
  * 高砂の位置は割合（0〜1）で保存し、画面では「左から◯%・上から◯%」で入力する。
  */
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
@@ -74,17 +75,26 @@ export function HallManager({ venueId, halls }: Props) {
                     {formatMeters(hall.depthM)}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  className="btn-secondary w-auto px-5"
-                  aria-label={`${hall.name}を変更`}
-                  onClick={() => {
-                    setNotice(null);
-                    setOpen(hall.id);
-                  }}
-                >
-                  変更
-                </button>
+                <div className="flex flex-wrap gap-3">
+                  <Link
+                    href={`/venues/${venueId}/halls/${hall.id}`}
+                    className="btn-secondary w-auto px-5 text-center"
+                    aria-label={`${hall.name}の360度写真`}
+                  >
+                    360度写真
+                  </Link>
+                  <button
+                    type="button"
+                    className="btn-secondary w-auto px-5"
+                    aria-label={`${hall.name}を変更`}
+                    onClick={() => {
+                      setNotice(null);
+                      setOpen(hall.id);
+                    }}
+                  >
+                    変更
+                  </button>
+                </div>
               </div>
             )}
           </li>

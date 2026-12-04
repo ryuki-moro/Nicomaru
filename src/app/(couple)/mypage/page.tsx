@@ -78,6 +78,15 @@ export default async function MyPage() {
   } catch {
     chatUnread = 0;
   }
+  // 会場の360度写真（#414）。会場が未設定か写真が無ければ入口を出さない。補助表示なので失敗しても画面は出す
+  let hasVenueTour = false;
+  try {
+    const { localDB } = await import('@/lib/d1/runtime');
+    const { loadCaseTour } = await import('@/lib/d1/panoramas');
+    hasVenueTour = (await loadCaseTour(await localDB(), user, weddingCase.id)) !== null;
+  } catch {
+    hasVenueTour = false;
+  }
   const weddingDate = weddingCase.wedding_date as IsoDate;
   // 「次にやること」と「これから提出する宿題」は同じ母集合から作る。
   // 6-8 の未提出判定（not_started／needs_fix。waived は対象外）に一本化することで、
@@ -195,6 +204,17 @@ export default async function MyPage() {
         >
           <span className="min-w-0 flex-1">プランナーから新しいメッセージがあります</span>
           <UnreadBadge count={chatUnread} />
+          <ChevronRight />
+        </Link>
+      )}
+
+      {hasVenueTour && (
+        <Link
+          href="/mypage/venue"
+          prefetch={false}
+          className="card flex items-center gap-3 text-base text-text-primary"
+        >
+          <span className="min-w-0 flex-1">会場を見る（360度）</span>
           <ChevronRight />
         </Link>
       )}

@@ -284,3 +284,8 @@
     page-break-inside: avoid;
   }
 }
+
+/* 会場の360度ビュー（#414）。ミニ会場図は会場全体が収まるので、拡大・縮小の帯は出さない（現在地を隠すため） */
+.venue-tour .psv-map__toolbar {
+  display: none;
+}

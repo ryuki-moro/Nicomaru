@@ -9,6 +9,7 @@ import {
   DEMO_PLAN_TYPES,
   DEMO_SYSTEM_ADMIN,
 } from './demo/scenario.ts';
+import { autoLinks } from '../src/lib/panorama.ts';
 
 const VENUE_ID = '11111111-1111-4111-8111-111111111111';
 const PLANNER_ID = '41111111-1111-4111-8111-111111111111';
@@ -222,6 +223,37 @@ export async function seedDemoFixtures(db, encode, password, files) {
     );
     return id;
   });
+  // 会場の360度写真（#414）。ログインする新郎新婦の案件（demo-02）の会場に、仮の写真を置く。
+  // 仮の写真は scripts/demo/panorama-placeholder.py で作った箱の絵。#413 の3DCG画像が入ったら差し替える
+  const tourSpec = JSON.parse(
+    await readFile(new URL('./demo/panoramas.json', import.meta.url), 'utf8'),
+  );
+  const tourHall = halls[DEMO_CASES.findIndex((c) => c.key === DEMO_COUPLE_KEY)];
+  const tourPoints = tourSpec.points.map((p, index) => ({ ...p, id: uuid('b2111111', index + 1) }));
+  for (const [index, p] of tourPoints.entries()) {
+    const bytes = await readFile(new URL(`./demo/panoramas/${index + 1}.webp`, import.meta.url));
+    const objectKey = `halls/${tourHall}/${p.id}.webp`;
+    uploads.push(files.put(objectKey, bytes, { httpMetadata: { contentType: 'image/webp' } }));
+    run(
+      'INSERT INTO hall_panoramas(id,hall_id,object_key,size_bytes,x,y,height_m,sort_order) VALUES (?,?,?,?,?,?,?,?)',
+      p.id,
+      tourHall,
+      objectKey,
+      bytes.byteLength,
+      p.x,
+      p.y,
+      p.heightM,
+      index + 1,
+    );
+  }
+  for (const [a, b] of autoLinks(tourPoints, {
+    hallShape: 'tall',
+    widthM: tourSpec.widthM,
+    depthM: tourSpec.depthM,
+    takasagoX: tourSpec.takasagoX,
+    takasagoY: tourSpec.takasagoY,
+  }))
+    run('INSERT INTO hall_panorama_links(from_id,to_id) VALUES (?,?)', a, b);
   addUser(PLANNER_ID, DEMO_PLANNER.displayName, DEMO_PLANNER.email, 'planner');
   addUser(ADMIN_ID, DEMO_ADMIN.displayName, DEMO_ADMIN.email, 'admin');
   addUser(
