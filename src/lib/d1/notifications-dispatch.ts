@@ -236,7 +236,7 @@ export async function dispatchNotificationsD1(db: D1Database) {
             crypto.randomUUID(),
             caseId,
             recipient.userId,
-            type === 'overdue' ? 'line' : 'in_app',
+            type === 'overdue' ? 'email' : 'in_app',
             type,
             rendered.title,
             rendered.body,
