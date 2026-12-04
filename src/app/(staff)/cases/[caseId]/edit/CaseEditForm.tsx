@@ -44,6 +44,8 @@ export interface CaseEditInitial {
   contactChannel: ContactChannel;
   guestCount: string;
   planTypeId: string;
+  /** 会場（#412）。未設定は空文字 */
+  hallId: string;
   primaryPlannerId: string;
 }
 
@@ -58,6 +60,7 @@ const FIELD_ORDER: (keyof CaseEditInitial)[] = [
   'contactChannel',
   'guestCount',
   'planTypeId',
+  'hallId',
   'primaryPlannerId',
 ];
 
@@ -81,11 +84,21 @@ interface Props {
   detailHref: string;
   initial: CaseEditInitial;
   plans: { id: string; name: string }[];
+  /** 自式場の会場（利用中のものと、設定済みのもの） */
+  halls: { id: string; name: string }[];
   /** 自式場の planner 一覧。admin 以外には渡さない（担当プランナーの変更は admin のみ） */
   planners: { id: string; displayName: string }[] | null;
 }
 
-export function CaseEditForm({ caseId, caseCode, detailHref, initial, plans, planners }: Props) {
+export function CaseEditForm({
+  caseId,
+  caseCode,
+  detailHref,
+  initial,
+  plans,
+  halls,
+  planners,
+}: Props) {
   const router = useRouter();
   const [form, setForm] = useState(initial);
   const [submitting, setSubmitting] = useState(false);
@@ -146,6 +159,7 @@ export function CaseEditForm({ caseId, caseCode, detailHref, initial, plans, pla
       payload.guestCount = form.guestCount === '' ? null : Number(form.guestCount);
     }
     if (form.planTypeId !== initial.planTypeId) payload.planTypeId = form.planTypeId;
+    if (form.hallId !== initial.hallId) payload.hallId = form.hallId === '' ? null : form.hallId;
     if (planners && form.primaryPlannerId !== initial.primaryPlannerId) {
       payload.primaryPlannerId = form.primaryPlannerId;
     }
@@ -356,6 +370,30 @@ export function CaseEditForm({ caseId, caseCode, detailHref, initial, plans, pla
               ))}
             </select>
             <FieldError id="planTypeId-error" message={fieldErrors.planTypeId} />
+          </div>
+
+          <div>
+            <label htmlFor="hallId" className="field-label">
+              会場（任意）
+            </label>
+            <select
+              id="hallId"
+              className="field"
+              value={form.hallId}
+              onChange={(e) => update('hallId', e.target.value)}
+              {...fieldA11y('hallId', 'hallId-help')}
+            >
+              <option value="">未設定</option>
+              {halls.map((hall) => (
+                <option key={hall.id} value={hall.id}>
+                  {hall.name}
+                </option>
+              ))}
+            </select>
+            <p id="hallId-help" className="mt-1 text-label text-text-muted">
+              席次の会場図が、会場の幅と奥行きの比率で表示されます。
+            </p>
+            <FieldError id="hallId-error" message={fieldErrors.hallId} />
           </div>
 
           {planners && (

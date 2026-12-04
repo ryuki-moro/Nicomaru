@@ -25,6 +25,7 @@ async function D1CoupleSeating() {
   const { listCases } = await import('@/lib/d1/cases');
   const { loadGuestBook: loadBook } = await import('@/lib/d1/guests');
   const { loadSeatingChart, loadSeatingLayouts } = await import('@/lib/d1/seating');
+  const { loadCaseHallSize } = await import('@/lib/d1/halls');
   let data: {
     caseId: string;
     layouts: Awaited<ReturnType<typeof loadSeatingLayouts>>;
@@ -32,6 +33,7 @@ async function D1CoupleSeating() {
     guests: ReturnType<typeof seatGuestsFromBook>['guests'];
     info: ReturnType<typeof seatGuestsFromBook>['info'];
     tagLabels: Record<string, string>;
+    hallSize: Awaited<ReturnType<typeof loadCaseHallSize>>;
   } | null = null;
   let waiting = false;
   try {
@@ -40,16 +42,18 @@ async function D1CoupleSeating() {
     if (!caseId) {
       waiting = true;
     } else {
-      const [layouts, chart, guestBook] = await Promise.all([
+      const [layouts, chart, guestBook, hallSize] = await Promise.all([
         loadSeatingLayouts(db, user, caseId),
         loadSeatingChart(db, user, caseId),
         loadBook(db, user, caseId),
+        loadCaseHallSize(db, user, caseId),
       ]);
       const { guests, info } = seatGuestsFromBook(guestBook);
       data = {
         caseId,
         layouts,
         chart,
+        hallSize,
         guests,
         info,
         tagLabels: {
@@ -73,6 +77,7 @@ async function D1CoupleSeating() {
         info={data.info}
         tagLabels={data.tagLabels}
         chart={data.chart}
+        hallSize={data.hallSize}
       />
       <Link href="/mypage/guests" className="btn-secondary block text-center">
         ゲストの出欠へ戻る

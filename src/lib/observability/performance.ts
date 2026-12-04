@@ -69,6 +69,8 @@ const ROUTES = [
   '/api/tasks/[taskId]/submit',
   '/api/venues',
   '/api/venues/[venueId]',
+  '/api/venues/[venueId]/halls',
+  '/api/venues/[venueId]/halls/[hallId]',
   '/',
   '/login',
   '/dev/mailbox',
@@ -98,6 +100,7 @@ const ROUTES = [
   '/cases/[caseId]/sheet',
   '/dashboard',
   '/notifications',
+  '/halls',
   '/plan-types',
   '/submissions',
   '/submissions/[submissionId]',
@@ -110,6 +113,7 @@ const ROUTES = [
   '/venues',
   '/venues/new',
   '/venues/[venueId]',
+  '/venues/[venueId]/halls',
 ] as const;
 
 // 静的な /new 等を動的IDより先に判定する。未知のパスも原文をログへ返さない。
