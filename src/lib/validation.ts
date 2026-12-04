@@ -806,7 +806,7 @@ export const chatMessageSchema = z
     refs: z
       .array(
         z.object({
-          type: z.enum(['task', 'guest', 'seating']),
+          type: z.enum(['task', 'guest', 'seating', 'stage_pin']),
           id: z.string().min(1).max(100),
         }),
       )
@@ -819,7 +819,7 @@ export const chatMessageSchema = z
   });
 /** GET /api/cases/{caseId}/chat-refs。添付する項目の候補検索 */
 export const chatRefQuerySchema = z.object({
-  type: z.enum(['task', 'guest', 'seating']),
+  type: z.enum(['task', 'guest', 'seating', 'stage_pin']),
   q: z.string().trim().max(100).default(''),
 });
 export const chatReadSchema = z.object({ cursor: z.string().min(1).max(100) });

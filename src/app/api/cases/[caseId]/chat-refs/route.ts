@@ -1,5 +1,5 @@
 /**
- * GET /api/cases/{caseId}/chat-refs?type=task|guest|seating&q= — チャットに添付できる項目の候補。
+ * GET /api/cases/{caseId}/chat-refs?type=task|guest|seating|stage_pin&q= — チャットに添付できる項目の候補。
  * 見える範囲は閲覧者の権限で決まる（D1 層）。
  */
 import { ok, route } from '@/lib/api/route';

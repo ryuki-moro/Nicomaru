@@ -1,12 +1,14 @@
 /**
- * チャットに添付できる項目（やること・ゲスト・席次）の候補一覧。
- * 見える範囲は閲覧者の権限（scope・ゲストと席次は既存の読み込み関数）にそろえる。
+ * チャットに添付できる項目（やること・ゲスト・席次・演出ピン）の候補一覧。
+ * 見える範囲は閲覧者の権限（scope・ゲスト・席次・演出は既存の読み込み関数）にそろえる。
  */
 import type { AppUser } from '@/lib/auth/session';
 import type { D1Database } from '@cloudflare/workers-types';
 import { scope } from './cases';
 import { loadGuestBook } from './guests';
 import { assertCaseAccess, type RefType } from './messages';
+import { loadStagePlan } from './stage';
+import { STAGE_PIN_KIND_LABEL } from '@/lib/stage';
 
 const MAX_CANDIDATES = 50;
 
@@ -42,6 +44,15 @@ export async function listRefCandidates(
     items = book.responses.flatMap((response) =>
       response.people.map((p) => ({ type, id: p.id, title: p.fullName, status: null })),
     );
+  } else if (type === 'stage_pin') {
+    // 同じ案件の保存済みのピンだけ（保存前のピンは id が無いので出ない）
+    const plan = await loadStagePlan(db, user, caseId);
+    items = plan.pins.map((p) => ({
+      type,
+      id: p.id,
+      title: `${STAGE_PIN_KIND_LABEL[p.kind]}「${p.label}」`,
+      status: plan.status,
+    }));
   } else {
     // 席次は案件に1つ
     items = [{ type, id: caseId, title: '席次表', status: null }];

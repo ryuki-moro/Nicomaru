@@ -23,6 +23,8 @@ interface Props {
   tour: PanoramaTourData | null;
   /** アーカイブ済みの案件では false（閲覧のみ） */
   editable: boolean;
+  /** チャットの参照から開いたときのピン。そのピンを選んだ状態で出す */
+  initialPinId?: string | null;
 }
 
 const STATUS_BADGE: Record<StagePlan['status'], { label: string; cls: string }> = {
@@ -32,9 +34,17 @@ const STATUS_BADGE: Record<StagePlan['status'], { label: string; cls: string }> 
   returned: { label: '修正のお願い済み', cls: 'badge-danger' },
 };
 
-export function StagePlanReview({ caseId, plan, hallSize, tour, editable }: Props) {
+export function StagePlanReview({
+  caseId,
+  plan,
+  hallSize,
+  tour,
+  editable,
+  initialPinId = null,
+}: Props) {
   const router = useRouter();
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const linkedPinId = plan.pins.some((p) => p.id === initialPinId) ? initialPinId : null;
+  const [selectedId, setSelectedId] = useState<string | null>(linkedPinId);
   const [feedback, setFeedback] = useState('');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -134,6 +144,7 @@ export function StagePlanReview({ caseId, plan, hallSize, tour, editable }: Prop
               tour={tour}
               pins={plan.pins}
               selectedId={selectedId}
+              focusId={linkedPinId}
               onSelect={setSelectedId}
             />
           )}
