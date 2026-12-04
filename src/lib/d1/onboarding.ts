@@ -92,7 +92,7 @@ export async function createCase(
         input.weddingDate,
         input.weddingTime ?? null,
         input.contactChannel,
-        input.guestCount ?? 0,
+        input.guestCount ?? null,
         input.venueRoom ?? null,
         input.notes ?? null,
         venue,
