@@ -56,7 +56,7 @@ export function AppHeader({ role, displayName, minimal = false }: Props) {
         </Link>
         <div className="flex min-w-0 items-center gap-2">
           <span
-            className="min-w-0 truncate text-caption text-text-muted"
+            className="hidden min-w-0 truncate text-caption text-text-muted sm:inline"
             title={`${ROLE_LABEL[role]} / ${displayName}`}
           >
             {ROLE_LABEL[role]} / {displayName}

@@ -2,7 +2,7 @@
  * D04 フォロー記録の入力（表4-16）。
  *
  *   実施日時: 日時・必須
- *   手段    : セレクト（電話／LINE／メール／打ち合わせ／その他）・必須
+ *   手段    : セレクト（電話／メール／打ち合わせ／その他）・必須
  *   メモ    : テキストエリア・任意・1000字上限
  *
  * 表示名は FOLLOW_METHOD_LABEL（表6-9）を唯一の対応表とする。
@@ -18,7 +18,7 @@ import {
   FOLLOW_METHODS,
   FOLLOW_METHOD_LABEL,
   INPUT_LIMITS,
-  type FollowMethod,
+  type FollowMethodOption,
 } from '@/lib/constants';
 
 /**
@@ -41,7 +41,7 @@ function toLocalInputValue(date: Date): string {
 export function FollowForm({ caseId }: { caseId: string }) {
   const router = useRouter();
   const [followedAt, setFollowedAt] = useState(() => toLocalInputValue(new Date()));
-  const [method, setMethod] = useState<FollowMethod>('phone');
+  const [method, setMethod] = useState<FollowMethodOption>('phone');
   const [note, setNote] = useState('');
   const [pending, setPending] = useState(false);
   const [summaryError, setSummaryError] = useState<string | null>(null);
@@ -110,7 +110,7 @@ export function FollowForm({ caseId }: { caseId: string }) {
             name="method"
             className="field"
             value={method}
-            onChange={(event) => setMethod(event.target.value as FollowMethod)}
+            onChange={(event) => setMethod(event.target.value as FollowMethodOption)}
           >
             {FOLLOW_METHODS.map((value) => (
               <option key={value} value={value}>
