@@ -242,26 +242,33 @@ export async function seedDemoFixtures(db, encode, password, files) {
     );
     return id;
   });
-  // 360度写真は通常照明だけを入れる（照明の切り替えは #419）。向きのずれは度からラジアンへ
+  // 360度写真は地点ごとに通常照明と披露宴照明の2枚（#419）。向きのずれは度からラジアンへ
   const tourPoints = venue360.panoramas
     .filter((p) => p.variant === 'normal')
     .map((p, index) => ({ ...p, id: uuid('b2111111', index + 1) }));
   for (const [index, p] of tourPoints.entries()) {
-    const bytes = await readFile(new URL(`../demo/venue-360/${p.file}`, import.meta.url));
-    const objectKey = `halls/${halls[1]}/${p.id}.webp`;
-    uploads.push(files.put(objectKey, bytes, { httpMetadata: { contentType: 'image/webp' } }));
     run(
-      'INSERT INTO hall_panoramas(id,hall_id,object_key,size_bytes,x,y,height_m,yaw_offset,sort_order) VALUES (?,?,?,?,?,?,?,?,?)',
+      'INSERT INTO hall_panoramas(id,hall_id,x,y,height_m,yaw_offset,sort_order) VALUES (?,?,?,?,?,?,?)',
       p.id,
       halls[1],
-      objectKey,
-      bytes.byteLength,
       p.x,
       p.y,
       p.height_m,
       (p.yaw_offset_deg * Math.PI) / 180,
       index + 1,
     );
+    for (const photo of venue360.panoramas.filter((q) => q.point_id === p.point_id)) {
+      const bytes = await readFile(new URL(`../demo/venue-360/${photo.file}`, import.meta.url));
+      const objectKey = `halls/${halls[1]}/${p.id}-${photo.variant}.webp`;
+      uploads.push(files.put(objectKey, bytes, { httpMetadata: { contentType: 'image/webp' } }));
+      run(
+        'INSERT INTO hall_panorama_photos(panorama_id,variant,object_key,size_bytes) VALUES (?,?,?,?)',
+        p.id,
+        photo.variant,
+        objectKey,
+        bytes.byteLength,
+      );
+    }
   }
   for (const [a, b] of autoLinks(tourPoints, tourHall))
     run('INSERT INTO hall_panorama_links(from_id,to_id) VALUES (?,?)', a, b);

@@ -1,18 +1,22 @@
 /**
- * 会場の360度写真と地点間のつながり（#414、hall_panoramas・hall_panorama_links）の D1 版。
+ * 会場の360度写真（#414・#419、hall_panoramas・hall_panorama_photos・hall_panorama_links）の D1 版。
  *
+ *   - 地点（hall_panoramas）は位置・高さ・向きのずれ・つながりを持ち、写真は照明（variant）ごとに
+ *     hall_panorama_photos に1枚ずつ持つ。地点には写真が必ず1枚以上ある
  *   - 登録・変更・削除: system_admin と、その式場の admin・planner（halls.ts と同じ canManage）
  *   - 閲覧: 上の人に加え、会場（wedding_cases.hall_id）がその会場の案件の新郎新婦
- *   - 写真は R2（FILES）の halls/{hall_id}/{panorama_id}.webp。storage_files とは別枠で、
+ *   - 写真は R2（FILES）の halls/{hall_id}/ の下。storage_files とは別枠で、
  *     容量は式場ごとの size_bytes の合計で上限を見る
  */
 import type { AppUser } from '@/lib/auth/session';
 import { notFound, unprocessable } from '@/lib/errors';
 import {
   PANORAMA_HEIGHT_DEFAULT,
+  PANORAMA_VARIANT_IDS,
   PANORAMA_VENUE_MAX_BYTES,
   linkKey,
   type PanoramaLink,
+  type PanoramaVariant,
 } from '@/lib/panorama';
 import type { HallSize } from '@/lib/seating/layout';
 import type { hallPanoramaSchema } from '@/lib/validation';
@@ -25,6 +29,12 @@ import { canManage, listVenueHalls } from './halls';
 type Actor = Pick<AppUser, 'id'>;
 type PanoramaInput = z.infer<typeof hallPanoramaSchema>;
 
+export interface PanoramaPhoto {
+  variant: PanoramaVariant;
+  sizeBytes: number;
+  imageUrl: string;
+}
+
 export interface HallPanorama {
   id: string;
   x: number;
@@ -33,7 +43,9 @@ export interface HallPanorama {
   yawOffset: number;
   capturedAt: string | null;
   active: boolean;
-  sizeBytes: number;
+  /** 照明ごとの写真。並びは PANORAMA_VARIANTS の順 */
+  photos: PanoramaPhoto[];
+  /** 最初に見せる写真（通常照明があれば通常） */
   imageUrl: string;
 }
 
@@ -42,7 +54,7 @@ export interface PanoramaHall extends HallSize {
   name: string;
 }
 
-/** ビューアに渡すもの。地点は利用中・通常照明だけ */
+/** ビューアに渡すもの。地点は利用中だけ */
 export interface PanoramaTourData {
   hall: PanoramaHall;
   panoramas: HallPanorama[];
@@ -58,27 +70,87 @@ interface PanoramaRow {
   yaw_offset: number;
   captured_at: string | null;
   active: number;
+}
+
+interface PhotoRow {
+  panorama_id: string;
+  variant: string;
   size_bytes: number;
 }
 
-const COLUMNS =
-  'p.id,p.hall_id,p.x,p.y,p.height_m,p.yaw_offset,p.captured_at,p.active,p.size_bytes';
+const COLUMNS = 'p.id,p.hall_id,p.x,p.y,p.height_m,p.yaw_offset,p.captured_at,p.active';
 const HALL_COLUMNS = 'h.id,h.name,h.hall_shape,h.width_m,h.depth_m,h.takasago_x,h.takasago_y';
+/** 式場の写真の合計（バイト）。? に式場の id を入れる */
+const VENUE_USAGE = `COALESCE((SELECT SUM(f.size_bytes) FROM hall_panorama_photos f
+  JOIN hall_panoramas q ON q.id=f.panorama_id JOIN venue_halls v ON v.id=q.hall_id WHERE v.venue_id=?),0)`;
 
-export const panoramaImageUrl = (hallId: string, id: string) =>
-  `/api/halls/${hallId}/panoramas/${id}/image`;
+export const panoramaImageUrl = (hallId: string, id: string, variant: PanoramaVariant) =>
+  `/api/halls/${hallId}/panoramas/${id}/image?variant=${variant}`;
 
-const toPanorama = (row: PanoramaRow): HallPanorama => ({
-  id: row.id,
-  x: row.x,
-  y: row.y,
-  heightM: row.height_m,
-  yawOffset: row.yaw_offset,
-  capturedAt: row.captured_at,
-  active: Boolean(row.active),
-  sizeBytes: row.size_bytes,
-  imageUrl: panoramaImageUrl(row.hall_id, row.id),
-});
+/** 地点の行と、その写真の行（どの地点のものでもよい）から地点を作る。写真の無い地点は出さない */
+function toPanoramas(rows: PanoramaRow[], photoRows: PhotoRow[]): HallPanorama[] {
+  return rows.flatMap((row) => {
+    const photos = photoRows
+      .filter((f) => f.panorama_id === row.id)
+      .flatMap((f) => {
+        const variant = PANORAMA_VARIANT_IDS.find((v) => v === f.variant);
+        return variant
+          ? [
+              {
+                variant,
+                sizeBytes: f.size_bytes,
+                imageUrl: panoramaImageUrl(row.hall_id, row.id, variant),
+              },
+            ]
+          : [];
+      })
+      .sort(
+        (a, b) => PANORAMA_VARIANT_IDS.indexOf(a.variant) - PANORAMA_VARIANT_IDS.indexOf(b.variant),
+      );
+    if (photos.length === 0) return [];
+    return [
+      {
+        id: row.id,
+        x: row.x,
+        y: row.y,
+        heightM: row.height_m,
+        yawOffset: row.yaw_offset,
+        capturedAt: row.captured_at,
+        active: Boolean(row.active),
+        photos,
+        imageUrl: photos[0].imageUrl,
+      },
+    ];
+  });
+}
+
+async function photosOfHall(db: D1Database, hallId: string) {
+  const { results } = await db
+    .prepare(
+      `SELECT f.panorama_id,f.variant,f.size_bytes FROM hall_panorama_photos f
+       JOIN hall_panoramas p ON p.id=f.panorama_id WHERE p.hall_id=?`,
+    )
+    .bind(hallId)
+    .all<PhotoRow>();
+  return results;
+}
+
+async function loadPanorama(db: D1Database, id: string): Promise<HallPanorama> {
+  const [row, { results }] = await Promise.all([
+    db
+      .prepare(`SELECT ${COLUMNS} FROM hall_panoramas p WHERE p.id=?`)
+      .bind(id)
+      .first<PanoramaRow>(),
+    db
+      .prepare(
+        'SELECT panorama_id,variant,size_bytes FROM hall_panorama_photos WHERE panorama_id=?',
+      )
+      .bind(id)
+      .all<PhotoRow>(),
+  ]);
+  if (!row) throw notFound('写真が見つかりません');
+  return toPanoramas([row], results)[0];
+}
 
 const toHall = (row: {
   id: string;
@@ -103,7 +175,7 @@ async function linksOf(db: D1Database, hallId: string, activeOnly: boolean) {
     .prepare(
       `SELECT l.from_id,l.to_id FROM hall_panorama_links l
        JOIN hall_panoramas a ON a.id=l.from_id JOIN hall_panoramas b ON b.id=l.to_id
-       WHERE a.hall_id=? AND b.hall_id=? ${activeOnly ? "AND a.active=1 AND b.active=1 AND a.variant='normal' AND b.variant='normal'" : ''}
+       WHERE a.hall_id=? AND b.hall_id=? ${activeOnly ? 'AND a.active=1 AND b.active=1' : ''}
        ORDER BY l.from_id,l.to_id`,
     )
     .bind(hallId, hallId)
@@ -122,6 +194,25 @@ async function manageableHall(db: D1Database, actor: Actor, venueId: string, hal
   return toHall(row);
 }
 
+/** 扱える会場の地点か。無ければ 404 */
+async function manageablePanorama(
+  db: D1Database,
+  actor: Actor,
+  venueId: string,
+  hallId: string,
+  id: string,
+) {
+  await manageableHall(db, actor, venueId, hallId);
+  const row = await db
+    .prepare('SELECT id FROM hall_panoramas WHERE id=? AND hall_id=?')
+    .bind(id, hallId)
+    .first();
+  if (!row) throw notFound('写真が見つかりません');
+}
+
+const venueFull = () =>
+  unprocessable('式場の写真の容量が上限に達しています。使わない写真を削除してください');
+
 /** スタッフの登録画面用。停止中の地点も含め、式場の使用量も返す */
 export async function listHallPanoramas(
   db: D1Database,
@@ -130,32 +221,28 @@ export async function listHallPanoramas(
   hallId: string,
 ) {
   const hall = await manageableHall(db, actor, venueId, hallId);
-  const [{ results }, usage, links] = await Promise.all([
+  const [{ results }, photos, usage, links] = await Promise.all([
     db
       .prepare(
-        `SELECT ${COLUMNS} FROM hall_panoramas p WHERE p.hall_id=? AND p.variant='normal' ORDER BY p.sort_order,p.id`,
+        `SELECT ${COLUMNS} FROM hall_panoramas p WHERE p.hall_id=? ORDER BY p.sort_order,p.id`,
       )
       .bind(hallId)
       .all<PanoramaRow>(),
-    db
-      .prepare(
-        `SELECT COALESCE(SUM(p.size_bytes),0) AS used FROM hall_panoramas p JOIN venue_halls h ON h.id=p.hall_id WHERE h.venue_id=?`,
-      )
-      .bind(venueId)
-      .first<{ used: number }>(),
+    photosOfHall(db, hallId),
+    db.prepare(`SELECT ${VENUE_USAGE} AS used`).bind(venueId).first<{ used: number }>(),
     linksOf(db, hallId, false),
   ]);
   return {
     hall,
-    panoramas: results.map(toPanorama),
+    panoramas: toPanoramas(results, photos),
     links,
     usedBytes: usage?.used ?? 0,
   };
 }
 
 /**
- * 写真を登録する。D1 で容量を予約してから R2 に置き、置けなければ予約を戻す（files.ts と同じ順）。
- * 位置は会場図の中央に置き、あとで会場図の上で動かす。
+ * 写真を登録して地点を1つ作る。R2 に置いてから、D1 で容量を確かめつつ地点と写真を入れる。
+ * 入らなければ R2 の写真を消す。位置は会場図の中央に置き、あとで会場図の上で動かす。
  */
 export async function createHallPanorama(
   db: D1Database,
@@ -164,42 +251,145 @@ export async function createHallPanorama(
   venueId: string,
   hallId: string,
   bytes: Uint8Array,
+  variant: PanoramaVariant = 'normal',
 ): Promise<HallPanorama> {
   await manageableHall(db, actor, venueId, hallId);
   const id = crypto.randomUUID();
   const objectKey = `halls/${hallId}/${id}.webp`;
+  await bucket.put(objectKey, bytes, { httpMetadata: { contentType: 'image/webp' } });
+  const [point] = await db.batch([
+    db
+      .prepare(
+        `INSERT INTO hall_panoramas(id,hall_id,x,y,height_m,sort_order)
+         SELECT ?,h.id,0.5,0.5,?,
+           COALESCE((SELECT MAX(sort_order) FROM hall_panoramas WHERE hall_id=h.id),0)+1
+         FROM venue_halls h WHERE h.id=? AND h.venue_id=? AND ${canManage}
+           AND ${VENUE_USAGE}+?<=?`,
+      )
+      .bind(
+        id,
+        PANORAMA_HEIGHT_DEFAULT,
+        hallId,
+        venueId,
+        actor.id,
+        venueId,
+        venueId,
+        bytes.byteLength,
+        PANORAMA_VENUE_MAX_BYTES,
+      ),
+    db
+      .prepare(
+        `INSERT INTO hall_panorama_photos(panorama_id,variant,object_key,size_bytes)
+         SELECT id,?,?,? FROM hall_panoramas WHERE id=?`,
+      )
+      .bind(variant, objectKey, bytes.byteLength, id),
+  ]);
+  if (!point.meta.changes) {
+    await bucket.delete(objectKey);
+    throw venueFull();
+  }
+  await audit(db, actor.id, 'hall_panorama.create', 'hall_panoramas', id, { hallId, variant });
+  return loadPanorama(db, id);
+}
+
+/**
+ * 地点に照明の写真を登録する。同じ照明の写真があれば差し替え、前の写真は R2 から消す。
+ * 写真は毎回新しい名前で置くので、差し替えに失敗しても前の写真は残る。
+ */
+export async function putHallPanoramaPhoto(
+  db: D1Database,
+  bucket: R2Bucket,
+  actor: Actor,
+  venueId: string,
+  hallId: string,
+  id: string,
+  variant: PanoramaVariant,
+  bytes: Uint8Array,
+): Promise<HallPanorama> {
+  await manageablePanorama(db, actor, venueId, hallId, id);
+  const old = await db
+    .prepare(
+      'SELECT object_key,size_bytes FROM hall_panorama_photos WHERE panorama_id=? AND variant=?',
+    )
+    .bind(id, variant)
+    .first<{ object_key: string; size_bytes: number }>();
+  const objectKey = `halls/${hallId}/${id}-${variant}-${crypto.randomUUID()}.webp`;
+  await bucket.put(objectKey, bytes, { httpMetadata: { contentType: 'image/webp' } });
+  // 差し替えのときは前の写真の大きさを引いて容量を見る。前の写真が同時に変わっていたら入れない
   const row = await db
     .prepare(
-      `INSERT INTO hall_panoramas(id,hall_id,object_key,size_bytes,x,y,height_m,sort_order)
-       SELECT ?,h.id,?,?,0.5,0.5,?,
-         COALESCE((SELECT MAX(sort_order) FROM hall_panoramas WHERE hall_id=h.id),0)+1
-       FROM venue_halls h WHERE h.id=? AND h.venue_id=? AND ${canManage}
-         AND COALESCE((SELECT SUM(p.size_bytes) FROM hall_panoramas p JOIN venue_halls v ON v.id=p.hall_id WHERE v.venue_id=h.venue_id),0)+?<=?
-       RETURNING id,hall_id,x,y,height_m,yaw_offset,captured_at,active,size_bytes`,
+      `INSERT INTO hall_panorama_photos(panorama_id,variant,object_key,size_bytes)
+       SELECT p.id,?,?,? FROM hall_panoramas p JOIN venue_halls h ON h.id=p.hall_id
+       WHERE p.id=? AND h.id=? AND h.venue_id=? AND ${canManage}
+         AND ${VENUE_USAGE}-?+?<=?
+         AND COALESCE((SELECT object_key FROM hall_panorama_photos WHERE panorama_id=p.id AND variant=?),'')=?
+       ON CONFLICT(panorama_id,variant) DO UPDATE SET object_key=excluded.object_key,
+         size_bytes=excluded.size_bytes,updated_at=CURRENT_TIMESTAMP
+       RETURNING panorama_id`,
     )
     .bind(
-      id,
+      variant,
       objectKey,
       bytes.byteLength,
-      PANORAMA_HEIGHT_DEFAULT,
+      id,
       hallId,
       venueId,
       actor.id,
       venueId,
+      venueId,
+      old?.size_bytes ?? 0,
       bytes.byteLength,
       PANORAMA_VENUE_MAX_BYTES,
+      variant,
+      old?.object_key ?? '',
     )
-    .first<PanoramaRow>();
-  if (!row)
-    throw unprocessable('式場の写真の容量が上限に達しています。使わない写真を削除してください');
-  try {
-    await bucket.put(objectKey, bytes, { httpMetadata: { contentType: 'image/webp' } });
-  } catch (error) {
-    await db.prepare('DELETE FROM hall_panoramas WHERE id=?').bind(id).run();
-    throw error;
+    .first();
+  if (!row) {
+    await bucket.delete(objectKey);
+    throw venueFull();
   }
-  await audit(db, actor.id, 'hall_panorama.create', 'hall_panoramas', id, { hallId });
-  return toPanorama(row);
+  if (old) await bucket.delete(old.object_key);
+  await audit(db, actor.id, 'hall_panorama.photo', 'hall_panoramas', id, {
+    hallId,
+    variant,
+    replaced: Boolean(old),
+  });
+  return loadPanorama(db, id);
+}
+
+/** 地点の照明の写真を1枚消す。最後の1枚は消さない（地点ごと消す） */
+export async function deleteHallPanoramaPhoto(
+  db: D1Database,
+  bucket: R2Bucket,
+  actor: Actor,
+  venueId: string,
+  hallId: string,
+  id: string,
+  variant: PanoramaVariant,
+): Promise<HallPanorama> {
+  await manageablePanorama(db, actor, venueId, hallId, id);
+  const row = await db
+    .prepare(
+      `DELETE FROM hall_panorama_photos AS f WHERE f.panorama_id=? AND f.variant=?
+         AND (SELECT COUNT(*) FROM hall_panorama_photos WHERE panorama_id=f.panorama_id)>1
+       RETURNING object_key`,
+    )
+    .bind(id, variant)
+    .first<{ object_key: string }>();
+  if (!row) {
+    const exists = await db
+      .prepare('SELECT 1 FROM hall_panorama_photos WHERE panorama_id=? AND variant=?')
+      .bind(id, variant)
+      .first();
+    if (!exists) throw notFound('写真が見つかりません');
+    throw unprocessable('地点の最後の写真は消せません。地点ごと削除してください');
+  }
+  await bucket.delete(row.object_key);
+  await audit(db, actor.id, 'hall_panorama.photo_delete', 'hall_panoramas', id, {
+    hallId,
+    variant,
+  });
+  return loadPanorama(db, id);
 }
 
 export async function updateHallPanorama(
@@ -214,7 +404,7 @@ export async function updateHallPanorama(
     .prepare(
       `UPDATE hall_panoramas AS p SET x=?,y=?,height_m=?,captured_at=?,active=?,updated_at=CURRENT_TIMESTAMP
        WHERE p.id=? AND p.hall_id=(SELECT h.id FROM venue_halls h WHERE h.id=? AND h.venue_id=?) AND ${canManage}
-       RETURNING ${COLUMNS.replaceAll('p.', '')}`,
+       RETURNING id`,
     )
     .bind(
       input.x,
@@ -228,16 +418,16 @@ export async function updateHallPanorama(
       actor.id,
       venueId,
     )
-    .first<PanoramaRow>();
+    .first();
   if (!row) {
     await manageableHall(db, actor, venueId, hallId);
     throw notFound('写真が見つかりません');
   }
   await audit(db, actor.id, 'hall_panorama.update', 'hall_panoramas', id, { hallId });
-  return toPanorama(row);
+  return loadPanorama(db, id);
 }
 
-/** 写真を消す。D1 の行（とつながり）を先に消し、R2 は後から消す（失敗しても見えなくなる） */
+/** 地点を消す。D1 の行（写真・つながり）を先に消し、R2 は後から消す（失敗しても見えなくなる） */
 export async function deleteHallPanorama(
   db: D1Database,
   bucket: R2Bucket,
@@ -246,19 +436,23 @@ export async function deleteHallPanorama(
   hallId: string,
   id: string,
 ) {
+  const { results: photos } = await db
+    .prepare('SELECT object_key FROM hall_panorama_photos WHERE panorama_id=?')
+    .bind(id)
+    .all<{ object_key: string }>();
   const row = await db
     .prepare(
       `DELETE FROM hall_panoramas AS p
        WHERE p.id=? AND p.hall_id=(SELECT h.id FROM venue_halls h WHERE h.id=? AND h.venue_id=?) AND ${canManage}
-       RETURNING object_key`,
+       RETURNING id`,
     )
     .bind(id, hallId, venueId, actor.id, venueId)
-    .first<{ object_key: string }>();
+    .first();
   if (!row) {
     await manageableHall(db, actor, venueId, hallId);
     throw notFound('写真が見つかりません');
   }
-  await bucket.delete(row.object_key);
+  if (photos.length > 0) await bucket.delete(photos.map((f) => f.object_key));
   await audit(db, actor.id, 'hall_panorama.delete', 'hall_panoramas', id, { hallId });
 }
 
@@ -306,20 +500,22 @@ const canView = `EXISTS (SELECT 1 FROM user_profiles a WHERE a.id=? AND a.status
     SELECT 1 FROM wedding_cases c JOIN couple_profiles cp ON cp.case_id=c.id AND cp.user_id=a.id
     WHERE c.hall_id=h.id AND c.venue_id=h.venue_id AND c.archived_at IS NULL))))`;
 
-/** 写真の配信。新郎新婦には利用中の写真だけを出す。見られない写真は有無を明かさず 404 */
+/** 写真の配信。新郎新婦には利用中の地点の写真だけを出す。見られない写真は有無を明かさず 404 */
 export async function panoramaImage(
   db: D1Database,
   bucket: R2Bucket,
   user: Pick<AppUser, 'id' | 'role'>,
   hallId: string,
   id: string,
+  variant: PanoramaVariant,
 ): Promise<Response> {
   const row = await db
     .prepare(
-      `SELECT p.object_key FROM hall_panoramas p JOIN venue_halls h ON h.id=p.hall_id
-       WHERE p.id=? AND p.hall_id=? AND (p.active=1 OR ?<>'couple') AND ${canView}`,
+      `SELECT f.object_key FROM hall_panorama_photos f
+       JOIN hall_panoramas p ON p.id=f.panorama_id JOIN venue_halls h ON h.id=p.hall_id
+       WHERE f.panorama_id=? AND f.variant=? AND p.hall_id=? AND (p.active=1 OR ?<>'couple') AND ${canView}`,
     )
-    .bind(id, hallId, user.role, user.id)
+    .bind(id, variant, hallId, user.role, user.id)
     .first<{ object_key: string }>();
   if (!row) throw notFound();
   const object = await bucket.get(row.object_key);
@@ -352,15 +548,17 @@ export async function loadCaseTour(
     .bind(caseId, user.id)
     .first<Parameters<typeof toHall>[0]>();
   if (!hallRow) return null;
-  const [{ results }, links] = await Promise.all([
+  const [{ results }, photos, links] = await Promise.all([
     db
       .prepare(
-        `SELECT ${COLUMNS} FROM hall_panoramas p WHERE p.hall_id=? AND p.active=1 AND p.variant='normal' ORDER BY p.sort_order,p.id`,
+        `SELECT ${COLUMNS} FROM hall_panoramas p WHERE p.hall_id=? AND p.active=1 ORDER BY p.sort_order,p.id`,
       )
       .bind(hallRow.id)
       .all<PanoramaRow>(),
+    photosOfHall(db, hallRow.id),
     linksOf(db, hallRow.id, true),
   ]);
-  if (results.length === 0) return null;
-  return { hall: toHall(hallRow), panoramas: results.map(toPanorama), links };
+  const panoramas = toPanoramas(results, photos);
+  if (panoramas.length === 0) return null;
+  return { hall: toHall(hallRow), panoramas, links };
 }

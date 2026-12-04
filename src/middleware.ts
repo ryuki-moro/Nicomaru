@@ -145,9 +145,9 @@ export async function middleware(request: NextRequest) {
       /^\/(?:templates\/[^/]+|venues\/[^/]+(?:\/halls)?|api\/venues\/[^/]+(?:\/halls(?:\/[^/]+)?)?)$/.test(
         path,
       ) && path !== '/venues/new';
-    // 会場の360度写真（#414）: 登録画面・登録API・配信
+    // 会場の360度写真（#414・#419）: 登録画面・登録API・照明ごとの写真・配信
     const panoramas =
-      /^\/(?:venues\/[^/]+\/halls\/[^/]+|api\/venues\/[^/]+\/halls\/[^/]+\/(?:panoramas(?:\/[^/]+)?|panorama-links)|api\/halls\/[^/]+\/panoramas\/[^/]+\/image|mypage\/venue)$/.test(
+      /^\/(?:venues\/[^/]+\/halls\/[^/]+|api\/venues\/[^/]+\/halls\/[^/]+\/(?:panoramas(?:\/[^/]+(?:\/photos\/[^/]+)?)?|panorama-links)|api\/halls\/[^/]+\/panoramas\/[^/]+\/image|mypage\/venue)$/.test(
         path,
       );
     if (

@@ -6,6 +6,7 @@
  *   - 写真はブラウザーで長辺 6144px までの WebP に描き直してから送る（描き直しで Exif の位置情報も落ちる）
  *   - 地点は会場図（HallMap）の上で動かし、「地点を保存」で位置・高さなどを保存する
  *   - つながりは「近い地点同士をつなぐ」で作り、地点ごとに手で足し引きして「つながりを保存」で保存する
+ *   - 地点には照明（通常・披露宴・暗転）ごとに写真を1枚ずつ登録・差し替えできる（#419）
  */
 import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
@@ -20,10 +21,13 @@ import {
   PANORAMA_HEIGHT_MIN,
   PANORAMA_MAX_BYTES,
   PANORAMA_MAX_WIDTH,
+  PANORAMA_VARIANTS,
   PANORAMA_VENUE_MAX_BYTES,
   autoLinks,
   linkKey,
+  variantLabel,
   type PanoramaLink,
+  type PanoramaVariant,
 } from '@/lib/panorama';
 
 interface Props {
@@ -139,18 +143,22 @@ export function PanoramaManager({ venueId, hall, panoramas, links: savedLinks, u
     }
   }
 
+  /** WebP に描き直して送る。返ってきた地点を返す */
+  async function sendPhoto(file: File, method: 'POST' | 'PUT', url: string) {
+    const response = await fetch(url, {
+      method,
+      headers: { 'content-type': 'image/webp' },
+      body: await toWebp(file),
+    });
+    const json: unknown = await response.json().catch(() => ({}));
+    if (!response.ok)
+      throw new ApiCallError((json as { error?: ApiErrorBody }).error, response.status);
+    return json as HallPanorama;
+  }
+
   const upload = (file: File) =>
     run('upload', async () => {
-      const body = await toWebp(file);
-      const response = await fetch(`${base}/panoramas`, {
-        method: 'POST',
-        headers: { 'content-type': 'image/webp' },
-        body,
-      });
-      const json: unknown = await response.json().catch(() => ({}));
-      if (!response.ok)
-        throw new ApiCallError((json as { error?: ApiErrorBody }).error, response.status);
-      setSelected((json as HallPanorama).id);
+      setSelected((await sendPhoto(file, 'POST', `${base}/panoramas`)).id);
       return '写真を登録しました。会場図の中央に置いたので、撮影した場所へ動かして保存してください。';
     });
 
@@ -295,6 +303,19 @@ export function PanoramaManager({ venueId, hall, panoramas, links: savedLinks, u
               links={links}
               busy={busy}
               onToggleLink={(other) => togglePoint(current.id, other)}
+              onPutPhoto={(variant, file) =>
+                run(`photo-${variant}`, async () => {
+                  const replaced = current.photos.some((f) => f.variant === variant);
+                  await sendPhoto(file, 'PUT', `${base}/panoramas/${current.id}/photos/${variant}`);
+                  return `${names.get(current.id)}の${variantLabel(variant)}の写真を${replaced ? '差し替えました' : '登録しました'}。`;
+                })
+              }
+              onDeletePhoto={(variant) =>
+                run(`photo-${variant}`, async () => {
+                  await api.del(`${base}/panoramas/${current.id}/photos/${variant}`);
+                  return `${names.get(current.id)}の${variantLabel(variant)}の写真を削除しました。`;
+                })
+              }
               onSave={(values) =>
                 run('save', async () => {
                   await api.patch(`${base}/panoramas/${current.id}`, {
@@ -347,6 +368,8 @@ function PointForm({
   links,
   busy,
   onToggleLink,
+  onPutPhoto,
+  onDeletePhoto,
   onSave,
   onDelete,
 }: {
@@ -357,6 +380,8 @@ function PointForm({
   links: PanoramaLink[];
   busy: boolean;
   onToggleLink: (other: string) => void;
+  onPutPhoto: (variant: PanoramaVariant, file: File) => void;
+  onDeletePhoto: (variant: PanoramaVariant) => void;
   onSave: (values: { heightM: number; capturedAt: string | null; active: boolean }) => void;
   onDelete: () => void;
 }) {
@@ -383,14 +408,61 @@ function PointForm({
       }}
     >
       <h3 className="text-body font-bold">{name}</h3>
-      {/* 地点を見分けるための縮小表示 */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={point.imageUrl}
-        alt={`${name}の360度写真`}
-        loading="lazy"
-        className="aspect-[2/1] w-full max-w-md rounded-card object-cover"
-      />
+      <ul aria-label="照明ごとの写真" className="grid gap-3 sm:grid-cols-3">
+        {PANORAMA_VARIANTS.map((v) => {
+          const photo = point.photos.find((f) => f.variant === v.id);
+          return (
+            <li key={v.id} className="space-y-2">
+              <p className="text-body font-bold">{v.label}</p>
+              {photo ? (
+                // 地点を見分けるための縮小表示
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={photo.imageUrl}
+                  alt={`${name}の${v.label}の360度写真`}
+                  loading="lazy"
+                  className="aspect-[2/1] w-full rounded-card object-cover"
+                />
+              ) : (
+                <div className="flex aspect-[2/1] w-full items-center justify-center rounded-card border border-dashed border-border-mid text-caption text-text-muted">
+                  未登録
+                </div>
+              )}
+              <div className="flex flex-wrap gap-2">
+                <label className="btn-secondary inline-flex w-auto cursor-pointer px-4">
+                  {photo ? '差し替え' : '登録'}
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    className="sr-only"
+                    aria-label={`${name}の${v.label}の写真を${photo ? '差し替え' : '登録'}`}
+                    disabled={busy}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = '';
+                      if (file) onPutPhoto(v.id, file);
+                    }}
+                  />
+                </label>
+                {photo && point.photos.length > 1 && (
+                  <button
+                    type="button"
+                    className="btn-ghost w-auto px-4"
+                    disabled={busy}
+                    aria-label={`${name}の${v.label}の写真を削除`}
+                    onClick={() => {
+                      if (window.confirm(`${name}の${v.label}の写真を削除します。元に戻せません。`))
+                        onDeletePhoto(v.id);
+                    }}
+                  >
+                    削除
+                  </button>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
       <p className="text-caption text-text-muted">
         左から{Math.round(point.x * 100)}%・上から{Math.round(point.y * 100)}%（会場図で動かせます）
       </p>
@@ -457,10 +529,10 @@ function PointForm({
           className="btn-secondary w-auto px-5"
           disabled={busy}
           onClick={() => {
-            if (window.confirm(`${name}の写真を削除します。元に戻せません。`)) onDelete();
+            if (window.confirm(`${name}を写真ごと削除します。元に戻せません。`)) onDelete();
           }}
         >
-          削除
+          地点を削除
         </button>
       </div>
     </form>

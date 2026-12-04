@@ -1,4 +1,4 @@
-// 会場の360度写真の登録と、新郎新婦の「会場を見る」（#414）。npm run dev:d1（:3104）を起動してから実行する。
+// 会場の360度写真の登録と、新郎新婦の「会場を見る」（#414）、照明の切り替え（#419）。npm run dev:d1（:3104）を起動してから実行する。
 // SCREENSHOT_DIR を指定すると、途中の画面をそこへ保存する。
 import { after, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -78,7 +78,7 @@ test(
       // 2枚登録する。ブラウザーで WebP に描き直して送る
       for (const n of ['takasago-front', 'entrance']) {
         await page
-          .locator('input[type=file]')
+          .getByLabel('写真を選んで登録')
           .setInputFiles(`demo/venue-360/panoramas/${n}-normal.webp`);
         await page.getByRole('status').filter({ hasText: '写真を登録しました' }).waitFor();
       }
@@ -93,6 +93,15 @@ test(
       for (let i = 0; i < 25; i++) await page.keyboard.press('ArrowUp');
       await page.getByRole('button', { name: '地点を保存' }).click();
       await page.getByRole('status').filter({ hasText: '地点1を保存しました' }).waitFor();
+      // 地点1に披露宴照明の写真を足す（#419）
+      await page
+        .getByLabel('地点1の披露宴の写真を登録')
+        .setInputFiles('demo/venue-360/panoramas/takasago-front-reception.webp');
+      await page
+        .getByRole('status')
+        .filter({ hasText: '地点1の披露宴の写真を登録しました' })
+        .waitFor();
+      await page.getByRole('img', { name: '地点1の披露宴の360度写真' }).waitFor();
 
       await page.getByRole('button', { name: '近い地点同士をつなぐ' }).click();
       await page.getByRole('button', { name: 'つながりを保存' }).click();
@@ -142,6 +151,54 @@ test(
       await couplePage.waitForTimeout(1500);
       await shot(couplePage, 'couple-venue');
       assert.match((await couplePage.locator('.psv-caption-content').textContent()) ?? '', /地点1/);
+
+      // 照明を切り替えても、向き・ズーム・地点はそのまま（#419）
+      const lighting = couplePage.getByRole('group', { name: '照明' });
+      const normal = lighting.getByRole('button', { name: '通常' });
+      const reception = lighting.getByRole('button', { name: '披露宴' });
+      assert.equal(await normal.getAttribute('aria-pressed'), 'true');
+      const view = () =>
+        couplePage.evaluate(() => {
+          const viewer = document.querySelector('.venue-tour').photoSphereViewer;
+          return {
+            ...viewer.getPosition(),
+            zoom: viewer.getZoomLevel(),
+            panorama: viewer.config.panorama,
+            loading: viewer.state.loadingPromise !== null,
+          };
+        });
+      await couplePage.evaluate(() => {
+        const viewer = document.querySelector('.venue-tour').photoSphereViewer;
+        viewer.rotate({ yaw: 1.1, pitch: 0.2 });
+        viewer.zoom(60);
+      });
+      await couplePage.waitForTimeout(500);
+      await shot(couplePage, 'couple-venue-normal');
+      const before = await view();
+      assert.match(before.panorama, /variant=normal/);
+      await reception.click();
+      await couplePage.waitForFunction(() => {
+        const viewer = document.querySelector('.venue-tour').photoSphereViewer;
+        return (
+          viewer.config.panorama.includes('variant=reception') &&
+          viewer.state.loadingPromise === null
+        );
+      });
+      const after = await view();
+      assert.equal(await reception.getAttribute('aria-pressed'), 'true');
+      assert.ok(Math.abs(after.yaw - before.yaw) < 1e-6, `yaw ${before.yaw} → ${after.yaw}`);
+      assert.ok(
+        Math.abs(after.pitch - before.pitch) < 1e-6,
+        `pitch ${before.pitch} → ${after.pitch}`,
+      );
+      assert.equal(after.zoom, before.zoom);
+      assert.match((await couplePage.locator('.psv-caption-content').textContent()) ?? '', /地点1/);
+      // 矢印（地点間のつながり）も残る
+      assert.ok(
+        (await couplePage.locator('.psv-virtual-tour-arrows .psv-virtual-tour-link').count()) > 0,
+      );
+      await couplePage.waitForTimeout(500);
+      await shot(couplePage, 'couple-venue-reception');
       // 矢印を押して地点2へ移る
       await couplePage.locator('.psv-virtual-tour-arrows .psv-virtual-tour-link').first().click();
       await couplePage
@@ -150,6 +207,17 @@ test(
         .waitFor({ state: 'attached', timeout: 30000 });
       await couplePage.waitForTimeout(1500);
       await shot(couplePage, 'couple-venue-moved');
+      // 地点2には通常照明しか無いので、通常で見せ、披露宴は選べない
+      assert.equal(await reception.isDisabled(), true);
+      assert.equal(await normal.getAttribute('aria-pressed'), 'true');
+      // 地点1へ戻ると、選んでいた披露宴照明で見せる
+      await couplePage.locator('.psv-virtual-tour-arrows .psv-virtual-tour-link').first().click();
+      await couplePage
+        .locator('.psv-caption-content')
+        .filter({ hasText: '地点1' })
+        .waitFor({ state: 'attached', timeout: 30000 });
+      assert.match((await view()).panorama, /variant=reception/);
+      assert.equal(await reception.getAttribute('aria-pressed'), 'true');
     } finally {
       await browser.close();
     }

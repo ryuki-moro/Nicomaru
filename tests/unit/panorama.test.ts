@@ -1,7 +1,15 @@
-// 会場の360度写真の共通部分（#414）。
+// 会場の360度写真の共通部分（#414・#419）。
 import { describe, expect, it } from 'vitest';
 
-import { autoLinks, bearing, distanceM, inspectWebp } from '@/lib/panorama';
+import {
+  PANORAMA_VARIANTS,
+  autoLinks,
+  bearing,
+  distanceM,
+  inspectWebp,
+  pickVariant,
+  variantLabel,
+} from '@/lib/panorama';
 
 const hall = {
   hallShape: 'tall' as const,
@@ -83,5 +91,18 @@ describe('inspectWebp', () => {
     expect(inspectWebp(webp(chunk('VP8 ', 10)).subarray(0, 25))).toBe('invalid');
     // 画像のチャンクが無い
     expect(inspectWebp(webp(chunk('JUNK', 0)))).toBe('invalid');
+  });
+});
+
+describe('照明の種類（#419）', () => {
+  it('通常・披露宴・暗転の順で、表示名を持つ', () => {
+    expect(PANORAMA_VARIANTS.map((v) => v.id)).toEqual(['normal', 'reception', 'dark']);
+    expect(variantLabel('reception')).toBe('披露宴');
+  });
+
+  it('選んだ照明が地点に無ければ、地点の最初の写真にする', () => {
+    expect(pickVariant(['normal', 'reception'], 'reception')).toBe('reception');
+    expect(pickVariant(['normal'], 'reception')).toBe('normal');
+    expect(pickVariant(['reception', 'dark'], 'normal')).toBe('reception');
   });
 });
