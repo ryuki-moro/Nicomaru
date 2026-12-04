@@ -1,0 +1,314 @@
+{
+  "about": "デモ用の架空会場（3DCG）。実在の式場・ブランドとは関係ない。再生成は README.md を参照",
+  "coordinate_system": {
+    "x_y": "会場図の割合。左上 0・右下 1。上が高砂（前の壁）、左が新郎側。src/lib/seating/layout.ts の卓の x,y と同じ意味",
+    "meters": "X = x * width_m（左の壁から）、Y = y * depth_m（前の壁から）",
+    "height_m": "会場の床からのカメラの高さ（高砂ステージ上の地点もステージ床ではなく会場の床から）",
+    "heading_deg": "画像の中心（横 50%）が向く方位。会場図の上 = 0、時計回り",
+    "yaw_offset_deg": "写真上の水平角 = 会場図での方位 atan2(dx, -dy) + yaw_offset_deg（度、-180〜180）。写真上の水平角は画像中心が 0、右へ正。heading_deg の符号を反転した値",
+    "image": "正距円筒（2:1）。横 0〜100% が水平角 -180〜+180 度、縦 0〜100% が仰角 +90〜-90 度"
+  },
+  "hall": {
+    "name": "ホール・ミナモ（架空）",
+    "hall_shape": "wide",
+    "width_m": 18.0,
+    "depth_m": 12.0,
+    "ceiling_height_m": {
+      "edge": 4.2,
+      "center": 4.6
+    },
+    "takasago_x": 0.5,
+    "takasago_y": 0.12,
+    "table_height_m": 0.75,
+    "stage": {
+      "x0": 0.3055555555555556,
+      "x1": 0.6944444444444444,
+      "y1": 0.25,
+      "height_m": 0.3
+    },
+    "pillar": {
+      "x": 0.27,
+      "y": 0.57,
+      "size_m": 0.6
+    },
+    "screen": {
+      "x": 0.8444444444444444,
+      "y": 0.0,
+      "width_m": 3.2,
+      "bottom_m": 1.5,
+      "height_m": 1.8
+    },
+    "entrance": {
+      "x": 0.5,
+      "y": 1.0,
+      "width_m": 2.0,
+      "height_m": 2.6
+    },
+    "windows": {
+      "wall": "right",
+      "y": [0.375, 0.625, 0.875],
+      "width_m": 1.6
+    }
+  },
+  "layout_template": {
+    "hall_shape": "wide",
+    "key": "round8",
+    "source": "src/lib/seating/layout.ts"
+  },
+  "tables": [
+    {
+      "name": "1卓",
+      "x": 0.16,
+      "y": 0.4,
+      "diameter_m": 1.8,
+      "capacity": 8
+    },
+    {
+      "name": "2卓",
+      "x": 0.38,
+      "y": 0.4,
+      "diameter_m": 1.8,
+      "capacity": 8
+    },
+    {
+      "name": "3卓",
+      "x": 0.62,
+      "y": 0.4,
+      "diameter_m": 1.8,
+      "capacity": 8
+    },
+    {
+      "name": "4卓",
+      "x": 0.84,
+      "y": 0.4,
+      "diameter_m": 1.8,
+      "capacity": 8
+    },
+    {
+      "name": "5卓",
+      "x": 0.16,
+      "y": 0.74,
+      "diameter_m": 1.8,
+      "capacity": 8
+    },
+    {
+      "name": "6卓",
+      "x": 0.38,
+      "y": 0.74,
+      "diameter_m": 1.8,
+      "capacity": 8
+    },
+    {
+      "name": "7卓",
+      "x": 0.62,
+      "y": 0.74,
+      "diameter_m": 1.8,
+      "capacity": 8
+    },
+    {
+      "name": "8卓",
+      "x": 0.84,
+      "y": 0.74,
+      "diameter_m": 1.8,
+      "capacity": 8
+    }
+  ],
+  "map_image": {
+    "file": "hall-map.png",
+    "px_per_m": 100
+  },
+  "panoramas": [
+    {
+      "id": "entrance-normal",
+      "point_id": "entrance",
+      "label": "入口",
+      "file": "panoramas/entrance-normal.webp",
+      "variant": "normal",
+      "variant_label": "通常照明",
+      "x": 0.5,
+      "y": 0.92,
+      "height_m": 1.2,
+      "heading_deg": 0,
+      "yaw_offset_deg": 0.0,
+      "width_px": 6144,
+      "height_px": 3072,
+      "bytes": 400868
+    },
+    {
+      "id": "entrance-reception",
+      "point_id": "entrance",
+      "label": "入口",
+      "file": "panoramas/entrance-reception.webp",
+      "variant": "reception",
+      "variant_label": "披露宴照明（暗め＋スポット）",
+      "x": 0.5,
+      "y": 0.92,
+      "height_m": 1.2,
+      "heading_deg": 0,
+      "yaw_offset_deg": 0.0,
+      "width_px": 6144,
+      "height_px": 3072,
+      "bytes": 323206
+    },
+    {
+      "id": "center-normal",
+      "point_id": "center",
+      "label": "中央",
+      "file": "panoramas/center-normal.webp",
+      "variant": "normal",
+      "variant_label": "通常照明",
+      "x": 0.5,
+      "y": 0.57,
+      "height_m": 1.2,
+      "heading_deg": 0,
+      "yaw_offset_deg": 0.0,
+      "width_px": 6144,
+      "height_px": 3072,
+      "bytes": 409110
+    },
+    {
+      "id": "center-reception",
+      "point_id": "center",
+      "label": "中央",
+      "file": "panoramas/center-reception.webp",
+      "variant": "reception",
+      "variant_label": "披露宴照明（暗め＋スポット）",
+      "x": 0.5,
+      "y": 0.57,
+      "height_m": 1.2,
+      "heading_deg": 0,
+      "yaw_offset_deg": 0.0,
+      "width_px": 6144,
+      "height_px": 3072,
+      "bytes": 375578
+    },
+    {
+      "id": "takasago-front-normal",
+      "point_id": "takasago-front",
+      "label": "高砂前",
+      "file": "panoramas/takasago-front-normal.webp",
+      "variant": "normal",
+      "variant_label": "通常照明",
+      "x": 0.5,
+      "y": 0.33,
+      "height_m": 1.2,
+      "heading_deg": 0,
+      "yaw_offset_deg": 0.0,
+      "width_px": 6144,
+      "height_px": 3072,
+      "bytes": 417804
+    },
+    {
+      "id": "takasago-front-reception",
+      "point_id": "takasago-front",
+      "label": "高砂前",
+      "file": "panoramas/takasago-front-reception.webp",
+      "variant": "reception",
+      "variant_label": "披露宴照明（暗め＋スポット）",
+      "x": 0.5,
+      "y": 0.33,
+      "height_m": 1.2,
+      "heading_deg": 0,
+      "yaw_offset_deg": 0.0,
+      "width_px": 6144,
+      "height_px": 3072,
+      "bytes": 402564
+    },
+    {
+      "id": "takasago-view-normal",
+      "point_id": "takasago-view",
+      "label": "高砂から客席",
+      "file": "panoramas/takasago-view-normal.webp",
+      "variant": "normal",
+      "variant_label": "通常照明",
+      "x": 0.5,
+      "y": 0.06,
+      "height_m": 1.5,
+      "heading_deg": 180,
+      "yaw_offset_deg": 180.0,
+      "width_px": 6144,
+      "height_px": 3072,
+      "bytes": 286074
+    },
+    {
+      "id": "takasago-view-reception",
+      "point_id": "takasago-view",
+      "label": "高砂から客席",
+      "file": "panoramas/takasago-view-reception.webp",
+      "variant": "reception",
+      "variant_label": "披露宴照明（暗め＋スポット）",
+      "x": 0.5,
+      "y": 0.06,
+      "height_m": 1.5,
+      "heading_deg": 180,
+      "yaw_offset_deg": 180.0,
+      "width_px": 6144,
+      "height_px": 3072,
+      "bytes": 295454
+    },
+    {
+      "id": "rear-left-normal",
+      "point_id": "rear-left",
+      "label": "客席後方（左・新郎側）",
+      "file": "panoramas/rear-left-normal.webp",
+      "variant": "normal",
+      "variant_label": "通常照明",
+      "x": 0.16,
+      "y": 0.9,
+      "height_m": 1.2,
+      "heading_deg": 30,
+      "yaw_offset_deg": -30.0,
+      "width_px": 6144,
+      "height_px": 3072,
+      "bytes": 354240
+    },
+    {
+      "id": "rear-left-reception",
+      "point_id": "rear-left",
+      "label": "客席後方（左・新郎側）",
+      "file": "panoramas/rear-left-reception.webp",
+      "variant": "reception",
+      "variant_label": "披露宴照明（暗め＋スポット）",
+      "x": 0.16,
+      "y": 0.9,
+      "height_m": 1.2,
+      "heading_deg": 30,
+      "yaw_offset_deg": -30.0,
+      "width_px": 6144,
+      "height_px": 3072,
+      "bytes": 260166
+    },
+    {
+      "id": "pillar-normal",
+      "point_id": "pillar",
+      "label": "柱の後ろ",
+      "file": "panoramas/pillar-normal.webp",
+      "variant": "normal",
+      "variant_label": "通常照明",
+      "x": 0.27,
+      "y": 0.66,
+      "height_m": 1.2,
+      "heading_deg": 0,
+      "yaw_offset_deg": 0.0,
+      "width_px": 6144,
+      "height_px": 3072,
+      "bytes": 372342
+    },
+    {
+      "id": "pillar-reception",
+      "point_id": "pillar",
+      "label": "柱の後ろ",
+      "file": "panoramas/pillar-reception.webp",
+      "variant": "reception",
+      "variant_label": "披露宴照明（暗め＋スポット）",
+      "x": 0.27,
+      "y": 0.66,
+      "height_m": 1.2,
+      "heading_deg": 0,
+      "yaw_offset_deg": 0.0,
+      "width_px": 6144,
+      "height_px": 3072,
+      "bytes": 323870
+    }
+  ]
+}
