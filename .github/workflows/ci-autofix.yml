@@ -54,7 +54,7 @@ jobs:
       pr: ${{ steps.target.outputs.pr }}
       branch: ${{ steps.target.outputs.branch }}
       head_sha: ${{ steps.target.outputs.head_sha }}
-      run_attempt: ${{ steps.target.outputs.run_attempt }}
+      ran_attempts: ${{ steps.target.outputs.ran_attempts }}
     steps:
       - name: Check target
         id: target
@@ -67,7 +67,14 @@ jobs:
           read -r conclusion repo BRANCH HEAD_SHA RUN_ATTEMPT EVENT < <(gh api "repos/$GH_REPO/actions/runs/$RUN_ID" --jq '"\(.conclusion) \(.head_repository.full_name) \(.head_branch) \(.head_sha) \(.run_attempt) \(.event)"')
           if [ "$conclusion" != "failure" ] || [ "$repo" != "$GH_REPO" ]; then echo "対象外の実行（$conclusion / $repo）"; exit 0; fi
           case "$BRANCH" in dependabot/*) echo "$BRANCH は対象外"; exit 0 ;; esac
-          { echo "branch=$BRANCH"; echo "head_sha=$HEAD_SHA"; echo "run_attempt=$RUN_ATTEMPT"; } >> "$GITHUB_OUTPUT"
+          # bot が起動したCIは承認待ち（action_required）の試行が1回目に数えられ、承認後の実行が2回目になる。
+          # 一過性の失敗の再実行は「実際に走った試行」が1回だけのときに限るため、承認待ちの試行を除いて数える
+          RAN_ATTEMPTS=0
+          for n in $(seq 1 "$RUN_ATTEMPT"); do
+            c=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/attempts/$n" --jq .conclusion)
+            [ "$c" = "action_required" ] || RAN_ATTEMPTS=$((RAN_ATTEMPTS + 1))
+          done
+          { echo "branch=$BRANCH"; echo "head_sha=$HEAD_SHA"; echo "ran_attempts=$RAN_ATTEMPTS"; } >> "$GITHUB_OUTPUT"
           run_url="${GITHUB_SERVER_URL}/${GH_REPO}/actions/runs/${RUN_ID}"
           num=""
           case "$BRANCH" in
@@ -239,7 +246,7 @@ jobs:
     env:
       BRANCH: ${{ needs.check.outputs.branch }}
       HEAD_SHA: ${{ needs.check.outputs.head_sha }}
-      RUN_ATTEMPT: ${{ needs.check.outputs.run_attempt }}
+      RAN_ATTEMPTS: ${{ needs.check.outputs.ran_attempts }}
       PR: ${{ needs.check.outputs.pr }}
     steps:
       # npm ci もPRのスクリプトも実行しない（git hook も設定されない）まっさらな取り出しに、fix の差分だけを当てる
@@ -282,7 +289,7 @@ jobs:
                 --body "$(printf '%s のCIが失敗したため、Claudeが %s に修正を積みました。内容を確認してPRを作ってください: %s\n\n%s\n\n失敗した実行: %s\n\nPRをマージするか不要と判断したら、この Issue を閉じてください（開いている間は次の自動修正を出しません）。' "$BRANCH" "$fix_branch" "$compare" "$summary" "$run_url")"
             fi
             if [ -n "$PR" ]; then echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"; fi
-          elif [ "$RUN_ATTEMPT" = "1" ]; then
+          elif [ "$RAN_ATTEMPTS" = "1" ]; then
             gh run rerun "$RUN_ID" --failed
             notify "$(printf 'CIの失敗を調べましたが、コードに直す箇所はありませんでした。失敗したジョブを1回だけ再実行します。\n\n%s\n\n失敗した実行: %s' "$summary" "$run_url")"
             if [ -n "$PR" ]; then
