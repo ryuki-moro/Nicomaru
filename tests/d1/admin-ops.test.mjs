@@ -15,6 +15,7 @@ import {
   listTemplatesD1,
   listVenuesAdmin,
   savePlanTypeD1,
+  suggestTemplateSetD1,
   saveTemplateD1,
   systemSummaryD1,
   updateVenueD1,
@@ -419,4 +420,40 @@ test('admin setup: 割当先のやることがすべて停止中のプランも�
   assert.equal((await adminSetupD1(db, adminA())).emptyPlanCount, before + 1);
   const venueA = (await venueOverviewD1(db, system())).find((r) => r.id === ids.venueA);
   assert.ok(venueA.emptyPlanCount >= 1);
+});
+
+test('template-set suggestion: 自式場の利用中テンプレートだけを案にし、保存はしない', async () => {
+  const mk = (a, name, dueOffsetDays, active = true) =>
+    saveTemplateD1(db, a, 'new', {
+      name,
+      description: null,
+      submissionFormat: 'text',
+      allowedFileTypes: [],
+      defaultOptions: {},
+      dueOffsetDays,
+      importance: 'normal',
+      isRequired: true,
+      active,
+    });
+  const far = await mk(adminA(), '案テスト遠い', 90);
+  const near = await mk(adminA(), '案テスト近い', 10);
+  const stopped = await mk(adminA(), '案テスト停止', 50, false);
+  const other = await mk(actor('admin', ids.adminB, ids.venueB), '案テスト他式場', 30);
+  const before = await db.prepare('SELECT COUNT(*) n FROM plan_task_templates').first();
+
+  const picks = await suggestTemplateSetD1(db, adminA());
+  const picked = picks.map((p) => p.taskTemplateId);
+  assert.ok(picked.indexOf(far.id) >= 0 && picked.indexOf(far.id) < picked.indexOf(near.id));
+  assert.ok(!picked.includes(stopped.id) && !picked.includes(other.id));
+  const rows = await db
+    .prepare('SELECT id FROM task_templates WHERE venue_id=?')
+    .bind(ids.venueA)
+    .all();
+  const own = new Set(rows.results.map((r) => r.id));
+  assert.ok(picked.every((id) => own.has(id)));
+  assert.equal(
+    (await db.prepare('SELECT COUNT(*) n FROM plan_task_templates').first()).n,
+    before.n,
+  );
+  await assert.rejects(suggestTemplateSetD1(db, plannerA()));
 });
