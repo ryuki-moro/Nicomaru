@@ -11,6 +11,8 @@ import {
   pickVariant,
   variantLabel,
   pointDirection,
+  SEAT_VIEW_NEAR_M,
+  seatViewStart,
   wrapAngle,
   yawOffsetFromTap,
 } from '@/lib/panorama';
@@ -215,5 +217,47 @@ describe('wrapAngle', () => {
     expect(wrapAngle(Math.PI)).toBeCloseTo(-Math.PI);
     expect(wrapAngle(3 * Math.PI + 0.5)).toBeCloseTo(-Math.PI + 0.5);
     expect(wrapAngle(-0.5)).toBeCloseTo(-0.5);
+  });
+});
+
+describe('seatViewStart（この席からの眺め、#416）', () => {
+  const points = [
+    { id: 'front', x: 0.5, y: 0.25 },
+    { id: 'rear', x: 0.5, y: 0.9 },
+    { id: 'side', x: 0.9, y: 0.5 },
+  ];
+
+  it('実寸でいちばん近い地点を選び、そこから高砂を向く', () => {
+    // 卓 (0.7, 0.5): side まで 0.2×10m=2m、front まで √(2²+4²)m
+    const start = seatViewStart({ x: 0.7, y: 0.5 }, points, hall)!;
+    expect(start.panorama.id).toBe('side');
+    expect(start.distanceM).toBeCloseTo(2);
+    expect(start.approximate).toBe(false);
+    // side (9m, 8m) から高砂 (5m, 0.8m): dx=-4, dy=-7.2
+    expect(start.yaw).toBeCloseTo(Math.atan2(-4, 7.2));
+  });
+
+  it('割合ではなく実寸で比べる', () => {
+    // 割合では front が近い（0.25 対 0.35）が、実寸では side が近い（3.5m 対 約4m）
+    const start = seatViewStart({ x: 0.55, y: 0.5 }, points, hall)!;
+    expect(start.panorama.id).toBe('side');
+  });
+
+  it(`${SEAT_VIEW_NEAR_M}m より遠いと目安にする（ちょうどは目安にしない）`, () => {
+    expect(seatViewStart({ x: 0.1, y: 0.5 }, points, hall)!.approximate).toBe(true);
+    const exact = seatViewStart({ x: 0.5, y: 0.25 + SEAT_VIEW_NEAR_M / 16 }, points, hall)!;
+    expect(exact.distanceM).toBeCloseTo(SEAT_VIEW_NEAR_M);
+    expect(exact.approximate).toBe(false);
+  });
+
+  it('同じ距離なら先の地点。地点が高砂と同じ位置なら向きは 0。地点が無ければ null', () => {
+    const tie = [
+      { id: 'a', x: 0.25, y: 0.5 },
+      { id: 'b', x: 0.75, y: 0.5 },
+    ];
+    expect(seatViewStart({ x: 0.5, y: 0.5 }, tie, hall)!.panorama.id).toBe('a');
+    const onStage = [{ id: 's', x: hall.takasagoX, y: hall.takasagoY }];
+    expect(seatViewStart({ x: 0.5, y: 0.1 }, onStage, hall)!.yaw).toBe(0);
+    expect(seatViewStart({ x: 0.5, y: 0.5 }, [], hall)).toBeNull();
   });
 });

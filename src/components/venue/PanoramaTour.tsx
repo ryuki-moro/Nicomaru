@@ -12,6 +12,7 @@
  * id は SEAT_MARKER_PREFIX で始める。ほかの機能のマーカーは消さない。
  * onViewer は作ったビューアを渡す（#417 の演出ピン。印の id は SEAT_MARKER_PREFIX で始めない）。
  * onPick は写真をタップした向きを、写真上の向き（写真の中心が 0）にして返す（高砂タップでの補正用）。
+ * start は初めに開く地点と表示の向き（#416「この席からの眺め」）。ビューアを作るときだけ読む。
  *
  * 照明の切り替え（#419）は、今の地点の写真だけを viewer.setPanorama で差し替える。向き・ズームは
  * 渡さないので今のまま、地点（virtual-tour のノード）も変わらないので、重ねた印も消えない。
@@ -59,8 +60,11 @@ export function PanoramaTour({
   markers,
   onPick,
   onViewer,
+  start,
 }: {
   tour: PanoramaTourData;
+  /** 初めに開く地点と表示の向き（会場図の向き）。省くと先頭の地点で会場図の上（高砂側）を向く */
+  start?: { panoramaId: string; yaw: number } | null;
   markers?: (panorama: HallPanorama) => MarkerConfig[];
   onPick?: (panorama: HallPanorama, photoYaw: number) => void;
   /**
@@ -74,6 +78,7 @@ export function PanoramaTour({
   // ビューアを作り直さずに差し替えられるよう、最新の関数を ref に置く
   const markersRef = useRef(markers);
   const onPickRef = useRef(onPick);
+  const startRef = useRef(start);
   const refreshMarkers = useRef<() => void>(() => {});
   useEffect(() => {
     onPickRef.current = onPick;
@@ -132,7 +137,7 @@ export function PanoramaTour({
       });
       const psv = new ViewerClass({
         container: container.current,
-        defaultYaw: 0,
+        defaultYaw: startRef.current?.yaw ?? 0,
         navbar: ['zoom', 'move', 'caption', 'fullscreen'],
         lang: {
           zoom: '拡大・縮小',
@@ -161,6 +166,7 @@ export function PanoramaTour({
             positionMode: 'manual',
             renderMode: '3d',
             nodes,
+            startNodeId: startRef.current?.panoramaId,
             map: { imageUrl: map.url, size: { width: map.w, height: map.h }, recenter: false },
             transitionOptions: { showLoader: true, speed: '20rpm', effect: 'fade', rotation: true },
             // 既定は名前と説明（caption）を並べるが、どちらも「地点N」なので名前だけにする

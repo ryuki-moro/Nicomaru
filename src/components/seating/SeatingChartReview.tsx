@@ -49,6 +49,8 @@ export function SeatingChartReview({
   const [feedback, setFeedback] = useState('');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [tableId, setTableId] = useState<string | null>(null);
+  const selectedTable = layout?.tables.find((t) => t.id === tableId) ?? null;
   const badge = STATUS_BADGE[chart.status];
   const canReview = editable && chart.status === 'submitted';
 
@@ -104,9 +106,9 @@ export function SeatingChartReview({
             hall={layout.hallShape}
             hallSize={hallSize}
             tables={layout.tables.map((t) => ({ ...t, key: t.id }))}
-            selectedKey={null}
+            selectedKey={venueHref ? (selectedTable?.id ?? null) : null}
             editable={false}
-            onSelect={() => {}}
+            onSelect={setTableId}
             renderBody={(t) => (
               <>
                 <span className="line-clamp-2 max-w-full break-all text-[11px] font-bold">
@@ -119,9 +121,23 @@ export function SeatingChartReview({
             )}
           />
           {venueHref && (
-            <Link href={venueHref} className="btn-secondary w-auto self-start px-5 text-center">
-              360度で見る
-            </Link>
+            <div className="flex flex-wrap items-center gap-2">
+              <Link href={venueHref} className="btn-secondary w-auto px-5 text-center">
+                360度で見る
+              </Link>
+              {selectedTable ? (
+                <Link
+                  href={`${venueHref}?layout=${encodeURIComponent(layout.id)}&table=${encodeURIComponent(selectedTable.id)}`}
+                  className="btn-secondary w-auto px-5 text-center"
+                >
+                  「{selectedTable.name}」からの眺め
+                </Link>
+              ) : (
+                <p className="text-label text-text-muted">
+                  卓を押すと、その席からの眺めを開けます。
+                </p>
+              )}
+            </div>
           )}
           <ul className="flex flex-col gap-1">
             {layout.tables.map((t) => (

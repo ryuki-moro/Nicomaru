@@ -562,6 +562,14 @@ export function SeatingChartEditor({
                   <p className="mb-2 text-label text-text-muted">
                     {describeAllowed(selectedTable.allowedTags, tagLabels)}
                   </p>
+                  {hasTour && (
+                    <Link
+                      href={`/mypage/venue?layout=${encodeURIComponent(layout.id)}&table=${encodeURIComponent(selectedTable.id)}`}
+                      className="btn-secondary mb-3 block w-fit px-4 text-center"
+                    >
+                      この席からの眺め{dirty ? '（保存した席次）' : ''}
+                    </Link>
+                  )}
                   {(seating[selectedTable.id] ?? []).length === 0 ? (
                     <p className="text-label text-text-muted">まだだれも入っていません。</p>
                   ) : (
