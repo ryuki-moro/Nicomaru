@@ -1,8 +1,8 @@
 import type { Config } from 'tailwindcss';
 
 /**
- * デザイントークンの正本は design-system/bridalhub-design-system.skill の
- * references/design_guide.md（6画面のモックアップから抽出した実測値）。
+ * デザイントークンの正本はこのファイル。最初の6画面のモックアップの実測値から始め、
+ * 読みやすさの見直し（QA-08 のコントラスト、Issue #203 と docs/ui-review/info-load の文字サイズ）で調整してきた。
  * 画面ごとに独自の配色・サイズを発明しないよう、ここで名前付きトークンとして固定する。
  */
 const config: Config = {

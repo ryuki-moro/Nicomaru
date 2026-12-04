@@ -48,7 +48,7 @@ export function SummaryCard({
   return <div className="card py-3">{body}</div>;
 }
 
-/** Tabler Icons の chevron-right（design_guide 6 のアイコンセット）。 */
+/** Tabler Icons の chevron-right。 */
 export function ChevronRight({ small = false }: { small?: boolean }) {
   const size = small ? 14 : 20;
   return (
