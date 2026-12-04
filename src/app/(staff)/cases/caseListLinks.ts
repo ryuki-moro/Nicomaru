@@ -82,6 +82,14 @@ export function caseDetailHref(caseId: string, state?: CaseListState): string {
   return withQuery(`${CASE_LIST}/${caseId}`, state);
 }
 
+/** 保存後に詳細へ付ける印。詳細の CaseUpdatedNotice が一度だけ「更新しました」を出す（#395）。 */
+export const CASE_UPDATED_PARAM = 'updated';
+
+/** 案件変更の保存後に戻る詳細の URL。一覧の条件（#394）はそのまま残し、知らせの印だけを足す。 */
+export function caseUpdatedHref(detailHref: string): string {
+  return `${detailHref}${detailHref.includes('?') ? '&' : '?'}${CASE_UPDATED_PARAM}=1`;
+}
+
 /** 案件変更（K04）の URL。保存・キャンセル後に戻る詳細へ一覧の表示を引き継ぐ。 */
 export function caseEditHref(caseId: string, state?: CaseListState): string {
   return withQuery(`${CASE_LIST}/${caseId}/edit`, state);

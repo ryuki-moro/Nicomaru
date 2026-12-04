@@ -32,6 +32,8 @@ import {
 } from '@/lib/constants';
 import { formatDate } from '@/lib/format';
 
+import { caseUpdatedHref } from '../../caseListLinks';
+
 export interface CaseEditInitial {
   weddingDate: string;
   weddingTime: string;
@@ -165,7 +167,8 @@ export function CaseEditForm({ caseId, caseCode, detailHref, initial, plans, pla
         setPreview(result.preview);
         return;
       }
-      router.push(detailHref);
+      // 保存できたことを詳細の見出し付近で一度だけ知らせる（#395、CaseUpdatedNotice）
+      router.push(caseUpdatedHref(detailHref));
       router.refresh();
     } catch (error) {
       setPreview(null);
