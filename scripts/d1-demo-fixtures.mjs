@@ -132,6 +132,23 @@ const templatesFor = (plan) =>
 const jstToday = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
 const shift = (date, days) =>
   new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+/** demo-02 の席次（#415）。卓は demo/venue-360/venue.json の tables と同じ順（左が新郎側・前が上座） */
+const DEMO_SEATING = [
+  { name: '新郎職場', side: 'groom', relationship: 'colleague', guests: ['鈴木 一郎', '高橋 健'] },
+  { name: '新郎友人', side: 'groom', relationship: 'friend', guests: ['山本 翔', '中村 大輔'] },
+  { name: '新婦友人1', side: 'bride', relationship: 'friend', guests: ['田中 美穂', '渡辺 由美'] },
+  {
+    name: '新婦友人2',
+    side: 'bride',
+    relationship: 'friend',
+    guests: ['佐藤 花子', '小林 さくら'],
+  },
+  { name: '新郎親族', side: 'groom', relationship: 'relative', guests: ['石井 隆', '石井 恵子'] },
+  { name: '新郎家族', side: 'groom', relationship: 'family', guests: ['石井 正樹', '石井 和子'] },
+  { name: '新婦家族', side: 'bride', relationship: 'family', guests: ['森 浩二', '森 洋子'] },
+  { name: '新婦親族', side: 'bride', relationship: 'relative', guests: ['森 直人', '加藤 美紀'] },
+];
+
 const uuid = (prefix, n) => `${prefix}-0000-4000-8000-${String(n).padStart(12, '0')}`;
 
 export async function seedDemoFixtures(db, encode, password, files) {
@@ -450,6 +467,81 @@ export async function seedDemoFixtures(db, encode, password, files) {
         );
     }
   });
+  // 席次（#415）。360度写真のある会場の案件（demo-02）に、写真の卓と同じ配置パターン（round8）と
+  // 確認済みの出席者・提出済みの席次を入れ、「360度で見る」で卓名とゲスト名が写真に重なるのを見せる
+  {
+    const caseId = uuid(
+      '51111111',
+      DEMO_CASES.findIndex((demo) => demo.key === DEMO_COUPLE_KEY) + 1,
+    );
+    const layoutId = uuid('b3111111', 1);
+    const at = new Date(now - 2 * 86_400_000).toISOString();
+    run(
+      'INSERT INTO seating_layouts(id,case_id,name,hall_shape,offered_at,created_by_user_id,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)',
+      layoutId,
+      caseId,
+      '円卓ちらし型 8卓',
+      venue360.layout_template.hall_shape,
+      at,
+      PLANNER_ID,
+      at,
+      at,
+    );
+    run(
+      'INSERT INTO seating_charts(case_id,layout_id,status,version,submitted_at,created_at,updated_at) VALUES (?,?,?,?,?,?,?)',
+      caseId,
+      layoutId,
+      'submitted',
+      1,
+      at,
+      at,
+      at,
+    );
+    let guestNo = 0;
+    for (const [index, table] of DEMO_SEATING.entries()) {
+      const { x, y, capacity } = venue360.tables[index];
+      const tableId = uuid('b3211111', index + 1);
+      run(
+        'INSERT INTO seating_tables(id,layout_id,name,capacity,shape,pos_x,pos_y,sort_order,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
+        tableId,
+        layoutId,
+        table.name,
+        capacity,
+        'round',
+        x,
+        y,
+        index,
+        at,
+        at,
+      );
+      for (const [seat, name] of table.guests.entries()) {
+        const guestId = uuid('b3311111', ++guestNo);
+        run(
+          'INSERT INTO case_guests(id,case_id,full_name,relationship,invitation_status,response_group_id,is_companion,guest_side,age_category,responded_at,created_at,checked_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+          guestId,
+          caseId,
+          encode(name),
+          table.relationship,
+          'reply_yes',
+          uuid('b3411111', guestNo),
+          0,
+          table.side,
+          'adult',
+          at,
+          at,
+          at,
+        );
+        run(
+          'INSERT INTO seating_assignments(guest_id,case_id,table_id,seat_order,created_at) VALUES (?,?,?,?,?)',
+          guestId,
+          caseId,
+          tableId,
+          seat,
+          at,
+        );
+      }
+    }
+  }
   for (const [year, value] of counters)
     run('INSERT INTO case_counters(venue_id,year,value) VALUES (?,?,?)', VENUE_ID, year, value);
   // 添付の保存を先に確かめてから D1 を確定する（R2 だけ失敗して D1 が残ると、再実行で投入が飛ばされる）

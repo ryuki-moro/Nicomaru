@@ -289,3 +289,28 @@
 .venue-tour .psv-map__toolbar {
   display: none;
 }
+
+/* 写真に重ねる卓（#415）。マーカーは PSV が置くので、Tailwind ではなくここで形を決める */
+.venue-tour .seat-marker {
+  max-width: 10rem;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: rgb(255 255 255 / 0.9);
+  color: #2c2c2a;
+  font-size: 11px;
+  line-height: 1.35;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.35);
+  pointer-events: none;
+}
+.venue-tour .seat-marker strong {
+  display: block;
+  color: #72243e;
+  font-size: 13px;
+}
+.venue-tour .seat-marker--takasago {
+  background: #72243e;
+  color: #fff;
+}
+.venue-tour .seat-marker--takasago strong {
+  color: #fff;
+}

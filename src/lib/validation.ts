@@ -443,6 +443,16 @@ export const hallPanoramaSchema = z
   })
   .strict();
 
+/** 写真の向きのずれ（#415）。写真の中の高砂をタップして求めた値（ラジアン） */
+export const hallPanoramaYawSchema = z
+  .object({
+    yawOffset: z
+      .number({ message: '向きを数字で送ってください' })
+      .min(-Math.PI, '向きは -π〜π で送ってください')
+      .max(Math.PI, '向きは -π〜π で送ってください'),
+  })
+  .strict();
+
 /** 地点間のつながり（全体を置き換える） */
 export const hallPanoramaLinksSchema = z
   .object({

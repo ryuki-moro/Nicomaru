@@ -3,7 +3,8 @@
  *
  * 座標は会場図と同じ割合（左上 0・右下 1、高砂が上）。実寸は会場（venue_halls）の幅・奥行き。
  * 向きは「会場図の上（高砂側）が 0、右回りが正」のラジアン。写真の中心がどちらを向いているかの
- * ずれ（yaw_offset）は #415 で補正する。今は 0 のまま、写真の中心が会場図の上を向いている前提で扱う。
+ * ずれ（yaw_offset）は、写真の中の高砂をタップして求める（#415、yawOffsetFromTap）。
+ * 写真上の向き（写真の中心が 0、右回りが正）＝ 会場図の向き ＋ yaw_offset。
  */
 import type { HallSize } from '@/lib/seating/layout';
 
@@ -36,6 +37,48 @@ export function distanceM(a: PanoramaPoint, b: PanoramaPoint, hall: HallSize): n
 /** from から見た to の向き（会場図の上が 0、右回りが正のラジアン） */
 export function bearing(from: PanoramaPoint, to: PanoramaPoint, hall: HallSize): number {
   return Math.atan2((to.x - from.x) * hall.widthM, -(to.y - from.y) * hall.depthM);
+}
+
+/** 卓の天板の高さ（m）。写真に重ねる卓名はこの高さに置く */
+export const TABLE_TOP_M = 0.75;
+
+/** 角度を -π 以上 π 未満に揃える */
+export const wrapAngle = (a: number) => a - 2 * Math.PI * Math.floor((a + Math.PI) / (2 * Math.PI));
+
+/**
+ * 撮影地点から見た会場図上の点（卓）の、写真上の向き（構想資料 4.2）。
+ *   yaw   = atan2(dx, −dy) + yawOffset（dx・dy は実寸の m）
+ *   pitch = −atan((カメラの高さ − 卓の高さ) / 距離)。真上・真下（距離 0）は ∓π/2
+ * 距離 0 のときは向きが決まらないので yaw は yawOffset（写真の中心）にする。
+ */
+export function pointDirection(
+  from: { x: number; y: number; heightM: number },
+  to: { x: number; y: number },
+  hall: HallSize,
+  yawOffset = 0,
+): { yaw: number; pitch: number; distanceM: number } {
+  const dx = (to.x - from.x) * hall.widthM;
+  const dy = (to.y - from.y) * hall.depthM;
+  const distanceM = Math.hypot(dx, dy);
+  return {
+    yaw: wrapAngle((distanceM === 0 ? 0 : Math.atan2(dx, -dy)) + yawOffset),
+    pitch: -Math.atan2(from.heightM - TABLE_TOP_M, distanceM),
+    distanceM,
+  };
+}
+
+/**
+ * 写真の中で高砂をタップした向き（写真上の向き）から、その地点の yaw_offset を求める。
+ * 地点が高砂と同じ位置なら向きが決まらないので null。
+ */
+export function yawOffsetFromTap(
+  from: { x: number; y: number },
+  hall: HallSize,
+  tappedYaw: number,
+): number | null {
+  const takasago = { x: hall.takasagoX, y: hall.takasagoY };
+  if (from.x === takasago.x && from.y === takasago.y) return null;
+  return wrapAngle(tappedYaw - bearing({ id: '', ...from }, { id: '', ...takasago }, hall));
 }
 
 /**
