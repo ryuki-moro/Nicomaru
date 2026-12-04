@@ -1,7 +1,15 @@
 // 会場の360度写真の共通部分（#414）。
 import { describe, expect, it } from 'vitest';
 
-import { autoLinks, bearing, distanceM, inspectWebp } from '@/lib/panorama';
+import {
+  autoLinks,
+  bearing,
+  distanceM,
+  inspectWebp,
+  pointDirection,
+  wrapAngle,
+  yawOffsetFromTap,
+} from '@/lib/panorama';
 
 const hall = {
   hallShape: 'tall' as const,
@@ -83,5 +91,84 @@ describe('inspectWebp', () => {
     expect(inspectWebp(webp(chunk('VP8 ', 10)).subarray(0, 25))).toBe('invalid');
     // 画像のチャンクが無い
     expect(inspectWebp(webp(chunk('JUNK', 0)))).toBe('invalid');
+  });
+});
+
+describe('pointDirection（卓の写真上の位置、#415）', () => {
+  // 横 18m × 奥行き 12m。地点は中央、カメラ 1.2m
+  const wide = {
+    hallShape: 'wide' as const,
+    widthM: 18,
+    depthM: 12,
+    takasagoX: 0.5,
+    takasagoY: 0.12,
+  };
+  const at = { x: 0.5, y: 0.5, heightM: 1.2 };
+
+  it('四方向の卓が 0・右90度・後ろ180度・左90度になる', () => {
+    expect(pointDirection(at, { x: 0.5, y: 0.25 }, wide).yaw).toBeCloseTo(0);
+    expect(pointDirection(at, { x: 0.75, y: 0.5 }, wide).yaw).toBeCloseTo(Math.PI / 2);
+    expect(Math.abs(pointDirection(at, { x: 0.5, y: 0.75 }, wide).yaw)).toBeCloseTo(Math.PI);
+    expect(pointDirection(at, { x: 0.25, y: 0.5 }, wide).yaw).toBeCloseTo(-Math.PI / 2);
+  });
+
+  it('yaw_offset を足し、-π〜π に収める', () => {
+    expect(pointDirection(at, { x: 0.75, y: 0.5 }, wide, Math.PI).yaw).toBeCloseTo(-Math.PI / 2);
+    expect(pointDirection(at, { x: 0.5, y: 0.25 }, wide, -Math.PI / 6).yaw).toBeCloseTo(
+      -Math.PI / 6,
+    );
+  });
+
+  it('卓の天板（0.75m）を見下ろす角度と実寸の距離を返す', () => {
+    // 前へ 0.25 × 12m = 3m
+    const d = pointDirection(at, { x: 0.5, y: 0.25 }, wide);
+    expect(d.distanceM).toBeCloseTo(3);
+    expect(d.pitch).toBeCloseTo(-Math.atan(0.45 / 3));
+    expect(d.pitch).toBeLessThan(0);
+  });
+
+  it('真下付近は -90度に近づき、距離 0 は真下で向きは写真の中心', () => {
+    expect(pointDirection(at, { x: 0.5, y: 0.5001 }, wide).pitch).toBeLessThan(-1.5);
+    const same = pointDirection(at, { x: 0.5, y: 0.5 }, wide, 0.3);
+    expect(same).toEqual({ yaw: 0.3, pitch: -Math.PI / 2, distanceM: 0 });
+    // カメラが卓より低いときは見上げる
+    expect(pointDirection({ ...at, heightM: 0.5 }, at, wide).pitch).toBeCloseTo(Math.PI / 2);
+  });
+});
+
+describe('yawOffsetFromTap（高砂タップでの向き補正、#415）', () => {
+  const wide = {
+    hallShape: 'wide' as const,
+    widthM: 18,
+    depthM: 12,
+    takasagoX: 0.5,
+    takasagoY: 0.12,
+  };
+
+  it('高砂の真正面から写真の中心でタップすれば 0、右30度なら +30度', () => {
+    expect(yawOffsetFromTap({ x: 0.5, y: 0.57 }, wide, 0)).toBeCloseTo(0);
+    expect(yawOffsetFromTap({ x: 0.5, y: 0.57 }, wide, Math.PI / 6)).toBeCloseTo(Math.PI / 6);
+  });
+
+  it('求めた yaw_offset で高砂の位置を計算すると、タップした向きに戻る', () => {
+    const from = { x: 0.16, y: 0.9, heightM: 1.2 };
+    for (const tapped of [-3, -1, 0.4, 2.9]) {
+      const offset = yawOffsetFromTap(from, wide, tapped)!;
+      expect(offset).toBeGreaterThanOrEqual(-Math.PI);
+      expect(offset).toBeLessThan(Math.PI);
+      expect(pointDirection(from, { x: 0.5, y: 0.12 }, wide, offset).yaw).toBeCloseTo(tapped);
+    }
+  });
+
+  it('高砂の上の地点は向きが決まらないので null', () => {
+    expect(yawOffsetFromTap({ x: 0.5, y: 0.12 }, wide, 1)).toBeNull();
+  });
+});
+
+describe('wrapAngle', () => {
+  it('-π 以上 π 未満に揃える', () => {
+    expect(wrapAngle(Math.PI)).toBeCloseTo(-Math.PI);
+    expect(wrapAngle(3 * Math.PI + 0.5)).toBeCloseTo(-Math.PI + 0.5);
+    expect(wrapAngle(-0.5)).toBeCloseTo(-0.5);
   });
 });
