@@ -16,6 +16,9 @@ export const dynamic = 'force-dynamic';
  * 広げたい画面は、ページのどこかに data-wide-form を付ける。ここで :has() によりそれを見つけ、
  * max-w-phone が参照する --screen-width を切り替えるので、ヘッダー・本文・下部ナビの幅が一緒に変わる。
  * スマートフォン幅では変数を変えないため、表示はこれまでと変わらない。
+ *
+ * 席次の編集（SeatingChartEditor）は、会場図とゲスト一覧を横に並べるため、入力フォームとは別の
+ * data-wide-seating を使い、PC幅（lg 以上）でだけ 1120px に広げる。仕組みは data-wide-form と同じ。
  */
 export default async function CoupleLayout({ children }: { children: React.ReactNode }) {
   const user = await getAppUser();
@@ -23,7 +26,7 @@ export default async function CoupleLayout({ children }: { children: React.React
   if (user.role !== 'couple') redirect('/dashboard');
 
   return (
-    <div className="min-h-dvh bg-bg pb-20 sm:has-[[data-wide-form]]:[--screen-width:560px]">
+    <div className="min-h-dvh bg-bg pb-20 sm:has-[[data-wide-form]]:[--screen-width:560px] lg:has-[[data-wide-seating]]:[--screen-width:1120px]">
       <AppHeader role={user.role} displayName={user.displayName} minimal />
       <main className="screen py-5">{children}</main>
       <CoupleNav />

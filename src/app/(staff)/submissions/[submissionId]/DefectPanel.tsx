@@ -130,7 +130,7 @@ export function DefectPanel({
   const showLlm = job?.status === 'done' || job?.status === 'confirmed';
 
   return (
-    <section className="card mt-4">
+    <section>
       <AiHeading note="機械的な確認の結果です。不備かどうかの判断と、新郎新婦へのご連絡はプランナーが行ってください。">
         AIによる一次チェック（要確認）
       </AiHeading>

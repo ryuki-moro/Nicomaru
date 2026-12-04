@@ -445,7 +445,11 @@ export default async function CaseDetailPage({
                 value: partner.fullName || '（未登録）',
                 note: partner.email || undefined,
               })),
-              { label: '人数', value: `${row.guest_count ?? 0}名`, essential: true },
+              {
+                label: '人数',
+                value: row.guest_count == null ? '未定' : `${row.guest_count}名`,
+                essential: true,
+              },
               { label: '連絡起点', value: CONTACT_CHANNEL_LABEL[row.contact_channel] },
               { label: '担当プランナー', value: row.user_profiles?.display_name ?? '未設定' },
               {
