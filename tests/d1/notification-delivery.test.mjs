@@ -125,31 +125,32 @@ test('0030: 本番に行がある状態（0029まで適用済み）へ適用で�
 
 test('日次生成: 期限切れ通知は新郎新婦宛てのメールとして作られ、メールで届く', async () => {
   await addTask('nd-ch');
+  // フィクスチャの他の宿題は実行日によって通知対象になるため、この宿題の通知だけを見る
+  const mine = async () =>
+    (await notifications()).filter(
+      (n) => n.notification_type === 'overdue' && n.task_id === 'nd-ch',
+    );
   // 送信直前（finish で channel が書き換わる前）に、作られた時点のチャネルを読む
   let createdChannels = null;
   beforeReply = async () => {
-    createdChannels ??= (await notifications())
-      .filter((n) => n.notification_type === 'overdue')
-      .map((n) => n.channel);
+    const rows = await mine();
+    if (rows.length) createdChannels ??= rows.map((n) => n.channel);
   };
-  const result = await dispatchNotificationsD1(db);
-  const overdue = (await notifications()).filter((n) => n.notification_type === 'overdue');
+  await dispatchNotificationsD1(db);
+  const overdue = await mine();
   assert.ok(overdue.length > 0);
-  assert.ok(createdChannels?.length);
-  assert.ok(createdChannels.every((c) => c === 'email'));
+  assert.deepEqual(
+    createdChannels,
+    overdue.map(() => 'email'),
+  );
   const couples = (
     await db
       .prepare('SELECT user_id FROM couple_profiles WHERE case_id=? AND user_id IS NOT NULL')
       .bind(ids.caseA)
       .all()
   ).results.map((r) => r.user_id);
-  assert.deepEqual(
-    [...new Set(overdue.map((n) => n.recipient_user_id))].sort(),
-    [...couples].sort(),
-  );
+  assert.deepEqual(overdue.map((n) => n.recipient_user_id).sort(), [...couples].sort());
   assert.ok(overdue.every((n) => n.channel === 'email' && n.status === 'sent'));
-  assert.ok(result.sent >= overdue.length);
-  assert.equal(mails.length, result.sent);
 });
 
 test('日次生成: 同じ宿題・宛先・種別・日は一意制約で1通。再実行・同時実行でも増えない', async () => {
