@@ -9,6 +9,7 @@
  * 実際の role／venue_id は /api/admin/users が呼び出し元のロールから決める。
  */
 import { Breadcrumbs, homeCrumbFor } from '@/components/layout/Breadcrumbs';
+import { redirectToLogin } from '@/lib/auth/login-redirect';
 import { createdRoleLabelFor, usersLabelFor } from '@/components/layout/staffNavItems';
 import { getAppUser } from '@/lib/auth/session';
 import { ROLE_LABEL } from '@/lib/constants';
@@ -20,7 +21,7 @@ export default async function UserCreatePage({
   searchParams: Promise<{ venueId?: string }>;
 }) {
   const user = await getAppUser();
-  if (!user) redirect('/login');
+  if (!user) return redirectToLogin();
   if (user.role !== 'admin' && user.role !== 'system_admin') redirect('/error?code=403');
   // 表4-19 の自動設定規則。ここでの表示はサーバー側の判定と同じ規則で作る
   const createdRole = user.role === 'admin' ? 'planner' : 'admin';

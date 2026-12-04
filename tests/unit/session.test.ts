@@ -12,9 +12,11 @@ const mocks = vi.hoisted(() => ({
   redirect: vi.fn((path: string): never => {
     throw new Error(`REDIRECT:${path}`);
   }),
+  headers: vi.fn(async () => new Headers()),
 }));
 
 vi.mock('next/navigation', () => ({ redirect: mocks.redirect }));
+vi.mock('next/headers', () => ({ headers: mocks.headers }));
 vi.mock('@/lib/d1/auth', () => ({ resolveD1User: mocks.d1 }));
 
 import {
@@ -81,6 +83,25 @@ describe('検証済みセッションと有効プロフィールの境界', () =
     expect(await getAppUser()).toBeNull();
     await expect(requirePageUser()).rejects.toThrow('REDIRECT:/login');
   });
+
+  it('未ログインで画面を開いたら、開こうとした画面を戻り先にしてログインへ送る', async () => {
+    mocks.d1.mockResolvedValue({ state: 'anonymous' });
+    mocks.headers.mockResolvedValueOnce(
+      new Headers({ 'x-nicomaru-request-path': '/cases/abc?tab=done&token=secret&_rsc=1' }),
+    );
+    await expect(requirePageUser()).rejects.toThrow(
+      `REDIRECT:/login?next=${encodeURIComponent('/cases/abc?tab=done')}`,
+    );
+  });
+
+  it.each(['//evil.example', '/\\evil.example', 'https://evil.example/x', '/'])(
+    '戻り先にできない形 %s は付けない',
+    async (path) => {
+      mocks.d1.mockResolvedValue({ state: 'anonymous' });
+      mocks.headers.mockResolvedValueOnce(new Headers({ 'x-nicomaru-request-path': path }));
+      await expect(requirePageUser()).rejects.toThrow(/^REDIRECT:\/login$/);
+    },
+  );
 
   it.each(['invited', 'suspended', 'deleted'])(
     '%s は API 403・画面ログインに統一する',

@@ -3,7 +3,12 @@ import { hmacHash, normalizeEmail } from '@/lib/crypto';
 import { rateLimited } from '@/lib/errors';
 import type { D1Database } from '@cloudflare/workers-types';
 
-async function limit(db: D1Database, key: string, max: number, windowSeconds: number) {
+const PASSWORD_LOGIN = RATE_LIMITS.password_login;
+const passwordFailureKey = (email: string, ip: string) =>
+  hmacHash(`password_login_failure:${ip}:${normalizeEmail(email)}`);
+
+/** 固定窓のカウンタを1つ進め、進めた後の回数を返す。鍵はハッシュ済みで渡す。 */
+async function bump(db: D1Database, hashedKey: string, windowSeconds: number) {
   const now = Date.now();
   const row = await db
     .prepare(
@@ -11,9 +16,13 @@ async function limit(db: D1Database, key: string, max: number, windowSeconds: nu
     count=CASE WHEN window_start<=? THEN 1 ELSE count+1 END,
     window_start=CASE WHEN window_start<=? THEN excluded.window_start ELSE window_start END RETURNING count`,
     )
-    .bind(hmacHash(key), now, now - windowSeconds * 1000, now - windowSeconds * 1000)
+    .bind(hashedKey, now, now - windowSeconds * 1000, now - windowSeconds * 1000)
     .first<{ count: number }>();
-  if (!row || row.count > max) throw rateLimited();
+  return row?.count;
+}
+async function limit(db: D1Database, key: string, max: number, windowSeconds: number) {
+  const count = await bump(db, hmacHash(key), windowSeconds);
+  if (count === undefined || count > max) throw rateLimited();
 }
 /** 利用者単位の固定窓レート制限。超えたら 429。 */
 export async function userRateLimit(
@@ -45,4 +54,21 @@ export async function authLimit(
   const subject = operation === 'otp_verify' ? `${ip}:${normalized}` : normalized;
   await limit(db, `${operation}:${subject}`, max, 3600);
   if (operation === 'otp_request') await limit(db, `otp_resend:${normalized}`, 1, 60);
+}
+
+/**
+ * パスワードログインの試行前に呼ぶ。送信元IP＋メールごとの失敗回数（5-3）が上限なら 429。
+ * 失敗の上限をメールだけで数えると、第三者がわざと間違えるだけで本人を締め出せる。
+ * 送信元IPごとの試行回数は better-auth の rateLimit（/sign-in/email）が見る。
+ */
+export async function passwordLoginLimit(db: D1Database, email: string, ip = 'local-ip') {
+  const row = await db
+    .prepare('SELECT count FROM app_auth_limits WHERE key=? AND window_start>?')
+    .bind(passwordFailureKey(email, ip), Date.now() - PASSWORD_LOGIN.windowSeconds * 1000)
+    .first<{ count: number }>();
+  if (row && row.count >= PASSWORD_LOGIN.max) throw rateLimited();
+}
+/** パスワードの誤りを1回数える。成功したログインは数えない。 */
+export async function recordPasswordLoginFailure(db: D1Database, email: string, ip = 'local-ip') {
+  await bump(db, passwordFailureKey(email, ip), PASSWORD_LOGIN.windowSeconds);
 }

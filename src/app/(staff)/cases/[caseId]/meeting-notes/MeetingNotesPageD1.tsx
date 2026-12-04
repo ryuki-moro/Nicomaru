@@ -5,6 +5,7 @@
  * 起票案の確認・登録は TaskProposalPanel が既存の宿題追加API（D1対応済み）を使う。
  */
 import { revalidatePath } from 'next/cache';
+import { redirectToLogin } from '@/lib/auth/login-redirect';
 import { redirect } from 'next/navigation';
 
 import { Breadcrumbs, DASHBOARD_CRUMB } from '@/components/layout/Breadcrumbs';
@@ -26,7 +27,7 @@ async function saveMeetingNoteAction(formData: FormData) {
   const participants = String(formData.get('participants') ?? '').trim();
   if (!caseId || body === '') return;
   const actor = await getAppUser();
-  if (!actor) redirect('/login');
+  if (!actor) return redirectToLogin();
   if (!CASE_WORK_ROLES.includes(actor.role)) redirect('/error?code=403');
   await saveNote(await localDB(), actor, {
     caseId,
