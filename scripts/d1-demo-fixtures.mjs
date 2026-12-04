@@ -181,6 +181,28 @@ export async function seedDemoFixtures(db, encode, password, files) {
     'サンプル式場',
     'BRIDAL01',
   );
+  // FAQ一次回答（9-7）の資料。デモの式場の案内として、質問に根拠つきで答えられる例を入れる
+  for (const [n, [title, body]] of [
+    [
+      '駐車場のご案内',
+      '駐車場は80台分あり、挙式当日は無料でご利用いただけます。台数に限りがあるため、乗り合わせでのご来場をお願いします。',
+    ],
+    [
+      'ドレス・衣装の持ち込み',
+      '外部で用意されたドレスやタキシードの持ち込みは可能です。持ち込み料として1着につき30,000円をいただきます。挙式の1か月前までにご相談ください。',
+    ],
+    [
+      'キャンセル・日程変更',
+      '挙式日の変更は、挙式の3か月前まで無料で承ります。それ以降は担当プランナーにご相談ください。',
+    ],
+  ].entries())
+    run(
+      'INSERT INTO venue_knowledge(id,venue_id,title,body) VALUES (?,?,?,?)',
+      uuid('77777777', n + 1),
+      VENUE_ID,
+      title,
+      body,
+    );
   addUser(PLANNER_ID, DEMO_PLANNER.displayName, DEMO_PLANNER.email, 'planner');
   addUser(ADMIN_ID, DEMO_ADMIN.displayName, DEMO_ADMIN.email, 'admin');
   addUser(

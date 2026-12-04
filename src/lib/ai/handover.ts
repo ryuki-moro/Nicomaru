@@ -83,13 +83,57 @@ export function buildHandoverFallback(input: {
   return handoverSummaryOutputSchema.parse({ summary, decisions, cautions });
 }
 
-/** ジョブ投入用の入力テキスト（集約済みの事実だけを渡す。氏名等の個人情報は含めない）。 */
+/** 引継ぎの入力に含めるフォロー記録（F-4-4）・打ち合わせ記録（F-9-5）の最新件数と1件の長さ。 */
+export const HANDOVER_FOLLOW_LIMIT = 5;
+export const HANDOVER_MEETING_LIMIT = 3;
+const HANDOVER_NOTE_MAX = 200;
+
+export interface HandoverRecords {
+  followLogs: { followed_at: string; method: string; note: string | null }[];
+  meetingNotes: { meeting_date: string | null; body: string }[];
+}
+
+/**
+ * 自由記述を AI へ渡す前に個人情報を伏せる（7-4）。
+ * 案件の新郎・新婦の氏名（空白で分けた各部分を含む）・メールは固定の呼び名へ、
+ * 文中のメールアドレス・電話番号・URL は伏せ字へ置き換え、1件の長さを切る。
+ */
+export function redactForHandover(
+  text: string,
+  known: readonly { value: string | null | undefined; label: string }[],
+): string {
+  let out = text;
+  for (const { value, label } of known) {
+    const parts = [value ?? '', ...(value ?? '').split(/\s+/)].filter((v) => v.length >= 2);
+    for (const part of parts.sort((a, b) => b.length - a.length)) out = out.split(part).join(label);
+  }
+  // 期限などの日付（2026-12-15）は電話番号と見分けられないので、置換の間だけ退避する。
+  const dates: string[] = [];
+  return out
+    .replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '[メール]')
+    .replace(/https?:\/\/\S+/g, '[URL]')
+    .replace(/\d{4}-\d{1,2}-\d{1,2}/g, (d) => `${dates.push(d) - 1}`)
+    .replace(/\+?[\d(][\d\s()-]{8,}[\d)]/g, '[電話]')
+    .replace(/(\d+)/g, (_, i) => dates[Number(i)])
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, HANDOVER_NOTE_MAX);
+}
+
+/** ジョブ投入用の入力テキスト（集約済みの事実と、伏せ字済みの最新記録だけを渡す。氏名・連絡先・記録者は含めない）。 */
 export function handoverJobInput(input: {
   caseCode: string;
   weddingDate: IsoDate;
   aggregate: HandoverAggregate;
+  records?: HandoverRecords;
 }): { text: string; params: Record<string, unknown> } {
   const a = input.aggregate;
+  const follow = (input.records?.followLogs ?? []).map(
+    (f) => `- ${f.followed_at.slice(0, 10)} ${f.method}${f.note ? `: ${f.note}` : ''}`,
+  );
+  const meetings = (input.records?.meetingNotes ?? []).map(
+    (m) => `- ${m.meeting_date ?? '日付なし'}: ${m.body}`,
+  );
   return {
     text: [
       `案件番号: ${input.caseCode}`,
@@ -98,6 +142,8 @@ export function handoverJobInput(input: {
       a.overdueTitles.length ? `期限超過: ${a.overdueTitles.join('、')}` : '',
       a.needsFixTitles.length ? `差し戻し中: ${a.needsFixTitles.join('、')}` : '',
       a.nearestDue ? `直近の期限: ${a.nearestDue}` : '',
+      follow.length ? `フォロー記録（新しい順）:\n${follow.join('\n')}` : '',
+      meetings.length ? `打ち合わせ記録（新しい順）:\n${meetings.join('\n')}` : '',
     ]
       .filter(Boolean)
       .join('\n'),
