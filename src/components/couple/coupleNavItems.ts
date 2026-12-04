@@ -8,7 +8,7 @@ import type { CoupleNavItem } from '@/components/couple/coupleNavActive';
  * K02（案件詳細の couple 向け表示＝挙式情報）は 4-3 に導線の定義が無く、アカウントは設定の位置づけなので、
  * この2つは「その他」の中に置く。6つの移動先はどれも残す。
  *
- * アイコンは Tabler Icons（design_guide 6）。
+ * アイコンは Tabler Icons。
  */
 export const COUPLE_NAV_PRIMARY: readonly CoupleNavItem[] = [
   {

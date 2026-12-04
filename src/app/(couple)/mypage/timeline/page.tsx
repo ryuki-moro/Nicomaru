@@ -1,6 +1,15 @@
 /**
  * M04 準備タイムライン表示（couple）。
  *
+ * 正本: 基本設計書 Version 1.2 4-3「M04 準備タイムライン表示」。
+ *   - 時系列タイムライン（縦スクロール）。タスク名・予定期日・関連宿題を表示する。
+ *   - リスクスコアは非表示。「関連宿題を見る」で M03 へ。
+ *   - phase_name（例：3か月前・1か月前・直前）で見出しをまとめる。値は割当時に
+ *     サービス層の phaseNameFor() で決まっており、ここでは再計算しない（6-6-2）。
+ *
+ * 設計書の一覧表示に加え、?view=calendar で期限の月表示（TimelineCalendar）に切り替えられる。
+ * 月表示は表示件数で区切らず、案件のやることを全件から日付で引く。
+ *
  * 対象案件の絞り込みは付録A の RLS に委ねる。
  */
 import {
@@ -10,7 +19,7 @@ import {
 import { taskDetailHref } from '@/app/(couple)/mypage/tasks/taskLinks';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { requirePageUser } from '@/lib/auth/session';
-import { LIST_PAGE_SIZE, type TaskStatus } from '@/lib/constants';
+import { LIST_PAGE_SIZE, TASK_STATUSES_EXCLUDED_FROM_ALL, type TaskStatus } from '@/lib/constants';
 import { formatDateJp, todayInJst } from '@/lib/format';
 import { resolvePage } from '@/lib/pagination';
 import { isoDate } from '@/lib/validation';
@@ -31,7 +40,8 @@ interface PhaseGroup {
 
 /**
  * due_date 昇順で並んだ行を phase_name ごとにまとめる。
- * 連続する同じ見出しだけをまとめ、時系列順を保つ。
+ * 並び替えはせず「先頭から連続する同じ見出しをまとめる」だけにして、
+ * 時系列（due_date 昇順）が見出しの都合で崩れないようにする。
  */
 function groupByPhase(rows: readonly TimelineRow[]): PhaseGroup[] {
   const groups: PhaseGroup[] = [];
@@ -136,7 +146,10 @@ export default async function TimelinePage({
 
       {view === 'calendar' ? (
         <TimelineCalendar
-          tasks={data.tasks}
+          // やること一覧（M02）の「すべて」と同じく、対応不要は期限の表示から外す
+          tasks={data.tasks.filter(
+            (task) => !TASK_STATUSES_EXCLUDED_FROM_ALL.includes(task.status),
+          )}
           weddingDate={data.weddingDate}
           selectedDate={selectedDate}
           today={today}
@@ -156,6 +169,7 @@ export default async function TimelinePage({
               {groups.map((group) => (
                 <section key={group.phase}>
                   <h2 className="mb-2 text-body font-bold text-primary-dark">{group.phase}</h2>
+                  {/* 縦線で時系列であることを示す */}
                   <ol className="flex flex-col gap-[10px] border-l-2 border-border-light pl-4">
                     {group.items.map((item) => (
                       <li key={item.id} className="card">

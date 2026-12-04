@@ -112,7 +112,7 @@ export default async function MyPage() {
     <div className="flex flex-col gap-[14px]">
       {/* 見た目上の画面名はヘッダーとナビで足りるので、見出し移動用に読み上げだけに置く */}
       <h1 className="sr-only">マイページ</h1>
-      {/* 挙式カウントダウン（design_guide 5.8） */}
+      {/* 挙式カウントダウン */}
       <section className="card-hero" aria-label="挙式までの残り日数">
         {/* 不透明度で薄めるとトークンのコントラスト検証（QA-08）を外れるので、トークン色をそのまま使う */}
         <p className="text-body text-primary-dark">
@@ -174,41 +174,43 @@ export default async function MyPage() {
         )}
       </section>
 
-      {/* 未提出件数。件数だけを淡々と示し、遅れを責める配色・文言にしない（4-3 M01） */}
-      <section className="card flex items-center justify-between">
-        <span className="text-body text-text-secondary">これから提出するやること</span>
-        <span className="text-title font-bold text-text-primary">{unsubmitted}件</span>
-      </section>
+      {/*
+        主ボタンは「次にやること」のすぐ後に置き、スマホでも最初の1画面（下部ナビより上）に入れる（Issue #343）。
+        未提出件数（4-3 M01）は別カードにせずボタンの中に出す。件数だけを淡々と示し、遅れを責める配色・文言にしない。
+      */}
+      <Link href="/mypage/tasks" prefetch={false} className="btn-primary mt-1 block text-center">
+        やること・提出物を見る
+        {unsubmitted > 0 && <span className="inline-block">（あと{unsubmitted}件）</span>}
+      </Link>
+
+      {/*
+        準備の流れ・チャットは下部ナビ、お知らせはヘッダーのベルから開けるので、ここに同じボタンを並べない。
+        ただしチャットの未読は下部ナビに出ないため、未読があるときだけ知らせる。
+      */}
+      {chatUnread > 0 && (
+        <Link
+          href="/mypage/chat"
+          prefetch={false}
+          className="card flex items-center gap-3 text-base text-text-primary"
+        >
+          <span className="min-w-0 flex-1">プランナーから新しいメッセージがあります</span>
+          <UnreadBadge count={chatUnread} />
+          <ChevronRight />
+        </Link>
+      )}
 
       <InstallGuide />
 
-      {
-        <div className="mt-1 flex flex-col gap-[10px]">
-          <Link href="/mypage/tasks" prefetch={false} className="btn-primary block text-center">
-            やること・提出物を見る
-          </Link>
-          <nav aria-label="そのほかのメニュー" className="flex flex-wrap justify-center gap-2">
-            <Link href="/mypage/timeline" prefetch={false} className="btn-ghost">
-              準備の流れを見る
-            </Link>
-            {/* 4-3 M01「通知一覧（M05）は Phase 2 で追加する」 */}
-            <Link href="/mypage/chat" prefetch={false} className="btn-ghost">
-              プランナーとチャット
-              <UnreadBadge count={chatUnread} />
-            </Link>
-            <Link href="/mypage/notifications" prefetch={false} className="btn-ghost">
-              お知らせを見る
-            </Link>
-            <Link href="/mypage/faq" prefetch={false} className="btn-ghost">
-              よくある質問
-            </Link>
-          </nav>
-        </div>
-      }
+      {/* よくある質問は下部ナビ・ヘッダーに無いので、ここから開く */}
+      <nav aria-label="そのほかのメニュー" className="flex justify-center">
+        <Link href="/mypage/faq" prefetch={false} className="btn-ghost">
+          よくある質問
+        </Link>
+      </nav>
     </div>
   );
 }
-/** Tabler Icons の chevron-right（design_guide 6 のアイコンセット）。 */
+/** Tabler Icons の chevron-right。 */
 function ChevronRight() {
   return (
     <svg

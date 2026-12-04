@@ -191,7 +191,7 @@ export function RegisterForm({ token }: { token: string }) {
 
         {otpPurpose === null && (
           <div>
-            {/* design_guide 5.13 同意チェック行 */}
+            {/* 同意チェック行 */}
             <label className="flex items-start gap-2 text-caption text-text-secondary">
               <input
                 type="checkbox"

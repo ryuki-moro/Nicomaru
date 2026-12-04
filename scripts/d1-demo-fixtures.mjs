@@ -203,6 +203,25 @@ export async function seedDemoFixtures(db, encode, password, files) {
       title,
       body,
     );
+  // 会場（#412）。架空の実寸。案件の一部に設定し、席次の会場図が実寸の縦横比で出ることを見せる
+  const halls = [
+    ['グランドホール', 'wide', 18, 12, 0.5, 0.04],
+    ['ガーデンルーム', 'tall', 10, 16, 0.5, 0.05],
+  ].map(([name, shape, width, depth, tx, ty], index) => {
+    const id = uuid('b1111111', index + 1);
+    run(
+      'INSERT INTO venue_halls(id,venue_id,name,hall_shape,width_m,depth_m,takasago_x,takasago_y) VALUES (?,?,?,?,?,?,?,?)',
+      id,
+      VENUE_ID,
+      name,
+      shape,
+      width,
+      depth,
+      tx,
+      ty,
+    );
+    return id;
+  });
   addUser(PLANNER_ID, DEMO_PLANNER.displayName, DEMO_PLANNER.email, 'planner');
   addUser(ADMIN_ID, DEMO_ADMIN.displayName, DEMO_ADMIN.email, 'admin');
   addUser(
@@ -257,7 +276,7 @@ export async function seedDemoFixtures(db, encode, password, files) {
     const year = Number(weddingDate.slice(0, 4));
     counters.set(year, (counters.get(year) ?? 0) + 1);
     run(
-      'INSERT INTO wedding_cases(id,venue_id,primary_planner_id,plan_type_id,case_code,wedding_date,guest_count) VALUES (?,?,?,?,?,?,?)',
+      'INSERT INTO wedding_cases(id,venue_id,primary_planner_id,plan_type_id,case_code,wedding_date,guest_count,hall_id) VALUES (?,?,?,?,?,?,?,?)',
       caseId,
       VENUE_ID,
       PLANNER_ID,
@@ -265,6 +284,8 @@ export async function seedDemoFixtures(db, encode, password, files) {
       `BRIDAL01-${year}-${String(counters.get(year)).padStart(4, '0')}`,
       weddingDate,
       demo.guestCount,
+      // 最初の2件だけ会場を設定する（残りは未設定のまま、今までの会場図）
+      halls[caseIndex] ?? null,
     );
     if (demo.key === DEMO_COUPLE_KEY) scenes.meeting = `/cases/${caseId}/meeting-notes?memo=demo`;
     let coupleUser;

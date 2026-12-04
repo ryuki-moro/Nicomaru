@@ -12,6 +12,7 @@ import {
   DEMO_PLANNER,
   DEMO_SYSTEM_ADMIN,
 } from '../../scripts/demo/scenario.ts';
+import { listVenueHalls, loadCaseHallSize } from '../../src/lib/d1/halls.ts';
 import { listMessages, unreadCounts } from '../../src/lib/d1/messages.ts';
 
 const VENUE_ID = '11111111-1111-4111-8111-111111111111';
@@ -100,4 +101,20 @@ test('デモのアカウント: 4役割が作られ、同じパスワードで�
     assert.equal(found.venue_id, venueId, email);
     assert.ok(await verifyPassword({ hash: found.password, password: 'demo-password' }), email);
   }
+});
+
+test('デモの会場: 実寸つきの会場があり、案件の一部（主役の案件を含む）に会場が設定されている', async () => {
+  const db = platform.env.DB;
+  const planner = actor('planner', PLANNER_ID);
+  const { halls } = await listVenueHalls(db, planner, VENUE_ID);
+  assert.ok(halls.length >= 2);
+  assert.ok(halls.every((h) => h.widthM > 0 && h.depthM > 0));
+  const sizes = await Promise.all(
+    DEMO_CASES.map((c) => loadCaseHallSize(db, planner, caseId(c.key))),
+  );
+  assert.ok(
+    sizes.some((s) => s === null),
+    '会場が未設定の案件も残す',
+  );
+  assert.notEqual(sizes[DEMO_CASES.findIndex((c) => c.key === 'demo-02')], null);
 });

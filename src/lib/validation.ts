@@ -31,6 +31,9 @@ import { todayInJst } from '@/lib/format';
 import { GUEST_TAG_MAX_PER_CASE, GUEST_TAG_NAME_MAX } from '@/lib/guest-tags';
 import { NOTIFICATION_TYPES } from '@/lib/notify/templates';
 import {
+  HALL_METERS_MAX,
+  HALL_METERS_MIN,
+  HALL_NAME_MAX,
   HALL_SHAPES,
   LAYOUT_NAME_MAX,
   TABLE_CAPACITY_MAX,
@@ -163,6 +166,8 @@ export const caseCreateSchema = z.object({
 
 export const caseUpdateSchema = caseCreateSchema.partial().extend({
   primaryPlannerId: z.string().uuid().optional(),
+  /** 案件の会場（#412）。同じ式場の会場だけ。null で未設定に戻す */
+  hallId: z.string().uuid('会場を選び直してください').optional().nullable(),
   /** K04 の差分確認ダイアログで提示した内容に同意したか。false のときはプレビューのみ返す */
   confirmed: z.boolean().optional(),
 });
@@ -393,6 +398,33 @@ export const seatingLayoutSchema = z
       .max(LAYOUT_NAME_MAX, `配置の名前は${LAYOUT_NAME_MAX}文字以内で入力してください`),
     hallShape: z.enum(HALL_SHAPES),
     tables: z.array(seatingTableSchema).min(1).max(TABLES_PER_LAYOUT_MAX),
+  })
+  .strict();
+
+/** 会場（ホール）の登録・変更（#412）。変更でも全項目を送る */
+const hallMeters = (label: string) =>
+  z
+    .number({ message: `${label}を数字で入力してください` })
+    .min(HALL_METERS_MIN, `${label}は${HALL_METERS_MIN}m以上で入力してください`)
+    .max(HALL_METERS_MAX, `${label}は${HALL_METERS_MAX}m以内で入力してください`);
+const hallRatio = (label: string) =>
+  z
+    .number({ message: `${label}を数字で入力してください` })
+    .min(0, `${label}は会場図の中に収めてください`)
+    .max(1, `${label}は会場図の中に収めてください`);
+export const venueHallSchema = z
+  .object({
+    name: z
+      .string()
+      .trim()
+      .min(1, '会場名を入力してください')
+      .max(HALL_NAME_MAX, `会場名は${HALL_NAME_MAX}文字以内で入力してください`),
+    hallShape: z.enum(HALL_SHAPES),
+    widthM: hallMeters('幅'),
+    depthM: hallMeters('奥行き'),
+    takasagoX: hallRatio('高砂の左右の位置'),
+    takasagoY: hallRatio('高砂の前後の位置'),
+    active: z.boolean(),
   })
   .strict();
 
