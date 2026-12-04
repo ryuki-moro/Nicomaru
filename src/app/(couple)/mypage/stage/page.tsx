@@ -9,7 +9,11 @@ import { redirect } from 'next/navigation';
 export const metadata = { title: '演出' };
 export const dynamic = 'force-dynamic';
 
-export default async function CoupleStagePage() {
+export default async function CoupleStagePage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ pin?: string | string[] }>;
+}) {
   const user = await requirePageUser('couple');
   let data: {
     caseId: string;
@@ -44,6 +48,8 @@ export default async function CoupleStagePage() {
     );
   }
   if (!data) redirect('/mypage');
+  // チャットの参照から開いたときのピン（?pin=）。この案件に無い id は無視する
+  const pin = (await searchParams)?.pin;
   return (
     // PC幅では席次と同じく広げる（layout.tsx の data-wide-seating）
     <div className="flex flex-col gap-[14px]" data-wide-seating>
@@ -53,6 +59,7 @@ export default async function CoupleStagePage() {
         plan={data.plan}
         hallSize={data.hallSize}
         tour={data.tour}
+        initialPinId={typeof pin === 'string' ? pin : null}
       />
       <Link href="/mypage" className="btn-secondary block text-center">
         マイページへ戻る
