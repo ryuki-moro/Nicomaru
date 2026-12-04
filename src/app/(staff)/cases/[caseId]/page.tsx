@@ -14,6 +14,7 @@ import { CaseAiPanels } from './CaseAiPanels';
 import { GuestResponseList } from '@/components/guests/GuestResponseList';
 import { Breadcrumbs, DASHBOARD_CRUMB } from '@/components/layout/Breadcrumbs';
 import { SeatingChartReview } from '@/components/seating/SeatingChartReview';
+import { StagePlanReview } from '@/components/stage/StagePlanReview';
 import { SeatingLayoutEditor } from '@/components/seating/SeatingLayoutEditor';
 import type { RiskReasonView } from '@/components/ui/RiskBadge';
 import { requirePageUser } from '@/lib/auth/session';
@@ -58,6 +59,8 @@ const SECTION_LINKS = [
   { id: 'invitation', label: '招待状況' },
   { id: 'guests', label: 'ゲストの出欠' },
   { id: 'seating', label: '席次' },
+  // 案件に会場があるときだけ出す（下の filter）
+  { id: 'stage', label: '演出' },
   { id: 'ai', label: 'AIの補助' },
 ] as const;
 interface CaseRow {
@@ -123,6 +126,29 @@ async function loadD1Seating(
     return { layouts, chart, hallSize, hasTour: tour !== null };
   } catch (error) {
     console.error('[case] D1の席次を読み込めませんでした', error);
+    return null;
+  }
+}
+/**
+ * 演出ピン（#417）。案件に会場が無ければ undefined（セクションを出さない）。
+ * 補助表示なので、読めなくても案件詳細は出す（null はエラー表示）。
+ */
+async function loadD1Stage(user: { id: string }, caseId: string) {
+  try {
+    const { localDB } = await import('@/lib/d1/runtime');
+    const { loadCaseHallSize } = await import('@/lib/d1/halls');
+    const { loadCaseTour } = await import('@/lib/d1/panoramas');
+    const { loadStagePlan } = await import('@/lib/d1/stage');
+    const db = await localDB();
+    const hallSize = await loadCaseHallSize(db, user, caseId);
+    if (!hallSize) return undefined;
+    const [plan, tour] = await Promise.all([
+      loadStagePlan(db, user, caseId),
+      loadCaseTour(db, user, caseId),
+    ]);
+    return { hallSize, plan, tour };
+  } catch (error) {
+    console.error('[case] 演出を読み込めませんでした', error);
     return null;
   }
 }
@@ -345,6 +371,7 @@ export default async function CaseDetailPage({
   // 席次（#180 配置パターン / #182 承認・差し戻し）。D1版でのみ提供する。
   // 席次のルールに渡す出席人数と「座れる人」の候補は、読み込んだ回答から数える
   const seating = await loadD1Seating(user, row.id);
+  const stage = await loadD1Stage(user, row.id);
   const seatingNeeds = needsFrom(
     (guestBook?.responses ?? []).map((r) => ({
       attending: r.attending,
@@ -423,16 +450,18 @@ export default async function CaseDetailPage({
         className="no-print sticky top-0 z-10 -mx-4 border-b border-border-light bg-bg px-4"
       >
         <ul className="flex gap-1 overflow-x-auto">
-          {SECTION_LINKS.map((link) => (
-            <li key={link.id} className="shrink-0">
-              <a
-                href={`#${link.id}`}
-                className="flex min-h-[44px] items-center px-3 text-body text-text-secondary underline-offset-4 hover:text-text-primary hover:underline"
-              >
-                {link.label}
-              </a>
-            </li>
-          ))}
+          {SECTION_LINKS.filter((link) => link.id !== 'stage' || stage !== undefined).map(
+            (link) => (
+              <li key={link.id} className="shrink-0">
+                <a
+                  href={`#${link.id}`}
+                  className="flex min-h-[44px] items-center px-3 text-body text-text-secondary underline-offset-4 hover:text-text-primary hover:underline"
+                >
+                  {link.label}
+                </a>
+              </li>
+            ),
+          )}
         </ul>
       </nav>
 
@@ -541,6 +570,25 @@ export default async function CaseDetailPage({
             hallSize={seating.hallSize}
             venueHref={seating.hasTour ? `/cases/${row.id}/venue` : null}
           />
+        </section>
+      )}
+
+      {stage !== undefined && (
+        <section id="stage" className="scroll-mt-14 space-y-3">
+          <h2 className="section-head">演出</h2>
+          {stage === null ? (
+            <div role="alert" className="banner-error">
+              <span>演出を読み込めませんでした。</span>
+            </div>
+          ) : (
+            <StagePlanReview
+              caseId={row.id}
+              plan={stage.plan}
+              hallSize={stage.hallSize}
+              tour={stage.tour}
+              editable={!archived}
+            />
+          )}
         </section>
       )}
 

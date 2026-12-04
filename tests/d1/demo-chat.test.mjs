@@ -15,6 +15,7 @@ import {
 import { listVenueHalls, loadCaseHallSize } from '../../src/lib/d1/halls.ts';
 import { listMessages, unreadCounts } from '../../src/lib/d1/messages.ts';
 import { loadCaseTour, panoramaImage } from '../../src/lib/d1/panoramas.ts';
+import { loadStagePlan, reviewStagePlan } from '../../src/lib/d1/stage.ts';
 
 const VENUE_ID = '11111111-1111-4111-8111-111111111111';
 const PLANNER_ID = '41111111-1111-4111-8111-111111111111';
@@ -148,4 +149,28 @@ test('デモの360度写真: 主役の案件の会場に #413 の地点とつな
   assert.equal(response.status, 200);
   // 会場の無い案件には出さない
   assert.equal(await loadCaseTour(db, actor('planner', PLANNER_ID), caseId('demo-05')), null);
+});
+
+test('デモの演出ピン: ホール・ミナモの案件に提出済み1件・確定1件があり、プランナーが確定できる', async () => {
+  const db = platform.env.DB;
+  const planner = actor('planner', PLANNER_ID);
+  const [submitted, approved] = await Promise.all([
+    loadStagePlan(db, planner, caseId('demo-02')),
+    loadStagePlan(db, planner, caseId(DEMO_CASES[2].key)),
+  ]);
+  assert.equal(submitted.status, 'submitted');
+  assert.equal(approved.status, 'approved');
+  for (const plan of [submitted, approved]) {
+    assert.ok(plan.pins.some((p) => p.kind === 'route' && p.path.length >= 2));
+    assert.ok(plan.pins.every((p) => p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1));
+  }
+  const hall = await loadCaseTour(db, planner, caseId(DEMO_CASES[2].key));
+  assert.equal(hall.hall.name, 'ホール・ミナモ');
+  // デモでも本番と同じ関数で確定できる（版・状態が本番の形で入っている）
+  const result = await reviewStagePlan(db, planner, caseId('demo-02'), {
+    decision: 'approved',
+    feedback: null,
+    version: submitted.version,
+  });
+  assert.equal(result.version, submitted.version + 1);
 });

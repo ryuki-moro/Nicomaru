@@ -71,6 +71,7 @@ export async function middleware(request: NextRequest) {
       '/mypage/chat',
       '/mypage/guests',
       '/mypage/seating',
+      '/mypage/stage',
       '/api/notifications',
       '/api/notifications/send',
       '/submissions',
@@ -134,7 +135,7 @@ export async function middleware(request: NextRequest) {
       );
     const staffUser = /^\/(?:users|api\/admin\/users)\/[^/]+$/.test(path) && path !== '/users/new';
     const seating =
-      /^\/api\/cases\/[^/]+\/(?:seating-layouts(?:\/[^/]+)?|seating-chart(?:\/(?:submit|review))?)$/.test(
+      /^\/api\/cases\/[^/]+\/(?:seating-layouts(?:\/[^/]+)?|(?:seating-chart|stage-plan)(?:\/(?:submit|review))?)$/.test(
         path,
       );
     const chat =

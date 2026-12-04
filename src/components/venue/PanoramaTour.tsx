@@ -10,6 +10,7 @@
  *
  * 重ねて出すもの（#415 の卓など）は markers で地点ごとに渡す。位置は表示の向き（会場図の向き）で、
  * id は SEAT_MARKER_PREFIX で始める。ほかの機能のマーカーは消さない。
+ * onViewer は作ったビューアを渡す（#417 の演出ピン。印の id は SEAT_MARKER_PREFIX で始めない）。
  * onPick は写真をタップした向きを、写真上の向き（写真の中心が 0）にして返す（高砂タップでの補正用）。
  *
  * 照明の切り替え（#419）は、今の地点の写真だけを viewer.setPanorama で差し替える。向き・ズームは
@@ -20,8 +21,8 @@ import '@photo-sphere-viewer/core/index.css';
 import '@photo-sphere-viewer/map-plugin/index.css';
 import '@photo-sphere-viewer/markers-plugin/index.css';
 import '@photo-sphere-viewer/virtual-tour-plugin/index.css';
-import type { Viewer } from '@photo-sphere-viewer/core';
 import type { MarkerConfig, MarkersPlugin as Markers } from '@photo-sphere-viewer/markers-plugin';
+import type { Viewer as PsvViewer } from '@photo-sphere-viewer/core';
 import { useEffect, useRef, useState } from 'react';
 
 import type { HallPanorama, PanoramaTourData } from '@/lib/d1/panoramas';
@@ -57,10 +58,16 @@ export function PanoramaTour({
   tour,
   markers,
   onPick,
+  onViewer,
 }: {
   tour: PanoramaTourData;
   markers?: (panorama: HallPanorama) => MarkerConfig[];
   onPick?: (panorama: HallPanorama, photoYaw: number) => void;
+  /**
+   * 作ったビューアを受け取り、印やタップを自分で扱う画面（#417 の演出ピン）用。
+   * 関数が変わるとビューアを作り直すので、useCallback で同じ関数を渡し続けること
+   */
+  onViewer?: (viewer: PsvViewer) => void;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState(false);
@@ -86,7 +93,7 @@ export function PanoramaTour({
   const available = new Set(here ? variantsOf(here) : []);
 
   useEffect(() => {
-    let viewer: Viewer | null = null;
+    let viewer: PsvViewer | null = null;
     let cancelled = false;
     // 選んでいる照明。地点を移っても、その地点にあればこの照明で見せる
     let wanted: PanoramaVariant = 'normal';
@@ -226,6 +233,7 @@ export function PanoramaTour({
           })
           .catch(() => {});
       };
+      onViewer?.(psv);
     })().catch((error) => {
       console.error('[PanoramaTour] ビューアを開けませんでした', error);
       if (!cancelled) setFailed(true);
@@ -236,7 +244,7 @@ export function PanoramaTour({
       switchTo.current = () => {};
       viewer?.destroy();
     };
-  }, [tour]);
+  }, [tour, onViewer]);
 
   if (failed)
     return (
