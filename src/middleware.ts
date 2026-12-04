@@ -30,6 +30,7 @@ const PUBLIC_PREFIXES = [
   '/api/health',
 ];
 export async function middleware(request: NextRequest) {
+  // 旧LINEクライアントとWebhookに終了を明示する互換用 tombstone（削除すると通常の404になる）。
   if (request.nextUrl.pathname.startsWith('/api/line/')) {
     return NextResponse.json(
       { error: { code: 'GONE', message: 'LINE連携は終了しました' } },
