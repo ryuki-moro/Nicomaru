@@ -24,6 +24,7 @@ import { SEARCH_SCAN_LIMIT, type CaseListItem } from '@/lib/services/cases';
 import { revalidatePath } from 'next/cache';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import { caseDetailHref, caseListHref, type CaseListState } from './caseListLinks';
 export const dynamic = 'force-dynamic';
 /**
  * アーカイブ解除（機能2-6）。
@@ -108,18 +109,9 @@ export default async function CaseListPage({ searchParams }: Props) {
   } catch {
     loadError = true;
   }
-  const linkTo = (next: { scope?: string; page?: number; sort?: string }) => {
-    const search = new URLSearchParams();
-    if (keyword) search.set('q', keyword);
-    const nextScope = next.scope ?? scope;
-    if (nextScope === 'archived') search.set('scope', 'archived');
-    const nextSort = next.sort ?? sort;
-    if (nextSort === 'risk') search.set('sort', 'risk');
-    const nextPage = next.page ?? page;
-    if (nextPage > 1) search.set('page', String(nextPage));
-    const qs = search.toString();
-    return qs ? `/cases?${qs}` : '/cases';
-  };
+  // 一覧のいまの表示。ページ送りのリンクと、詳細へ引き継ぐ条件（#394）を同じ形で組み立てる
+  const listState: CaseListState = { q: keyword, scope, sort, page };
+  const linkTo = (next: { page: number }) => caseListHref({ ...listState, ...next });
   const clearKeywordSearch = new URLSearchParams();
   if (scope === 'archived') clearKeywordSearch.set('scope', scope);
   if (sort === 'risk') clearKeywordSearch.set('sort', sort);
@@ -229,7 +221,7 @@ export default async function CaseListPage({ searchParams }: Props) {
           {visible.map((row) => (
             <li key={row.id} className="card space-y-2">
               <div>
-                <Link href={`/cases/${row.id}`} className="table-link">
+                <Link href={caseDetailHref(row.id, listState)} className="table-link">
                   {row.coupleName || '（氏名未登録）'}
                 </Link>
                 <UnreadBadge count={chatUnread[row.id] ?? 0} />
@@ -288,7 +280,7 @@ export default async function CaseListPage({ searchParams }: Props) {
                   <td className="whitespace-nowrap">{row.caseCode}</td>
                   {/* 案件詳細を開くリンクは行に1つ（カップル名）。案件番号と2つ並べない */}
                   <td>
-                    <Link href={`/cases/${row.id}`} className="table-link">
+                    <Link href={caseDetailHref(row.id, listState)} className="table-link">
                       {row.coupleName || '（氏名未登録）'}
                     </Link>
                     <UnreadBadge count={chatUnread[row.id] ?? 0} />

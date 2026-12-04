@@ -61,8 +61,9 @@ describe('案件一覧（K01）', () => {
       html.indexOf('<ul class="space-y-2 sm:hidden"'),
       html.indexOf('</ul>'),
     );
-    expect(cards).toContain('href="/cases/case-a"');
-    expect(cards).toContain('href="/cases/case-b"');
+    // 一覧のいまのページを詳細へ引き継ぎ、詳細の「案件一覧」で同じページへ戻す（#394）
+    expect(cards).toContain('href="/cases/case-a?page=2"');
+    expect(cards).toContain('href="/cases/case-b?page=2"');
     expect(cards).toContain('2 / 4 件（50%）');
     expect(cards).toContain('未割当');
     // カードでは未算出を「—」だけにせず文字で出す
@@ -73,5 +74,29 @@ describe('案件一覧（K01）', () => {
     // ページ送りは両方の幅で共通
     expect(html).toContain('href="/cases"');
     expect(html).toContain('href="/cases?page=3"');
+  });
+
+  it('検索語と並び順で絞り込んだ一覧から開く詳細に、その条件を載せる（#394）', async () => {
+    listCases.mockResolvedValue({
+      items: [
+        {
+          ...base,
+          id: 'case-a',
+          caseCode: 'C-0001',
+          coupleName: '架空 太郎・架空 花子',
+          total: 0,
+          done: 0,
+          risk: null,
+        },
+      ],
+      hasNext: false,
+      truncated: false,
+    });
+    const html = renderToStaticMarkup(
+      await CaseListPage({ searchParams: Promise.resolve({ q: ' 架空 ', sort: 'risk' }) }),
+    );
+    const detail = 'href="/cases/case-a?q=%E6%9E%B6%E7%A9%BA&amp;sort=risk"';
+    // スマホのカードと PC の表の両方
+    expect(html.split(detail)).toHaveLength(3);
   });
 });

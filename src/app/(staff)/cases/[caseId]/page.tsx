@@ -38,7 +38,14 @@ import { AUTO_GUEST_TAGS, customTagKey } from '@/lib/guest-tags';
 import { seatGuestsFromBook } from '@/lib/seating/guests';
 import { needsFrom } from '@/lib/seating/layout';
 import { redirect } from 'next/navigation';
+import {
+  caseEditHref,
+  caseListHref,
+  resolveCaseListState,
+  type CaseListQuery,
+} from '../caseListLinks';
 import { CaseActions, CaseBasicInfo } from './CaseOverview';
+import { CaseUpdatedNotice } from './CaseUpdatedNotice';
 import { InvitationSection } from './InvitationSection';
 import { RiskSection, type CaseRisk } from './RiskSection';
 import { TaskSection, type CaseTaskRow } from './TaskSection';
@@ -133,13 +140,20 @@ async function loadD1GuestBook(
 }
 export default async function CaseDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{
     caseId: string;
   }>;
+  searchParams?: Promise<CaseListQuery>;
 }) {
   const user = await requirePageUser('planner', 'admin');
   const { caseId } = await params;
+  // 一覧から開いたときの検索語・並び順・ページ・表示範囲（#394）。
+  // 「案件一覧」と「編集」へ引き継ぎ、同じ条件の一覧へ戻れるようにする
+  const listState = resolveCaseListState((await searchParams) ?? {}, {
+    canSeeArchived: user.role === 'admin' || user.role === 'system_admin',
+  });
   const d1 = true;
   let row: CaseRow;
   {
@@ -351,16 +365,26 @@ export default async function CaseDetailPage({
   return (
     <div className="space-y-5">
       <Breadcrumbs
-        items={[DASHBOARD_CRUMB, { label: '案件一覧', href: '/cases' }, { label: row.case_code }]}
+        items={[
+          DASHBOARD_CRUMB,
+          { label: '案件一覧', href: caseListHref(listState) },
+          { label: row.case_code },
+        ]}
       />
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="page-title">
-          {partners
-            .map((partner) => partner.fullName)
-            .filter(Boolean)
-            .join('・') || '案件詳細'}
-        </h1>
+      <div>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="page-title">
+            {partners
+              .map((partner) => partner.fullName)
+              .filter(Boolean)
+              .join('・') || '案件詳細'}
+          </h1>
+        </div>
+        {/* 案件変更で保存して戻った直後だけ、見出しの下に「案件情報を更新しました」を出す（#395）。
+            知らせの枠は空でも置くので、見出しと同じ囲みに入れて余白を増やさない。
+            案件ごとに作り直し、前の案件の知らせを持ち越さない */}
+        <CaseUpdatedNotice key={row.id} />
       </div>
 
       {/*
@@ -372,6 +396,7 @@ export default async function CaseDetailPage({
       {!archived && (
         <CaseActions
           caseId={row.id}
+          editHref={caseEditHref(row.id, listState)}
           isAdmin={isAdmin}
           chatUnread={chatUnread}
           demoMemo={demoLogin()}
@@ -427,7 +452,11 @@ export default async function CaseDetailPage({
                 value: partner.fullName || '（未登録）',
                 note: partner.email || undefined,
               })),
-              { label: '人数', value: `${row.guest_count ?? 0}名`, essential: true },
+              {
+                label: '人数',
+                value: row.guest_count == null ? '未定' : `${row.guest_count}名`,
+                essential: true,
+              },
               { label: '連絡起点', value: CONTACT_CHANNEL_LABEL[row.contact_channel] },
               { label: '担当プランナー', value: row.user_profiles?.display_name ?? '未設定' },
               {

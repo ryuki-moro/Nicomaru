@@ -32,6 +32,8 @@ import {
 } from '@/lib/constants';
 import { formatDate } from '@/lib/format';
 
+import { caseUpdatedHref } from '../../caseListLinks';
+
 export interface CaseEditInitial {
   weddingDate: string;
   weddingTime: string;
@@ -75,13 +77,15 @@ interface PatchResponse {
 interface Props {
   caseId: string;
   caseCode: string;
+  /** 保存・キャンセル後に戻る案件詳細。一覧の検索条件を載せて渡す（#394） */
+  detailHref: string;
   initial: CaseEditInitial;
   plans: { id: string; name: string }[];
   /** 自式場の planner 一覧。admin 以外には渡さない（担当プランナーの変更は admin のみ） */
   planners: { id: string; displayName: string }[] | null;
 }
 
-export function CaseEditForm({ caseId, caseCode, initial, plans, planners }: Props) {
+export function CaseEditForm({ caseId, caseCode, detailHref, initial, plans, planners }: Props) {
   const router = useRouter();
   const [form, setForm] = useState(initial);
   const [submitting, setSubmitting] = useState(false);
@@ -163,7 +167,8 @@ export function CaseEditForm({ caseId, caseCode, initial, plans, planners }: Pro
         setPreview(result.preview);
         return;
       }
-      router.push(`/cases/${caseId}`);
+      // 保存できたことを詳細の見出し付近で一度だけ知らせる（#395、CaseUpdatedNotice）
+      router.push(caseUpdatedHref(detailHref));
       router.refresh();
     } catch (error) {
       setPreview(null);
@@ -380,7 +385,7 @@ export function CaseEditForm({ caseId, caseCode, initial, plans, planners }: Pro
           <button ref={updateButtonRef} type="submit" className="btn-primary" disabled={submitting}>
             {submitting ? '確認しています…' : '更新する'}
           </button>
-          <Link href={`/cases/${caseId}`} className="btn-secondary text-center">
+          <Link href={detailHref} className="btn-secondary text-center">
             キャンセル
           </Link>
         </div>
