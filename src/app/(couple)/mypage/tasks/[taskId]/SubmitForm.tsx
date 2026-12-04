@@ -65,6 +65,7 @@ export const ERROR_SUMMARY_ID = 'submit-form-errors';
  */
 const FIELD_TARGETS: Record<string, { inputId: string; errorId: string; label: string }> = {
   textValue: { inputId: 'answer-text', errorId: 'answer-text-error', label: '回答' },
+  // 選択肢の移動先は描画時に「選択中の選択肢（無ければ先頭）」へ差し替える
   selectedValue: { inputId: 'answer-choice-0', errorId: 'answer-choice-error', label: '回答' },
   file: { inputId: 'answer-file', errorId: 'answer-file-error', label: '添付ファイル' },
   fileId: { inputId: 'answer-file', errorId: 'answer-file-error', label: '添付ファイル' },
@@ -245,10 +246,17 @@ export function SubmitForm({
     return { 'aria-invalid': true, 'aria-describedby': FIELD_TARGETS[key]!.errorId } as const;
   }
 
+  // 選択肢のエラーから移る先。ラジオは矢印キーで選び直すので、選択中の選択肢（無ければ先頭）へ。
+  const choiceTargetId = `answer-choice-${Math.max(0, choices.indexOf(selected))}`;
+
   // 要約に並べる「項目名: エラー文」。同じ入力欄（file と fileId）は1件にまとめる。
   const summaryItems = Object.entries(fieldErrors)
     .filter(([key]) => FIELD_TARGETS[key])
-    .map(([key, message]) => ({ ...FIELD_TARGETS[key]!, message }))
+    .map(([key, message]) => ({
+      ...FIELD_TARGETS[key]!,
+      ...(key === 'selectedValue' ? { inputId: choiceTargetId } : {}),
+      message,
+    }))
     .filter((item, index, all) => all.findIndex((i) => i.inputId === item.inputId) === index);
 
   // 提出済みの宿題では「今プランナーに届いている添付」、未提出なら一時保存した添付。
@@ -269,10 +277,16 @@ export function SubmitForm({
       className="flex flex-col gap-3"
     >
       {/* 送信に失敗したらここへフォーカスを移す。項目のエラーは該当欄へ移れるリンクで示す。
-          エラーが無いときは要素ごと出さない（空の要素でフォームの上に余白ができないように）。 */}
+          エラーが無いときは要素ごと出さない（空の要素でフォームの上に余白ができないように）。
+          フォーカスで読み上げるので、要約の role="alert" は外して二重に読まれないようにする。
+          フォーカスは送信ボタンをマウスで押した後でも移るため、focus-visible ではなく focus で枠を出す。 */}
       {error && (
-        <div id={ERROR_SUMMARY_ID} tabIndex={-1} className="outline-none">
-          <ErrorSummary message={error} />
+        <div
+          id={ERROR_SUMMARY_ID}
+          tabIndex={-1}
+          className="rounded-field focus:outline-2 focus:outline-offset-2 focus:outline-primary"
+        >
+          <ErrorSummary message={error} announce={false} />
           {summaryItems.length > 0 && (
             <ul className="mb-3 flex flex-col gap-1 text-label">
               {summaryItems.map((item) => (
@@ -323,8 +337,16 @@ export function SubmitForm({
       )}
 
       {submissionFormat === 'select' && (
-        <fieldset>
-          <legend className="field-label">回答</legend>
+        // エラーは各ラジオではなくグループに付ける（矢印キーで移るたびに読まれないように）。
+        // role="radiogroup" でも名前は legend から取れるよう aria-labelledby で明示する。
+        <fieldset
+          role="radiogroup"
+          aria-labelledby="answer-choice-legend"
+          {...errorProps('selectedValue')}
+        >
+          <legend id="answer-choice-legend" className="field-label">
+            回答
+          </legend>
           <div className="flex flex-col gap-2">
             {choices.map((choice, index) => {
               const checked = selected === choice;
@@ -348,7 +370,6 @@ export function SubmitForm({
                       clearFieldErrors('selectedValue');
                     }}
                     className="accent-primary"
-                    {...errorProps('selectedValue')}
                   />
                   <span className={`flex-1 ${checked ? 'font-bold' : ''}`}>{choice}</span>
                   {checked && <span className="badge bg-primary text-white">選択中</span>}

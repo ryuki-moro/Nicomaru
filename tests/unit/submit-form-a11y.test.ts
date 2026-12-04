@@ -83,12 +83,49 @@ function html(format: Format) {
   return renderToStaticMarkup(createElement(SubmitForm, props(format)));
 }
 
-/** フォームの onSubmit と「一時保存」の onClick を取り出す（描画せずに要素の木をたどる）。 */
+type AnyProps = Record<string, unknown> & { children?: unknown };
+
+/** 要素の木（SubmitForm を関数として呼んだ結果）から、条件に合う要素の props を探す。 */
+function findProps(node: unknown, match: (props: AnyProps) => boolean): AnyProps | undefined {
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      const found = findProps(child, match);
+      if (found) return found;
+    }
+    return undefined;
+  }
+  if (!node || typeof node !== 'object' || !('props' in node)) return undefined;
+  const props = (node as { props: AnyProps }).props;
+  if (match(props)) return props;
+  return findProps(props.children, match);
+}
+
+/**
+ * SubmitForm を描画せずに関数として呼び、イベントの処理を取り出す。
+ *   submit: フォームの onSubmit（提出）
+ *   saveDraft: 「一時保存」ボタンの onClick
+ *   change: id で指定した入力欄の onChange
+ */
 function handlers(format: Format) {
-  const tree = SubmitForm(props(format)) as React.ReactElement<{
-    onSubmit: (event: { preventDefault: () => void }) => void;
-  }>;
-  return { submit: () => tree.props.onSubmit({ preventDefault: () => {} }) };
+  const tree = SubmitForm(props(format));
+  const formProps = findProps(tree, (p) => typeof p.onSubmit === 'function')!;
+  const draftProps = findProps(tree, (p) => p.children === '一時保存');
+  return {
+    submit: () => (formProps.onSubmit as (e: unknown) => void)({ preventDefault: () => {} }),
+    saveDraft: () => (draftProps!.onClick as () => void)(),
+    change: (id: string, value: string) =>
+      (findProps(tree, (p) => p.id === id)!.onChange as (e: unknown) => void)({
+        target: { value },
+      }),
+  };
+}
+
+/** setFieldErrors に渡された更新関数を、今のエラーに当てはめた結果。 */
+function nextFieldErrors(current: Record<string, string>) {
+  const update = setters[STATE.fieldErrors]!.mock.calls.at(-1)![0] as (
+    c: Record<string, string>,
+  ) => Record<string, string>;
+  return update(current);
 }
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -116,14 +153,17 @@ describe('項目エラーと入力欄の関連付け', () => {
     expect(markup).toContain('<p id="answer-comment-error" class="field-error">長すぎます</p>');
   });
 
-  it('選択肢のエラーをすべてのラジオボタンに結び付ける', () => {
+  it('選択肢のエラーは各ラジオではなく radiogroup に結び付ける', () => {
     overrides[STATE.fieldErrors] = { selectedValue: '選んでください' };
     const markup = html('select');
+    expect(markup).toContain(
+      '<fieldset role="radiogroup" aria-labelledby="answer-choice-legend" aria-invalid="true" aria-describedby="answer-choice-error">',
+    );
     const radios = markup.match(/<input id="answer-choice-\d"[^>]*>/g) ?? [];
     expect(radios).toHaveLength(2);
     for (const radio of radios) {
-      expect(radio).toContain('aria-invalid="true"');
-      expect(radio).toContain('aria-describedby="answer-choice-error"');
+      expect(radio).not.toContain('aria-invalid');
+      expect(radio).not.toContain('aria-describedby');
     }
     expect(markup).toContain('<p id="answer-choice-error" class="field-error">選んでください</p>');
   });
@@ -139,6 +179,62 @@ describe('項目エラーと入力欄の関連付け', () => {
     expect(markup).toContain(`<div id="${ERROR_SUMMARY_ID}" tabindex="-1"`);
     expect(markup.match(/href="#answer-file"/g)).toHaveLength(1);
     expect(markup).toContain('添付ファイル: csv のファイルを選んでください');
+  });
+
+  it('要約はフォーカスが見える枠を持ち、role="alert" を付けない（フォーカスでの読み上げと重ねない）', () => {
+    overrides[STATE.error] = '入力内容を確認してください';
+    overrides[STATE.fieldErrors] = { textValue: '回答を入力してください' };
+    const markup = html('text');
+    const summary = markup.match(new RegExp(`<div id="${ERROR_SUMMARY_ID}"[^>]*>`))![0];
+    expect(summary).not.toContain('outline-none');
+    expect(summary).toContain('focus:outline-2');
+    expect(markup).not.toContain('role="alert"');
+    expect(markup).toContain('入力内容を確認してください');
+  });
+
+  it('選択肢のエラーの移動先は、選択中の選択肢（無ければ先頭）', () => {
+    overrides[STATE.error] = '入力内容を確認してください';
+    overrides[STATE.fieldErrors] = { selectedValue: '選んでください' };
+    expect(html('select')).toContain('href="#answer-choice-0"');
+    overrides[STATE.selected] = '会場B';
+    expect(html('select')).toContain('href="#answer-choice-1"');
+  });
+});
+
+describe('入力し直したとき', () => {
+  it('回答を入力するとその欄のエラーを消し、ほかに項目エラーが無ければ要約も消す', () => {
+    overrides[STATE.error] = '入力内容を確認してください';
+    overrides[STATE.fieldErrors] = { textValue: '回答を入力してください' };
+    handlers('text').change('answer-text', '回答です');
+    expect(setters[STATE.text]).toHaveBeenCalledWith('回答です');
+    expect(nextFieldErrors({ textValue: '回答を入力してください' })).toEqual({});
+    expect(setters[STATE.error]).toHaveBeenCalledWith(null);
+  });
+
+  it('ほかの欄のエラーが残っているときは要約を残す', () => {
+    overrides[STATE.error] = '入力内容を確認してください';
+    overrides[STATE.fieldErrors] = { textValue: '回答を入力してください', comment: '長すぎます' };
+    handlers('text').change('answer-text', '回答です');
+    expect(nextFieldErrors({ textValue: '回答を入力してください', comment: '長すぎます' })).toEqual(
+      { comment: '長すぎます' },
+    );
+    expect(setters[STATE.error]).not.toHaveBeenCalled();
+  });
+
+  it('エラーが消えた後の描画では aria-invalid／aria-describedby と要約が外れる', () => {
+    overrides[STATE.error] = null;
+    overrides[STATE.fieldErrors] = {};
+    const markup = html('text');
+    expect(markup).not.toContain('aria-invalid');
+    expect(markup).not.toContain('aria-describedby');
+    expect(markup).not.toContain(ERROR_SUMMARY_ID);
+  });
+
+  it('エラーの無い欄を入力しても、何も消さない', () => {
+    overrides[STATE.fieldErrors] = { comment: '長すぎます' };
+    handlers('text').change('answer-text', '回答です');
+    expect(setters[STATE.fieldErrors]).not.toHaveBeenCalled();
+    expect(setters[STATE.error]).not.toHaveBeenCalled();
   });
 });
 
@@ -190,6 +286,29 @@ describe('送信に失敗したとき', () => {
     expect(setters[STATE.fieldErrors]).toHaveBeenLastCalledWith({
       textValue: '回答を入力してください',
     });
+    expect(focused).toEqual([ERROR_SUMMARY_ID]);
+  });
+
+  it('一時保存に失敗したときも要約へフォーカスする', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        Response.json(
+          {
+            error: {
+              code: 'VALIDATION_ERROR',
+              message: '入力内容を確認してください',
+              details: [{ field: 'comment', reason: '長すぎます' }],
+            },
+          },
+          { status: 400 },
+        ),
+      ),
+    );
+    handlers('text').saveDraft();
+    await flush();
+    expect(setters[STATE.fieldErrors]).toHaveBeenLastCalledWith({ comment: '長すぎます' });
+    expect(setters[STATE.notice]).not.toHaveBeenCalledWith(expect.stringContaining('保存しました'));
     expect(focused).toEqual([ERROR_SUMMARY_ID]);
   });
 
