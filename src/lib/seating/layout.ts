@@ -21,6 +21,25 @@ export const HALL_SHAPE_NOTE: Record<HallShape, string> = {
   tall: '高砂が短い辺にある会場',
 };
 
+/**
+ * 会場（ホール）の実寸（#412、venue_halls）。会場図の座標は割合のままで、
+ * 実寸は会場図の縦横比（width_m : depth_m）と高砂の位置にだけ使う。
+ */
+export interface HallSize {
+  hallShape: HallShape;
+  widthM: number;
+  depthM: number;
+  /** 高砂の中心（会場図の左上 0・右下 1 の割合） */
+  takasagoX: number;
+  takasagoY: number;
+}
+/** DB の制約（venue_halls）と揃える */
+export const HALL_NAME_MAX = 30;
+export const HALL_METERS_MIN = 1;
+export const HALL_METERS_MAX = 200;
+export const TAKASAGO_X_DEFAULT = 0.5;
+export const TAKASAGO_Y_DEFAULT = 0.04;
+
 export const TABLE_SHAPES = ['round', 'rect', 'rectv'] as const;
 export type TableShape = (typeof TABLE_SHAPES)[number];
 export const TABLE_SHAPE_LABEL: Record<TableShape, string> = {

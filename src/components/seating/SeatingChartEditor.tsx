@@ -36,7 +36,7 @@ import {
   type Seating,
 } from '@/lib/seating/assign';
 import type { SeatGuestInfo } from '@/lib/seating/guests';
-import { totalSeats } from '@/lib/seating/layout';
+import { totalSeats, type HallSize } from '@/lib/seating/layout';
 
 interface Props {
   caseId: string;
@@ -48,6 +48,8 @@ interface Props {
   /** タグのキー → 表示名（卓の「座れる人」の説明に使う） */
   tagLabels: Record<string, string>;
   chart: SeatingChart;
+  /** 案件の会場の実寸（#412）。未設定なら null */
+  hallSize: HallSize | null;
 }
 
 const CONFLICT_MESSAGE = 'もう一人が先に席次を保存しました。最新の内容を読み込んでください';
@@ -110,7 +112,15 @@ function describeAllowed(allowedTags: string[], labels: Record<string, string>):
 }
 
 // ---------------------------------------------------------------------- 本体
-export function SeatingChartEditor({ caseId, layouts, guests, info, tagLabels, chart }: Props) {
+export function SeatingChartEditor({
+  caseId,
+  layouts,
+  guests,
+  info,
+  tagLabels,
+  chart,
+  hallSize,
+}: Props) {
   const router = useRouter();
   const serverSig = JSON.stringify([chart, layouts]);
   const initial = useMemo(
@@ -393,6 +403,7 @@ export function SeatingChartEditor({ caseId, layouts, guests, info, tagLabels, c
               <div key={l.id} className="card flex flex-col gap-2">
                 <HallMap
                   hall={l.hallShape}
+                  hallSize={hallSize}
                   tables={l.tables.map((t) => ({ ...t, key: t.id }))}
                   selectedKey={null}
                   editable={false}
@@ -485,6 +496,7 @@ export function SeatingChartEditor({ caseId, layouts, guests, info, tagLabels, c
 
               <HallMap
                 hall={layout.hallShape}
+                hallSize={hallSize}
                 tables={hallTables}
                 selectedKey={tableId}
                 editable={false}

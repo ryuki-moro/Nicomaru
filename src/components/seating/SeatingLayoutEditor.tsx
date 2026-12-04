@@ -36,6 +36,7 @@ import {
   findTemplate,
   totalSeats,
   type HallShape,
+  type HallSize,
   type RuleNeeds,
   type SeatingTable,
   type TableShape,
@@ -58,6 +59,8 @@ interface Props {
   tagOptions: SeatingTagOption[];
   /** アーカイブ済みの案件では false（閲覧のみ） */
   editable: boolean;
+  /** 案件の会場の実寸（#412）。新しい配置の形の初期値と会場図の縦横比に使う。未設定なら null */
+  hallSize: HallSize | null;
 }
 
 // 会場図の中で卓を動かせる範囲（高砂・壁にかからないように）
@@ -105,6 +108,7 @@ export function SeatingLayoutEditor({
   attendingPeople,
   tagOptions,
   editable,
+  hallSize,
 }: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
@@ -197,6 +201,7 @@ export function SeatingLayoutEditor({
           caseId={caseId}
           needs={needs}
           attendingPeople={attendingPeople}
+          initialHall={hallSize?.hallShape ?? 'wide'}
           onCancel={() => setCreating(false)}
           onCreated={(id) => {
             setCreating(false);
@@ -220,6 +225,7 @@ export function SeatingLayoutEditor({
           attendingPeople={attendingPeople}
           tagOptions={tagOptions}
           editable={editable}
+          hallSize={hallSize}
           onDirtyChange={setDirty}
           onDeleted={() => {
             setSelectedId(null);
@@ -236,19 +242,21 @@ function LayoutCreator({
   caseId,
   needs,
   attendingPeople,
+  initialHall,
   onCancel,
   onCreated,
 }: {
   caseId: string;
   needs: RuleNeeds;
   attendingPeople: number;
+  initialHall: HallShape;
   onCancel: () => void;
   onCreated: (id: string) => void;
 }) {
   const { pending, error, mutate } = useMutation();
-  const [hall, setHall] = useState<HallShape>('wide');
+  const [hall, setHall] = useState<HallShape>(initialHall);
   const [mode, setMode] = useState<'template' | 'grid'>('template');
-  const [templateKey, setTemplateKey] = useState(LAYOUT_TEMPLATES.wide[0].key);
+  const [templateKey, setTemplateKey] = useState(LAYOUT_TEMPLATES[initialHall][0].key);
   const [shape, setShape] = useState<TableShape>('round');
   const [cols, setCols] = useState(4);
   const [rows, setRows] = useState(2);
@@ -546,6 +554,7 @@ function LayoutPanel({
   attendingPeople,
   tagOptions,
   editable,
+  hallSize,
   onDirtyChange,
   onDeleted,
 }: {
@@ -555,6 +564,7 @@ function LayoutPanel({
   attendingPeople: number;
   tagOptions: SeatingTagOption[];
   editable: boolean;
+  hallSize: HallSize | null;
   onDirtyChange: (dirty: boolean) => void;
   onDeleted: () => void;
 }) {
@@ -635,6 +645,7 @@ function LayoutPanel({
 
       <HallMap
         hall={layout.hallShape}
+        hallSize={hallSize}
         tables={draft.tables}
         selectedKey={selectedKey}
         editable={editable}

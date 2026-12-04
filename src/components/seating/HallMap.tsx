@@ -6,6 +6,9 @@
  * 卓の配置パターン（#180、SeatingLayoutEditor）と席次づくり（#181、SeatingChartEditor）で共有する。
  *   - 配置パターン: editable で卓を動かせる
  *   - 席次: editable を外して卓を押して選ぶだけにし、卓の中身（人数）と強調、ゲストのドロップを使う
+ *
+ * 案件に会場（#412）があれば、縦横比を実寸（幅:奥行き）にし、高砂をその会場の位置に出す。
+ * 卓の位置は割合のままなので、同じ配置が会場の形に合わせて伸び縮みする。
  */
 import { useRef, type ReactNode } from 'react';
 
@@ -13,6 +16,7 @@ import {
   HALL_SHAPE_LABEL,
   TABLE_SHAPE_LABEL,
   type HallShape,
+  type HallSize,
   type TableShape,
 } from '@/lib/seating/layout';
 
@@ -57,6 +61,8 @@ const TABLE_SIZE: Record<HallShape, Record<TableShape, { width: string; aspectRa
 
 interface Props<T extends HallMapTable> {
   hall: HallShape;
+  /** 案件の会場の実寸。無ければ今までどおり（横型 3:2・縦型 3:4、高砂は上の中央） */
+  hallSize?: HallSize | null;
   tables: T[];
   selectedKey: string | null;
   /** true なら卓を指やマウス・矢印キーで動かせる */
@@ -76,6 +82,7 @@ interface Props<T extends HallMapTable> {
 
 export function HallMap<T extends HallMapTable>({
   hall,
+  hallSize,
   tables,
   selectedKey,
   editable,
@@ -97,22 +104,38 @@ export function HallMap<T extends HallMapTable>({
     moved: boolean;
   } | null>(null);
   const canMove = editable && !!onMove;
+  // 縦長の会場図は幅を抑え、高さが画面に収まるようにする
+  const aspect = hallSize ? hallSize.widthM / hallSize.depthM : hall === 'wide' ? 3 / 2 : 3 / 4;
+  const maxWidth = compact ? 220 : Math.round(Math.min(760, Math.max(440, 440 * aspect * (4 / 3))));
 
   return (
     <div
       ref={mapRef}
       className="relative w-full overflow-hidden rounded-card border border-border-mid bg-field-filled-bg"
       style={{
-        aspectRatio: hall === 'wide' ? '3 / 2' : '3 / 4',
-        maxWidth: compact ? 220 : hall === 'wide' ? 760 : 440,
+        aspectRatio: hallSize
+          ? `${hallSize.widthM} / ${hallSize.depthM}`
+          : hall === 'wide'
+            ? '3 / 2'
+            : '3 / 4',
+        maxWidth,
       }}
       role={compact ? 'img' : 'group'}
       aria-label={`会場図（${HALL_SHAPE_LABEL[hall]}）`}
     >
       <div
-        className={`absolute left-1/2 top-2 w-[34%] -translate-x-1/2 rounded-card bg-primary-dark px-2 text-center font-bold text-white ${
+        className={`absolute w-[34%] -translate-x-1/2 rounded-card ${hallSize ? '-translate-y-1/2' : 'left-1/2 top-2'} bg-primary-dark px-2 text-center font-bold text-white ${
           compact ? 'py-0 text-[9px]' : 'py-1 text-caption'
         }`}
+        style={
+          hallSize
+            ? {
+                // 中心を高砂の位置に置き、端の値でも札が会場図からはみ出さないようにする
+                left: `clamp(17%, ${hallSize.takasagoX * 100}%, 83%)`,
+                top: `clamp(${compact ? 8 : 16}px, ${hallSize.takasagoY * 100}%, calc(100% - ${compact ? 8 : 16}px))`,
+              }
+            : undefined
+        }
       >
         高砂
       </div>

@@ -62,6 +62,7 @@ export interface D1Case {
   status: CaseStatus;
   guest_count: number | null;
   venue_room: string | null;
+  hall_id: string | null;
   notes: string | null;
   archived_at: string | null;
   version: number;
@@ -285,6 +286,14 @@ export async function patchCase(
         { field: 'primaryPlannerId', reason: '所属式場の有効なプランナーを指定してください' },
       ]);
   }
+  if (input.hallId) {
+    const hall = await db
+      .prepare('SELECT id FROM venue_halls WHERE id=? AND venue_id=? AND active=1')
+      .bind(input.hallId, row.venue_id)
+      .first();
+    if (!hall)
+      throw badRequest([{ field: 'hallId', reason: '所属式場の利用中の会場を選んでください' }]);
+  }
   const planId = input.planTypeId ?? row.plan_type_id;
   const plan = planId
     ? await db
@@ -343,6 +352,11 @@ export async function patchCase(
       ' AND EXISTS (SELECT 1 FROM plan_types target WHERE target.id=? AND target.venue_id=c.venue_id AND target.active=1)';
     args.push(input.planTypeId);
   }
+  if (input.hallId) {
+    references +=
+      ' AND EXISTS (SELECT 1 FROM venue_halls target WHERE target.id=? AND target.venue_id=c.venue_id AND target.active=1)';
+    args.push(input.hallId);
+  }
   const guard = `EXISTS (SELECT 1 FROM wedding_cases c WHERE c.id=? AND c.version=? AND ${scope} AND EXISTS (SELECT 1 FROM user_profiles w WHERE w.id=? AND w.status='active' AND w.role IN (${writeRoles}))${references})`;
   const statements = [];
   const fields: Record<string, unknown> = {};
@@ -355,6 +369,7 @@ export async function patchCase(
     notes: 'notes',
     planTypeId: 'plan_type_id',
     primaryPlannerId: 'primary_planner_id',
+    hallId: 'hall_id',
   })) {
     const value = input[key as keyof typeof input];
     if (value !== undefined) fields[col] = value;
