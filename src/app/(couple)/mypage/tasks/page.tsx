@@ -32,7 +32,7 @@ import { relativeTaskDeadline, TASK_ANSWER_METHOD_LABEL, taskTabCount } from '@/
 import { isUuid } from '@/lib/uuid';
 import Link from 'next/link';
 export const metadata = { title: 'やること・提出物' };
-/** 期限が近い行だけ日付を warning-text にする（design_guide 5.7）。 */
+/** 期限が近い行だけ日付を warning-text にする。 */
 const DUE_SOON_DAYS = 7;
 interface TaskRow {
   id: string;
@@ -187,7 +187,7 @@ export default async function TaskListPage({
     </div>
   );
 }
-/** Tabler Icons の chevron-right（design_guide 6 のアイコンセット）。 */
+/** Tabler Icons の chevron-right。 */
 function ChevronRight() {
   return (
     <svg

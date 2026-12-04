@@ -2,7 +2,7 @@
 @config "../../tailwind.config.ts";
 
 /*
- * デザイン基準: design-system/bridalhub-design-system.skill の references/design_guide.md。
+ * デザイン基準: 色・文字・角丸のトークンは tailwind.config.ts、部品の見た目はこのファイルの @layer components が正本。
  * 画面共通の横パディング 28px、カード間の余白 10〜14px。
  * スマートフォン縦画面での操作性を最優先とする（4-3）。
  */
@@ -37,7 +37,7 @@
 }
 
 @layer components {
-  /* ---- ボタン（design_guide 5.1） ---- */
+  /* ---- ボタン ---- */
   .btn-primary {
     @apply w-full rounded-button bg-primary px-4 py-[13px] text-body font-medium text-white
            transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50;
@@ -61,7 +61,7 @@
            disabled:cursor-not-allowed disabled:opacity-50;
   }
 
-  /* ---- 入力欄（design_guide 5.3） ---- */
+  /* ---- 入力欄 ---- */
   .field-label {
     @apply mb-1 block text-label font-medium text-text-secondary;
   }
@@ -87,7 +87,7 @@
     @apply mt-1 text-label text-danger;
   }
 
-  /* ---- バッジ（design_guide 5.6） ---- */
+  /* ---- バッジ ---- */
   .badge,
   .badge-neutral,
   .badge-success,
@@ -111,7 +111,7 @@
     @apply bg-danger-bg text-danger;
   }
 
-  /* ---- カード（design_guide 5.7 / 5.9） ---- */
+  /* ---- カード ---- */
   .card {
     @apply rounded-card border border-border-light bg-surface px-5 py-4;
   }
@@ -120,7 +120,7 @@
     @apply rounded-hero bg-hero-bg px-5 py-[18px];
   }
 
-  /* ---- インフォバナー（design_guide 5.5） ---- */
+  /* ---- インフォバナー ---- */
   .banner-info {
     @apply flex gap-2 rounded-banner bg-info-bg px-4 py-3 text-body text-link;
   }
