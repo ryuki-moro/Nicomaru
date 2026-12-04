@@ -10,6 +10,8 @@
  *
  * 参照は task_templates_select（自式場のみ）が、更新は task_templates_write（admin のみ）が守る。
  */
+import { PlanSetupTabs } from '@/components/layout/PlanSetupTabs';
+import { redirectToLogin } from '@/lib/auth/login-redirect';
 import { Breadcrumbs, DASHBOARD_CRUMB } from '@/components/layout/Breadcrumbs';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { getAppUser } from '@/lib/auth/session';
@@ -64,7 +66,7 @@ export default async function TemplateListPage({
   const page = resolvePage((await searchParams).page);
   const user = await getAppUser();
   // テンプレートは式場ごとの運用差を吸収する仕組み（11章）であり、管理者のみが編集する（表4-10 T01）
-  if (!user) redirect('/login');
+  if (!user) return redirectToLogin();
   if (user.role !== 'admin') redirect('/error?code=403');
   const d1Mode = true;
   // 停止中を下に、準備の早いもの（逆算日数の大きいもの）から並べる。同着は id でタイブレーク（4-3 一覧画面共通）
@@ -117,28 +119,24 @@ export default async function TemplateListPage({
   const loadFailed = false;
   return (
     <div className="space-y-4">
-      <Breadcrumbs items={[DASHBOARD_CRUMB, { label: '宿題テンプレート' }]} />
+      <Breadcrumbs
+        items={[
+          DASHBOARD_CRUMB,
+          { label: 'プランとやること', href: '/plan-types' },
+          { label: 'やることの一覧' },
+        ]}
+      />
+
+      <PlanSetupTabs current="/templates" />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="page-title">宿題テンプレート</h1>
-        <div className="flex items-center gap-3">
-          <Link href="/plan-types" className="btn-ghost">
-            プラン種別管理
-          </Link>
-          <Link href="/templates/new" className="btn-primary w-auto">
-            新規登録
-          </Link>
-        </div>
+        <p className="text-label text-text-secondary">
+          「利用中」をオフにしても、すでに割り当て済みの案件のやることはそのまま残ります。
+        </p>
+        <Link href="/templates/new" className="btn-primary w-auto">
+          やることを登録
+        </Link>
       </div>
-
-      <p className="banner-info">
-        ここで登録した宿題は、案件登録時にプラン種別ごとのセットとして割り当てられます。
-        「利用中」をオフにしても、すでに割り当て済みの案件の宿題はそのまま残ります。
-      </p>
-
-      <TemplateDraftPanel
-        existing={templates.map((t) => ({ name: t.name, due_offset_days: t.due_offset_days }))}
-      />
 
       {loadFailed && (
         <p role="alert" className="banner-error">
@@ -151,7 +149,7 @@ export default async function TemplateListPage({
           message={
             page > 1
               ? 'これ以上のテンプレートはありません。'
-              : 'まだ宿題テンプレートがありません。「新規登録」から追加してください。'
+              : 'まだやることがありません。「やることを登録」か、下の候補から追加してください。'
           }
         />
       ) : (
@@ -159,8 +157,8 @@ export default async function TemplateListPage({
           <table className="table">
             <thead>
               <tr>
-                <th scope="col">宿題名</th>
-                <th scope="col">対象プラン種別</th>
+                <th scope="col">やることの名前</th>
+                <th scope="col">使っているプラン</th>
                 <th scope="col">逆算日数</th>
                 <th scope="col">提出フォーマット</th>
                 <th scope="col">重要度</th>
@@ -213,6 +211,18 @@ export default async function TemplateListPage({
           )}
         </nav>
       )}
+
+      {/* 既存の一覧を先に見せ、候補は必要なときだけ開く。無いときは最初から開いておく */}
+      <details open={templates.length === 0} className="card">
+        <summary className="cursor-pointer text-label font-bold text-text-primary">
+          よく使うやることの候補（AI）
+        </summary>
+        <div className="mt-3">
+          <TemplateDraftPanel
+            existing={templates.map((t) => ({ name: t.name, due_offset_days: t.due_offset_days }))}
+          />
+        </div>
+      </details>
     </div>
   );
 }

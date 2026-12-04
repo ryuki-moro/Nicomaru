@@ -12,9 +12,11 @@ const mocks = vi.hoisted(() => ({
   redirect: vi.fn((path: string): never => {
     throw new Error(`REDIRECT:${path}`);
   }),
+  headers: vi.fn(async () => new Headers()),
 }));
 
 vi.mock('next/navigation', () => ({ redirect: mocks.redirect }));
+vi.mock('next/headers', () => ({ headers: mocks.headers }));
 vi.mock('@/lib/d1/auth', () => ({ resolveD1User: mocks.d1 }));
 
 import {
@@ -22,6 +24,7 @@ import {
   landingLabelFor,
   landingPathFor,
   requireAppUser,
+  requireCaseWorker,
   requirePageUser,
   requireRole,
   requireStaff,
@@ -81,6 +84,25 @@ describe('検証済みセッションと有効プロフィールの境界', () =
     await expect(requirePageUser()).rejects.toThrow('REDIRECT:/login');
   });
 
+  it('未ログインで画面を開いたら、開こうとした画面を戻り先にしてログインへ送る', async () => {
+    mocks.d1.mockResolvedValue({ state: 'anonymous' });
+    mocks.headers.mockResolvedValueOnce(
+      new Headers({ 'x-nicomaru-request-path': '/cases/abc?tab=done&token=secret&_rsc=1' }),
+    );
+    await expect(requirePageUser()).rejects.toThrow(
+      `REDIRECT:/login?next=${encodeURIComponent('/cases/abc?tab=done')}`,
+    );
+  });
+
+  it.each(['//evil.example', '/\\evil.example', 'https://evil.example/x', '/'])(
+    '戻り先にできない形 %s は付けない',
+    async (path) => {
+      mocks.d1.mockResolvedValue({ state: 'anonymous' });
+      mocks.headers.mockResolvedValueOnce(new Headers({ 'x-nicomaru-request-path': path }));
+      await expect(requirePageUser()).rejects.toThrow(/^REDIRECT:\/login$/);
+    },
+  );
+
   it.each(['invited', 'suspended', 'deleted'])(
     '%s は API 403・画面ログインに統一する',
     async (status) => {
@@ -125,6 +147,17 @@ describe('検証済みセッションと有効プロフィールの境界', () =
     },
   );
 
+  it.each([
+    ['planner', true],
+    ['admin', true],
+    ['system_admin', false],
+    ['couple', false],
+  ] as [Role, boolean][])('案件 API は %s を許可するか: %s', async (role, allowed) => {
+    mocks.d1.mockResolvedValue({ state: 'active', user: { role } });
+    if (allowed) expect((await requireCaseWorker()).role).toBe(role);
+    else await expect(requireCaseWorker()).rejects.toMatchObject({ status: 403 });
+  });
+
   it('couple は staff API を実行できない', async () => {
     mocks.d1.mockResolvedValue({ state: 'active', user: { role: 'couple' } });
     await expect(requireStaff()).rejects.toMatchObject({ status: 403 });
@@ -140,8 +173,8 @@ describe('検証済みセッションと有効プロフィールの境界', () =
   it.each([
     ['couple', '/mypage'],
     ['planner', '/cases'],
-    ['admin', '/users'],
-    ['system_admin', '/users'],
+    ['admin', '/dashboard'],
+    ['system_admin', '/dashboard'],
   ] as const)('%s の初期遷移先は %s', (role, path) => {
     expect(landingPathFor(role)).toBe(path);
   });
@@ -149,8 +182,8 @@ describe('検証済みセッションと有効プロフィールの境界', () =
   it.each([
     ['couple', '/mypage', 'マイページ'],
     ['planner', '/cases', '案件一覧'],
-    ['admin', '/users', 'プランナー管理'],
-    ['system_admin', '/users', '職員管理'],
+    ['admin', '/dashboard', 'ダッシュボード'],
+    ['system_admin', '/dashboard', 'ダッシュボード'],
   ] as const)('D1版の %s は %s（%s）から始める', (role, path, label) => {
     vi.stubEnv('NICOMARU_DB', 'd1');
     try {
@@ -163,8 +196,8 @@ describe('検証済みセッションと有効プロフィールの境界', () =
   it.each([
     ['couple', 'マイページ'],
     ['planner', '案件一覧'],
-    ['admin', 'プランナー管理'],
-    ['system_admin', '職員管理'],
+    ['admin', 'ダッシュボード'],
+    ['system_admin', 'ダッシュボード'],
   ] as const)('%s の着地点の画面名は %s', (role, label) => {
     expect(landingLabelFor(role)).toBe(label);
   });

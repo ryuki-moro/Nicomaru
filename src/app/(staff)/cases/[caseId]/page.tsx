@@ -37,12 +37,22 @@ import { formatDate } from '@/lib/format';
 import { AUTO_GUEST_TAGS, customTagKey } from '@/lib/guest-tags';
 import { seatGuestsFromBook } from '@/lib/seating/guests';
 import { needsFrom } from '@/lib/seating/layout';
-import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import { CaseActions, CaseBasicInfo } from './CaseOverview';
 import { InvitationSection } from './InvitationSection';
 import { RiskSection, type CaseRisk } from './RiskSection';
 import { TaskSection, type CaseTaskRow } from './TaskSection';
 export const dynamic = 'force-dynamic';
+/** ページ内の目次。id は下の各セクションに付けたものと対応させる。 */
+const SECTION_LINKS = [
+  { id: 'basic', label: '基本情報' },
+  { id: 'risk', label: '遅れの度合い' },
+  { id: 'tasks', label: 'やること' },
+  { id: 'invitation', label: '招待状況' },
+  { id: 'guests', label: 'ゲストの出欠' },
+  { id: 'seating', label: '席次' },
+  { id: 'ai', label: 'AIの補助' },
+] as const;
 interface CaseRow {
   id: string;
   case_code: string;
@@ -128,7 +138,7 @@ export default async function CaseDetailPage({
     caseId: string;
   }>;
 }) {
-  const user = await requirePageUser('planner', 'admin', 'system_admin');
+  const user = await requirePageUser('planner', 'admin');
   const { caseId } = await params;
   const d1 = true;
   let row: CaseRow;
@@ -147,6 +157,17 @@ export default async function CaseDetailPage({
       )
         redirect('/error?code=404');
       throw error;
+    }
+  }
+  // チャットの未読件数。補助表示なので、取れなくても案件詳細は出す
+  let chatUnread = 0;
+  if (!row.archived_at) {
+    try {
+      const { localDB } = await import('@/lib/d1/runtime');
+      const { unreadCounts } = await import('@/lib/d1/messages');
+      chatUnread = (await unreadCounts(await localDB(), user, [row.id]))[row.id] ?? 0;
+    } catch {
+      chatUnread = 0;
     }
   }
   // 6-8: 現在値を読むだけ。表示のたびに再計算はしない。
@@ -335,47 +356,22 @@ export default async function CaseDetailPage({
             .filter(Boolean)
             .join('・') || '案件詳細'}
         </h1>
-        <div className="flex flex-wrap gap-2">
-          {!archived && (
-            <Link href={`/cases/${row.id}/edit`} className="btn-secondary w-auto px-5 text-center">
-              編集
-            </Link>
-          )}
-          {/* 4-3 K02 のボタン「打ち合わせ前準備シート（D03、Phase 2）」 */}
-          {!archived && (
-            <Link href={`/cases/${row.id}/sheet`} className="btn-secondary w-auto px-5 text-center">
-              打ち合わせ前準備シート
-            </Link>
-          )}
-          {!archived && (
-            <Link
-              href={`/cases/${row.id}/follow`}
-              className="btn-secondary w-auto px-5 text-center"
-            >
-              フォロー記録
-            </Link>
-          )}
-          {/* 4-3 D05 打ち合わせ記録・宿題起票（Phase 3）。
-              D04 フォロー記録が「連絡したこと」、こちらが「決まったこと」 */}
-          {!archived && (
-            <Link
-              // npm run demo だけ: 発表用の打ち合わせメモを入力済みで開く（貼り付けの手間を省く）
-              href={`/cases/${row.id}/meeting-notes${demoLogin() ? '?memo=demo' : ''}`}
-              className="btn-secondary w-auto px-5 text-center"
-            >
-              打ち合わせ記録
-            </Link>
-          )}
-          {isAdmin && !archived && (
-            <Link
-              href={`/cases/${row.id}/archive`}
-              className="btn-secondary w-auto px-5 text-center"
-            >
-              アーカイブ
-            </Link>
-          )}
-        </div>
       </div>
+
+      {/*
+        この案件で行う操作。打ち合わせの前後にいちばん使う準備シートを主操作として大きく出し、
+        そのほかは控えめな枠付きボタンにする（スマホでは「その他の操作」に畳む。CaseOverview）。
+        アーカイブは取り消しに管理者の操作が要るので、admin 系にだけ、いちばん端に離して置く（4-3 K02／K05）。
+        アーカイブ済みの案件はどの画面も開けない（D1 側が archived_at IS NULL で絞る）ので、導線ごと出さない。
+      */}
+      {!archived && (
+        <CaseActions
+          caseId={row.id}
+          isAdmin={isAdmin}
+          chatUnread={chatUnread}
+          demoMemo={demoLogin()}
+        />
+      )}
 
       {archived && (
         <div className="banner-info">
@@ -383,95 +379,86 @@ export default async function CaseDetailPage({
         </div>
       )}
 
-      {/* 4-3 K02: リスクは planner／admin のみ。couple 向けの案件詳細では表示しない（6-3） */}
-      <RiskSection caseId={row.id} risk={currentRisk} />
-
-      <section className="card space-y-2">
-        <h2 className="section-head">基本情報</h2>
-        <dl className="grid grid-cols-1 gap-2 text-label sm:grid-cols-2">
-          <div>
-            <dt className="text-caption text-text-muted">案件番号</dt>
-            <dd>{row.case_code}</dd>
-          </div>
-          <div>
-            <dt className="text-caption text-text-muted">状態</dt>
-            <dd>{CASE_STATUS_LABEL[row.status]}</dd>
-          </div>
-          <div>
-            <dt className="text-caption text-text-muted">挙式日</dt>
-            <dd>
-              {formatDate(row.wedding_date)}
-              {row.wedding_time ? ` ${row.wedding_time.slice(0, 5)}` : ''}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-caption text-text-muted">プラン種別</dt>
-            <dd>{row.plan_types?.name ?? '未設定'}</dd>
-          </div>
-          {partners.map((partner) => (
-            <div key={partner.partnerRole}>
-              <dt className="text-caption text-text-muted">
-                {PARTNER_ROLE_LABEL[partner.partnerRole]}
-                {partner.isPrimaryContact ? '（主連絡先）' : ''}
-              </dt>
-              <dd>
-                {partner.fullName || '（未登録）'}
-                {partner.email ? <span className="text-text-muted">　{partner.email}</span> : null}
-              </dd>
-            </div>
+      {/*
+        単カラムで長い画面なので、目的の情報へ飛べるページ内の目次を置く。
+        スクロールしても上に残し、いまどの案件のどこを見ているかを見失わないようにする。
+        押しやすいよう各項目の高さは44pxを確保し、狭い幅では横に流す（折り返して画面を埋めない）。
+      */}
+      <nav
+        aria-label="このページの目次"
+        className="no-print sticky top-0 z-10 -mx-4 border-b border-border-light bg-bg px-4"
+      >
+        <ul className="flex gap-1 overflow-x-auto">
+          {SECTION_LINKS.map((link) => (
+            <li key={link.id} className="shrink-0">
+              <a
+                href={`#${link.id}`}
+                className="flex min-h-[44px] items-center px-3 text-body text-text-secondary underline-offset-4 hover:text-text-primary hover:underline"
+              >
+                {link.label}
+              </a>
+            </li>
           ))}
-          <div>
-            <dt className="text-caption text-text-muted">人数</dt>
-            <dd>{row.guest_count ?? 0}名</dd>
-          </div>
-          <div>
-            <dt className="text-caption text-text-muted">連絡起点</dt>
-            <dd>{CONTACT_CHANNEL_LABEL[row.contact_channel]}</dd>
-          </div>
-          <div>
-            <dt className="text-caption text-text-muted">担当プランナー</dt>
-            <dd>{row.user_profiles?.display_name ?? '未設定'}</dd>
-          </div>
-          <div>
-            <dt className="text-caption text-text-muted">宿題進捗</dt>
-            <dd>
-              {tasks.length === 0
-                ? '未割当'
-                : `${done} / ${tasks.length} 件（${Math.round((done / tasks.length) * 100)}%）`}
-            </dd>
-          </div>
-        </dl>
-      </section>
+        </ul>
+      </nav>
 
-      <InvitationSection caseId={row.id} readOnly={archived} />
+      {/* 基本情報を先に、リスクはその横（PC）／直後（スマートフォン）に置く。
+          「誰のどの案件か」を確かめてからリスクと宿題を読む順にする */}
+      <div className="grid gap-5 lg:grid-cols-3">
+        <section id="basic" className="card scroll-mt-14 space-y-2 lg:col-span-2">
+          <h2 className="section-head">基本情報</h2>
+          <CaseBasicInfo
+            items={[
+              { label: '案件番号', value: row.case_code },
+              { label: '状態', value: CASE_STATUS_LABEL[row.status] },
+              {
+                label: '挙式日',
+                value: `${formatDate(row.wedding_date)}${row.wedding_time ? ` ${row.wedding_time.slice(0, 5)}` : ''}`,
+                essential: true,
+              },
+              { label: 'プラン種別', value: row.plan_types?.name ?? '未設定', essential: true },
+              ...partners.map((partner) => ({
+                label: `${PARTNER_ROLE_LABEL[partner.partnerRole]}${partner.isPrimaryContact ? '（主連絡先）' : ''}`,
+                value: partner.fullName || '（未登録）',
+                note: partner.email || undefined,
+              })),
+              { label: '人数', value: `${row.guest_count ?? 0}名`, essential: true },
+              { label: '連絡起点', value: CONTACT_CHANNEL_LABEL[row.contact_channel] },
+              { label: '担当プランナー', value: row.user_profiles?.display_name ?? '未設定' },
+              {
+                label: 'やることの進捗',
+                value:
+                  tasks.length === 0
+                    ? '未割当'
+                    : `${done} / ${tasks.length} 件（${Math.round((done / tasks.length) * 100)}%）`,
+                essential: true,
+              },
+            ]}
+          />
+        </section>
 
-      {
+        {/* 4-3 K02: リスクは planner／admin のみ。couple 向けの案件詳細では表示しない（6-3） */}
+        <div id="risk" className="scroll-mt-14">
+          <RiskSection caseId={row.id} risk={currentRisk} />
+        </div>
+      </div>
+
+      {/* 宿題は毎日見るので、招待状況より先に置く */}
+      <div id="tasks" className="scroll-mt-14">
         <TaskSection
           caseId={row.id}
           tasks={tasks}
           hasPlanType={row.plan_type_id !== null}
           readOnly={archived}
         />
-      }
+      </div>
 
-      {aiExt && (
-        <CaseAiPanels
-          caseId={row.id}
-          aiAvailable={aiExt.aiAvailable}
-          lastSeenAt={aiExt.lastSeenAt}
-          handoverFallback={aiExt.handoverFallback}
-          handoverJob={aiExt.handoverJob}
-          rescheduleFallback={aiExt.rescheduleFallback}
-          rescheduleShifts={aiExt.rescheduleShifts}
-          rescheduleJob={aiExt.rescheduleJob}
-          templateFallback={aiExt.templateFallback}
-          templateJob={aiExt.templateJob}
-          canRegisterTemplate={user.role === 'admin'}
-        />
-      )}
+      <div id="invitation" className="scroll-mt-14">
+        <InvitationSection caseId={row.id} readOnly={archived} />
+      </div>
 
       {guestBook !== undefined && (
-        <section className="space-y-3">
+        <section id="guests" className="scroll-mt-14 space-y-3">
           <h2 className="section-head">ゲストの出欠</h2>
           {guestBook === null ? (
             <div role="alert" className="banner-error">
@@ -484,7 +471,7 @@ export default async function CaseDetailPage({
       )}
 
       {seating !== undefined && (
-        <section className="space-y-3">
+        <section id="seating" className="scroll-mt-14 space-y-3">
           <h2 className="section-head">卓の配置パターン</h2>
           {seating === null ? (
             <div role="alert" className="banner-error">
@@ -514,6 +501,23 @@ export default async function CaseDetailPage({
             editable={!archived}
           />
         </section>
+      )}
+
+      {/* AIの補助は毎回見るものではないので、閉じた状態でページの最後に置く（info-load 高-3） */}
+      {aiExt && (
+        <CaseAiPanels
+          caseId={row.id}
+          aiAvailable={aiExt.aiAvailable}
+          lastSeenAt={aiExt.lastSeenAt}
+          handoverFallback={aiExt.handoverFallback}
+          handoverJob={aiExt.handoverJob}
+          rescheduleFallback={aiExt.rescheduleFallback}
+          rescheduleShifts={aiExt.rescheduleShifts}
+          rescheduleJob={aiExt.rescheduleJob}
+          templateFallback={aiExt.templateFallback}
+          templateJob={aiExt.templateJob}
+          canRegisterTemplate={user.role === 'admin'}
+        />
       )}
     </div>
   );

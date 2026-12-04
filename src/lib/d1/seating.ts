@@ -32,6 +32,7 @@ import type { D1Database } from '@cloudflare/workers-types';
 import { randomUUID } from 'node:crypto';
 import type { z } from 'zod';
 import { scope } from './cases';
+import { announceSystemMessage } from './system-messages';
 
 type Actor = Pick<AppUser, 'id'>;
 
@@ -85,18 +86,15 @@ async function actorRole(db: D1Database, user: Actor) {
   return row;
 }
 
-const isStaffRole = (role: string) =>
-  role === 'planner' || role === 'admin' || role === 'system_admin';
+const isStaffRole = (role: string) => role === 'planner' || role === 'admin';
 
 async function assertStaffEditable(db: D1Database, user: Actor, caseId: string, what: string) {
   const head = await assertVisible(db, user, caseId);
   if (head.archived_at) throw unprocessable(`アーカイブ済みの案件の${what}は変更できません`);
   const actor = await actorRole(db, user);
   const staff =
-    actor.role === 'system_admin' ||
-    (actor.venue_id === head.venue_id &&
-      (actor.role === 'admin' ||
-        (actor.role === 'planner' && head.primary_planner_id === user.id)));
+    actor.venue_id === head.venue_id &&
+    (actor.role === 'admin' || (actor.role === 'planner' && head.primary_planner_id === user.id));
   if (!staff) throw forbidden();
   return head;
 }
@@ -126,6 +124,7 @@ interface TableRow {
   name: string;
   capacity: number;
   shape: TableShape;
+  scale: number;
   pos_x: number;
   pos_y: number;
   allowed_tags: string;
@@ -179,6 +178,7 @@ export async function loadSeatingLayouts(
       name: t.name,
       capacity: t.capacity,
       shape: t.shape,
+      scale: t.scale,
       x: t.pos_x,
       y: t.pos_y,
       allowedTags: parseTags(t.allowed_tags),
@@ -281,12 +281,14 @@ export async function saveSeatingLayout(
       t.id
         ? db
             .prepare(
-              'UPDATE seating_tables SET name=?, capacity=?, shape=?, pos_x=?, pos_y=?, allowed_tags=?, sort_order=?, updated_at=? WHERE id=? AND layout_id=?',
+              'UPDATE seating_tables SET name=?, capacity=?, shape=?, scale=?, pos_x=?, pos_y=?, allowed_tags=?, sort_order=?, updated_at=? WHERE id=? AND layout_id=?',
             )
             .bind(
               t.name,
               t.capacity,
               t.shape,
+              // API は zod で既定値を入れるが、関数を直接呼ぶ場合に備えて標準に寄せる
+              Math.round((t.scale ?? 1) * 100) / 100,
               Math.round(t.x * 1000) / 1000,
               Math.round(t.y * 1000) / 1000,
               JSON.stringify(dedupeTags(t.allowedTags)),
@@ -297,7 +299,7 @@ export async function saveSeatingLayout(
             )
         : db
             .prepare(
-              'INSERT INTO seating_tables (id, layout_id, name, capacity, shape, pos_x, pos_y, allowed_tags, sort_order, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+              'INSERT INTO seating_tables (id, layout_id, name, capacity, shape, scale, pos_x, pos_y, allowed_tags, sort_order, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
             )
             .bind(
               randomUUID(),
@@ -305,6 +307,8 @@ export async function saveSeatingLayout(
               t.name,
               t.capacity,
               t.shape,
+              // API は zod で既定値を入れるが、関数を直接呼ぶ場合に備えて標準に寄せる
+              Math.round((t.scale ?? 1) * 100) / 100,
               Math.round(t.x * 1000) / 1000,
               Math.round(t.y * 1000) / 1000,
               JSON.stringify(dedupeTags(t.allowedTags)),
@@ -627,6 +631,13 @@ export async function submitSeatingChart(
       )
       .bind(randomUUID(), caseId, head.primary_planner_id, `/cases/${caseId}`, now, now),
   ]);
+  await announceSystemMessage(
+    db,
+    caseId,
+    'seating_submitted',
+    [{ type: 'seating', id: caseId }],
+    user.id,
+  );
   return nextVersion;
 }
 
@@ -682,5 +693,12 @@ export async function reviewSeatingChart(
         ),
     ),
   ]);
+  await announceSystemMessage(
+    db,
+    caseId,
+    approved ? 'seating_approved' : 'seating_returned',
+    [{ type: 'seating', id: caseId }],
+    user.id,
+  );
   return { status: input.decision, version: nextVersion };
 }

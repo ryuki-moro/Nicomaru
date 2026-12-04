@@ -21,7 +21,7 @@ function RegistrationContent({ token, user }: { token: string; user: AppUser | n
     <div className="flex flex-col gap-4">
       <div>
         <h1 className="page-title">はじめての設定</h1>
-        <p className="mt-1 text-label text-text-muted">
+        <p className="mt-1 text-body text-text-muted">
           あと少しで、おふたりの準備ページが使えるようになります。
         </p>
       </div>

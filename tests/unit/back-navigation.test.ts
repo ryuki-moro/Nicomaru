@@ -4,9 +4,10 @@ import {
   submittedListHref,
   taskBackHref,
   taskDetailHref,
+  taskListHref,
 } from '@/app/(couple)/mypage/tasks/taskLinks';
 import { isCoupleNavActive } from '@/components/couple/coupleNavActive';
-import { homeCrumbFor } from '@/components/layout/breadcrumbItems';
+import { DASHBOARD_CRUMB, homeCrumbFor, visibleCrumbs } from '@/components/layout/breadcrumbItems';
 
 const TASK_ID = '00000000-0000-4000-8000-000000000001';
 
@@ -17,10 +18,39 @@ describe('宿題詳細（M03）の戻り先', () => {
     expect(taskDetailHref(TASK_ID, 'timeline')).toBe(`/mypage/tasks/${TASK_ID}?from=timeline`);
   });
 
+  it('宿題一覧から開くときは、いまのタブとページを載せる（既定値は省く）', () => {
+    expect(taskDetailHref(TASK_ID, { tab: 'all', page: 1 })).toBe(`/mypage/tasks/${TASK_ID}`);
+    expect(taskDetailHref(TASK_ID, { tab: 'needs_fix', page: 1 })).toBe(
+      `/mypage/tasks/${TASK_ID}?tab=needs_fix`,
+    );
+    expect(taskDetailHref(TASK_ID, { tab: 'needs_fix', page: 2 })).toBe(
+      `/mypage/tasks/${TASK_ID}?tab=needs_fix&page=2`,
+    );
+    expect(taskDetailHref(TASK_ID, { tab: 'all', page: 3 })).toBe(
+      `/mypage/tasks/${TASK_ID}?page=3`,
+    );
+  });
+
   it('「戻る」は来た画面へ。from がなければ宿題一覧', () => {
-    expect(taskBackHref('home')).toBe('/mypage');
-    expect(taskBackHref('timeline')).toBe('/mypage/timeline');
-    expect(taskBackHref(undefined)).toBe('/mypage/tasks');
+    expect(taskBackHref({ from: 'home' })).toBe('/mypage');
+    expect(taskBackHref({ from: 'timeline' })).toBe('/mypage/timeline');
+    expect(taskBackHref({})).toBe('/mypage/tasks');
+    expect(taskBackHref()).toBe('/mypage/tasks');
+  });
+
+  it('宿題一覧から来たときは、同じタブ・同じページへ戻る', () => {
+    expect(taskBackHref({ tab: 'needs_fix' })).toBe('/mypage/tasks?tab=needs_fix');
+    expect(taskBackHref({ tab: 'needs_fix', page: '2' })).toBe(
+      '/mypage/tasks?tab=needs_fix&page=2',
+    );
+    expect(taskBackHref({ page: '2' })).toBe('/mypage/tasks?page=2');
+  });
+
+  it('詳細の URL から戻ると、一覧へ渡したときと同じ URL になる', () => {
+    const state = { tab: 'confirmed', page: 4 };
+    const detail = new URL(taskDetailHref(TASK_ID, state), 'https://app.example.test');
+    const back = taskBackHref(Object.fromEntries(detail.searchParams));
+    expect(back).toBe('/mypage/tasks?tab=confirmed&page=4');
   });
 
   it.each([
@@ -29,12 +59,31 @@ describe('宿題詳細（M03）の戻り先', () => {
     '/mypage/account',
     'toString',
     '__proto__',
-  ])('決まったキー以外（%s）は宿題一覧へ寄せる', (from) => {
-    expect(taskBackHref(from)).toBe('/mypage/tasks');
+  ])('決まったキー以外（%s）は宿題一覧の初期表示へ寄せる', (from) => {
+    expect(taskBackHref({ from })).toBe('/mypage/tasks');
+    expect(taskBackHref({ from, tab: 'needs_fix', page: '2' })).toBe('/mypage/tasks');
   });
 
-  it('from が複数あるときは宿題一覧へ寄せる', () => {
-    expect(taskBackHref(['home', 'timeline'])).toBe('/mypage/tasks');
+  it('from が複数あるときは宿題一覧の初期表示へ寄せる', () => {
+    expect(taskBackHref({ from: ['home', 'timeline'] })).toBe('/mypage/tasks');
+  });
+
+  it.each([
+    ['存在しないタブ', { tab: 'deleted' }, '/mypage/tasks'],
+    ['外のURL', { tab: 'https://evil.example.test' }, '/mypage/tasks'],
+    ['タブが複数', { tab: ['needs_fix', 'confirmed'] }, '/mypage/tasks'],
+    ['ページが0', { tab: 'needs_fix', page: '0' }, '/mypage/tasks?tab=needs_fix'],
+    ['ページが数字でない', { page: '2abc' }, '/mypage/tasks'],
+    ['ページが負', { page: '-1' }, '/mypage/tasks'],
+    ['ページが大きすぎる', { page: '99999999999' }, '/mypage/tasks'],
+  ])('無効な戻り先（%s）は一覧の初期表示へ寄せる', (_label, query, expected) => {
+    expect(taskBackHref(query)).toBe(expected);
+  });
+
+  it('一覧の URL は既定値を省き、タブ・ページを載せる', () => {
+    expect(taskListHref()).toBe('/mypage/tasks');
+    expect(taskListHref({ tab: 'all', page: 1 })).toBe('/mypage/tasks');
+    expect(taskListHref({ tab: 'waived', page: 2 })).toBe('/mypage/tasks?tab=waived&page=2');
   });
 
   it('提出後は、提出した宿題の ID だけを付けて一覧へ戻る', () => {
@@ -62,7 +111,30 @@ describe('新郎新婦の下部ナビの現在地', () => {
 describe('プランナー側のパンくずの起点', () => {
   it('ロールの着地点から始める', () => {
     expect(homeCrumbFor('planner')).toEqual({ label: '案件一覧', href: '/cases' });
-    expect(homeCrumbFor('admin')).toEqual({ label: 'プランナー管理', href: '/users' });
-    expect(homeCrumbFor('system_admin')).toEqual({ label: '職員管理', href: '/users' });
+    expect(homeCrumbFor('admin')).toEqual({ label: 'ダッシュボード', href: '/dashboard' });
+    expect(homeCrumbFor('system_admin')).toEqual({ label: 'ダッシュボード', href: '/dashboard' });
+  });
+});
+
+describe('パンくずに表示する項目', () => {
+  it('ダッシュボードから始まる階層はそのまま出す', () => {
+    const items = [DASHBOARD_CRUMB, { label: '式場一覧', href: '/venues' }, { label: '式場A' }];
+    expect(visibleCrumbs(items)).toEqual(items);
+  });
+
+  it('起点と次が同じ画面名なら起点を省く', () => {
+    const items = [
+      { label: '案件一覧', href: '/cases' },
+      { label: '案件一覧', href: '/cases' },
+      { label: 'A-001' },
+    ];
+    expect(visibleCrumbs(items)).toEqual(items.slice(1));
+  });
+
+  it('現在地だけになるなら見出しと重なるので出さない', () => {
+    expect(visibleCrumbs([{ label: '案件一覧', href: '/cases' }, { label: '案件一覧' }])).toEqual(
+      [],
+    );
+    expect(visibleCrumbs([{ label: 'ダッシュボード' }])).toEqual([]);
   });
 });

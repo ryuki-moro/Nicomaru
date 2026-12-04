@@ -26,7 +26,10 @@ import { hostname } from 'node:os';
 
 import { z } from 'zod';
 
+import { callOllama } from './ollama';
+
 import {
+  AI_JOB_TYPE_LABEL,
   AI_JOB_TYPES,
   AI_OUTPUT_SCHEMAS,
   validateAiOutput,
@@ -117,53 +120,34 @@ function httpQueue(baseUrl: string, token: string): Queue {
   };
 }
 
+/**
+ * AIデモのモニター（scripts/ollama-monitor.mjs）へ処理の段階を知らせる先。
+ * 「どの入力に・どの処理をして・何を返したか」を発表中に見せるためのもので、
+ * 本文を含むため、このPCのループバック（http）だけを許す。未設定なら何も送らない（本番は未設定）。
+ */
+const MONITOR_URL = (() => {
+  const raw = process.env.AI_WORKER_MONITOR_URL;
+  if (!raw) return null;
+  const url = new URL(raw);
+  return url.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(url.hostname)
+    ? url.href
+    : null;
+})();
+
+/** モニターへの通知。届かなくてもジョブ処理は止めない（待たない・失敗は無視する） */
+function report(event: string, data: Record<string, unknown>): void {
+  if (!MONITOR_URL) return;
+  void fetch(MONITOR_URL, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ event, ...data }),
+    signal: AbortSignal.timeout(1000),
+  }).catch(() => undefined);
+}
+
 function log(message: string, extra?: unknown) {
   // 本文や個人情報は出さない（7-4）。出すのは job_type と id まで。
   console.log(`[ai-worker ${workerId}] ${message}`, extra ?? '');
-}
-
-/**
- * Ollama を呼ぶ（7-6 生成エンジン）。
- *
- * format に出力スキーマを渡すのは、出力を zod で検証する前提だから（7-6 出力検証）。
- * 自由文で返させると検証がほぼ必ず落ち、リトライを空振りさせる。
- */
-async function callOllama(
-  model: string,
-  prompt: string,
-  input: string,
-  format: Record<string, unknown>,
-): Promise<unknown> {
-  const endpoint = process.env.OLLAMA_ENDPOINT ?? 'http://localhost:11434';
-  const apiKey = process.env.OLLAMA_API_KEY;
-
-  const response = await fetch(`${endpoint}/api/generate`, {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      ...(apiKey ? { authorization: `Bearer ${apiKey}` } : {}),
-    },
-    body: JSON.stringify({
-      model,
-      prompt: `${prompt}\n\n---\n${input}`,
-      format,
-      stream: false,
-      ...(process.env.OLLAMA_KEEP_ALIVE ? { keep_alive: process.env.OLLAMA_KEEP_ALIVE } : {}),
-      options: { temperature: 0.2 },
-    }),
-  });
-
-  if (!response.ok) {
-    throw new Error(`Ollama がエラーを返しました: ${response.status}`);
-  }
-  const body = (await response.json()) as { response?: string };
-  if (!body.response) throw new Error('Ollama の応答が空でした');
-
-  try {
-    return JSON.parse(body.response);
-  } catch {
-    throw new Error('Ollama の出力がJSONとして読めませんでした');
-  }
 }
 
 /**
@@ -184,6 +168,16 @@ function buildInput(job: ClaimedJob): string {
 
 async function processJob(queue: Queue, job: ClaimedJob): Promise<void> {
   const model = job.model_name ?? DEFAULT_MODEL;
+  const startedAt = Date.now();
+  report('claimed', {
+    jobId: job.id,
+    jobType: job.job_type,
+    label: AI_JOB_TYPE_LABEL[job.job_type],
+    model,
+    attempts: job.attempts,
+    instruction: job.prompt_text,
+    input: buildInput(job),
+  });
 
   // プロンプトは ai_prompt_templates（DB管理）から来る（7-6）。
   // 見つからない場合はコードに埋め込んだ文言で代用せず、失敗させて設定漏れを表面化させる。
@@ -195,17 +189,32 @@ async function processJob(queue: Queue, job: ClaimedJob): Promise<void> {
       model,
     );
     log('プロンプト未設定のため failed', { id: job.id, jobType: job.job_type });
+    report('finished', {
+      jobId: job.id,
+      status: 'failed',
+      error: 'プロンプトテンプレートがありません',
+      ms: Date.now() - startedAt,
+    });
     return;
   }
 
-  const startedAt = Date.now();
   try {
     // 7-6「ワーカーはLLM出力をJSONスキーマで検証してから ai_jobs.output に保存する」
     const format = outputFormat(job.job_type);
     let validated = validateAiOutput(job.job_type, null);
     for (let attempt = 1; attempt <= VALIDATION_TRIES; attempt++) {
-      const raw = await callOllama(model, job.prompt_text, buildInput(job), format);
+      // モニターの中継が、この生成をどのジョブの何回目かに結び付けるための目印（中継で取り除く）
+      const trace: Record<string, string> = MONITOR_URL
+        ? { 'x-ai-job-id': job.id, 'x-ai-attempt': String(attempt) }
+        : {};
+      const raw = await callOllama(model, job.prompt_text, buildInput(job), format, trace);
       validated = validateAiOutput(job.job_type, raw);
+      report('validated', {
+        jobId: job.id,
+        attempt,
+        ok: validated.ok,
+        error: validated.ok ? null : validated.error,
+      });
       if (validated.ok) break;
       log('出力がスキーマに合いませんでした', { id: job.id, attempt, error: validated.error });
     }
@@ -217,16 +226,34 @@ async function processJob(queue: Queue, job: ClaimedJob): Promise<void> {
         id: job.id,
         error: validated.error,
       });
+      report('finished', {
+        jobId: job.id,
+        status: 'retry',
+        error: `出力が形式に合いませんでした: ${validated.error}`,
+        ms: Date.now() - startedAt,
+      });
       return;
     }
 
     await queue.complete(job.id, validated.value, null, model);
     log('完了', { id: job.id, jobType: job.job_type, ms: Date.now() - startedAt });
+    report('finished', {
+      jobId: job.id,
+      status: 'done',
+      output: validated.value,
+      ms: Date.now() - startedAt,
+    });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
 
     // 試行上限に達していれば failed として確定させ、画面を手動運用へ倒す（7-1）。
     // 達していなければ processing のまま抜け、滞留回収で queued へ戻す。
+    report('finished', {
+      jobId: job.id,
+      status: job.attempts >= 3 ? 'failed' : 'retry',
+      error: message,
+      ms: Date.now() - startedAt,
+    });
     if (job.attempts >= 3) {
       await queue.complete(job.id, null, message, model);
       log('試行上限のため failed', { id: job.id, message });

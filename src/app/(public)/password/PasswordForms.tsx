@@ -1,5 +1,6 @@
 'use client';
 import { ErrorSummary, FieldError } from '@/components/ui/ErrorSummary';
+import { PasswordInput } from '@/components/ui/PasswordInput';
 import { api, ApiCallError } from '@/lib/api/client';
 import { PASSWORD_MIN_LENGTH } from '@/lib/constants';
 import { passwordUpdateSchema, toErrorDetails } from '@/lib/validation';
@@ -122,13 +123,13 @@ export function PasswordForms({ mode }: { mode: Mode }) {
   };
   const copy = COPY[mode];
   if (step === 'checking') {
-    return <p className="card text-center text-label text-text-muted">確認しています…</p>;
+    return <p className="card text-center text-body text-text-muted">確認しています…</p>;
   }
   return (
     <div className="flex flex-col gap-4">
       <div>
         <h1 className="page-title">{step === 'update' ? copy.title : 'パスワードの再設定'}</h1>
-        <p className="mt-1 text-label text-text-muted">
+        <p className="mt-1 text-body text-text-muted">
           {step === 'update'
             ? copy.lead
             : 'ご登録のメールアドレス宛に、再設定用のリンクをお送りします。'}
@@ -188,10 +189,8 @@ export function PasswordForms({ mode }: { mode: Mode }) {
               <label className="field-label" htmlFor="new-password">
                 新しいパスワード（{PASSWORD_MIN_LENGTH}文字以上）
               </label>
-              <input
+              <PasswordInput
                 id="new-password"
-                className="field"
-                type="password"
                 autoComplete="new-password"
                 required
                 minLength={PASSWORD_MIN_LENGTH}
@@ -208,10 +207,8 @@ export function PasswordForms({ mode }: { mode: Mode }) {
               <label className="field-label" htmlFor="new-password-confirm">
                 新しいパスワード（確認）
               </label>
-              <input
+              <PasswordInput
                 id="new-password-confirm"
-                className="field"
-                type="password"
                 autoComplete="new-password"
                 required
                 disabled={pending}

@@ -52,7 +52,7 @@ export function ClassificationPanel({
           AIによる分類（要確認）
         </AiHeading>
         {aiAvailable ? (
-          <p className="text-label text-text-muted">
+          <p className="text-body text-text-muted">
             まだ分類は依頼されていません。この提出では分類の対象になる自由記述がないか、
             提出時の自動分類が行われていません。分類がなくても、提出内容の確認はそのまま進められます。
           </p>
@@ -153,12 +153,12 @@ export function ClassificationPanel({
               );
             })}
             {!editable && labels.length === 0 && (
-              <span className="text-label text-text-muted">分類は付いていません。</span>
+              <span className="text-body text-text-muted">分類は付いていません。</span>
             )}
           </div>
 
           {output && editable && (
-            <p className="mt-2 text-caption text-text-muted">
+            <p className="mt-2 text-label text-text-muted">
               AIの確からしさ: {Math.round(output.confidence * 100)}%
             </p>
           )}

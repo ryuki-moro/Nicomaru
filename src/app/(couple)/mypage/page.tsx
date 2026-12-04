@@ -10,8 +10,10 @@
  * 本画面では case_id の絞り込みを自前で書かず RLS に委ねる。
  */
 import { taskDetailHref } from '@/app/(couple)/mypage/tasks/taskLinks';
+import { UnreadBadge } from '@/components/chat/UnreadBadge';
 import { InstallGuide } from '@/components/InstallGuide';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { TaskStatusBadge } from '@/components/ui/StatusBadge';
 import { requirePageUser } from '@/lib/auth/session';
 import {
   PARTNER_ROLES,
@@ -60,6 +62,15 @@ export default async function MyPage() {
       <EmptyState message="担当プランナーが準備を進めています。案件の情報が届くまでお待ちください。" />
     );
   }
+  // チャットの未読件数。補助表示なので、取れなくても画面は出す
+  let chatUnread = 0;
+  try {
+    const { localDB } = await import('@/lib/d1/runtime');
+    const { unreadCounts } = await import('@/lib/d1/messages');
+    chatUnread = (await unreadCounts(await localDB(), user, [weddingCase.id]))[weddingCase.id] ?? 0;
+  } catch {
+    chatUnread = 0;
+  }
   const weddingDate = weddingCase.wedding_date as IsoDate;
   // 「次にやること」と「これから提出する宿題」は同じ母集合から作る。
   // 6-8 の未提出判定（not_started／needs_fix。waived は対象外）に一本化することで、
@@ -97,13 +108,13 @@ export default async function MyPage() {
       {/* 挙式カウントダウン（design_guide 5.8） */}
       <section className="card-hero" aria-label="挙式までの残り日数">
         {/* 不透明度で薄めるとトークンのコントラスト検証（QA-08）を外れるので、トークン色をそのまま使う */}
-        <p className="text-label text-primary-dark">
+        <p className="text-body text-primary-dark">
           {names.length > 0 && <>{names.join('・')}　</>}
           {formatDateJp(weddingDate)}
         </p>
         {remaining > 0 ? (
           <p className="mt-1 flex items-baseline gap-1 text-primary-darker">
-            <span className="text-label">挙式まであと</span>
+            <span className="text-body">挙式まであと</span>
             <span className="text-hero font-bold">{remaining}</span>
             <span className="text-base font-bold">日</span>
           </p>
@@ -120,7 +131,7 @@ export default async function MyPage() {
       <section>
         <h2 className="section-head mb-2">次にやること</h2>
         {actions.length === 0 ? (
-          <EmptyState message="いまお願いしている宿題はありません。ゆっくり準備を進めましょう。" />
+          <EmptyState message="いまお願いしているやることはありません。ゆっくり準備を進めましょう。" />
         ) : (
           <ul className="flex flex-col gap-[10px]">
             {actions.map((task) => {
@@ -132,8 +143,14 @@ export default async function MyPage() {
                     prefetch={false}
                     className="flex items-center gap-3 rounded-card bg-field-filled-bg px-4 py-[13px]"
                   >
-                    <span className="flex-1">
-                      <span className="block text-label text-text-muted">
+                    <span className="min-w-0 flex-1">
+                      {/* 差し戻しはいちばん急ぐので、色だけに頼らず文字つきのバッジで示す */}
+                      {task.status === 'needs_fix' && (
+                        <span className="mb-1 block">
+                          <TaskStatusBadge status={task.status} />
+                        </span>
+                      )}
+                      <span className="block text-body text-text-muted">
                         {formatDateJp(task.due_date)}まで
                         {relativeDeadline && (
                           <span className="inline-block">（{relativeDeadline}）</span>
@@ -152,7 +169,7 @@ export default async function MyPage() {
 
       {/* 未提出件数。件数だけを淡々と示し、遅れを責める配色・文言にしない（4-3 M01） */}
       <section className="card flex items-center justify-between">
-        <span className="text-label text-text-secondary">これから提出する宿題</span>
+        <span className="text-body text-text-secondary">これから提出するやること</span>
         <span className="text-title font-bold text-text-primary">{unsubmitted}件</span>
       </section>
 
@@ -161,18 +178,18 @@ export default async function MyPage() {
       {
         <div className="mt-1 flex flex-col gap-[10px]">
           <Link href="/mypage/tasks" prefetch={false} className="btn-primary block text-center">
-            宿題・提出物を見る
+            やること・提出物を見る
           </Link>
-          <nav aria-label="そのほかのメニュー" className="grid grid-cols-2 gap-2">
-            <Link href="/mypage/timeline" prefetch={false} className="btn-ghost px-2 text-center">
+          <nav aria-label="そのほかのメニュー" className="flex flex-wrap justify-center gap-2">
+            <Link href="/mypage/timeline" prefetch={false} className="btn-ghost">
               準備の流れを見る
             </Link>
             {/* 4-3 M01「通知一覧（M05）は Phase 2 で追加する」 */}
-            <Link
-              href="/mypage/notifications"
-              prefetch={false}
-              className="btn-ghost px-2 text-center"
-            >
+            <Link href="/mypage/chat" prefetch={false} className="btn-ghost">
+              プランナーとチャット
+              <UnreadBadge count={chatUnread} />
+            </Link>
+            <Link href="/mypage/notifications" prefetch={false} className="btn-ghost">
               お知らせを見る
             </Link>
           </nav>

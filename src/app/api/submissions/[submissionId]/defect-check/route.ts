@@ -17,7 +17,7 @@
  */
 import { csvSchemaOf } from '@/lib/ai/submissionCheck';
 import { ok, route } from '@/lib/api/route';
-import { requireRole } from '@/lib/auth/session';
+import { requireCaseWorker } from '@/lib/auth/session';
 import { checkStoredCsv, enqueueTaskJob } from '@/lib/d1/ai';
 import { localDB, localFiles } from '@/lib/d1/runtime';
 import { submissionRow } from '@/lib/d1/tasks';
@@ -46,14 +46,14 @@ export const POST = route(
       }>;
     },
   ) => {
-    const user = await requireRole('planner', 'admin', 'system_admin');
+    const user = await requireCaseWorker();
     const { submissionId } = await context.params;
     {
       const db = await localDB();
       const row = await submissionRow(db, user, submissionId);
       if (!row.storage_files) throw unprocessable('この提出にはチェックできるファイルがありません');
       if (!csvSchemaOf(row.case_tasks.options))
-        throw unprocessable('この宿題にはCSVの期待列が設定されていないためチェックできません');
+        throw unprocessable('このやることにはCSVの期待列が設定されていないためチェックできません');
       const checked = await checkStoredCsv(
         await localFiles(),
         row.storage_files,

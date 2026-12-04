@@ -15,6 +15,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { ErrorSummary } from '@/components/ui/ErrorSummary';
+import { Modal } from '@/components/ui/Modal';
 import { InvitationStateBadge } from '@/components/ui/StatusBadge';
 import { ApiCallError, api } from '@/lib/api/client';
 import {
@@ -167,15 +168,15 @@ export function InvitationSection({ caseId, readOnly }: { caseId: string; readOn
         </span>
       </div>
 
-      {invitations === null && <p className="text-label text-text-muted">読み込んでいます…</p>}
+      {invitations === null && <p className="text-body text-text-muted">読み込んでいます…</p>}
 
       {invitations !== null && invitations.length === 0 && (
-        <p className="text-label text-text-muted">招待はまだ発行されていません。</p>
+        <p className="text-body text-text-muted">招待はまだ発行されていません。</p>
       )}
 
       {invitations !== null && invitations.length > 0 && (
         <div className="table-wrap">
-          <table className="table">
+          <table className="table table-stack">
             <thead>
               <tr>
                 <th scope="col">対象</th>
@@ -191,15 +192,23 @@ export function InvitationSection({ caseId, readOnly }: { caseId: string; readOn
               {invitations.map((invitation) => (
                 <tr key={invitation.id}>
                   <td>{PARTNER_ROLE_LABEL[invitation.targetPartnerRole]}</td>
-                  <td>{formatDateTime(invitation.createdAt)}</td>
-                  <td>{CONTACT_CHANNEL_LABEL[invitation.channel]}</td>
-                  <td>
+                  <td data-label="発行日時" className="stack-full order-1">
+                    {formatDateTime(invitation.createdAt)}
+                  </td>
+                  <td data-label="送付チャネル" className="stack-full order-1">
+                    {CONTACT_CHANNEL_LABEL[invitation.channel]}
+                  </td>
+                  <td className="stack-end">
                     <InvitationStateBadge state={invitation.state} />
                   </td>
-                  <td>{formatDateTime(invitation.expiresAt)}</td>
-                  <td>{formatDateTime(invitation.lastSentAt)}</td>
+                  <td data-label="有効期限" className="stack-full order-1">
+                    {formatDateTime(invitation.expiresAt)}
+                  </td>
+                  <td data-label="最終送信日時" className="stack-full order-1">
+                    {formatDateTime(invitation.lastSentAt)}
+                  </td>
                   {!readOnly && (
-                    <td>
+                    <td className="stack-full order-2">
                       {invitation.state === 'used' ? (
                         // initial_registration は max_uses=1（6-3-6）。
                         // 登録済みの相手に新しいトークンを配ると二重登録の入口になるため操作を出さない。
@@ -287,14 +296,10 @@ export function InvitationSection({ caseId, readOnly }: { caseId: string; readOn
         </div>
       )}
 
-      {revealed && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="invitation-url-title"
-          className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-text-primary/40 p-4"
-        >
-          <div className="card mt-16 w-full max-w-xl space-y-3">
+      {/* 一度しか表示できないURLなので、Esc では閉じない（閉じるボタンだけ） */}
+      <Modal open={revealed !== null} labelledBy="invitation-url-title">
+        {revealed && (
+          <>
             <h3 id="invitation-url-title" className="section-head">
               {PARTNER_ROLE_LABEL[revealed.role]}の招待URL
             </h3>
@@ -303,7 +308,7 @@ export function InvitationSection({ caseId, readOnly }: { caseId: string; readOn
                 <span>{revealed.note}</span>
               </div>
             )}
-            <p className="text-label text-text-secondary">
+            <p className="text-body text-text-secondary">
               このURLを表示できるのは今回だけです。閉じる前にコピーしてご案内ください。 （有効期限{' '}
               {formatDateTime(revealed.expiresAt)}）
             </p>
@@ -330,9 +335,9 @@ export function InvitationSection({ caseId, readOnly }: { caseId: string; readOn
                 閉じる
               </button>
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </Modal>
     </section>
   );
 }

@@ -1,5 +1,5 @@
 import type { AppUser, ResolvedUser } from '@/lib/auth/session';
-import { OTP, PASSWORD_MIN_LENGTH } from '@/lib/constants';
+import { OTP, PASSWORD_MIN_LENGTH, SESSION } from '@/lib/constants';
 import { hmacHash } from '@/lib/crypto';
 import type { D1Database } from '@cloudflare/workers-types';
 import { betterAuth } from 'better-auth';
@@ -13,8 +13,14 @@ import { localDB } from './runtime';
 export const passwordLink = (mode: 'reset' | 'invite', token: string) =>
   `${process.env.APP_BASE_URL}/password?mode=${mode}#token=${encodeURIComponent(token)}`;
 
+// better-auth は初回の要求で全テーブルの列情報を D1 に問い合わせる。要求ごとに作り直すと
+// その問い合わせが毎回走り、画面1つの描画時間の半分近くを占めていたため、接続ごとに使い回す。
+const authByDB = new WeakMap<D1Database, ReturnType<typeof createD1Auth>>();
 export async function d1Auth() {
-  return createD1Auth(await localDB());
+  const db = await localDB();
+  let auth = authByDB.get(db);
+  if (!auth) authByDB.set(db, (auth = createD1Auth(db)));
+  return auth;
 }
 /** メールアドレス＋パスワードで認証する。成功時の応答は Set-Cookie を持つ。 */
 export async function signInD1WithPassword(email: string, password: string, ip: string) {
@@ -48,7 +54,7 @@ export function createD1Auth(db: D1Database) {
           kind: 'password',
           email: user.email,
           url: passwordLink('reset', token),
-          subject: '【にこまる】パスワード再設定のご案内',
+          subject: '【Bellink】パスワード再設定のご案内',
           text: `${user.name} 様
 
 下のリンクから新しいパスワードを設定してください。
@@ -76,7 +82,7 @@ ${passwordLink('reset', token)}
             email,
             code: otp,
             expiresAt: new Date(Date.now() + OTP.ttlSeconds * 1000).toISOString(),
-            subject: 'ログイン確認コード（にこまる）',
+            subject: 'ログイン確認コード（Bellink）',
             text: `ログイン確認コード: ${otp}
 
 このコードの有効期限は${minutes}分です。
@@ -88,7 +94,14 @@ ${passwordLink('reset', token)}
         },
       }),
     ],
-    session: { expiresIn: 3600, cookieCache: { enabled: false } },
+    // 最後の操作から1時間で切れる。updateAge を既定（1日）のままにすると期限が延びず、
+    // 操作中でもログインから1時間で締め出される。DBの期限は更新間隔ごとにしか延びないので、
+    // その分だけ長く持たせ、ちょうど1時間の判定は middleware が延ばす Cookie の期限に任せる。
+    session: {
+      expiresIn: SESSION.ttlSeconds + SESSION.refreshAfterSeconds,
+      updateAge: SESSION.refreshAfterSeconds,
+      cookieCache: { enabled: false },
+    },
     rateLimit: {
       enabled: true,
       storage: 'database',

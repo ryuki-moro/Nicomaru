@@ -28,6 +28,12 @@
  */
 const SAFE_NEXT_PATTERN = /^\/(?![/\\])[^\u0000-\u001F\u007F\\]*$/;
 
+/**
+ * middleware が付ける「いま開こうとしている画面」のヘッダー（パス＋クエリ）。
+ * 画面からログインへ送るときの戻り先に使う。利用者が同名で送っても middleware が上書きする。
+ */
+export const REQUEST_PATH_HEADER = 'x-nicomaru-request-path';
+
 /** next に残してよいクエリのキー。一覧のタブとページ番号だけ */
 export const NEXT_QUERY_KEYS = ['tab', 'page'] as const;
 

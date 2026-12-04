@@ -112,3 +112,81 @@ test('窓口経由（/api/ps が無い）でも、届いていれば「つなが
     gateway.close();
   }
 });
+
+test('ジョブ: ワーカーの通知と生成を1件にまとめ、目印のヘッダーは Ollama へ渡さない', async () => {
+  const seenHeaders = [];
+  const ollama = createServer((req, res) => {
+    req.resume();
+    req.on('end', () => {
+      seenHeaders.push(req.headers);
+      res.writeHead(200, { 'content-type': 'application/json' });
+      if (req.url === '/api/ps') return res.end('{"models":[]}');
+      res.end(JSON.stringify({ response: '{"labels":["衣装"]}', done: true }));
+    });
+  });
+  await new Promise((resolve) => ollama.listen(0, '127.0.0.1', resolve));
+  const monitor = await startOllamaMonitor({
+    upstream: `http://127.0.0.1:${ollama.address().port}`,
+    port: 3199,
+  });
+  const report = (body, type = 'application/json') =>
+    fetch(`${monitor.url}report`, {
+      method: 'POST',
+      headers: { 'content-type': type },
+      body: JSON.stringify(body),
+    });
+  try {
+    const reader = (await fetch(`${monitor.url}events`)).body.getReader();
+    assert.equal(
+      (
+        await report({
+          event: 'claimed',
+          jobId: 'j1',
+          jobType: 'classification',
+          label: '自由記述の分類',
+          input: 'メモ',
+        })
+      ).status,
+      204,
+    );
+    await fetch(`${monitor.endpoint}/api/generate`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-ai-job-id': 'j1', 'x-ai-attempt': '1' },
+      body: JSON.stringify({ model: 'gemma3:12b', prompt: 'p\n\n---\nメモ' }),
+    }).then((r) => r.json());
+    await report({ event: 'validated', jobId: 'j1', attempt: 1, ok: true });
+    await report({ event: 'finished', jobId: 'j1', status: 'done', output: { labels: ['衣装'] } });
+    // フォーム送信（text/plain）や形の違う通知は受けない
+    assert.equal((await report({ event: 'claimed', jobId: 'x' }, 'text/plain')).status, 415);
+    assert.equal((await report({ event: 'unknown', jobId: 'j1' })).status, 400);
+    // 型の崩れた値でも落ちない
+    assert.equal(
+      (await report({ event: 'claimed', jobId: 'j2', label: { toString: null } })).status,
+      204,
+    );
+    assert.equal((await fetch(monitor.url)).status, 200);
+
+    let text = '';
+    while (!text.includes('"status":"done"'))
+      text += new TextDecoder().decode((await reader.read()).value);
+    const jobs = text
+      .split('event: job\ndata: ')
+      .slice(1)
+      .map((chunk) => JSON.parse(chunk.split('\n')[0]));
+    const last = jobs.filter((j) => j.jobId === 'j1').at(-1);
+    assert.equal(last.label, '自由記述の分類');
+    assert.equal(last.calls.length, 1);
+    assert.equal(last.calls[0].attempt, 1);
+    assert.equal(last.calls[0].status, 'ok');
+    assert.deepEqual(
+      last.checks.map((c) => c.ok),
+      [true],
+    );
+    assert.deepEqual(JSON.parse(last.result.output), { labels: ['衣装'] });
+    assert.ok(seenHeaders.every((h) => !h['x-ai-job-id'] && !h['x-ai-attempt']));
+    await reader.cancel();
+  } finally {
+    await monitor.close();
+    ollama.close();
+  }
+});
