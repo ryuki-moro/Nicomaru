@@ -7,6 +7,7 @@
     panoramas  正距円筒の360度画像（PNG）を out/ へ。--res 6144 --only entrance-normal など
     topview    真上からの正射影（天井を外す）を out/topview.png へ
     beacons    検証用: 卓・高砂の位置にだけ色付きの球を置いた360度画像と真上図を out/beacons/ へ
+    multiview  3D再構成の学習用: 透視画像とカメラ（COLMAP テキスト形式）を out/colmap/ へ。--res 1200 --limit 12 --resume
 
 形・寸法・撮影地点は venue_spec.py が唯一の定義。素材はすべて手続き型（画像テクスチャ不使用）。
 """
@@ -29,7 +30,7 @@ def opt(name, default=None):
     return argv[argv.index(name) + 1] if name in argv else default
 
 
-OUT = Path(opt("--out", str(HERE / "out")))
+OUT = Path(opt("--out", str(HERE / "out"))).resolve()  # Blender は相対パスをドライブの直下から解く
 OUT.mkdir(parents=True, exist_ok=True)
 W, D = S.WIDTH_M, S.DEPTH_M
 
@@ -644,6 +645,112 @@ def render(path, res, samples):
     bpy.ops.render.render(write_still=True)
 
 
+# ---------------------------------------------------------------- 多視点（3D再構成の学習用）
+def multiview_poses():
+    """会場全体を覆う透視カメラの並び [(X, Y, Z, heading_deg, pitch_deg)]（Blender 座標）。
+
+    床の格子（卓・柱・高砂テーブルの上は避ける）× 2つの高さ。
+    低い段は目の高さで水平に6方向、高い段は 30度見下ろして4方向（低い段と45度ずらす）。
+    """
+    obstacles = [(x * W, y * D, 1.25) for x, y in S.TABLES]
+    obstacles += [(S.PILLAR[0] * W, S.PILLAR[1] * D, 0.8), (S.TAKASAGO_X * W, S.TAKASAGO_Y * D, 1.7)]
+    poses = []
+    for ym in S.MULTIVIEW_YS_M:
+        for xm in S.MULTIVIEW_XS_M:
+            if any(math.hypot(xm - ox, ym - oy) < r for ox, oy, r in obstacles):
+                continue
+            floor = S.STAGE_HEIGHT_M if S.STAGE[0] <= xm <= S.STAGE[1] and ym <= S.STAGE[2] else 0.0
+            for h, pitch, n, off in S.MULTIVIEW_RINGS:
+                for k in range(n):
+                    poses.append((xm, -ym, floor + h, off + 360.0 * k / n, pitch))
+    return poses
+
+
+def mat_color(mat):
+    """初期点の色: 素材の基本色（色の帯があれば平均、発光ならその色）。線形 RGB を sRGB 0-255 に"""
+    rgb = (0.5, 0.5, 0.5)
+    if mat and mat.use_nodes:
+        nodes = mat.node_tree.nodes
+        ramp = next((n for n in nodes if n.type == "VALTORGB"), None)
+        bsdf = next((n for n in nodes if n.type == "BSDF_PRINCIPLED"), None)
+        emit = next((n for n in nodes if n.type == "EMISSION"), None)
+        if bsdf and bsdf.inputs["Base Color"].is_linked and ramp:
+            els = ramp.color_ramp.elements
+            rgb = tuple(sum(e.color[i] for e in els) / len(els) for i in range(3))
+        elif bsdf:
+            rgb = tuple(bsdf.inputs["Base Color"].default_value[:3])
+        elif emit:
+            rgb = tuple(emit.inputs["Color"].default_value[:3])
+
+    def srgb(c):
+        c = min(max(c, 0.0), 1.0)
+        return c * 12.92 if c <= 0.0031308 else 1.055 * c ** (1 / 2.4) - 0.055
+
+    return tuple(int(round(srgb(c) * 255)) for c in rgb)
+
+
+def surface_points(n_total, seed=439):
+    """全メッシュの表面から面積に比例して点を取る（学習の初期点）。[(X, Y, Z, r, g, b)]"""
+    rng = random.Random(seed)
+    deps = bpy.context.evaluated_depsgraph_get()
+    tris = []  # (面積, a, b, c, 色)
+    for o in bpy.data.objects:
+        if o.type != "MESH" or o.hide_render:
+            continue
+        ev = o.evaluated_get(deps)
+        me = ev.to_mesh()
+        me.calc_loop_triangles()
+        mw = ev.matrix_world
+        cols = [mat_color(s.material) for s in ev.material_slots] or [mat_color(None)]
+        vs = [mw @ v.co for v in me.vertices]
+        for t in me.loop_triangles:
+            a, b, c = (vs[i] for i in t.vertices)
+            area = (b - a).cross(c - a).length / 2
+            if area > 0:
+                tris.append((area, a, b, c, cols[min(t.material_index, len(cols) - 1)]))
+        ev.to_mesh_clear()
+    total = sum(t[0] for t in tris)
+    pts = []
+    for area, a, b, c, col in tris:
+        k = n_total * area / total
+        k = int(k) + (1 if rng.random() < k - int(k) else 0)
+        for _ in range(k):
+            u, v = rng.random(), rng.random()
+            if u + v > 1:
+                u, v = 1 - u, 1 - v
+            p = a + (b - a) * u + (c - a) * v
+            pts.append((p.x, p.y, p.z, *col))
+    return pts
+
+
+def write_colmap(sparse, cams, width, height, fx, points):
+    """COLMAP テキスト形式。軸: Blender のカメラ（x右・y上・-z前）→ COLMAP（x右・y下・z前）は y と z を反転。
+
+    ワールド座標は Blender のまま（X右・Y前の壁へ+・Z上、単位 m）。images.txt は world→camera の回転（四元数 w x y z）と並進。
+    """
+    from mathutils import Matrix
+
+    flip = Matrix(((1, 0, 0), (0, -1, 0), (0, 0, -1)))
+    sparse.mkdir(parents=True, exist_ok=True)
+    (sparse / "cameras.txt").write_text(
+        "# CAMERA_ID, MODEL, WIDTH, HEIGHT, PARAMS[]\n"
+        f"1 PINHOLE {width} {height} {fx:.6f} {fx:.6f} {width / 2:.6f} {height / 2:.6f}\n"
+    )
+    lines = ["# IMAGE_ID, QW, QX, QY, QZ, TX, TY, TZ, CAMERA_ID, NAME", "# POINTS2D は空"]
+    for i, (name, mw) in enumerate(cams, start=1):
+        r_c2w = mw.to_3x3().normalized()
+        r_w2c = flip @ r_c2w.transposed()
+        t = -(r_w2c @ mw.translation)
+        q = r_w2c.to_quaternion()
+        lines.append(f"{i} {q.w:.9f} {q.x:.9f} {q.y:.9f} {q.z:.9f} {t.x:.6f} {t.y:.6f} {t.z:.6f} 1 {name}")
+        lines.append("")
+    (sparse / "images.txt").write_text("\n".join(lines) + "\n")
+    with open(sparse / "points3D.txt", "w") as f:
+        f.write("# POINT3D_ID, X, Y, Z, R, G, B, ERROR, TRACK[]\n")
+        for i, (x, y, z, r, g, b) in enumerate(points, start=1):
+            f.write(f"{i} {x:.4f} {y:.4f} {z:.4f} {r} {g} {b} 0\n")
+
+
 # ---------------------------------------------------------------- 実行
 if MODE == "panoramas":
     res = int(opt("--res", str(S.PANO_WIDTH)))
@@ -713,5 +820,57 @@ elif MODE == "beacons":
     scene.cycles.samples = 16
     scene.render.filepath = str(bdir / "topview.png")
     bpy.ops.render.render(write_still=True)
+elif MODE == "multiview":
+    # 3D再構成（splat）の学習用: 透視画像を out/colmap/images/ へ、カメラを out/colmap/sparse/0/ へ（COLMAP テキスト形式）
+    width = int(opt("--res", str(S.MULTIVIEW_RES[0])))
+    height = width * S.MULTIVIEW_RES[1] // S.MULTIVIEW_RES[0]
+    limit = int(opt("--limit", "0"))
+    samples = int(opt("--samples", str(S.MULTIVIEW_SAMPLES)))
+    variant = opt("--variant", "normal")
+    root = OUT / "colmap"
+    (root / "images").mkdir(parents=True, exist_ok=True)
+    # --resume は撮影条件が前回と同じときだけ（違う条件の画像を使い回すとカメラと合わなくなる）
+    import json
+
+    cond = {"res": [width, height], "limit": limit, "samples": samples, "variant": variant,
+            "rings": S.MULTIVIEW_RINGS, "xs": S.MULTIVIEW_XS_M, "ys": S.MULTIVIEW_YS_M, "hfov": S.MULTIVIEW_HFOV_DEG}
+    cond = json.loads(json.dumps(cond))
+    cond_path = root / "multiview.json"
+    if "--resume" in argv and cond_path.exists() and json.loads(cond_path.read_text()) != cond:
+        raise SystemExit(f"--resume: 撮影条件が前回と違う（{cond_path}）。別の --out にするか images/ を消す")
+    cond_path.write_text(json.dumps(cond))
+    reset_scene(S.EXPOSURE[variant])
+    build_venue(variant)
+    poses = multiview_poses()
+    if limit:
+        poses = poses[:: max(1, len(poses) // limit)][:limit]
+    print(f"multiview: {len(poses)} views, {width}x{height}")
+    cam_data = bpy.data.cameras.new("MV")
+    cam_data.sensor_fit = "HORIZONTAL"
+    cam_data.angle = math.radians(S.MULTIVIEW_HFOV_DEG)
+    cam = bpy.data.objects.new("MV", cam_data)
+    scene.collection.objects.link(cam)
+    scene.camera = cam
+    fx = (width / 2) / math.tan(cam_data.angle / 2)
+    cams = []
+    for i, (X, Y, Z, heading, pitch) in enumerate(poses):
+        cam.location = (X, Y, Z)
+        cam.rotation_euler = (math.pi / 2 + math.radians(pitch), 0, -math.radians(heading))
+        bpy.context.view_layer.update()
+        name = f"mv_{i:03d}.png"
+        cams.append((name, cam.matrix_world.copy()))
+        path = root / "images" / name
+        if path.exists() and "--resume" in argv:
+            continue
+        scene.render.resolution_x, scene.render.resolution_y = width, height
+        scene.render.resolution_percentage = 100
+        scene.cycles.samples = samples
+        scene.cycles.use_denoising = True
+        scene.render.filepath = str(path)
+        bpy.ops.render.render(write_still=True)
+    pts = surface_points(int(opt("--points", str(S.MULTIVIEW_INIT_POINTS))))
+    write_colmap(root / "sparse" / "0", cams, width, height, fx, pts)
+    print(f"multiview: wrote {len(cams)} cameras, {len(pts)} init points to {root}")
+
 else:
     raise SystemExit(f"unknown mode: {MODE}")
