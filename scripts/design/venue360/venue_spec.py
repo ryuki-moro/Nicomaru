@@ -50,6 +50,15 @@ SHOTS = [
     {"id": "pillar", "label": "柱の後ろ", "x": 0.27, "y": 0.66, "height_m": 1.2, "heading_deg": 0},
 ]
 
+# 3D再構成（splat）の学習用の多視点（build_venue.py の multiview）。位置は前の壁・左の壁からの実寸(m)
+MULTIVIEW_XS_M = (1.5, 4.0, 6.5, 9.0, 11.5, 14.0, 16.5)
+MULTIVIEW_YS_M = (2.2, 4.0, 6.5, 9.0, 11.0)
+MULTIVIEW_RINGS = ((1.3, 0.0, 6, 0.0), (2.6, -30.0, 4, 45.0))  # (床からの高さ, 見下ろし角, 方向の数, 方位のずれ)
+MULTIVIEW_HFOV_DEG = 80.0
+MULTIVIEW_RES = (1200, 800)
+MULTIVIEW_SAMPLES = 32
+MULTIVIEW_INIT_POINTS = 150_000
+
 BEACON_COLORS = [
     (1, 0, 0), (0, 1, 0), (0, 0, 1), (1, 1, 0),
     (1, 0, 1), (0, 1, 1), (1, 0.5, 0), (0.5, 0, 1),
