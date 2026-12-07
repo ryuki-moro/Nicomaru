@@ -17,6 +17,9 @@
  * 照明の切り替え（#419）は、今の地点の写真だけを viewer.setPanorama で差し替える。向き・ズームは
  * 渡さないので今のまま、地点（virtual-tour のノード）も変わらないので、重ねた印も消えない。
  * 地点に着いたら同じ地点のほかの照明の写真を先読みしておき、切り替えでちらつかせない。
+ *
+ * vr を渡すと、VRゴーグル（WebXR の immersive-vr）に対応した端末でだけ「VRで見る」を出す（#438）。
+ * 今の地点・向き・照明から始め、vr の卓名・演出ピンを重ねる。
  */
 import '@photo-sphere-viewer/core/index.css';
 import '@photo-sphere-viewer/map-plugin/index.css';
@@ -26,6 +29,7 @@ import type { MarkerConfig, MarkersPlugin as Markers } from '@photo-sphere-viewe
 import type { Viewer as PsvViewer } from '@photo-sphere-viewer/core';
 import { useEffect, useRef, useState } from 'react';
 
+import { VrTourButton, type VrStart } from '@/components/venue/vr/VrTour';
 import type { HallPanorama, PanoramaTourData } from '@/lib/d1/panoramas';
 import {
   PANORAMA_VARIANTS,
@@ -34,6 +38,7 @@ import {
   wrapAngle,
   type PanoramaVariant,
 } from '@/lib/panorama';
+import type { VrItems } from '@/lib/vrTour';
 
 export const SEAT_MARKER_PREFIX = 'seat-';
 
@@ -61,6 +66,7 @@ export function PanoramaTour({
   onPick,
   onViewer,
   start,
+  vr,
 }: {
   tour: PanoramaTourData;
   /** 初めに開く地点と表示の向き（会場図の向き）。省くと先頭の地点で会場図の上（高砂側）を向く */
@@ -72,6 +78,8 @@ export function PanoramaTour({
    * 関数が変わるとビューアを作り直すので、useCallback で同じ関数を渡し続けること
    */
   onViewer?: (viewer: PsvViewer) => void;
+  /** VRゴーグルで見るときに重ねるもの（#438）。渡したときだけ「VRで見る」を出す */
+  vr?: VrItems;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState(false);
@@ -91,6 +99,8 @@ export function PanoramaTour({
   const [shown, setShown] = useState<{ id: string; variant: PanoramaVariant } | null>(null);
   /** 照明を切り替える。ビューアを開いたら入る */
   const switchTo = useRef<(variant: PanoramaVariant) => void>(() => {});
+  /** 「VRで見る」を始める地点・向き・照明。ビューアを開いたら入る */
+  const vrStart = useRef<() => VrStart | null>(() => null);
   const tourVariants = PANORAMA_VARIANTS.filter((v) =>
     tour.panoramas.some((p) => variantsOf(p).includes(v.id)),
   );
@@ -239,6 +249,10 @@ export function PanoramaTour({
           })
           .catch(() => {});
       };
+      vrStart.current = () => {
+        const id = tourPlugin.getCurrentNode()?.id;
+        return id ? { panoramaId: id, yaw: psv.getPosition().yaw, variant: wanted } : null;
+      };
       onViewer?.(psv);
     })().catch((error) => {
       console.error('[PanoramaTour] ビューアを開けませんでした', error);
@@ -248,6 +262,7 @@ export function PanoramaTour({
       cancelled = true;
       refreshMarkers.current = () => {};
       switchTo.current = () => {};
+      vrStart.current = () => null;
       viewer?.destroy();
     };
   }, [tour, onViewer]);
@@ -266,6 +281,7 @@ export function PanoramaTour({
         aria-label="会場の360度ビュー。ドラッグで見回し、矢印で地点を移動します"
         className="venue-tour h-[70dvh] max-h-[640px] min-h-[320px] w-full overflow-hidden rounded-card bg-black"
       />
+      {vr && <VrTourButton tour={tour} items={vr} start={() => vrStart.current()} />}
       {tourVariants.length > 1 && (
         <div role="group" aria-label="照明" className="flex flex-wrap gap-2">
           {tourVariants.map((v) => (

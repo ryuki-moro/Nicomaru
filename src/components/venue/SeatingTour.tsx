@@ -5,9 +5,10 @@
  * 位置は会場図の座標から計算する（src/lib/panorama.ts の pointDirection）。
  * ビューアは写真の向きのずれを打ち消して「表示の向き = 会場図の向き」にしているので、yawOffset は渡さない。
  * initialTableId があれば、その卓にいちばん近い地点から高砂を向いて開く（#416、seatViewStart）。
+ * VRゴーグル（#438）でも同じ高砂・卓名・ゲスト名を重ねる。
  */
 import type { MarkerConfig } from '@photo-sphere-viewer/markers-plugin';
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 
 import { PanoramaTour, SEAT_MARKER_PREFIX } from '@/components/venue/PanoramaTour';
 import type { HallPanorama, PanoramaTourData, SeatingOverlay } from '@/lib/d1/panoramas';
@@ -83,6 +84,8 @@ export function SeatingTour({
     [hall, overlay],
   );
 
+  const vr = useMemo(() => ({ takasago: true, tables: overlay?.tables ?? [] }), [overlay]);
+
   return (
     <div className="flex flex-col gap-3">
       {overlays.length > 1 && (
@@ -119,6 +122,7 @@ export function SeatingTour({
       <PanoramaTour
         tour={tour}
         markers={markers}
+        vr={vr}
         start={seatView && { panoramaId: seatView.panorama.id, yaw: seatView.yaw }}
       />
     </div>

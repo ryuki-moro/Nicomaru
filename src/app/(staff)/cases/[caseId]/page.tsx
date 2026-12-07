@@ -181,7 +181,10 @@ export default async function CaseDetailPage({
   const { caseId } = await params;
   // 一覧から開いたときの検索語・並び順・ページ・表示範囲（#394）。
   // 「案件一覧」と「編集」へ引き継ぎ、同じ条件の一覧へ戻れるようにする
-  const listState = resolveCaseListState((await searchParams) ?? {}, {
+  const query = (await searchParams) ?? {};
+  // チャットの演出ピンの参照から開いたときのピン（?pin=）。この案件に無い id は無視する
+  const linkedPinId = typeof query.pin === 'string' ? query.pin : null;
+  const listState = resolveCaseListState(query, {
     canSeeArchived: user.role === 'admin' || user.role === 'system_admin',
   });
   const d1 = true;
@@ -587,6 +590,7 @@ export default async function CaseDetailPage({
               hallSize={stage.hallSize}
               tour={stage.tour}
               editable={!archived}
+              initialPinId={linkedPinId}
             />
           )}
         </section>
