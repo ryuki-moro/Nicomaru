@@ -12,7 +12,12 @@ import type { RefType } from '@/lib/d1/messages';
 
 const RATE_LIMITED_MESSAGE = '送信が多すぎます。少し待ってから送ってください';
 const MAX_REFS = 3;
-const TYPE_LABEL: Record<RefType, string> = { task: 'やること', guest: 'ゲスト', seating: '席次' };
+const TYPE_LABEL: Record<RefType, string> = {
+  task: 'やること',
+  guest: 'ゲスト',
+  seating: '席次',
+  stage_pin: '演出ピン',
+};
 
 interface Candidate {
   type: RefType;
@@ -75,7 +80,7 @@ function AttachDialog({
       <h2 id="chat-attach-title" className="section-head">
         添付する項目を選ぶ
       </h2>
-      <div role="group" aria-label="種類" className="flex gap-2">
+      <div role="group" aria-label="種類" className="flex flex-wrap gap-2">
         {(Object.keys(TYPE_LABEL) as RefType[]).map((value) => (
           <button
             key={value}
