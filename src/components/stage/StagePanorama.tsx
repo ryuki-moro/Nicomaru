@@ -6,13 +6,14 @@
  *
  * placing が true の間は、写真の床を押した位置を会場図の座標へ戻して onPlace に渡す
  * （地点を移る矢印を押したときに誤ってピンが動かないよう、置くときだけ受け付ける）。
+ * VRゴーグル（#438）でも同じピンを見られる（見るだけ。置く・選ぶはこの画面で行う）。
  *
  * focusId を渡すと、写真を開いたときにそのピンの方へ向ける（チャットの参照から開いたとき、#418）。
  */
 import type { Viewer } from '@photo-sphere-viewer/core';
 import type { MarkerConfig, MarkersPlugin } from '@photo-sphere-viewer/markers-plugin';
 import type { VirtualTourPlugin } from '@photo-sphere-viewer/virtual-tour-plugin';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { PanoramaTour } from '@/components/venue/PanoramaTour';
 import type { PanoramaTourData } from '@/lib/d1/panoramas';
@@ -148,9 +149,11 @@ export function StagePanorama({
 
   useEffect(render, [render, pins, selectedId, ready]);
 
+  const vr = useMemo(() => ({ pins }), [pins]);
+
   return (
     <div className={onPlace ? 'stage-placing' : undefined}>
-      <PanoramaTour tour={tour} onViewer={onViewer} />
+      <PanoramaTour tour={tour} onViewer={onViewer} vr={vr} />
     </div>
   );
 }
