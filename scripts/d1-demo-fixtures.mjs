@@ -540,6 +540,18 @@ export async function seedDemoFixtures(db, encode, password, files) {
         iso(m.minutesAgo),
       ),
     );
+    // 演出ピンへの参照（#418）。ピンの id は上の演出ピンのデモと同じ付け方
+    messages.forEach((m, i) =>
+      (m.stagePins ?? []).forEach((pinIndex, position) =>
+        run(
+          'INSERT INTO case_message_refs(message_id,position,ref_type,ref_id) VALUES (?,?,?,?)',
+          messageId(i),
+          position,
+          'stage_pin',
+          uuid('b3111111', caseIndex * 100 + pinIndex + 1),
+        ),
+      ),
+    );
     // 各自が最後に自分で書いた時点まで既読にする（担当者の最後の発言だけが新郎新婦の未読になる）
     for (const from of ['planner', 'couple']) {
       const last = messages.findLast((m) => m.from === from);

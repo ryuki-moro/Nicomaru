@@ -40,6 +40,8 @@ interface Props {
   hallSize: HallSize;
   /** 会場の360度写真。無ければ会場図だけ */
   tour: PanoramaTourData | null;
+  /** チャットの参照から開いたときのピン。そのピンを選んだ状態で出す */
+  initialPinId?: string | null;
 }
 
 const CONFLICT_MESSAGE = 'もう一人が先に演出を保存しました。最新の内容を読み込んでください';
@@ -47,13 +49,14 @@ const CONFLICT_MESSAGE = 'もう一人が先に演出を保存しました。最
 const NEW_PREFIX = 'new-';
 const clamp = (v: number) => Math.min(1, Math.max(0, Math.round(v * 1000) / 1000));
 
-export function StagePlanEditor({ caseId, plan, hallSize, tour }: Props) {
+export function StagePlanEditor({ caseId, plan, hallSize, tour, initialPinId = null }: Props) {
   const router = useRouter();
   const serverSig = JSON.stringify(plan);
   const [seenSig, setSeenSig] = useState(serverSig);
   const [pins, setPins] = useState<StagePin[]>(plan.pins);
   const [version, setVersion] = useState(plan.version);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const linkedPinId = plan.pins.some((p) => p.id === initialPinId) ? initialPinId : null;
+  const [selectedId, setSelectedId] = useState<string | null>(linkedPinId);
   const [newKind, setNewKind] = useState<StagePinKind>('flowers');
   const [placing, setPlacing] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -278,6 +281,7 @@ export function StagePlanEditor({ caseId, plan, hallSize, tour }: Props) {
                 tour={tour}
                 pins={pins}
                 selectedId={selectedId}
+                focusId={linkedPinId}
                 onSelect={(id) => {
                   setSelectedId(id);
                   setNote(null);

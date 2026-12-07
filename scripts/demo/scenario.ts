@@ -87,6 +87,8 @@ export interface DemoMessage {
   from: 'planner' | 'couple';
   body: string;
   minutesAgo: number;
+  /** 添付する演出ピン（#418）。d1-demo-fixtures.mjs の STAGE_DEMO のピンの並び（0 始まり） */
+  stagePins?: number[];
 }
 
 export interface DemoCase {
@@ -179,6 +181,18 @@ export const DEMO_CASES: readonly DemoCase[] = [
         from: 'planner',
         body: '承知しました。お急ぎではないので、ゆっくりご相談ください。',
         minutesAgo: 30,
+      },
+      {
+        from: 'couple',
+        body: '提出した演出のスクリーンですが、この位置だと後ろの席から見えにくくないでしょうか？',
+        minutesAgo: 25,
+        stagePins: [4],
+      },
+      {
+        from: 'planner',
+        body: '後ろの卓からの見え方を写真で確かめてみますね。入場のスポットも合わせてご相談させてください。',
+        minutesAgo: 10,
+        stagePins: [4, 2],
       },
     ],
   },

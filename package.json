@@ -35,7 +35,7 @@
     "cf:deploy": "opennextjs-cloudflare deploy",
     "db:d1:migrate:remote": "wrangler d1 migrations apply DB --remote",
     "db:d1:bootstrap-admin": "node scripts/d1-bootstrap-admin.mjs",
-    "test:d1:browser": "node --test --test-concurrency=1 tests/d1/browser.mjs tests/d1/onboarding.browser.mjs tests/d1/tasks.browser.mjs tests/d1/issue-186.browser.mjs tests/d1/issue-187.browser.mjs tests/d1/issue-188.browser.mjs tests/d1/issue-189.browser.mjs tests/d1/issue-300.browser.mjs tests/d1/couple-nav.browser.mjs tests/d1/chat.browser.mjs tests/d1/chat-links.browser.mjs tests/d1/halls.browser.mjs tests/d1/panoramas.browser.mjs tests/d1/pano-overlay.browser.mjs tests/d1/stage.browser.mjs tests/d1/seat-view.browser.mjs tests/d1/vr.browser.mjs"
+    "test:d1:browser": "node --test --test-concurrency=1 tests/d1/browser.mjs tests/d1/onboarding.browser.mjs tests/d1/tasks.browser.mjs tests/d1/issue-186.browser.mjs tests/d1/issue-187.browser.mjs tests/d1/issue-188.browser.mjs tests/d1/issue-189.browser.mjs tests/d1/issue-300.browser.mjs tests/d1/couple-nav.browser.mjs tests/d1/chat.browser.mjs tests/d1/chat-links.browser.mjs tests/d1/halls.browser.mjs tests/d1/panoramas.browser.mjs tests/d1/pano-overlay.browser.mjs tests/d1/stage.browser.mjs tests/d1/seat-view.browser.mjs tests/d1/stage-chat.browser.mjs tests/d1/vr.browser.mjs"
   },
   "dependencies": {
     "@photo-sphere-viewer/core": "5.15.1",
