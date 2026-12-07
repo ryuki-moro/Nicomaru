@@ -100,6 +100,34 @@ export function yawOffsetFromTap(
   return wrapAngle(tappedYaw - bearing({ id: '', ...from }, { id: '', ...takasago }, hall));
 }
 
+/** 卓から撮影地点までがこれより遠いと「この席からの眺め」は目安として出す（m、#416） */
+export const SEAT_VIEW_NEAR_M = 3;
+
+/**
+ * 「この席からの眺め」（#416、構想資料 4.3）。卓にいちばん近い撮影地点と、そこから高砂を向く
+ * 表示の向き（会場図の向き。yaw_offset はビューアが打ち消すので足さない）を返す。
+ * 距離は実寸で比べ、同じ距離なら先の地点（並び順が先）を取る。地点が無ければ null。
+ * 地点が高砂と同じ位置なら向きが決まらないので 0（会場図の上）にする。
+ */
+export function seatViewStart<P extends PanoramaPoint>(
+  table: { x: number; y: number },
+  panoramas: P[],
+  hall: HallSize,
+): { panorama: P; yaw: number; distanceM: number; approximate: boolean } | null {
+  let best: { panorama: P; distanceM: number } | null = null;
+  for (const panorama of panoramas) {
+    const d = distanceM({ id: '', ...table }, panorama, hall);
+    if (!best || d < best.distanceM) best = { panorama, distanceM: d };
+  }
+  if (!best) return null;
+  const { yaw } = pointDirection(
+    { ...best.panorama, heightM: 0 },
+    { x: hall.takasagoX, y: hall.takasagoY },
+    hall,
+  );
+  return { ...best, yaw, approximate: best.distanceM > SEAT_VIEW_NEAR_M };
+}
+
 /**
  * 近い地点同士のつながりを作る。全地点が行き来できるよう最小全域木を作り、
  * さらに各地点から近い2地点へつなぐ（遠回りを減らす）。
