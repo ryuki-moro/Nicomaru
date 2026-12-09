@@ -77,7 +77,7 @@ export interface VrTour {
   dispose: () => void;
 }
 
-type Painted = { canvas: HTMLCanvasElement; anchorX: number; anchorY: number };
+export type Painted = { canvas: HTMLCanvasElement; anchorX: number; anchorY: number };
 
 /** 角を丸めた四角 */
 function roundRect(ctx: CanvasRenderingContext2D, w: number, h: number, r: number) {
@@ -86,8 +86,16 @@ function roundRect(ctx: CanvasRenderingContext2D, w: number, h: number, r: numbe
   ctx.fill();
 }
 
-/** 名札・ピン・矢印を canvas に描く。anchorX・anchorY は写真上の点に合わせるスプライトの位置（左下 0） */
-function paint(label: VrLabel): Painted {
+/** canvas に描くもの。VR の名札（VrLabel）と、3Dで歩く画面（#440）の名札（WalkLabel）の共通部分 */
+export type PaintLabel = { title: string; lines: string[] } & (
+  { kind: 'takasago' | 'table' | 'link' } | { kind: 'pin'; mark: string }
+);
+
+/**
+ * 名札・ピン・矢印を canvas に描く。anchorX・anchorY は写真上の点に合わせるスプライトの位置（左下 0）。
+ * 3Dで歩く画面（#440）も同じ見た目にするため、この関数を使う
+ */
+export function paint(label: PaintLabel): Painted {
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d')!;
   const titleFont = `bold 44px ${FONT}`;

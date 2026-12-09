@@ -338,6 +338,18 @@ export async function seedDemoFixtures(db, encode, password, files) {
   }
   for (const [a, b] of autoLinks(tourPoints, tourHall))
     run('INSERT INTO hall_panorama_links(from_id,to_id) VALUES (?,?)', a, b);
+  // 3D再構成（#439 の splat、SPZ 24MB）。「3Dで歩く（試験）」（#440）で使う。アップロード画面は無いのでここで入れる
+  const splat = await readFile(new URL('../demo/venue-360/venue.spz', import.meta.url));
+  const splatKey = `halls/${halls[1]}/venue.spz`;
+  uploads.push(
+    files.put(splatKey, splat, { httpMetadata: { contentType: 'application/octet-stream' } }),
+  );
+  run(
+    'UPDATE venue_halls SET splat_object_key=?,splat_size_bytes=? WHERE id=?',
+    splatKey,
+    splat.byteLength,
+    halls[1],
+  );
   addUser(PLANNER_ID, DEMO_PLANNER.displayName, DEMO_PLANNER.email, 'planner');
   addUser(ADMIN_ID, DEMO_ADMIN.displayName, DEMO_ADMIN.email, 'admin');
   addUser(

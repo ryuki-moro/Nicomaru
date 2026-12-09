@@ -23,6 +23,7 @@ const hall = {
   depthM: 12,
   takasagoX: 0.5,
   takasagoY: 0.12,
+  splat: null,
 };
 const point = (id: string, x: number, y: number, yawOffset = 0): HallPanorama => ({
   id,
