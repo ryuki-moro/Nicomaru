@@ -52,6 +52,8 @@ export interface HallPanorama {
 export interface PanoramaHall extends HallSize {
   id: string;
   name: string;
+  /** 会場の3D再構成（#440）。無ければ null。url は権限を確かめて返す配信 API */
+  splat: { url: string; sizeBytes: number | null } | null;
 }
 
 /** ビューアに渡すもの。地点は利用中だけ */
@@ -79,13 +81,16 @@ interface PhotoRow {
 }
 
 const COLUMNS = 'p.id,p.hall_id,p.x,p.y,p.height_m,p.yaw_offset,p.captured_at,p.active';
-const HALL_COLUMNS = 'h.id,h.name,h.hall_shape,h.width_m,h.depth_m,h.takasago_x,h.takasago_y';
+const HALL_COLUMNS =
+  'h.id,h.name,h.hall_shape,h.width_m,h.depth_m,h.takasago_x,h.takasago_y,h.splat_object_key,h.splat_size_bytes';
 /** 式場の写真の合計（バイト）。? に式場の id を入れる */
 const VENUE_USAGE = `COALESCE((SELECT SUM(f.size_bytes) FROM hall_panorama_photos f
   JOIN hall_panoramas q ON q.id=f.panorama_id JOIN venue_halls v ON v.id=q.hall_id WHERE v.venue_id=?),0)`;
 
 export const panoramaImageUrl = (hallId: string, id: string, variant: PanoramaVariant) =>
   `/api/halls/${hallId}/panoramas/${id}/image?variant=${variant}`;
+
+export const hallSplatUrl = (hallId: string) => `/api/halls/${hallId}/splat`;
 
 /** 地点の行と、その写真の行（どの地点のものでもよい）から地点を作る。写真の無い地点は出さない */
 function toPanoramas(rows: PanoramaRow[], photoRows: PhotoRow[]): HallPanorama[] {
@@ -160,6 +165,8 @@ const toHall = (row: {
   depth_m: number;
   takasago_x: number;
   takasago_y: number;
+  splat_object_key: string | null;
+  splat_size_bytes: number | null;
 }): PanoramaHall => ({
   id: row.id,
   name: row.name,
@@ -168,6 +175,9 @@ const toHall = (row: {
   depthM: row.depth_m,
   takasagoX: row.takasago_x,
   takasagoY: row.takasago_y,
+  splat: row.splat_object_key
+    ? { url: hallSplatUrl(row.id), sizeBytes: row.splat_size_bytes ?? null }
+    : null,
 });
 
 async function linksOf(db: D1Database, hallId: string, activeOnly: boolean) {
@@ -550,6 +560,38 @@ export async function panoramaImage(
       'content-type': 'image/webp',
       'x-content-type-options': 'nosniff',
       // 見せる・見せないや所属が変わったら、すぐ見えなくする（files.ts と同じ）
+      'cache-control': 'no-store',
+    },
+  });
+}
+
+/**
+ * 会場の3D再構成（splat、#440）の配信。見られる人は写真と同じ（式場のスタッフ／会場の案件の新郎新婦）。
+ * 20MB を超えるので、R2 の本体を読み込まずにそのまま流す（Workers のメモリ 128MB を超えないように）。
+ * 見られない会場・splat の無い会場は有無を明かさず 404。
+ */
+export async function hallSplat(
+  db: D1Database,
+  bucket: R2Bucket,
+  user: Pick<AppUser, 'id'>,
+  hallId: string,
+): Promise<Response> {
+  const row = await db
+    .prepare(
+      `SELECT h.splat_object_key FROM venue_halls h
+       WHERE h.id=? AND h.splat_object_key IS NOT NULL AND ${canView}`,
+    )
+    .bind(hallId, user.id)
+    .first<{ splat_object_key: string }>();
+  if (!row) throw notFound();
+  const object = await bucket.get(row.splat_object_key);
+  if (!object) throw notFound();
+  return new Response(object.body as unknown as ReadableStream, {
+    headers: {
+      'content-type': 'application/octet-stream',
+      'content-length': String(object.size),
+      'x-content-type-options': 'nosniff',
+      // 写真と同じく、所属が変わったらすぐ見えなくする
       'cache-control': 'no-store',
     },
   });

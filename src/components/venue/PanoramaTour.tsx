@@ -20,6 +20,7 @@
  *
  * vr を渡すと、VRゴーグル（WebXR の immersive-vr）に対応した端末でだけ「VRで見る」を出す（#438）。
  * 今の地点・向き・照明から始め、vr の卓名・演出ピンを重ねる。
+ * 会場に splat（3D再構成）があれば「3Dで歩く（試験）」も出す（#440）。今の地点・向きから歩き始め、同じ vr を重ねる。
  */
 import '@photo-sphere-viewer/core/index.css';
 import '@photo-sphere-viewer/map-plugin/index.css';
@@ -30,6 +31,7 @@ import type { Viewer as PsvViewer } from '@photo-sphere-viewer/core';
 import { useEffect, useRef, useState } from 'react';
 
 import { VrTourButton, type VrStart } from '@/components/venue/vr/VrTour';
+import { WalkTourButton } from '@/components/venue/walk/WalkTour';
 import type { HallPanorama, PanoramaTourData } from '@/lib/d1/panoramas';
 import {
   PANORAMA_VARIANTS,
@@ -281,7 +283,20 @@ export function PanoramaTour({
         aria-label="会場の360度ビュー。ドラッグで見回し、矢印で地点を移動します"
         className="venue-tour h-[70dvh] max-h-[640px] min-h-[320px] w-full overflow-hidden rounded-card bg-black"
       />
-      {vr && <VrTourButton tour={tour} items={vr} start={() => vrStart.current()} />}
+      {vr && (
+        <div className="flex flex-wrap gap-2 empty:hidden">
+          <VrTourButton tour={tour} items={vr} start={() => vrStart.current()} />
+          <WalkTourButton
+            hall={tour.hall}
+            items={vr}
+            from={() => {
+              const at = vrStart.current();
+              const p = at && tour.panoramas.find((q) => q.id === at.panoramaId);
+              return p ? { x: p.x, y: p.y, heading: at.yaw } : null;
+            }}
+          />
+        </div>
+      )}
       {tourVariants.length > 1 && (
         <div role="group" aria-label="照明" className="flex flex-wrap gap-2">
           {tourVariants.map((v) => (

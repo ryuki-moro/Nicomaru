@@ -146,9 +146,10 @@ export async function middleware(request: NextRequest) {
       /^\/(?:templates\/[^/]+|venues\/[^/]+(?:\/halls)?|api\/venues\/[^/]+(?:\/halls(?:\/[^/]+)?)?)$/.test(
         path,
       ) && path !== '/venues/new';
-    // 会場の360度写真（#414）: 登録画面・登録API・配信。向きの補正と席次を重ねる画面（#415）、照明ごとの写真（#419）
+    // 会場の360度写真（#414）: 登録画面・登録API・配信。向きの補正と席次を重ねる画面（#415）、照明ごとの写真（#419）、
+    // 3D再構成（splat）の配信（#440）
     const panoramas =
-      /^\/(?:venues\/[^/]+\/halls\/[^/]+|api\/venues\/[^/]+\/halls\/[^/]+\/(?:panoramas(?:\/[^/]+(?:\/yaw-offset|\/photos\/[^/]+)?)?|panorama-links)|api\/halls\/[^/]+\/panoramas\/[^/]+\/image|mypage\/venue|cases\/[^/]+\/venue)$/.test(
+      /^\/(?:venues\/[^/]+\/halls\/[^/]+|api\/venues\/[^/]+\/halls\/[^/]+\/(?:panoramas(?:\/[^/]+(?:\/yaw-offset|\/photos\/[^/]+)?)?|panorama-links)|api\/halls\/[^/]+\/(?:panoramas\/[^/]+\/image|splat)|mypage\/venue|cases\/[^/]+\/venue)$/.test(
         path,
       );
     if (
