@@ -44,11 +44,13 @@ export default async function PlannerDashboardPage() {
   const followUps = allFollowUps.slice(0, 10);
 
   const caseCountLabel = user.role === 'planner' ? '担当案件数' : '式場の案件数';
+  const summaryIntro =
+    user.role === 'planner' ? `${user.displayName} さんの担当状況です。` : '式場全体の状況です。';
 
   return (
     <div>
       <h1 className="page-title">ダッシュボード</h1>
-      <p className="mt-1 text-body text-text-secondary">{user.displayName} さんの担当状況です。</p>
+      <p className="mt-1 text-body text-text-secondary">{summaryIntro}</p>
 
       {/* 4枚を 2列（スマートフォン）／4列（PC）で並べ、1枚だけ次の段に残らないようにする */}
       <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
