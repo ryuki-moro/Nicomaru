@@ -32,14 +32,14 @@ describe('宿題詳細（M03）の戻り先', () => {
   });
 
   it('宿題一覧から開くときは、いまのタブとページを載せる（既定値は省く）', () => {
-    expect(taskDetailHref(TASK_ID, { tab: 'all', page: 1 })).toBe(`/mypage/tasks/${TASK_ID}`);
+    expect(taskDetailHref(TASK_ID, { tab: 'upcoming', page: 1 })).toBe(`/mypage/tasks/${TASK_ID}`);
     expect(taskDetailHref(TASK_ID, { tab: 'needs_fix', page: 1 })).toBe(
       `/mypage/tasks/${TASK_ID}?tab=needs_fix`,
     );
     expect(taskDetailHref(TASK_ID, { tab: 'needs_fix', page: 2 })).toBe(
       `/mypage/tasks/${TASK_ID}?tab=needs_fix&page=2`,
     );
-    expect(taskDetailHref(TASK_ID, { tab: 'all', page: 3 })).toBe(
+    expect(taskDetailHref(TASK_ID, { tab: 'upcoming', page: 3 })).toBe(
       `/mypage/tasks/${TASK_ID}?page=3`,
     );
   });
@@ -59,11 +59,16 @@ describe('宿題詳細（M03）の戻り先', () => {
     expect(taskBackHref({ page: '2' })).toBe('/mypage/tasks?page=2');
   });
 
+  it('なくなった絞り込み（すべて・未着手など）で戻ると、既定の「これから」へ寄せる', () => {
+    expect(taskBackHref({ tab: 'all' })).toBe('/mypage/tasks');
+    expect(taskBackHref({ tab: 'not_started', page: '2' })).toBe('/mypage/tasks?page=2');
+  });
+
   it('詳細の URL から戻ると、一覧へ渡したときと同じ URL になる', () => {
-    const state = { tab: 'confirmed', page: 4 };
+    const state = { tab: 'done', page: 4 };
     const detail = new URL(taskDetailHref(TASK_ID, state), 'https://app.example.test');
     const back = taskBackHref(Object.fromEntries(detail.searchParams));
-    expect(back).toBe('/mypage/tasks?tab=confirmed&page=4');
+    expect(back).toBe('/mypage/tasks?tab=done&page=4');
   });
 
   it.each([
@@ -95,7 +100,7 @@ describe('宿題詳細（M03）の戻り先', () => {
 
   it('一覧の URL は既定値を省き、タブ・ページを載せる', () => {
     expect(taskListHref()).toBe('/mypage/tasks');
-    expect(taskListHref({ tab: 'all', page: 1 })).toBe('/mypage/tasks');
+    expect(taskListHref({ tab: 'upcoming', page: 1 })).toBe('/mypage/tasks');
     expect(taskListHref({ tab: 'waived', page: 2 })).toBe('/mypage/tasks?tab=waived&page=2');
   });
 

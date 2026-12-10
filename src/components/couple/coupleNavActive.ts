@@ -8,7 +8,7 @@ export interface CoupleNavItem {
   icon: readonly string[];
   /**
    * ナビに項目を持たない子画面。開いているあいだ、この項目を現在地にする。
-   * お知らせ（M05）は画面遷移図でマイページ（M01）の子画面なので、ホームを現在地にする。
+   * お知らせ（M05）や会場・演出・よくある質問などマイページ（M01）を起点とする画面は、ホームを現在地にする。
    */
   children?: readonly string[];
 }

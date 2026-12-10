@@ -14,7 +14,7 @@
  */
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 
 import Link from 'next/link';
@@ -22,6 +22,7 @@ import { useRouter } from 'next/navigation';
 
 import { submittedListHref } from '@/app/(couple)/mypage/tasks/taskLinks';
 import { ErrorSummary, FieldError } from '@/components/ui/ErrorSummary';
+import { Modal } from '@/components/ui/Modal';
 import { api, ApiCallError, handleApiError, type ApiErrorBody } from '@/lib/api/client';
 import {
   FILE_TYPE_MIME,
@@ -156,9 +157,34 @@ export function SubmitForm({
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  // 最後に保存された（または画面を開いたときの）回答。今の入力と比べて未保存の変更を判定する（#407）
+  const [baseline, setBaseline] = useState({
+    text: defaultText,
+    selected: defaultSelected,
+    comment: defaultComment,
+  });
+  // 未保存のまま「戻る」を押したときの確認
+  const [confirmingBack, setConfirmingBack] = useState(false);
+  const backLinkRef = useRef<HTMLAnchorElement>(null);
+  const keepEditingRef = useRef<HTMLButtonElement>(null);
 
-  async function send(draft: boolean) {
-    if (busy) return;
+  // 確認のみの宿題には入力が無いので、未保存の変更は生じない。
+  // ファイルは選んだだけ（file）か、送ったが提出・一時保存が済んでいない（pendingFileName）ものを未保存とみなす。
+  const dirty =
+    submissionFormat !== 'none' &&
+    ((submissionFormat === 'text' && text !== baseline.text) ||
+      (submissionFormat === 'select' && selected !== baseline.selected) ||
+      (submissionFormat === 'file' && (file !== null || pendingFileName !== null)) ||
+      comment !== baseline.comment);
+
+  function goBack() {
+    router.push(backHref);
+    router.refresh();
+  }
+
+  /** 送信する。成功したら true（提出は一覧へ移る）。失敗はフォーム上部に出して false を返す。 */
+  async function send(draft: boolean): Promise<boolean> {
+    if (busy) return false;
     setBusy(true);
     setError(null);
     setNotice(null);
@@ -176,7 +202,7 @@ export function SubmitForm({
             setFieldErrors({ file: localError });
           });
           focusErrorSummary();
-          return;
+          return false;
         }
         attachedId = await uploadFile(taskId, file);
         attachedName = file.name;
@@ -187,12 +213,14 @@ export function SubmitForm({
         if (fileInput instanceof HTMLInputElement) fileInput.value = '';
       }
 
+      // 送った内容。送信中に入力が続いても、保存できたのはこの値なので基準はこれにする
+      const sent = { text, selected, comment };
       await api.post(`/api/tasks/${taskId}/submit`, {
         submissionType: submissionFormat,
-        textValue: submissionFormat === 'text' ? text : null,
-        selectedValue: submissionFormat === 'select' ? selected : null,
+        textValue: submissionFormat === 'text' ? sent.text : null,
+        selectedValue: submissionFormat === 'select' ? sent.selected : null,
         fileId: submissionFormat === 'file' ? attachedId : null,
-        comment: comment.trim() || null,
+        comment: sent.comment.trim() || null,
         draft,
       });
 
@@ -202,6 +230,7 @@ export function SubmitForm({
           setSavedFileName(attachedName);
           setPendingFileName(null);
         }
+        setBaseline(sent);
         setNotice('入力中の内容を保存しました。あとから続きを入力できます。');
         router.refresh();
       } else {
@@ -209,6 +238,7 @@ export function SubmitForm({
         router.push(submittedListHref(taskId));
         router.refresh();
       }
+      return true;
     } catch (caught) {
       // 4-3 エラー表示規約: 権限エラー・不存在は P04 へ遷移する。
       // プランナーが宿題を「対応不要」にした直後の提出などがここに来る。
@@ -220,9 +250,19 @@ export function SubmitForm({
         });
       });
       if (!navigated) focusErrorSummary();
+      return false;
     } finally {
       setBusy(false);
     }
+  }
+
+  /**
+   * 確認から「保存して戻る」。先に確認を閉じ、失敗したときに背面のエラー要約へフォーカスを移せるようにする。
+   * 失敗したら入力はそのまま残り、もう一度「一時保存」や「戻る」から試せる。
+   */
+  async function saveAndGoBack() {
+    setConfirmingBack(false);
+    if (await send(true)) goBack();
   }
 
   /**
@@ -307,9 +347,17 @@ export function SubmitForm({
           )}
         </div>
       )}
-      {notice && (
-        <div role="status" className="banner-info">
-          <span>{notice}</span>
+      {/* 保存した後に入力し直したら「保存しました」を残さず、未保存であることに切り替える（#407）。
+          同じ role="status" の領域で文言を差し替え、変わったことを読み上げで伝える。 */}
+      {(dirty || notice) && (
+        <div role="status" className={dirty ? 'banner-warning' : 'banner-info'}>
+          <span>
+            {dirty
+              ? `未保存の変更があります。${
+                  canSaveDraft ? '「一時保存」' : `「${submitLabel}」`
+                }を押すまで保存されません。`
+              : notice}
+          </span>
         </div>
       )}
 
@@ -494,10 +542,67 @@ export function SubmitForm({
             一時保存
           </button>
         )}
-        <Link href={backHref} className="btn-ghost self-center">
+        <Link
+          ref={backLinkRef}
+          href={backHref}
+          className="btn-ghost self-center"
+          onClick={(event) => {
+            // 変更が無ければそのまま戻る。未保存の変更があるときは、戻る前に保存するか選んでもらう
+            if (!dirty || busy) return;
+            event.preventDefault();
+            setConfirmingBack(true);
+          }}
+        >
           戻る
         </Link>
       </div>
+
+      <Modal
+        open={confirmingBack}
+        labelledBy="unsaved-back-title"
+        onClose={() => setConfirmingBack(false)}
+        initialFocusRef={keepEditingRef}
+        returnFocusRef={backLinkRef}
+      >
+        <h2 id="unsaved-back-title" className="section-head">
+          保存していない変更があります
+        </h2>
+        <p className="text-body text-text-secondary">
+          {canSaveDraft
+            ? 'このまま戻ると、入力し直した内容は失われます。'
+            : `提出済みの内容を変えるときは「${submitLabel}」を押してください。このまま戻ると、入力し直した内容は失われます。`}
+        </p>
+        <div className="flex flex-col gap-[10px]">
+          {canSaveDraft && (
+            <button
+              type="button"
+              className="btn-primary"
+              disabled={busy}
+              onClick={() => void saveAndGoBack()}
+            >
+              保存して戻る
+            </button>
+          )}
+          <button
+            ref={keepEditingRef}
+            type="button"
+            className="btn-secondary"
+            onClick={() => setConfirmingBack(false)}
+          >
+            編集を続ける
+          </button>
+          <button
+            type="button"
+            className="btn-ghost self-center"
+            onClick={() => {
+              setConfirmingBack(false);
+              goBack();
+            }}
+          >
+            保存せずに戻る
+          </button>
+        </div>
+      </Modal>
     </form>
   );
 }
