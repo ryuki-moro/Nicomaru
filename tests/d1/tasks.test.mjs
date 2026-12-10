@@ -58,7 +58,10 @@ test('一時保存→提出→差し戻し→再提出→確認、暗号化と�
   const first = await submitTask(db, couple, task, answer('最初の回答'));
   assert.equal(first.id, draft.id);
   await assert.rejects(submitTask(db, couple, task, { ...answer(), draft: true }), { status: 422 });
-  assert.equal((await pendingSubmissions(db, planner, 0)).count, 1);
+  const pendingFirst = await pendingSubmissions(db, planner, 0);
+  assert.equal(pendingFirst.count, 1);
+  // 初回の提出は再提出ではない（#344）
+  assert.equal(pendingFirst.data[0].resubmitted, false);
   await assert.rejects(reviewSubmission(db, planner, first.id, { decision: 'needs_fix' }), {
     code: 'VALIDATION_ERROR',
   });
@@ -66,6 +69,12 @@ test('一時保存→提出→差し戻し→再提出→確認、暗号化と�
   assert.equal((await taskRow(db, couple, task)).status, 'needs_fix');
   const second = await submitTask(db, couple, task, answer('修正した回答'));
   assert.notEqual(second.id, first.id);
+  // 差し戻し後の出し直しは、確認待ち一覧で「再提出」として示す（#344）
+  const pendingSecond = await pendingSubmissions(db, planner, 0);
+  assert.deepEqual(
+    pendingSecond.data.map((row) => [row.id, row.resubmitted]),
+    [[second.id, true]],
+  );
   await assert.rejects(reviewSubmission(db, planner, first.id, { decision: 'confirmed' }), {
     status: 409,
   });
