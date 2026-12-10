@@ -44,8 +44,9 @@ function NavIcon({
 
 /**
  * couple 側の主要導線を下部に固定表示する（4-3 全画面共通仕様）。
- * 常設は「ホーム・やること・準備の流れ・チャット・その他」の5つ。挙式情報とアカウントは「その他」から開く
- * （項目の並びと理由は coupleNavItems.ts。Issue #368）。
+ * 常設は「ホーム・やること・準備の流れ・チャット・その他」の5つ。
+ * 挙式情報・ゲストの出欠・席次・アカウントは「その他」から開く
+ * （項目の並びと理由は coupleNavItems.ts。Issue #368・#448）。
  *
  * 現在地は色だけに頼らず、上部のバー・太字・線の太いアイコンでも示す。その他にまとめた画面を開いているときは
  * 「その他」ボタンを現在地として示し、メニューの中でも左のバー・太字・チェックで示す。
@@ -190,7 +191,7 @@ export function CoupleNav() {
             hidden={!open}
             aria-label="その他のメニュー"
             onKeyDown={onMenuKeyDown}
-            className="absolute right-2 bottom-full mb-2 w-48 max-w-[calc(100vw-16px)] overflow-hidden rounded-card border border-border-light bg-surface py-1 shadow-lg"
+            className="absolute right-2 bottom-full mb-2 w-52 max-w-[calc(100vw-16px)] overflow-hidden rounded-card border border-border-light bg-surface py-1 shadow-lg"
           >
             {COUPLE_NAV_MORE.map((item) => {
               const active = isCoupleNavActive(item, pathname);
