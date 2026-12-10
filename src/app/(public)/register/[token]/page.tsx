@@ -45,7 +45,7 @@ function RegistrationContent({
       {user && (
         <div role="status" className="banner-info">
           <span>{user.displayName}としてログイン中です。このURLのご本人が登録してください。</span>
-          <LogoutButton />
+          <LogoutButton to={`/register/${token}`} />
         </div>
       )}
       <div role="status" className="banner-info">
