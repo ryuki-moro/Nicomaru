@@ -243,3 +243,81 @@ test(
     }
   },
 );
+
+test(
+  '初回登録で招待先の伏せ字を案内し、コード画面からメールアドレスを修正して登録できる (#406)',
+  { timeout: 180000 },
+  async () => {
+    const staff = await request.newContext({
+      baseURL: origin,
+      extraHTTPHeaders: { Origin: origin },
+    });
+    const browser = await chromium.launch({ headless: true });
+    const couple = await (await browser.newContext({ baseURL: origin })).newPage();
+    const errors = [];
+    couple.on('pageerror', (error) => errors.push(error.message));
+    try {
+      assert.equal(
+        (await staff.post('/api/auth/password-login', { data: users.plannerA })).status(),
+        200,
+      );
+      const email = `hint-${randomUUID()}@example.test`;
+      const created = await (
+        await staff.post('/api/cases', {
+          data: {
+            weddingDate: '2028-10-10',
+            groomName: '修正 太郎',
+            brideName: '修正 花子',
+            contactEmail: email,
+            primaryContact: 'bride',
+            contactChannel: 'email',
+            planTypeId: ids.planA,
+          },
+        })
+      ).json();
+      const byRole = (role) => created.invitations.find((i) => i.targetPartnerRole === role).url;
+
+      // メール招待: 入力前に伏せ字の宛先が分かり、不一致は入力の見直しを促す
+      await couple.goto(byRole('bride'));
+      await couple.getByText(`招待メールを受け取ったアドレス（h***@example.test）`).waitFor();
+      await couple.getByLabel('メールアドレス', { exact: true }).fill('typo@example.test');
+      await couple.getByLabel('お名前', { exact: true }).fill('修正 花子');
+      await couple.getByRole('checkbox').check();
+      await couple.getByRole('button', { name: '登録してマイページへ', exact: true }).click();
+      await couple
+        .getByText(/招待先と一致しません/)
+        .first()
+        .waitFor();
+
+      // 宛先未指定の招待: 誤ったアドレスでコード画面へ進んでも、氏名を保ったまま戻って直せる
+      await couple.goto(byRole('groom'));
+      assert.equal(await couple.getByText(/招待メールを受け取ったアドレス/).count(), 0);
+      const typo = `typo-${randomUUID()}@example.test`,
+        fixed = `fixed-${randomUUID()}@example.test`;
+      await couple.getByLabel('メールアドレス', { exact: true }).fill(typo);
+      await couple.getByLabel('お名前', { exact: true }).fill('修正 太郎');
+      await couple.getByRole('checkbox').check();
+      await couple.getByRole('button', { name: '登録してマイページへ', exact: true }).click();
+      await couple.getByLabel(/コード（6桁）/).waitFor();
+      await couple.getByRole('button', { name: 'メールアドレスを修正', exact: true }).click();
+      const emailField = couple.getByLabel('メールアドレス', { exact: true });
+      assert.equal(await emailField.isEditable(), true);
+      assert.equal(await emailField.evaluate((el) => el === document.activeElement), true);
+      assert.equal(await couple.getByLabel('お名前', { exact: true }).inputValue(), '修正 太郎');
+      await emailField.fill(fixed);
+      await couple.getByRole('button', { name: '登録してマイページへ', exact: true }).click();
+      await couple.getByText(`${fixed} 宛に確認コードをお送りしました`, { exact: false }).waitFor();
+      const otp = (await (await staff.get('/api/dev/mailbox')).json()).messages.find(
+        (m) => m.kind === 'otp' && m.email === fixed,
+      ).code;
+      await couple.getByLabel(/コード（6桁）/).fill(otp);
+      await couple.waitForURL('**/mypage');
+      const own = await (await couple.request.get(origin + '/api/mypage/case')).json();
+      assert.equal(own.id, created.caseId);
+      assert.deepEqual(errors, []);
+    } finally {
+      await browser.close();
+      await staff.dispose();
+    }
+  },
+);

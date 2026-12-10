@@ -32,6 +32,7 @@ import type { VrItems } from '@/lib/vrTour';
 import {
   WALK_MAX_DPR,
   createFpsMeter,
+  walkLabelScale,
   walkOverlay,
   walkStep,
   worldToHall,
@@ -41,8 +42,6 @@ import {
 
 /** canvas の 1m あたりの画素。名札の名前（44px）は高さ約0.18m */
 const PX_PER_M = 250;
-/** 名札がこれより近いときは、この距離で見たときの大きさに抑える（m）。すぐ横の卓の名札で画面が覆われないように */
-const LABEL_NEAR_M = 4;
 /** 見上げ・見下ろしの上限（ラジアン、約80度） */
 const PITCH_LIMIT = 1.4;
 /** キーで向きを変える速さ（ラジアン/秒） */
@@ -59,8 +58,8 @@ export interface WalkTourOptions {
   onProgress: (ratio: number | null) => void;
   onLoad: () => void;
   onError: (error: unknown) => void;
-  /** 1秒ごとの fps */
-  onFps: (fps: number) => void;
+  /** 1秒ごとの fps（デバッグ表示時のみ指定） */
+  onFps?: (fps: number) => void;
 }
 
 /** 試験用（PSV の .photoSphereViewer・VR の vrTour と同じく、描画先の要素に置く） */
@@ -166,18 +165,21 @@ export function createWalkTour(host: HTMLElement, options: WalkTourOptions): Wal
     sprites.push({ sprite, label, w: canvas.width / PX_PER_M, h: canvas.height / PX_PER_M });
     disposables.push(texture, material);
   }
-  /** 遠いものから描き、近いものを上に重ねる。近い名札は LABEL_NEAR_M で見た大きさに抑える */
+  const cameraForward = new Vector3();
+  const toSprite = new Vector3();
+  /** 遠いものから描き、近いものを上に重ねる。近距離・視界端の名札は表示サイズの上限に収める */
   const placeLabels = () => {
-    for (const { sprite, w, h } of sprites) {
-      const k = Math.min(1, sprite.position.distanceTo(camera.position) / LABEL_NEAR_M);
+    camera.updateMatrixWorld();
+    camera.getWorldDirection(cameraForward);
+    const viewport = { fovDeg: camera.fov, aspect: camera.aspect };
+    const measured = sprites.map(({ sprite, w, h }) => {
+      const depthM = toSprite.subVectors(sprite.position, camera.position).dot(cameraForward);
+      const k = walkLabelScale({ width: w, height: h }, depthM, viewport);
       sprite.scale.set(w * k, h * k, 1);
-    }
-    const order = [...sprites].sort(
-      (a, b) =>
-        b.sprite.position.distanceToSquared(camera.position) -
-        a.sprite.position.distanceToSquared(camera.position),
-    );
-    order.forEach(({ sprite }, i) => (sprite.renderOrder = 11 + i));
+      return { sprite, depthM };
+    });
+    measured.sort((a, b) => b.depthM - a.depthM);
+    measured.forEach(({ sprite }, i) => (sprite.renderOrder = 11 + i));
   };
 
   // 入力
@@ -261,8 +263,10 @@ export function createWalkTour(host: HTMLElement, options: WalkTourOptions): Wal
     camera.position.set(next.x, next.y, next.z);
     placeLabels();
     renderer.render(scene, camera);
-    const measured = fps(time);
-    if (measured !== null) options.onFps(measured);
+    if (options.onFps) {
+      const measured = fps(time);
+      if (measured !== null) options.onFps(measured);
+    }
   });
 
   const handle: WalkTourHandle = {
