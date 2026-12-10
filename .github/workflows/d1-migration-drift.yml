@@ -1,0 +1,59 @@
+# mainにあるのに本番D1へ未適用のマイグレーションを検出する（Issue #320）。
+# 0030はmainへ入ってから本番に適用されるまで約1日空き、その間アプリは新しい列を前提に動いていた。
+# 適用はしない。見つけたらジョブを失敗させ、未適用のファイル名を出す。適用手順はDB担当が手で行う。
+name: D1 migration drift
+
+on:
+  push:
+    branches: [main]
+    paths: ['cloudflare/migrations/**']
+  schedule:
+    # 毎日 9:23 JST。push直後に適用を忘れたままでも翌日までに気づける
+    - cron: '23 0 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # トークンは「D1 Read」だけを持つもの。wrangler d1 migrations list --remote は
+      # d1_migrations を CREATE TABLE IF NOT EXISTS しようとして書き込み権限が要るため使わず、
+      # 適用済み一覧をHTTP APIの読み取りクエリで取る。
+      - name: Compare main with production D1
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_READ_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::Secrets CLOUDFLARE_D1_READ_TOKEN / CLOUDFLARE_ACCOUNT_ID are not set."
+            exit 1
+          fi
+          database_id=$(grep -oE '"database_id": *"[^"]+"' wrangler.jsonc | head -1 | cut -d'"' -f4)
+          response=$(curl -sS --fail-with-body --max-time 30 \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            -H 'Content-Type: application/json' \
+            -d '{"sql":"SELECT name FROM d1_migrations ORDER BY name"}' \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database/$database_id/query")
+          echo "$response" | jq -e '.success' >/dev/null
+          echo "$response" | jq -r '.result[0].results[].name' | sort > applied.txt
+          (cd cloudflare/migrations && ls -1 *.sql) | sort > repo.txt
+          pending=$(comm -23 repo.txt applied.txt)
+          echo "Applied in production: $(wc -l < applied.txt) / in main: $(wc -l < repo.txt)"
+          if [ -n "$pending" ]; then
+            {
+              echo "## 本番D1に未適用のマイグレーション"
+              echo
+              echo "$pending" | sed 's/^/- /'
+              echo
+              echo "適用手順は docs/ のD1版DB更新手順を参照。"
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::Not applied to production D1: $(echo $pending)"
+            exit 1
+          fi
+          echo "No pending migrations."

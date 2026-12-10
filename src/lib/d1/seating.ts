@@ -66,7 +66,11 @@ interface CaseHead {
   archived_at: string | null;
 }
 
-async function assertVisible(db: D1Database, user: Actor, caseId: string): Promise<CaseHead> {
+export async function assertVisible(
+  db: D1Database,
+  user: Actor,
+  caseId: string,
+): Promise<CaseHead> {
   const row = await db
     .prepare(
       `SELECT c.venue_id, c.primary_planner_id, c.archived_at FROM wedding_cases c WHERE c.id=? AND ${scope}`,
@@ -88,7 +92,12 @@ async function actorRole(db: D1Database, user: Actor) {
 
 const isStaffRole = (role: string) => role === 'planner' || role === 'admin';
 
-async function assertStaffEditable(db: D1Database, user: Actor, caseId: string, what: string) {
+export async function assertStaffEditable(
+  db: D1Database,
+  user: Actor,
+  caseId: string,
+  what: string,
+) {
   const head = await assertVisible(db, user, caseId);
   if (head.archived_at) throw unprocessable(`アーカイブ済みの案件の${what}は変更できません`);
   const actor = await actorRole(db, user);

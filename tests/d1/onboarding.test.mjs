@@ -12,8 +12,9 @@ import {
   listInvitations,
   registerCouple,
   otpEligible,
+  invitationRecipientHint,
 } from '../../src/lib/d1/onboarding.ts';
-import { caseRow } from '../../src/lib/d1/cases.ts';
+import { caseRow, patchCase } from '../../src/lib/d1/cases.ts';
 import { createD1Auth } from '../../src/lib/d1/auth.ts';
 import { readMailbox } from '../../src/lib/d1/mailbox.ts';
 import { authLimit } from '../../src/lib/d1/auth-limits.ts';
@@ -182,6 +183,23 @@ test('案件登録は自式場・自身担当で2招待を発行し、宿題割�
     code: 'FORBIDDEN',
   });
 });
+test('人数は空欄ならnull、明示した0は0で保存し、編集で消すとnullに戻る (#392)', async () => {
+  const unknown = await createCase(db, planner, {
+    ...input(`${randomUUID()}@example.test`),
+    guestCount: null,
+  });
+  assert.equal((await caseRow(db, planner, unknown.caseId)).guest_count, null);
+  const { guestCount: _omitted, ...omitted } = input(`${randomUUID()}@example.test`);
+  const created = await createCase(db, planner, omitted);
+  assert.equal((await caseRow(db, planner, created.caseId)).guest_count, null);
+  const zero = await createCase(db, planner, {
+    ...input(`${randomUUID()}@example.test`),
+    guestCount: 0,
+  });
+  assert.equal((await caseRow(db, planner, zero.caseId)).guest_count, 0);
+  await patchCase(db, planner, zero.caseId, { guestCount: null });
+  assert.equal((await caseRow(db, planner, zero.caseId)).guest_count, null);
+});
 test('同時登録でも採番は重複せず、子行のDB例外は採番・案件も巻き戻す', async () => {
   const created = await Promise.all([fresh(), fresh()]);
   assert.notEqual(created[0].created.caseCode, created[1].created.caseCode);
@@ -275,6 +293,52 @@ test('期限切れ・失効・宛先不一致の招待ではユーザーも作�
   await assert.rejects(issueInvitation(db, actor(ids.coupleA, 'couple'), created.caseId, 'bride'), {
     code: 'FORBIDDEN',
   });
+});
+test('宛先指定の招待だけ伏せ字の宛先を案内し、無効な招待には何も返さない (#406)', async () => {
+  const { created, email, inv } = await fresh();
+  const hint = await invitationRecipientHint(db, token(inv));
+  assert.deepEqual(hint, { recipientBound: true, maskedEmail: `${email[0]}***@example.test` });
+  const groom = created.invitations.find((i) => i.targetPartnerRole === 'groom');
+  assert.deepEqual(await invitationRecipientHint(db, token(groom)), {
+    recipientBound: false,
+    maskedEmail: null,
+  });
+  await db
+    .prepare("UPDATE case_invitations SET expires_at='2000-01-01T00:00:00.000Z' WHERE id=?")
+    .bind(inv.id)
+    .run();
+  assert.equal(await invitationRecipientHint(db, token(inv)), null);
+});
+test('宛先不一致は入力の見直しを促すエラーで、期限切れの案内とは分ける (#406)', async () => {
+  const { inv } = await fresh();
+  await assert.rejects(registerCouple(db, registration(inv, 'typo@example.test'), null), (e) => {
+    assert.equal(e.code, 'UNPROCESSABLE');
+    assert.match(e.message, /招待先と一致しません/);
+    assert.equal(e.details[0].field, 'email');
+    return true;
+  });
+});
+test('宛先未設定の招待は訂正後のアドレスでOTP確認して登録でき、誤ったアドレスは連携しない (#406)', async () => {
+  const { created } = await fresh();
+  const inv = created.invitations.find((i) => i.targetPartnerRole === 'groom');
+  const typo = `typo-${randomUUID()}@example.test`,
+    email = `groom-${randomUUID()}@example.test`;
+  assert.equal(
+    (await registerCouple(db, registration(inv, typo), null)).status,
+    'verification_required',
+  );
+  const data = registration(inv, email);
+  assert.equal((await registerCouple(db, data, null)).status, 'verification_required');
+  const response = await verify(email, await send(email)),
+    user = (await response.json()).user;
+  assert.equal((await registerCouple(db, data, user)).status, 'registered');
+  const linked = await db
+    .prepare(
+      'SELECT u.email FROM couple_profiles cp JOIN "user" u ON u.id=cp.user_id WHERE cp.case_id=? AND cp.partner_role=\'groom\'',
+    )
+    .bind(created.caseId)
+    .first();
+  assert.equal(linked.email, email);
 });
 test('宛先未設定の新郎もOTPで本人確認し、同時の招待消費は1件だけ成功', async () => {
   const { created } = await fresh(),

@@ -12,7 +12,7 @@ import { useCallback, useEffect, useState } from 'react';
 const DEMO_ROLES: readonly Role[] = ['system_admin', 'admin', 'planner', 'couple'];
 type DemoRole = Role;
 /**
- * ワンタイムコード入力（design_guide 5.4）。
+ * ワンタイムコード入力。
  *
  * 6桁を1つの入力欄で受け取る。マスを6つに分けると、iOS／ブラウザの
  * `autocomplete="one-time-code"` による自動入力が1マス目にしか届かず、

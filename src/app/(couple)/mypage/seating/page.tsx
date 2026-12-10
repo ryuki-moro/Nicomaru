@@ -25,6 +25,8 @@ async function D1CoupleSeating() {
   const { listCases } = await import('@/lib/d1/cases');
   const { loadGuestBook: loadBook } = await import('@/lib/d1/guests');
   const { loadSeatingChart, loadSeatingLayouts } = await import('@/lib/d1/seating');
+  const { loadCaseHallSize } = await import('@/lib/d1/halls');
+  const { loadCaseTour } = await import('@/lib/d1/panoramas');
   let data: {
     caseId: string;
     layouts: Awaited<ReturnType<typeof loadSeatingLayouts>>;
@@ -32,6 +34,8 @@ async function D1CoupleSeating() {
     guests: ReturnType<typeof seatGuestsFromBook>['guests'];
     info: ReturnType<typeof seatGuestsFromBook>['info'];
     tagLabels: Record<string, string>;
+    hallSize: Awaited<ReturnType<typeof loadCaseHallSize>>;
+    hasTour: boolean;
   } | null = null;
   let waiting = false;
   try {
@@ -40,16 +44,20 @@ async function D1CoupleSeating() {
     if (!caseId) {
       waiting = true;
     } else {
-      const [layouts, chart, guestBook] = await Promise.all([
+      const [layouts, chart, guestBook, hallSize, tour] = await Promise.all([
         loadSeatingLayouts(db, user, caseId),
         loadSeatingChart(db, user, caseId),
         loadBook(db, user, caseId),
+        loadCaseHallSize(db, user, caseId),
+        loadCaseTour(db, user, caseId),
       ]);
       const { guests, info } = seatGuestsFromBook(guestBook);
       data = {
         caseId,
         layouts,
         chart,
+        hallSize,
+        hasTour: tour !== null,
         guests,
         info,
         tagLabels: {
@@ -65,7 +73,7 @@ async function D1CoupleSeating() {
   if (waiting || !data) return <Waiting />;
   return (
     <div className="flex flex-col gap-[14px]">
-      <h1 className="section-head">席次</h1>
+      <h1 className="page-title">席次</h1>
       <SeatingChartEditor
         caseId={data.caseId}
         layouts={data.layouts}
@@ -73,6 +81,8 @@ async function D1CoupleSeating() {
         info={data.info}
         tagLabels={data.tagLabels}
         chart={data.chart}
+        hallSize={data.hallSize}
+        hasTour={data.hasTour}
       />
       <Link href="/mypage/guests" className="btn-secondary block text-center">
         ゲストの出欠へ戻る

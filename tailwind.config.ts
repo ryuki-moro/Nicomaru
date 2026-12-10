@@ -1,8 +1,8 @@
 import type { Config } from 'tailwindcss';
 
 /**
- * デザイントークンの正本は design-system/bridalhub-design-system.skill の
- * references/design_guide.md（6画面のモックアップから抽出した実測値）。
+ * デザイントークンの正本はこのファイル。最初の6画面のモックアップの実測値から始め、
+ * 読みやすさの見直し（QA-08 のコントラスト、Issue #203 と docs/ui-review/info-load の文字サイズ）で調整してきた。
  * 画面ごとに独自の配色・サイズを発明しないよう、ここで名前付きトークンとして固定する。
  */
 const config: Config = {
@@ -52,15 +52,17 @@ const config: Config = {
       //   label … 項目名・表の見出し・ページの説明の補足
       //   caption … 日時・単位・バッジなど、読み飛ばしてよい付記だけ
       fontSize: {
-        nav: ['0.6875rem', '1.3636'], // 11px / 15px
-        caption: ['0.75rem', '1.5'], // 12px / 18px
-        label: ['0.8125rem', '1.5385'], // 13px / 20px
-        body: ['0.875rem', '1.5715'], // 14px / 22px
-        base: ['0.9375rem', '1.6'], // 15px / 24px
-        section: ['1rem', '1.5'], // 16px / 24px
-        title: ['1.0625rem', '1.5295'], // 17px / 26px
-        logo: ['1.25rem', '1.4'], // 20px / 28px
-        hero: ['2.5rem', '1.1'], // 40px / 44px
+        // 業務画面を長時間読むため、和文の最小は12px・本文は14〜15pxにそろえる（旧: 10〜13px）。
+        nav: ['12px', '16px'],
+        caption: ['12px', '18px'],
+        label: ['13px', '20px'],
+        body: ['14px', '22px'],
+        base: ['15px', '24px'],
+        section: ['17px', '26px'],
+        title: ['20px', '28px'],
+        page: ['24px', '32px'],
+        logo: ['20px', '28px'],
+        hero: ['40px', '44px'],
       },
       borderRadius: {
         badge: '20px',

@@ -130,7 +130,7 @@ export default async function TemplateListPage({
       <PlanSetupTabs current="/templates" />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-caption text-text-muted">
+        <p className="text-label text-text-secondary">
           「利用中」をオフにしても、すでに割り当て済みの案件のやることはそのまま残ります。
         </p>
         <Link href="/templates/new" className="btn-primary w-auto">

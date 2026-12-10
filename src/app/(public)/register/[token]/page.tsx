@@ -1,5 +1,7 @@
 import { getAppUser, type AppUser } from '@/lib/auth/session';
 import { localD1 } from '@/lib/d1/mode';
+import { invitationRecipientHint } from '@/lib/d1/onboarding';
+import { localDB } from '@/lib/d1/runtime';
 import type { Metadata } from 'next';
 import { RegisterForm } from './RegisterForm';
 export const metadata: Metadata = { title: '初回登録', referrer: 'no-referrer' };
@@ -14,13 +16,22 @@ export default async function RegisterPage({
 }) {
   const { token } = await params;
   if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return <InvalidInvitation />;
-  return <RegistrationContent token={token} user={await getAppUser()} />;
+  const hint = await invitationRecipientHint(await localDB(), token);
+  return <RegistrationContent token={token} user={await getAppUser()} hint={hint} />;
 }
-function RegistrationContent({ token, user }: { token: string; user: AppUser | null }) {
+function RegistrationContent({
+  token,
+  user,
+  hint,
+}: {
+  token: string;
+  user: AppUser | null;
+  hint: Awaited<ReturnType<typeof invitationRecipientHint>>;
+}) {
   return (
     <div className="flex flex-col gap-4">
       <div>
-        <h1 className="text-title font-bold text-text-primary">はじめての設定</h1>
+        <h1 className="page-title">はじめての設定</h1>
         <p className="mt-1 text-body text-text-muted">
           あと少しで、おふたりの準備ページが使えるようになります。
         </p>
@@ -35,6 +46,15 @@ function RegistrationContent({ token, user }: { token: string; user: AppUser | n
           プランナーからお送りした招待URLです。挙式日やお名前などの情報は登録済みですので、ご連絡先だけご入力ください。パスワードの設定は不要です。
         </span>
       </div>
+      {hint?.recipientBound && (
+        <div role="note" className="banner-info">
+          <span>
+            {hint.maskedEmail
+              ? `招待メールを受け取ったアドレス（${hint.maskedEmail}）でご登録ください。`
+              : '招待メールを受け取ったアドレスでご登録ください。'}
+          </span>
+        </div>
+      )}
       {localD1() && (
         <a href="/dev/mailbox" target="_blank" rel="noopener noreferrer" className="btn-ghost">
           ローカル受信箱で確認コードを見る
@@ -47,7 +67,7 @@ function RegistrationContent({ token, user }: { token: string; user: AppUser | n
 function InvalidInvitation() {
   return (
     <div className="space-y-4">
-      <h1 className="section-head">有効期限が切れているか無効です</h1>
+      <h1 className="page-title">有効期限が切れているか無効です</h1>
       <p>プランナーへ再発行をご依頼ください。</p>
     </div>
   );

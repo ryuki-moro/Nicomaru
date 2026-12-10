@@ -87,7 +87,7 @@ export default async function VenueEditPage({
         ]}
       />
 
-      <h1 className="section-head">{venue?.name ?? '式場の詳細'}</h1>
+      <h1 className="page-title">{venue?.name ?? '式場の詳細'}</h1>
 
       {loadFailed ? (
         <div className="card space-y-3">
@@ -139,6 +139,22 @@ export default async function VenueEditPage({
                   )}
                 </nav>
               )}
+            </section>
+
+            <section className="space-y-2">
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="section-head">会場</h2>
+                <Link
+                  href={`/venues/${venue.id}/halls`}
+                  prefetch={false}
+                  className="btn-secondary w-auto whitespace-nowrap px-5 text-center"
+                >
+                  会場の一覧
+                </Link>
+              </div>
+              <p className="text-caption text-text-muted">
+                披露宴会場の幅・奥行きと高砂の位置を登録します。式場管理者とプランナーも登録できます。
+              </p>
             </section>
 
             <section className="space-y-2">

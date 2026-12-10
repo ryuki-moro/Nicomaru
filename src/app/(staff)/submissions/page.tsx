@@ -126,7 +126,7 @@ export default async function SubmissionsPage({
     <div>
       <Breadcrumbs className="mb-3" items={[DASHBOARD_CRUMB, { label: '提出物確認' }]} />
 
-      <h1 className="section-head">提出物確認</h1>
+      <h1 className="page-title">提出物確認</h1>
       <p className="mt-1 text-label text-text-muted">
         新郎新婦から届いた提出物のうち、確認待ちのものを期限の近い順に表示しています（全 {total}{' '}
         件）。やることの名前を押すと確認画面が開きます。

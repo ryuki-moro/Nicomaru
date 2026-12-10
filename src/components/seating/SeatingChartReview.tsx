@@ -4,6 +4,7 @@
  * 席次の確認（#182）。プランナーが提出された席次を見て、承認して確定するか、
  * コメント付きで修正をお願いする。結果はアプリ内通知で新郎新婦へ届く。
  */
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
@@ -12,6 +13,7 @@ import { ErrorSummary } from '@/components/ui/ErrorSummary';
 import { ApiCallError, api } from '@/lib/api/client';
 import type { SeatingChart, SeatingLayout } from '@/lib/d1/seating';
 import type { SeatGuestInfo } from '@/lib/seating/guests';
+import type { HallSize } from '@/lib/seating/layout';
 
 interface Props {
   caseId: string;
@@ -21,6 +23,10 @@ interface Props {
   info: Record<string, SeatGuestInfo>;
   /** アーカイブ済みの案件では false（閲覧のみ） */
   editable: boolean;
+  /** 案件の会場の実寸（#412）。未設定なら null */
+  hallSize: HallSize | null;
+  /** 会場の360度写真を見る画面（#415）。写真が無ければ null */
+  venueHref?: string | null;
 }
 
 const STATUS_BADGE: Record<SeatingChart['status'], { label: string; cls: string }> = {
@@ -30,11 +36,21 @@ const STATUS_BADGE: Record<SeatingChart['status'], { label: string; cls: string 
   returned: { label: '修正のお願い済み', cls: 'badge-danger' },
 };
 
-export function SeatingChartReview({ caseId, chart, layout, info, editable }: Props) {
+export function SeatingChartReview({
+  caseId,
+  chart,
+  layout,
+  info,
+  editable,
+  hallSize,
+  venueHref = null,
+}: Props) {
   const router = useRouter();
   const [feedback, setFeedback] = useState('');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [tableId, setTableId] = useState<string | null>(null);
+  const selectedTable = layout?.tables.find((t) => t.id === tableId) ?? null;
   const badge = STATUS_BADGE[chart.status];
   const canReview = editable && chart.status === 'submitted';
 
@@ -88,10 +104,11 @@ export function SeatingChartReview({ caseId, chart, layout, info, editable }: Pr
         <>
           <HallMap
             hall={layout.hallShape}
+            hallSize={hallSize}
             tables={layout.tables.map((t) => ({ ...t, key: t.id }))}
-            selectedKey={null}
+            selectedKey={venueHref ? (selectedTable?.id ?? null) : null}
             editable={false}
-            onSelect={() => {}}
+            onSelect={setTableId}
             renderBody={(t) => (
               <>
                 <span className="line-clamp-2 max-w-full break-all text-[11px] font-bold">
@@ -103,6 +120,25 @@ export function SeatingChartReview({ caseId, chart, layout, info, editable }: Pr
               </>
             )}
           />
+          {venueHref && (
+            <div className="flex flex-wrap items-center gap-2">
+              <Link href={venueHref} className="btn-secondary w-auto px-5 text-center">
+                360度で見る
+              </Link>
+              {selectedTable ? (
+                <Link
+                  href={`${venueHref}?layout=${encodeURIComponent(layout.id)}&table=${encodeURIComponent(selectedTable.id)}`}
+                  className="btn-secondary w-auto px-5 text-center"
+                >
+                  「{selectedTable.name}」からの眺め
+                </Link>
+              ) : (
+                <p className="text-label text-text-muted">
+                  卓を押すと、その席からの眺めを開けます。
+                </p>
+              )}
+            </div>
+          )}
           <ul className="flex flex-col gap-1">
             {layout.tables.map((t) => (
               <li key={t.id} className="text-label">

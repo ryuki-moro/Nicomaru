@@ -6,6 +6,9 @@
  * 卓の配置パターン（#180、SeatingLayoutEditor）と席次づくり（#181、SeatingChartEditor）で共有する。
  *   - 配置パターン: editable で卓を動かせる
  *   - 席次: editable を外して卓を押して選ぶだけにし、卓の中身（人数）と強調、ゲストのドロップを使う
+ *
+ * 案件に会場（#412）があれば、縦横比を実寸（幅:奥行き）にし、高砂をその会場の位置に出す。
+ * 卓の位置は割合のままなので、同じ配置が会場の形に合わせて伸び縮みする。
  */
 import { useRef, type ReactNode } from 'react';
 
@@ -13,6 +16,7 @@ import {
   HALL_SHAPE_LABEL,
   TABLE_SHAPE_LABEL,
   type HallShape,
+  type HallSize,
   type TableShape,
 } from '@/lib/seating/layout';
 
@@ -29,8 +33,8 @@ export interface HallMapTable {
   y: number;
 }
 
-/** 卓の強調。warn は定員超過や条件違反、dim は選んだゲストが座れない卓 */
-export type HallMapTone = 'warn' | 'dim';
+/** 卓の強調。warn は定員超過や条件違反、dim は選んだゲストが座れない卓、accent は選択中のルートに付く点など補助の印 */
+export type HallMapTone = 'warn' | 'dim' | 'accent';
 
 /** ゲストを卓へドラッグするときに dataTransfer へ入れる種類 */
 export const GUEST_DRAG_TYPE = 'application/x-nicomaru-guest';
@@ -38,25 +42,69 @@ export const GUEST_DRAG_TYPE = 'application/x-nicomaru-guest';
 const DRAG_THRESHOLD_PX = 6;
 const KEY_STEP = 0.01;
 
+interface TableBox {
+  minPx: number;
+  widthPct: number;
+  maxPx: number;
+  /** 幅 ÷ 高さ */
+  ratio: number;
+  aspectRatio: string;
+}
+
 /**
  * 卓の標準の大きさ。会場図の幅に合わせて伸び縮みさせる（幅の割合。最小・最大は px）。
  * 縦型の会場図は幅が狭いので、割合を大きめにする。卓ごとの倍率（scale）をこれに掛ける。
  */
-const TABLE_SIZE: Record<HallShape, Record<TableShape, { width: string; aspectRatio: string }>> = {
+const TABLE_SIZE: Record<HallShape, Record<TableShape, TableBox>> = {
   wide: {
-    round: { width: 'clamp(56px, 12%, 92px)', aspectRatio: '1 / 1' },
-    rect: { width: 'clamp(84px, 18%, 150px)', aspectRatio: '2.4 / 1' },
-    rectv: { width: 'clamp(44px, 8%, 64px)', aspectRatio: '1 / 2.6' },
+    round: { minPx: 56, widthPct: 12, maxPx: 92, ratio: 1, aspectRatio: '1 / 1' },
+    rect: { minPx: 84, widthPct: 18, maxPx: 150, ratio: 2.4, aspectRatio: '2.4 / 1' },
+    rectv: { minPx: 44, widthPct: 8, maxPx: 64, ratio: 1 / 2.6, aspectRatio: '1 / 2.6' },
   },
   tall: {
-    round: { width: 'clamp(56px, 20%, 92px)', aspectRatio: '1 / 1' },
-    rect: { width: 'clamp(84px, 32%, 150px)', aspectRatio: '2.4 / 1' },
-    rectv: { width: 'clamp(44px, 14%, 64px)', aspectRatio: '1 / 2.6' },
+    round: { minPx: 56, widthPct: 20, maxPx: 92, ratio: 1, aspectRatio: '1 / 1' },
+    rect: { minPx: 84, widthPct: 32, maxPx: 150, ratio: 2.4, aspectRatio: '2.4 / 1' },
+    rectv: { minPx: 44, widthPct: 14, maxPx: 64, ratio: 1 / 2.6, aspectRatio: '1 / 2.6' },
   },
 };
 
+const fmt = (n: number) => `${Math.round(n * 1000) / 1000}`;
+
+/**
+ * 卓・ピンの配置スタイル。高砂と同様に端の値（0・1 付近）でも要素の半分＋余白分だけ内側に収め、
+ * 会場図の overflow-hidden で切れないようにする。
+ */
+export function tablePositionStyle(
+  hall: HallShape,
+  aspect: number,
+  table: Pick<HallMapTable, 'shape' | 'scale' | 'x' | 'y'>,
+  compact = false,
+): { left: string; top: string; width: string; aspectRatio: string } {
+  const size = TABLE_SIZE[hall][table.shape];
+  const scale = table.scale || 1;
+  const minW = size.minPx * scale;
+  const pctW = size.widthPct * scale;
+  const maxW = size.maxPx * scale;
+  // 高さは幅 / tableRatio。会場図の縦横比 aspect (= 幅 / 高さ) を掛けて高さ方向の % に換算する
+  const minH = minW / size.ratio;
+  const pctH = (pctW * aspect) / size.ratio;
+  const maxH = maxW / size.ratio;
+  const pad = compact ? 2 : 4;
+  const halfW = `clamp(${fmt(minW / 2)}px, ${fmt(pctW / 2)}%, ${fmt(maxW / 2)}px)`;
+  const halfH = `clamp(${fmt(minH / 2)}px, ${fmt(pctH / 2)}%, ${fmt(maxH / 2)}px)`;
+
+  return {
+    left: `clamp(calc(${halfW} + ${pad}px), ${fmt(table.x * 100)}%, calc(100% - ${halfW} - ${pad}px))`,
+    top: `clamp(calc(${halfH} + ${pad}px), ${fmt(table.y * 100)}%, calc(100% - ${halfH} - ${pad}px))`,
+    width: `clamp(${fmt(minW)}px, ${fmt(pctW)}%, ${fmt(maxW)}px)`,
+    aspectRatio: size.aspectRatio,
+  };
+}
+
 interface Props<T extends HallMapTable> {
   hall: HallShape;
+  /** 案件の会場の実寸。無ければ今までどおり（横型 3:2・縦型 3:4、高砂は上の中央） */
+  hallSize?: HallSize | null;
   tables: T[];
   selectedKey: string | null;
   /** true なら卓を指やマウス・矢印キーで動かせる */
@@ -72,10 +120,13 @@ interface Props<T extends HallMapTable> {
   onDropGuest?: (tableKey: string, guestId: string) => void;
   /** 小さな見本。卓は押せず、名前も出さない */
   compact?: boolean;
+  /** 卓の下に重ねる絵（360度写真の地点間の線など）。会場図いっぱいに広げる */
+  underlay?: ReactNode;
 }
 
 export function HallMap<T extends HallMapTable>({
   hall,
+  hallSize,
   tables,
   selectedKey,
   editable,
@@ -86,6 +137,7 @@ export function HallMap<T extends HallMapTable>({
   tone,
   onDropGuest,
   compact = false,
+  underlay,
 }: Props<T>) {
   const mapRef = useRef<HTMLDivElement>(null);
   const drag = useRef<{
@@ -97,44 +149,58 @@ export function HallMap<T extends HallMapTable>({
     moved: boolean;
   } | null>(null);
   const canMove = editable && !!onMove;
+  // 縦長の会場図は幅を抑え、高さが画面に収まるようにする
+  const aspect = hallSize ? hallSize.widthM / hallSize.depthM : hall === 'wide' ? 3 / 2 : 3 / 4;
+  const maxWidth = compact ? 220 : Math.round(Math.min(760, Math.max(440, 440 * aspect * (4 / 3))));
 
   return (
     <div
       ref={mapRef}
       className="relative w-full overflow-hidden rounded-card border border-border-mid bg-field-filled-bg"
       style={{
-        aspectRatio: hall === 'wide' ? '3 / 2' : '3 / 4',
-        maxWidth: compact ? 220 : hall === 'wide' ? 760 : 440,
+        aspectRatio: hallSize
+          ? `${hallSize.widthM} / ${hallSize.depthM}`
+          : hall === 'wide'
+            ? '3 / 2'
+            : '3 / 4',
+        maxWidth,
       }}
       role={compact ? 'img' : 'group'}
       aria-label={`会場図（${HALL_SHAPE_LABEL[hall]}）`}
     >
+      {underlay}
       <div
-        className={`absolute left-1/2 top-2 w-[34%] -translate-x-1/2 rounded-card bg-primary-dark px-2 text-center font-bold text-white ${
+        className={`pointer-events-none absolute w-[34%] -translate-x-1/2 rounded-card ${hallSize ? '-translate-y-1/2' : 'left-1/2 top-2'} bg-primary-dark px-2 text-center font-bold text-white ${
           compact ? 'py-0 text-[9px]' : 'py-1 text-caption'
         }`}
+        style={
+          hallSize
+            ? {
+                // 中心を高砂の位置に置き、端の値でも札が会場図からはみ出さないようにする
+                left: `clamp(17%, ${hallSize.takasagoX * 100}%, 83%)`,
+                top: `clamp(${compact ? 8 : 16}px, ${hallSize.takasagoY * 100}%, calc(100% - ${compact ? 8 : 16}px))`,
+              }
+            : undefined
+        }
       >
         高砂
       </div>
       {!compact && (
         <>
-          <span className="absolute left-2 top-2 text-caption text-text-secondary">◀ 新郎側</span>
-          <span className="absolute right-2 top-2 text-caption text-text-secondary">新婦側 ▶</span>
+          <span className="pointer-events-none absolute left-2 top-2 text-caption text-text-secondary">
+            ◀ 新郎側
+          </span>
+          <span className="pointer-events-none absolute right-2 top-2 text-caption text-text-secondary">
+            新婦側 ▶
+          </span>
         </>
       )}
 
       {tables.map((table) => {
-        const size = TABLE_SIZE[hall][table.shape];
         const on = table.key === selectedKey;
         const t = tone?.(table);
         const shapeClass = table.shape === 'round' ? 'rounded-full' : 'rounded-card';
-        const position = {
-          left: `${table.x * 100}%`,
-          top: `${table.y * 100}%`,
-          width:
-            table.scale && table.scale !== 1 ? `calc(${size.width} * ${table.scale})` : size.width,
-          aspectRatio: size.aspectRatio,
-        };
+        const position = tablePositionStyle(hall, aspect, table, compact);
 
         if (compact) {
           return (
@@ -148,10 +214,12 @@ export function HallMap<T extends HallMapTable>({
         }
 
         const colors = on
-          ? 'border-primary bg-primary text-white'
-          : t === 'warn'
-            ? 'border-danger bg-danger-bg text-danger'
-            : 'border-border-mid bg-surface text-text-primary';
+          ? 'z-30 border-primary bg-primary text-white shadow-sm'
+          : t === 'accent'
+            ? 'z-20 border-primary bg-hero-bg text-primary-darker ring-2 ring-surface shadow-sm'
+            : t === 'warn'
+              ? 'z-10 border-danger bg-danger-bg text-danger'
+              : 'z-10 border-border-mid bg-surface text-text-primary';
         return (
           <button
             key={table.key}

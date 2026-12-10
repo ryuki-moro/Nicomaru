@@ -76,7 +76,7 @@ export default async function CaseCreatePage() {
         items={[DASHBOARD_CRUMB, { label: '案件一覧', href: '/cases' }, { label: '案件登録' }]}
       />
 
-      <h1 className="section-head">案件登録</h1>
+      <h1 className="page-title">案件登録</h1>
 
       {error && (
         <div role="alert" className="banner-error">

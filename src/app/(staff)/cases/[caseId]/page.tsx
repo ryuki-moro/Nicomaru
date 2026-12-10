@@ -14,6 +14,7 @@ import { CaseAiPanels } from './CaseAiPanels';
 import { GuestResponseList } from '@/components/guests/GuestResponseList';
 import { Breadcrumbs, DASHBOARD_CRUMB } from '@/components/layout/Breadcrumbs';
 import { SeatingChartReview } from '@/components/seating/SeatingChartReview';
+import { StagePlanReview } from '@/components/stage/StagePlanReview';
 import { SeatingLayoutEditor } from '@/components/seating/SeatingLayoutEditor';
 import type { RiskReasonView } from '@/components/ui/RiskBadge';
 import { requirePageUser } from '@/lib/auth/session';
@@ -38,7 +39,14 @@ import { AUTO_GUEST_TAGS, customTagKey } from '@/lib/guest-tags';
 import { seatGuestsFromBook } from '@/lib/seating/guests';
 import { needsFrom } from '@/lib/seating/layout';
 import { redirect } from 'next/navigation';
+import {
+  caseEditHref,
+  caseListHref,
+  resolveCaseListState,
+  type CaseListQuery,
+} from '../caseListLinks';
 import { CaseActions, CaseBasicInfo } from './CaseOverview';
+import { CaseUpdatedNotice } from './CaseUpdatedNotice';
 import { InvitationSection } from './InvitationSection';
 import { RiskSection, type CaseRisk } from './RiskSection';
 import { TaskSection, type CaseTaskRow } from './TaskSection';
@@ -51,6 +59,8 @@ const SECTION_LINKS = [
   { id: 'invitation', label: '招待状況' },
   { id: 'guests', label: 'ゲストの出欠' },
   { id: 'seating', label: '席次' },
+  // 案件に会場があるときだけ出す（下の filter）
+  { id: 'stage', label: '演出' },
   { id: 'ai', label: 'AIの補助' },
 ] as const;
 interface CaseRow {
@@ -104,14 +114,41 @@ async function loadD1Seating(
   try {
     const { localDB } = await import('@/lib/d1/runtime');
     const { loadSeatingChart, loadSeatingLayouts } = await import('@/lib/d1/seating');
+    const { loadCaseHallSize } = await import('@/lib/d1/halls');
+    const { loadCaseTour } = await import('@/lib/d1/panoramas');
     const db = await localDB();
-    const [layouts, chart] = await Promise.all([
+    const [layouts, chart, hallSize, tour] = await Promise.all([
       loadSeatingLayouts(db, user, caseId),
       loadSeatingChart(db, user, caseId),
+      loadCaseHallSize(db, user, caseId),
+      loadCaseTour(db, user, caseId),
     ]);
-    return { layouts, chart };
+    return { layouts, chart, hallSize, hasTour: tour !== null };
   } catch (error) {
     console.error('[case] D1の席次を読み込めませんでした', error);
+    return null;
+  }
+}
+/**
+ * 演出ピン（#417）。案件に会場が無ければ undefined（セクションを出さない）。
+ * 補助表示なので、読めなくても案件詳細は出す（null はエラー表示）。
+ */
+async function loadD1Stage(user: { id: string }, caseId: string) {
+  try {
+    const { localDB } = await import('@/lib/d1/runtime');
+    const { loadCaseHallSize } = await import('@/lib/d1/halls');
+    const { loadCaseTour } = await import('@/lib/d1/panoramas');
+    const { loadStagePlan } = await import('@/lib/d1/stage');
+    const db = await localDB();
+    const hallSize = await loadCaseHallSize(db, user, caseId);
+    if (!hallSize) return undefined;
+    const [plan, tour] = await Promise.all([
+      loadStagePlan(db, user, caseId),
+      loadCaseTour(db, user, caseId),
+    ]);
+    return { hallSize, plan, tour };
+  } catch (error) {
+    console.error('[case] 演出を読み込めませんでした', error);
     return null;
   }
 }
@@ -133,13 +170,23 @@ async function loadD1GuestBook(
 }
 export default async function CaseDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{
     caseId: string;
   }>;
+  searchParams?: Promise<CaseListQuery>;
 }) {
   const user = await requirePageUser('planner', 'admin');
   const { caseId } = await params;
+  // 一覧から開いたときの検索語・並び順・ページ・表示範囲（#394）。
+  // 「案件一覧」と「編集」へ引き継ぎ、同じ条件の一覧へ戻れるようにする
+  const query = (await searchParams) ?? {};
+  // チャットの演出ピンの参照から開いたときのピン（?pin=）。この案件に無い id は無視する
+  const linkedPinId = typeof query.pin === 'string' ? query.pin : null;
+  const listState = resolveCaseListState(query, {
+    canSeeArchived: user.role === 'admin' || user.role === 'system_admin',
+  });
   const d1 = true;
   let row: CaseRow;
   {
@@ -220,6 +267,7 @@ export default async function CaseDetailPage({
     handoverJob: import('@/components/ai/useAiJob').AiJobView | null;
     rescheduleFallback: import('@/lib/ai/reschedule').ReschedulePlanOutput;
     rescheduleShifts: import('@/lib/ai/reschedule').RescheduleShift[];
+    rescheduleBounds: { min: string; max: string };
     rescheduleJob: import('@/components/ai/useAiJob').AiJobView | null;
     templateFallback: import('@/lib/ai/template-draft').TemplateDraftOutput;
     templateJob: import('@/components/ai/useAiJob').AiJobView | null;
@@ -303,6 +351,10 @@ export default async function CaseDetailPage({
         handoverJob,
         rescheduleFallback: reschedule.output,
         rescheduleShifts: reschedule.shifts,
+        rescheduleBounds: {
+          min: today,
+          max: new Date(Date.parse(row.wedding_date) - 86400000).toISOString().slice(0, 10),
+        },
         rescheduleJob,
         templateFallback,
         templateJob,
@@ -322,6 +374,7 @@ export default async function CaseDetailPage({
   // 席次（#180 配置パターン / #182 承認・差し戻し）。D1版でのみ提供する。
   // 席次のルールに渡す出席人数と「座れる人」の候補は、読み込んだ回答から数える
   const seating = await loadD1Seating(user, row.id);
+  const stage = await loadD1Stage(user, row.id);
   const seatingNeeds = needsFrom(
     (guestBook?.responses ?? []).map((r) => ({
       attending: r.attending,
@@ -346,16 +399,26 @@ export default async function CaseDetailPage({
   return (
     <div className="space-y-5">
       <Breadcrumbs
-        items={[DASHBOARD_CRUMB, { label: '案件一覧', href: '/cases' }, { label: row.case_code }]}
+        items={[
+          DASHBOARD_CRUMB,
+          { label: '案件一覧', href: caseListHref(listState) },
+          { label: row.case_code },
+        ]}
       />
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="section-head">
-          {partners
-            .map((partner) => partner.fullName)
-            .filter(Boolean)
-            .join('・') || '案件詳細'}
-        </h1>
+      <div>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="page-title">
+            {partners
+              .map((partner) => partner.fullName)
+              .filter(Boolean)
+              .join('・') || '案件詳細'}
+          </h1>
+        </div>
+        {/* 案件変更で保存して戻った直後だけ、見出しの下に「案件情報を更新しました」を出す（#395）。
+            知らせの枠は空でも置くので、見出しと同じ囲みに入れて余白を増やさない。
+            案件ごとに作り直し、前の案件の知らせを持ち越さない */}
+        <CaseUpdatedNotice key={row.id} />
       </div>
 
       {/*
@@ -367,6 +430,7 @@ export default async function CaseDetailPage({
       {!archived && (
         <CaseActions
           caseId={row.id}
+          editHref={caseEditHref(row.id, listState)}
           isAdmin={isAdmin}
           chatUnread={chatUnread}
           demoMemo={demoLogin()}
@@ -389,16 +453,18 @@ export default async function CaseDetailPage({
         className="no-print sticky top-0 z-10 -mx-4 border-b border-border-light bg-bg px-4"
       >
         <ul className="flex gap-1 overflow-x-auto">
-          {SECTION_LINKS.map((link) => (
-            <li key={link.id} className="shrink-0">
-              <a
-                href={`#${link.id}`}
-                className="flex min-h-[44px] items-center px-3 text-body text-text-secondary underline-offset-4 hover:text-text-primary hover:underline"
-              >
-                {link.label}
-              </a>
-            </li>
-          ))}
+          {SECTION_LINKS.filter((link) => link.id !== 'stage' || stage !== undefined).map(
+            (link) => (
+              <li key={link.id} className="shrink-0">
+                <a
+                  href={`#${link.id}`}
+                  className="flex min-h-[44px] items-center px-3 text-body text-text-secondary underline-offset-4 hover:text-text-primary hover:underline"
+                >
+                  {link.label}
+                </a>
+              </li>
+            ),
+          )}
         </ul>
       </nav>
 
@@ -422,7 +488,11 @@ export default async function CaseDetailPage({
                 value: partner.fullName || '（未登録）',
                 note: partner.email || undefined,
               })),
-              { label: '人数', value: `${row.guest_count ?? 0}名`, essential: true },
+              {
+                label: '人数',
+                value: row.guest_count == null ? '未定' : `${row.guest_count}名`,
+                essential: true,
+              },
               { label: '連絡起点', value: CONTACT_CHANNEL_LABEL[row.contact_channel] },
               { label: '担当プランナー', value: row.user_profiles?.display_name ?? '未設定' },
               {
@@ -485,6 +555,7 @@ export default async function CaseDetailPage({
               attendingPeople={attendingPeople}
               tagOptions={seatingTagOptions}
               editable={!archived}
+              hallSize={seating.hallSize}
             />
           )}
         </section>
@@ -499,7 +570,29 @@ export default async function CaseDetailPage({
             layout={seatingLayout}
             info={seatingInfo}
             editable={!archived}
+            hallSize={seating.hallSize}
+            venueHref={seating.hasTour ? `/cases/${row.id}/venue` : null}
           />
+        </section>
+      )}
+
+      {stage !== undefined && (
+        <section id="stage" className="scroll-mt-14 space-y-3">
+          <h2 className="section-head">演出</h2>
+          {stage === null ? (
+            <div role="alert" className="banner-error">
+              <span>演出を読み込めませんでした。</span>
+            </div>
+          ) : (
+            <StagePlanReview
+              caseId={row.id}
+              plan={stage.plan}
+              hallSize={stage.hallSize}
+              tour={stage.tour}
+              editable={!archived}
+              initialPinId={linkedPinId}
+            />
+          )}
         </section>
       )}
 
@@ -513,6 +606,7 @@ export default async function CaseDetailPage({
           handoverJob={aiExt.handoverJob}
           rescheduleFallback={aiExt.rescheduleFallback}
           rescheduleShifts={aiExt.rescheduleShifts}
+          rescheduleBounds={aiExt.rescheduleBounds}
           rescheduleJob={aiExt.rescheduleJob}
           templateFallback={aiExt.templateFallback}
           templateJob={aiExt.templateJob}

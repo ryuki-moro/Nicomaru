@@ -12,6 +12,7 @@
  *   9-4 不備チェック … ①ルールベースはここで毎回かけ、②LLM は画面から依頼（DefectPanel）
  * いずれも失敗しても確認作業は続けられる（7-1「他機能の利用に影響を与えない」）。
  */
+import { AiAssistDetails } from '@/app/(staff)/submissions/[submissionId]/AiAssistDetails';
 import { ClassificationPanel } from '@/app/(staff)/submissions/[submissionId]/ClassificationPanel';
 import { DefectPanel } from '@/app/(staff)/submissions/[submissionId]/DefectPanel';
 import {
@@ -19,8 +20,8 @@ import {
   SubmissionFileLink,
 } from '@/app/(staff)/submissions/[submissionId]/ReviewForm';
 import { Breadcrumbs, DASHBOARD_CRUMB } from '@/components/layout/Breadcrumbs';
-import { ReviewStatusBadge, TaskStatusBadge } from '@/components/ui/StatusBadge';
-import { adoptedOutput } from '@/lib/ai/assist';
+import { ReviewStatusBadge } from '@/components/ui/StatusBadge';
+import { adoptedOutput, type AiJobStatus } from '@/lib/ai/assist';
 import type { DefectFinding } from '@/lib/ai/defectCheck';
 import { csvSchemaOf } from '@/lib/ai/submissionCheck';
 import { requireStaff } from '@/lib/auth/session';
@@ -35,7 +36,7 @@ import { aiAssistStatus, checkStoredCsv, latestJobForTask as d1AiJob } from '@/l
 import { localDB, localFiles } from '@/lib/d1/runtime';
 import { coupleNames as d1CoupleNames, submissionRow } from '@/lib/d1/tasks';
 import { fromPostgresError } from '@/lib/errors';
-import { formatDate, formatDateTime } from '@/lib/format';
+import { formatDate, formatDateTime, todayInJst } from '@/lib/format';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 interface SubmissionDetail {
@@ -133,6 +134,8 @@ export default async function SubmissionReviewPage({
     ) &&
     submission.review_status === 'submitted' &&
     !isWaived;
+  // 一覧（/submissions）と同じ判定: 確認待ちのあいだ、期限日の翌日から期限切れとして示す。
+  const isOverdue = isPending && task.due_date < todayInJst();
   const textValue = readPii(submission.text_value);
   // ---------------------------------------------------------------- AI補助（7-2）
   // ワーカーの死活と、この宿題に紐づく最新ジョブ。
@@ -183,6 +186,28 @@ export default async function SubmissionReviewPage({
       lastSeenAt={aiStatus.lastSeenAt}
     />
   );
+  // AI補助の折りたたみに何を入れるか。DefectPanel は検査対象外（ruleFindings=null）で何も出さない。
+  // 分類欄はAI停止中は結果があるときだけ出す（結果の無い欄は確認フォーム内の1行の案内にまとめる）。
+  const showDefect = ruleFindings !== null;
+  const showClassification = aiStatus.available || classificationJob !== null;
+  const defectCount = (ruleFindings?.length ?? 0) + aiDefects.length;
+  const aiSummary = [
+    showDefect &&
+      `不備チェック ${defectCount > 0 ? `${defectCount}件の指摘` : '指摘なし'}` +
+        (defectJob?.status === 'queued' || defectJob?.status === 'processing'
+          ? '（AI確認中）'
+          : defectJob?.status === 'failed'
+            ? '（AIの確認はできませんでした）'
+            : ''),
+    showClassification &&
+      (classificationJob ? CLASSIFICATION_STATE_LABEL[classificationJob.status] : '分類 未依頼'),
+    !aiStatus.available && 'AIは現在使えません',
+  ]
+    .filter(Boolean)
+    .join('／');
+  // 確認してほしいもの（不備の指摘・確認待ちの分類）があるときは開いた状態で始める
+  const aiInitiallyOpen =
+    (showDefect && defectCount > 0) || (showClassification && classificationJob?.status === 'done');
 
   return (
     <div>
@@ -196,8 +221,10 @@ export default async function SubmissionReviewPage({
       />
 
       <div className="flex flex-wrap items-center gap-2">
-        <h1 className="section-head">{task.title}</h1>
+        <h1 className="page-title">{task.title}</h1>
+        {/* 状態はタイトル横の1か所にまとめる。期限切れは色だけに頼らず文字で並べて示す */}
         <ReviewStatusBadge status={submission.review_status} />
+        {isOverdue && <span className="badge-danger whitespace-nowrap">期限切れ</span>}
       </div>
       <p className="mt-1 text-label text-text-muted">
         <Link href={`/cases/${task.case_id}`} className="btn-ghost mr-2">
@@ -258,9 +285,6 @@ export default async function SubmissionReviewPage({
           <Row label="提出形式">{SUBMISSION_FORMAT_LABEL[submission.submission_type]}</Row>
           <Row label="提出日時">{formatDateTime(submission.submitted_at)}</Row>
           <Row label="やることの期限">{formatDate(task.due_date)}</Row>
-          <Row label="やることの状態">
-            <TaskStatusBadge status={task.status} />
-          </Row>
         </dl>
 
         {submission.comment && (
@@ -274,13 +298,10 @@ export default async function SubmissionReviewPage({
       </section>
 
       {/*
-        AIが使えないあいだは、結果の無い分類欄を出さない。確認結果の入力（ReviewForm）の中の
-        1行の案内にまとめ、入力欄が提出内容のすぐ下に来るようにする。
-        すでに付いている分類結果は消さず、確認結果の入力のあとに出す。
+        主作業の順序は AI の稼働状態・結果の有無にかかわらず「提出内容 → 確認結果」で固定する。
+        AI補助（分類・不備チェック）は確認結果のあとの折りたたみ「AIの補助」にまとめ、
+        見出しの1行で件数・状態だけを先に示す。
       */}
-      {aiStatus.available && classificationPanel}
-      {aiStatus.available && defectPanel}
-
       {isPending ? (
         <section className="card mt-4">
           <h2 className="text-body font-bold text-text-primary">確認結果を登録する</h2>
@@ -295,6 +316,7 @@ export default async function SubmissionReviewPage({
             aiAvailable={aiStatus.available}
             lastSeenAt={aiStatus.lastSeenAt}
             sourceText={textValue ?? ''}
+            taskDescription={task.description ?? ''}
             defectNotes={defectNotes}
           />
         </section>
@@ -327,12 +349,31 @@ export default async function SubmissionReviewPage({
         </section>
       )}
 
-      {/* AI停止中は確認フォームを提出内容の直後に置き、補助チェックは後ろへ回す。 */}
-      {!aiStatus.available && defectPanel}
-      {!aiStatus.available && classificationJob && classificationPanel}
+      {(showDefect || showClassification) && (
+        <section aria-labelledby="ai-assist-heading" className="card mt-4">
+          {/* 見出しと要約は折りたたみ（summary）の外に置き、見出しとして辿れるようにする */}
+          <h2 id="ai-assist-heading" className="text-body font-bold text-text-primary">
+            AIの補助
+          </h2>
+          <p className="mt-1 text-label text-text-muted">{aiSummary}</p>
+          <AiAssistDetails initiallyOpen={aiInitiallyOpen}>
+            {showDefect && <div className="pb-4">{defectPanel}</div>}
+            {showClassification && <div className="py-4 first:pt-0">{classificationPanel}</div>}
+          </AiAssistDetails>
+        </section>
+      )}
     </div>
   );
 }
+/** 分類ジョブの状態を、折りたたみの見出しに添える短い言葉にする。 */
+const CLASSIFICATION_STATE_LABEL: Record<AiJobStatus, string> = {
+  queued: '分類 作成中',
+  processing: '分類 作成中',
+  done: '分類 確認待ち',
+  confirmed: '分類 採用済み',
+  discarded: '分類 破棄済み',
+  failed: '分類 作成できませんでした',
+};
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex gap-3">

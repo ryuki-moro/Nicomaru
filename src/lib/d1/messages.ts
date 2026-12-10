@@ -2,6 +2,7 @@ import type { AppUser } from '@/lib/auth/session';
 import { encryptPii, readPii } from '@/lib/crypto';
 import { badRequest, conflict, notFound } from '@/lib/errors';
 import { isStaff } from '@/lib/constants';
+import { STAGE_PIN_KIND_LABEL, type StagePinKind } from '@/lib/stage';
 import { isUuid } from '@/lib/uuid';
 import type { D1Database } from '@cloudflare/workers-types';
 import { scope } from './cases';
@@ -14,7 +15,7 @@ const CREATED_AT_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 
 /** 1メッセージに添付できる参照の上限 */
 export const MAX_MESSAGE_REFS = 3;
-export const REF_TYPES = ['task', 'guest', 'seating'] as const;
+export const REF_TYPES = ['task', 'guest', 'seating', 'stage_pin'] as const;
 export type RefType = (typeof REF_TYPES)[number];
 export const CHAT_EVENT_TYPES = [
   'task_submitted',
@@ -26,6 +27,9 @@ export const CHAT_EVENT_TYPES = [
   'seating_approved',
   'seating_returned',
   'task_created',
+  'stage_submitted',
+  'stage_approved',
+  'stage_returned',
 ] as const;
 export type ChatEventType = (typeof CHAT_EVENT_TYPES)[number];
 
@@ -100,6 +104,13 @@ function parseCursor(value: string) {
   return cursor;
 }
 
+interface LookupRow {
+  id: string;
+  title: string;
+  status: string | null;
+  kind?: string;
+}
+
 interface ResolvedRef {
   title: string;
   status: string | null;
@@ -108,6 +119,7 @@ interface ResolvedRef {
 /**
  * 参照を、見る人の権限（scope）で引き直す。範囲外・消えた項目は結果に入らない。
  * 席次は案件に1つなので、ref_id が案件 ID のときだけ有効。
+ * 演出ピンは同じ案件のピンだけ。状態は案件の演出（stage_plans）の状態を出す。
  */
 export async function resolveRefs(
   db: D1Database,
@@ -124,13 +136,20 @@ export async function resolveRefs(
       type: 'task' as const,
       sql: (ids: string[]) =>
         `SELECT t.id,t.title AS title,t.status AS status FROM case_tasks t JOIN wedding_cases c ON c.id=t.case_id WHERE t.case_id=? AND t.id IN (${placeholders(ids)}) AND ${scope}`,
-      title: (v: string) => v,
+      title: (r: LookupRow) => r.title,
     },
     {
       type: 'guest' as const,
       sql: (ids: string[]) =>
         `SELECT g.id,g.full_name AS title,NULL AS status FROM case_guests g JOIN wedding_cases c ON c.id=g.case_id WHERE g.case_id=? AND g.id IN (${placeholders(ids)}) AND ${scope}`,
-      title: (v: string) => readPii(v),
+      title: (r: LookupRow) => readPii(r.title),
+    },
+    {
+      type: 'stage_pin' as const,
+      sql: (ids: string[]) =>
+        `SELECT p.id,p.label AS title,p.kind AS kind,COALESCE((SELECT s.status FROM stage_plans s WHERE s.case_id=c.id),'draft') AS status FROM stage_pins p JOIN wedding_cases c ON c.id=p.case_id WHERE p.case_id=? AND p.id IN (${placeholders(ids)}) AND ${scope}`,
+      title: (r: LookupRow) =>
+        `${STAGE_PIN_KIND_LABEL[r.kind as StagePinKind] ?? '演出'}「${r.title}」`,
     },
   ];
   for (const lookup of lookups) {
@@ -138,10 +157,10 @@ export async function resolveRefs(
       const { results } = await db
         .prepare(lookup.sql(chunk))
         .bind(caseId, ...chunk, user.id)
-        .all<{ id: string; title: string; status: string | null }>();
+        .all<LookupRow>();
       for (const r of results)
         found.set(refKey({ type: lookup.type, id: r.id }), {
-          title: lookup.title(r.title),
+          title: lookup.title(r),
           status: r.status,
         });
     }
@@ -164,10 +183,14 @@ const STAFF_ANCHOR: Record<RefType, string> = {
   task: 'tasks',
   guest: 'guests',
   seating: 'seating',
+  stage_pin: 'stage',
 };
+/** 演出ピンは ?pin= で、開いた画面でそのピンを選んだ状態にする */
 function refHref(user: AppUser, caseId: string, ref: RefInput): string {
-  if (isStaff(user.role)) return `/cases/${caseId}#${STAFF_ANCHOR[ref.type]}`;
-  return ref.type === 'task' ? `/mypage/tasks/${ref.id}` : `/mypage/${STAFF_ANCHOR[ref.type]}`;
+  const pin = ref.type === 'stage_pin' ? `?pin=${encodeURIComponent(ref.id)}` : '';
+  if (isStaff(user.role)) return `/cases/${caseId}${pin}#${STAFF_ANCHOR[ref.type]}`;
+  if (ref.type === 'task') return `/mypage/tasks/${ref.id}`;
+  return `/mypage/${STAFF_ANCHOR[ref.type]}${pin}`;
 }
 
 const EVENT_TEXT: Record<ChatEventType, (actor: string, title: string) => string> = {
@@ -180,6 +203,9 @@ const EVENT_TEXT: Record<ChatEventType, (actor: string, title: string) => string
   seating_approved: (actor) => `${actor}席次を確定しました`,
   seating_returned: (actor) => `${actor}席次の修正を依頼しました`,
   task_created: (actor, title) => `${actor}『${title}』を作成しました`,
+  stage_submitted: (actor) => `${actor}演出を提出しました`,
+  stage_approved: (actor) => `${actor}演出を確定しました`,
+  stage_returned: (actor) => `${actor}演出の修正を依頼しました`,
 };
 
 /** システムメッセージの文面は保存せず、読むたびに組み立てる */

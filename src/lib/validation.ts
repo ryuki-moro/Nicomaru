@@ -30,7 +30,19 @@ import { type ErrorDetail } from '@/lib/errors';
 import { todayInJst } from '@/lib/format';
 import { GUEST_TAG_MAX_PER_CASE, GUEST_TAG_NAME_MAX } from '@/lib/guest-tags';
 import { NOTIFICATION_TYPES } from '@/lib/notify/templates';
+import { PANORAMA_HEIGHT_MAX, PANORAMA_HEIGHT_MIN } from '@/lib/panorama';
 import {
+  STAGE_LABEL_MAX,
+  STAGE_NOTE_MAX,
+  STAGE_PIN_HEIGHT_MAX,
+  STAGE_PIN_KINDS,
+  STAGE_PINS_MAX,
+  STAGE_ROUTE_POINTS_MAX,
+} from '@/lib/stage';
+import {
+  HALL_METERS_MAX,
+  HALL_METERS_MIN,
+  HALL_NAME_MAX,
   HALL_SHAPES,
   LAYOUT_NAME_MAX,
   TABLE_CAPACITY_MAX,
@@ -71,7 +83,7 @@ const isRealCalendarDate = (value: string) => {
     date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
   );
 };
-const isoDate = z
+export const isoDate = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, '日付の形式が正しくありません')
   .refine(isRealCalendarDate, '存在しない日付です');
@@ -163,6 +175,8 @@ export const caseCreateSchema = z.object({
 
 export const caseUpdateSchema = caseCreateSchema.partial().extend({
   primaryPlannerId: z.string().uuid().optional(),
+  /** 案件の会場（#412）。同じ式場の会場だけ。null で未設定に戻す */
+  hallId: z.string().uuid('会場を選び直してください').optional().nullable(),
   /** K04 の差分確認ダイアログで提示した内容に同意したか。false のときはプレビューのみ返す */
   confirmed: z.boolean().optional(),
 });
@@ -396,6 +410,64 @@ export const seatingLayoutSchema = z
   })
   .strict();
 
+/** 会場（ホール）の登録・変更（#412）。変更でも全項目を送る */
+const hallMeters = (label: string) =>
+  z
+    .number({ message: `${label}を数字で入力してください` })
+    .min(HALL_METERS_MIN, `${label}は${HALL_METERS_MIN}m以上で入力してください`)
+    .max(HALL_METERS_MAX, `${label}は${HALL_METERS_MAX}m以内で入力してください`);
+const hallRatio = (label: string) =>
+  z
+    .number({ message: `${label}を数字で入力してください` })
+    .min(0, `${label}は会場図の中に収めてください`)
+    .max(1, `${label}は会場図の中に収めてください`);
+export const venueHallSchema = z
+  .object({
+    name: z
+      .string()
+      .trim()
+      .min(1, '会場名を入力してください')
+      .max(HALL_NAME_MAX, `会場名は${HALL_NAME_MAX}文字以内で入力してください`),
+    hallShape: z.enum(HALL_SHAPES),
+    widthM: hallMeters('幅'),
+    depthM: hallMeters('奥行き'),
+    takasagoX: hallRatio('高砂の左右の位置'),
+    takasagoY: hallRatio('高砂の前後の位置'),
+    active: z.boolean(),
+  })
+  .strict();
+
+/** 360度写真の地点（#414）。位置は会場図の割合、高さは床からの m */
+export const hallPanoramaSchema = z
+  .object({
+    x: hallRatio('地点の左右の位置'),
+    y: hallRatio('地点の前後の位置'),
+    heightM: z
+      .number({ message: 'カメラの高さを数字で入力してください' })
+      .min(PANORAMA_HEIGHT_MIN, `カメラの高さは${PANORAMA_HEIGHT_MIN}m以上で入力してください`)
+      .max(PANORAMA_HEIGHT_MAX, `カメラの高さは${PANORAMA_HEIGHT_MAX}m以内で入力してください`),
+    capturedAt: isoDate.nullable(),
+    active: z.boolean(),
+  })
+  .strict();
+
+/** 写真の向きのずれ（#415）。写真の中の高砂をタップして求めた値（ラジアン） */
+export const hallPanoramaYawSchema = z
+  .object({
+    yawOffset: z
+      .number({ message: '向きを数字で送ってください' })
+      .min(-Math.PI, '向きは -π〜π で送ってください')
+      .max(Math.PI, '向きは -π〜π で送ってください'),
+  })
+  .strict();
+
+/** 地点間のつながり（全体を置き換える） */
+export const hallPanoramaLinksSchema = z
+  .object({
+    links: z.array(z.tuple([z.string().uuid(), z.string().uuid()])).max(1000),
+  })
+  .strict();
+
 /** 新郎新婦に送る／送るのをやめる */
 export const seatingLayoutOfferSchema = z.object({ offered: z.boolean() }).strict();
 
@@ -419,6 +491,74 @@ export const seatingChartReviewSchema = z
   .object({
     decision: z.enum(['approved', 'returned']),
     feedback: z.string().trim().max(1000).optional().nullable(),
+  })
+  .strict()
+  .refine((v) => v.decision !== 'returned' || Boolean(v.feedback), {
+    path: ['feedback'],
+    message: '修正のお願いには、直してほしい内容を入力してください',
+  });
+
+// ------------------------------------------------------------ 演出ピン（#417）
+const stagePinSchema = z
+  .object({
+    /** 保存済みのピンは id を送る。新しいピンは省略する（サーバーが付ける） */
+    id: z.string().uuid().optional(),
+    kind: z.enum(STAGE_PIN_KINDS),
+    label: z
+      .string()
+      .trim()
+      .min(1, 'ピンの名前を入力してください')
+      .max(STAGE_LABEL_MAX, `ピンの名前は${STAGE_LABEL_MAX}文字以内で入力してください`),
+    note: z
+      .string()
+      .trim()
+      .max(STAGE_NOTE_MAX, `メモは${STAGE_NOTE_MAX}文字以内で入力してください`)
+      .nullable()
+      .transform((v) => (v ? v : null)),
+    x: hallRatio('ピンの左右の位置'),
+    y: hallRatio('ピンの前後の位置'),
+    heightM: z
+      .number({ message: '高さを数字で入力してください' })
+      .min(0, '高さは0m以上で入力してください')
+      .max(STAGE_PIN_HEIGHT_MAX, `高さは${STAGE_PIN_HEIGHT_MAX}m以内で入力してください`)
+      .nullable(),
+    path: z
+      .array(z.tuple([hallRatio('ルートの点'), hallRatio('ルートの点')]))
+      .max(STAGE_ROUTE_POINTS_MAX, `ルートの点は${STAGE_ROUTE_POINTS_MAX}個までです`)
+      .nullable(),
+  })
+  .strict()
+  .refine((p) => (p.kind === 'route') === (p.path !== null), {
+    path: ['path'],
+    message: 'ルートの点は入場ルートのピンだけが持てます',
+  })
+  .refine((p) => p.path === null || p.path.length >= 2, {
+    path: ['path'],
+    message: '入場ルートは2点以上で引いてください',
+  });
+
+/** 演出ピンの保存（全体を置き換える）。version は読み込んだときの版（まだ無ければ 0） */
+export const stagePlanSaveSchema = z
+  .object({
+    version: z.number().int().min(0),
+    pins: z
+      .array(stagePinSchema)
+      .max(STAGE_PINS_MAX, `ピンは${STAGE_PINS_MAX}個までです`)
+      .refine((pins) => {
+        const ids = pins.flatMap((p) => (p.id ? [p.id] : []));
+        return new Set(ids).size === ids.length;
+      }, '同じピンが2回送られました'),
+  })
+  .strict();
+
+export const stagePlanSubmitSchema = z.object({ version: z.number().int().min(0) }).strict();
+
+/** 演出の確認。差し戻しはコメント必須（席次と同じ）。version は確認した画面の版 */
+export const stagePlanReviewSchema = z
+  .object({
+    decision: z.enum(['approved', 'returned']),
+    feedback: z.string().trim().max(1000).optional().nullable(),
+    version: z.number().int().min(0),
   })
   .strict()
   .refine((v) => v.decision !== 'returned' || Boolean(v.feedback), {
@@ -624,6 +764,28 @@ export const aiJobCreateSchemaD1 = aiJobCreateSchema.extend({
   relatedTaskId: z.string().min(1).max(64).optional().nullable(),
 });
 
+/** POST /api/ai/faq（9-7）。質問は前後の空白を除いて1〜200字。 */
+export const faqAskSchema = z.object({
+  caseId: z.string().min(1).max(64),
+  question: z
+    .string()
+    .trim()
+    .min(1, '質問を入力してください')
+    .max(200, '200文字以内で入力してください'),
+});
+/** 式場の資料（9-7 の知識ソース）。1件=1チャンクで本文は1500字まで。 */
+export const knowledgeCreateSchema = z.object({
+  title: z.string().trim().min(1).max(120),
+  body: z.string().trim().min(1).max(1500),
+});
+export const knowledgePatchSchema = knowledgeCreateSchema
+  .partial()
+  .extend({ active: z.boolean().optional() })
+  .strict()
+  .refine((value) => Object.values(value).some((item) => item !== undefined), {
+    message: '更新する項目を指定してください',
+  });
+
 /**
  * PATCH /api/ai/jobs/{jobId}（7-3）。
  *
@@ -644,7 +806,7 @@ export const chatMessageSchema = z
     refs: z
       .array(
         z.object({
-          type: z.enum(['task', 'guest', 'seating']),
+          type: z.enum(['task', 'guest', 'seating', 'stage_pin']),
           id: z.string().min(1).max(100),
         }),
       )
@@ -657,7 +819,7 @@ export const chatMessageSchema = z
   });
 /** GET /api/cases/{caseId}/chat-refs。添付する項目の候補検索 */
 export const chatRefQuerySchema = z.object({
-  type: z.enum(['task', 'guest', 'seating']),
+  type: z.enum(['task', 'guest', 'seating', 'stage_pin']),
   q: z.string().trim().max(100).default(''),
 });
 export const chatReadSchema = z.object({ cursor: z.string().min(1).max(100) });

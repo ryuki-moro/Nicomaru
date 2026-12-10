@@ -2,7 +2,7 @@
 @config "../../tailwind.config.ts";
 
 /*
- * デザイン基準: design-system/bridalhub-design-system.skill の references/design_guide.md。
+ * デザイン基準: 色・文字・角丸のトークンは tailwind.config.ts、部品の見た目はこのファイルの @layer components が正本。
  * 画面共通の横パディング 28px、カード間の余白 10〜14px。
  * スマートフォン縦画面での操作性を最優先とする（4-3）。
  */
@@ -37,7 +37,7 @@
 }
 
 @layer components {
-  /* ---- ボタン（design_guide 5.1） ---- */
+  /* ---- ボタン ---- */
   .btn-primary {
     @apply w-full rounded-button bg-primary px-4 py-[13px] text-body font-medium text-white
            transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50;
@@ -61,14 +61,14 @@
            disabled:cursor-not-allowed disabled:opacity-50;
   }
 
-  /* ---- 入力欄（design_guide 5.3） ---- */
+  /* ---- 入力欄 ---- */
   .field-label {
-    @apply mb-1 block text-label text-text-secondary;
+    @apply mb-1 block text-label font-medium text-text-secondary;
   }
 
   .field {
     @apply w-full rounded-field border border-border-mid bg-surface px-3 py-[10px]
-           text-label text-text-primary placeholder:text-text-muted
+           text-body text-text-primary placeholder:text-text-muted
            focus:border-primary;
     /* iOS Safari は 16px 未満の入力欄にフォーカスすると画面を拡大する。
        text-label の行の高さは残しつつ、文字だけは最低 1rem にそろえる */
@@ -87,7 +87,7 @@
     @apply mt-1 text-label text-danger;
   }
 
-  /* ---- バッジ（design_guide 5.6） ---- */
+  /* ---- バッジ ---- */
   .badge,
   .badge-neutral,
   .badge-success,
@@ -111,26 +111,31 @@
     @apply bg-danger-bg text-danger;
   }
 
-  /* ---- カード（design_guide 5.7 / 5.9） ---- */
+  /* ---- カード ---- */
   .card {
-    @apply rounded-card border border-border-light bg-surface px-4 py-[13px];
+    @apply rounded-card border border-border-light bg-surface px-5 py-4;
   }
 
   .card-hero {
     @apply rounded-hero bg-hero-bg px-5 py-[18px];
   }
 
-  /* ---- インフォバナー（design_guide 5.5） ---- */
+  /* ---- インフォバナー ---- */
   .banner-info {
-    @apply flex gap-2 rounded-banner bg-info-bg px-[14px] py-3 text-body text-link;
+    @apply flex gap-2 rounded-banner bg-info-bg px-4 py-3 text-body text-link;
   }
 
   .banner-error {
-    @apply flex gap-2 rounded-banner bg-danger-bg px-[14px] py-3 text-body text-danger;
+    @apply flex gap-2 rounded-banner bg-danger-bg px-4 py-3 text-body text-danger;
   }
 
   .banner-warning {
-    @apply flex gap-2 rounded-banner bg-warning-bg px-[14px] py-3 text-body text-warning-text;
+    @apply flex gap-2 rounded-banner bg-warning-bg px-4 py-3 text-body text-warning-text;
+  }
+
+  /* ---- 画面見出し（各画面の h1）。節見出しより一段大きくし、画面の主題を先に読ませる ---- */
+  .page-title {
+    @apply text-title font-bold text-text-primary md:text-page;
   }
 
   /* ---- セクション見出し ---- */
@@ -144,8 +149,10 @@
   }
 
   /* ---- 一覧（planner 側は PC 表示が主） ---- */
+  /* relative: 表内の sr-only（position:absolute）が基準を持たず表の外へ出て、
+     スマホでページ全体が横にはみ出していた。横送りの容器の中に閉じ込める */
   .table-wrap {
-    @apply overflow-x-auto rounded-card border border-border-light bg-surface;
+    @apply relative overflow-x-auto rounded-card border border-border-light bg-surface;
   }
 
   /* 表は毎日長く読むので、本文（text-body 14px）を基準にする。見出し行だけ 13px */
@@ -154,11 +161,20 @@
   }
 
   .table th {
-    @apply border-b border-border-light px-3 py-2 text-left text-label font-normal text-text-secondary;
+    @apply border-b border-border-light bg-field-filled-bg px-3 py-2 text-left text-label font-medium
+           whitespace-nowrap text-text-secondary;
   }
 
   .table td {
     @apply border-b border-border-light px-3 py-3 align-middle;
+  }
+
+  .table tbody tr:last-child td {
+    @apply border-b-0;
+  }
+
+  .table tbody tr {
+    @apply transition-colors hover:bg-field-filled-bg;
   }
 
   /* スマホ幅（640px 未満）では、表を1行＝1枚のカードに組み替える（docs/ui-review/info-load 高-2）。
@@ -267,4 +283,69 @@
   .sheet section {
     page-break-inside: avoid;
   }
+}
+
+/* 会場の360度ビュー（#414）。ミニ会場図は会場全体が収まるので、拡大・縮小の帯は出さない（現在地を隠すため） */
+.venue-tour .psv-map__toolbar {
+  display: none;
+}
+/* 折りたたんだミニ会場図の開閉ボタン（#451）。スマホで視界を塞がず 44px のタップ領域を確保する */
+.venue-tour .psv-map--collapsed {
+  width: 44px !important;
+  height: 44px !important;
+}
+.venue-tour .psv-map--collapsed .psv-map__button-close {
+  width: 44px;
+  height: 44px;
+  background: rgb(0 0 0 / 0.65);
+  color: #fff;
+}
+
+/* 写真に重ねる卓（#415）。マーカーは PSV が置くので、Tailwind ではなくここで形を決める */
+.venue-tour .seat-marker {
+  max-width: 10rem;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: rgb(255 255 255 / 0.9);
+  color: #2c2c2a;
+  font-size: 11px;
+  line-height: 1.35;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.35);
+  pointer-events: none;
+}
+.venue-tour .seat-marker strong {
+  display: block;
+  color: #72243e;
+  font-size: 13px;
+}
+.venue-tour .seat-marker--takasago {
+  background: #72243e;
+  color: #fff;
+}
+.venue-tour .seat-marker--takasago strong {
+  color: #fff;
+}
+/* 360度写真に重ねる演出ピン（#417）。会場図のピンと同じ見た目にする */
+.stage-pin {
+  display: flex;
+  width: 30px;
+  height: 30px;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #7a4655;
+  border-radius: 9999px;
+  background: #fff;
+  color: #7a4655;
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.45);
+  cursor: pointer;
+}
+.stage-pin.is-selected {
+  border-color: #fff;
+  background: #b25a6e;
+  color: #fff;
+}
+.stage-placing .psv-canvas-container {
+  cursor: crosshair;
 }

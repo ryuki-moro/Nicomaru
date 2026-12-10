@@ -13,6 +13,8 @@ on:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    # 通常4分前後。D1テストが固まっても既定の6時間まで回り続けないよう上限を置く。
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
 
@@ -29,9 +31,6 @@ jobs:
 
       - name: Format
         run: npm run format:check
-
-      - name: Progress consistency
-        run: npm run progress:check
 
       - name: Typecheck
         run: npm run typecheck

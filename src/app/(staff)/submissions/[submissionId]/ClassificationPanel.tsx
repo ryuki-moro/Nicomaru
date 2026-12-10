@@ -14,7 +14,8 @@
  */
 'use client';
 
-import { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { useEffect, useRef, useState } from 'react';
 
 import {
   AiHeading,
@@ -42,12 +43,21 @@ export function ClassificationPanel({
   const [selected, setSelected] = useState<ClassificationLabel[] | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // 状態が変わったら（作成完了・採用・破棄）描画し直し、「AIの補助」見出しの状態表示をそろえる
+  const router = useRouter();
+  const status = job?.status;
+  const shownStatus = useRef(status);
+  useEffect(() => {
+    if (shownStatus.current === status) return;
+    shownStatus.current = status;
+    router.refresh();
+  }, [status, router]);
 
   // ジョブが無い場合も「未依頼」であることと理由を出す（無表示だと
   // 「分類が無い」のか「画面が壊れている」のか利用者に区別がつかない）。
   if (!job) {
     return (
-      <section className="card mt-4">
+      <section>
         <AiHeading note="この分類はAIが自動で付けたものです。内容をご確認のうえ、必要なら直してください。">
           AIによる分類（要確認）
         </AiHeading>
@@ -104,7 +114,7 @@ export function ClassificationPanel({
   const editable = current.status === 'done';
 
   return (
-    <section className="card mt-4">
+    <section>
       <AiHeading note="この分類はAIが自動で付けたものです。内容をご確認のうえ、必要なら直してください。">
         AIによる分類（要確認）
       </AiHeading>

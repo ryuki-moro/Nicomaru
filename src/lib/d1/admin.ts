@@ -10,6 +10,7 @@ import type { z } from 'zod';
 
 import type { AppUser } from '@/lib/auth/session';
 import { LIST_PAGE_SIZE } from '@/lib/constants';
+import { buildTemplateSetDraft, keepExistingTemplates } from '@/lib/ai/template-set';
 import { conflict, forbidden, notFound } from '@/lib/errors';
 import type { TemplateForAssign } from '@/lib/services/schedule';
 import type { planTypeSaveSchema, taskTemplateSchema } from '@/lib/validation';
@@ -21,7 +22,7 @@ type Actor = Pick<AppUser, 'id' | 'role' | 'venueId'>;
 
 const isUniqueError = (e: unknown) => e instanceof Error && /UNIQUE constraint/i.test(e.message);
 
-async function audit(
+export async function audit(
   db: D1Database,
   actorId: string,
   action: string,
@@ -439,6 +440,17 @@ export async function listTemplateChoicesD1(db: D1Database, actor: Actor) {
     .bind(venueId)
     .all<{ id: string; name: string; due_offset_days: number; active: number }>();
   return results.map((r) => ({ ...r, active: Boolean(r.active) }));
+}
+
+/** プラン種別の画面から依頼する宿題テンプレートセット案（保存はしない）。式場内の利用中テンプレートだけから選ぶ。 */
+export async function suggestTemplateSetD1(db: D1Database, actor: Actor) {
+  const templates = (await listTemplateChoicesD1(db, actor)).map((r) => ({
+    id: r.id,
+    name: r.name,
+    dueOffsetDays: r.due_offset_days,
+    active: r.active,
+  }));
+  return keepExistingTemplates(buildTemplateSetDraft(templates), templates);
 }
 
 export async function savePlanTypeD1(

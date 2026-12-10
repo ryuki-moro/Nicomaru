@@ -26,6 +26,7 @@ import { hostname } from 'node:os';
 
 import { z } from 'zod';
 
+import { resolveMonitorUrl } from './monitor-url';
 import { callOllama } from './ollama';
 
 import {
@@ -125,14 +126,7 @@ function httpQueue(baseUrl: string, token: string): Queue {
  * 「どの入力に・どの処理をして・何を返したか」を発表中に見せるためのもので、
  * 本文を含むため、このPCのループバック（http）だけを許す。未設定なら何も送らない（本番は未設定）。
  */
-const MONITOR_URL = (() => {
-  const raw = process.env.AI_WORKER_MONITOR_URL;
-  if (!raw) return null;
-  const url = new URL(raw);
-  return url.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(url.hostname)
-    ? url.href
-    : null;
-})();
+const MONITOR_URL = resolveMonitorUrl(process.env.AI_WORKER_MONITOR_URL);
 
 /** モニターへの通知。届かなくてもジョブ処理は止めない（待たない・失敗は無視する） */
 function report(event: string, data: Record<string, unknown>): void {

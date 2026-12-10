@@ -72,7 +72,7 @@ export default async function NotificationsPage({ searchParams }: Props) {
       <Link href="/mypage" className="btn-ghost self-start">
         ホームへ戻る
       </Link>
-      <h1 className="section-head">お知らせ</h1>
+      <h1 className="page-title">お知らせ</h1>
 
       {Boolean(error) && (
         <div role="alert" className="banner-error">

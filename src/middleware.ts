@@ -32,6 +32,7 @@ const PUBLIC_PREFIXES = [
   '/api/health',
 ];
 export async function middleware(request: NextRequest) {
+  // 旧LINEクライアントとWebhookに終了を明示する互換用 tombstone（削除すると通常の404になる）。
   if (request.nextUrl.pathname.startsWith('/api/line/')) {
     return NextResponse.json(
       { error: { code: 'GONE', message: 'LINE連携は終了しました' } },
@@ -66,9 +67,11 @@ export async function middleware(request: NextRequest) {
       '/mypage/timeline',
       '/mypage/case',
       '/mypage/notifications',
+      '/mypage/faq',
       '/mypage/chat',
       '/mypage/guests',
       '/mypage/seating',
+      '/mypage/stage',
       '/api/notifications',
       '/api/notifications/send',
       '/submissions',
@@ -92,6 +95,8 @@ export async function middleware(request: NextRequest) {
       '/api/dev/mailbox',
       '/api/ai/status',
       '/api/ai/jobs',
+      '/api/ai/faq',
+      '/api/ai/knowledge',
       '/api/internal/ai-worker',
       // Wave1 で D1 化した定期処理と通知ログ出力 (認証は各ハンドラ側: 内部 secret / system_admin)
       '/api/internal/rate-limit-cleanup',
@@ -110,16 +115,17 @@ export async function middleware(request: NextRequest) {
       '/venues',
       '/venues/new',
       '/api/venues',
+      '/halls',
     ];
     const casePage =
       /^\/cases\/[^/]+(?:\/edit|\/sheet|\/meeting-notes|\/archive|\/follow|\/chat)?$/.test(path) &&
       path !== '/cases/new';
     const caseApi =
-      /^\/api\/cases\/[^/]+(?:\/(?:archive|follow-logs|assign-tasks|invitations)(?:\/[^/]+\/send)?|\/risk\/recalculate)?$/.test(
+      /^\/api\/cases\/[^/]+(?:\/(?:archive|follow-logs|handover|assign-tasks|invitations)(?:\/[^/]+\/send)?|\/risk\/recalculate)?$/.test(
         path,
       );
     const tasks =
-      /^\/(?:mypage\/tasks\/[^/]+|submissions\/[^/]+|api\/tasks\/[^/]+\/submit|api\/submissions\/[^/]+\/(?:review|defect-check)|api\/ai\/jobs\/[^/]+|api\/cases\/[^/]+\/tasks(?:\/[^/]+)?|api\/files\/[^/]+\/download)$/.test(
+      /^\/(?:mypage\/tasks\/[^/]+|submissions\/[^/]+|api\/tasks\/[^/]+\/submit|api\/submissions\/[^/]+\/(?:review|defect-check)|api\/ai\/jobs\/[^/]+|api\/ai\/knowledge\/[^/]+|api\/cases\/[^/]+\/tasks(?:\/[^/]+)?|api\/files\/[^/]+\/download)$/.test(
         path,
       );
     const registration = /^\/register\/[^/]+$/.test(path);
@@ -129,7 +135,7 @@ export async function middleware(request: NextRequest) {
       );
     const staffUser = /^\/(?:users|api\/admin\/users)\/[^/]+$/.test(path) && path !== '/users/new';
     const seating =
-      /^\/api\/cases\/[^/]+\/(?:seating-layouts(?:\/[^/]+)?|seating-chart(?:\/(?:submit|review))?)$/.test(
+      /^\/api\/cases\/[^/]+\/(?:seating-layouts(?:\/[^/]+)?|(?:seating-chart|stage-plan)(?:\/(?:submit|review))?)$/.test(
         path,
       );
     const chat =
@@ -137,8 +143,15 @@ export async function middleware(request: NextRequest) {
         path,
       );
     const adminPages =
-      /^\/(?:templates\/[^/]+|venues\/[^/]+|api\/venues\/[^/]+)$/.test(path) &&
-      path !== '/venues/new';
+      /^\/(?:templates\/[^/]+|venues\/[^/]+(?:\/halls)?|api\/venues\/[^/]+(?:\/halls(?:\/[^/]+)?)?)$/.test(
+        path,
+      ) && path !== '/venues/new';
+    // 会場の360度写真（#414）: 登録画面・登録API・配信。向きの補正と席次を重ねる画面（#415）、照明ごとの写真（#419）、
+    // 3D再構成（splat）の配信（#440）
+    const panoramas =
+      /^\/(?:venues\/[^/]+\/halls\/[^/]+|api\/venues\/[^/]+\/halls\/[^/]+\/(?:panoramas(?:\/[^/]+(?:\/yaw-offset|\/photos\/[^/]+)?)?|panorama-links)|api\/halls\/[^/]+\/(?:panoramas\/[^/]+\/image|splat)|mypage\/venue|cases\/[^/]+\/venue)$/.test(
+        path,
+      );
     if (
       !allowed.includes(path) &&
       !staffUser &&
@@ -150,6 +163,7 @@ export async function middleware(request: NextRequest) {
       !tasks &&
       !seating &&
       !chat &&
+      !panoramas &&
       !path.startsWith('/_next/')
     ) {
       return NextResponse.json(

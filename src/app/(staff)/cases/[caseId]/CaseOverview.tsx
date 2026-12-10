@@ -18,11 +18,14 @@ import { UnreadBadge } from '@/components/chat/UnreadBadge';
 
 export function CaseActions({
   caseId,
+  editHref,
   isAdmin,
   chatUnread,
   demoMemo = false,
 }: {
   caseId: string;
+  /** 編集（K04）へのリンク。一覧の検索条件を載せて渡す（#394） */
+  editHref: string;
   isAdmin: boolean;
   /** この案件のチャットの未読件数 */
   chatUnread: number;
@@ -69,7 +72,7 @@ export function CaseActions({
         <Link href={`/cases/${caseId}/follow`} className="btn-ghost">
           フォロー記録
         </Link>
-        <Link href={`/cases/${caseId}/edit`} className="btn-ghost">
+        <Link href={editHref} className="btn-ghost">
           編集
         </Link>
         {isAdmin && (

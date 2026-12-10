@@ -54,9 +54,9 @@ export function AppHeader({ role, displayName, minimal = false }: Props) {
         >
           Bellink
         </Link>
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 items-center gap-3">
           <span
-            className="min-w-0 truncate text-caption text-text-muted"
+            className="hidden min-w-0 truncate text-label text-text-secondary sm:inline"
             title={`${ROLE_LABEL[role]} / ${displayName}`}
           >
             {ROLE_LABEL[role]} / {displayName}

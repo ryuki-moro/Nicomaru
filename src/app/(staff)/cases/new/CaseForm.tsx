@@ -63,6 +63,17 @@ const CASE_FIELD_ORDER = [
   'planTypeId',
 ] as const;
 
+/**
+ * プラン種別の初期値（#393）。
+ * 有効なプランが複数あるときは「選択してください」（空）から始め、選択漏れのまま
+ * 先頭プランのやることが割り当てられるのを防ぐ。空のまま送るとサーバーの
+ * caseCreateSchema がプラン欄のエラーを返し、案件もやることも作られない。
+ * 選ぶ余地のない1件だけのときは、そのプランを初期選択にする。
+ */
+export function initialPlanTypeId(plans: readonly Pick<PlanOption, 'id'>[]): string {
+  return plans.length === 1 ? plans[0].id : '';
+}
+
 export function CaseForm({ plans, today }: Props) {
   const [form, setForm] = useState({
     weddingDate: '',
@@ -73,7 +84,7 @@ export function CaseForm({ plans, today }: Props) {
     primaryContact: 'bride' as PartnerRole,
     contactChannel: 'email' as ContactChannel,
     guestCount: '',
-    planTypeId: plans[0]?.id ?? '',
+    planTypeId: initialPlanTypeId(plans),
   });
   const [submitting, setSubmitting] = useState(false);
   const [summary, setSummary] = useState<string | null>(null);

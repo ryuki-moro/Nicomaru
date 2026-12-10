@@ -66,6 +66,38 @@ export interface SendResult {
   providerMessageId?: string | null;
 }
 
+/**
+ * テキスト本文から HTML 版を作る。URL は <a href> の1本のリンクにする。
+ *
+ * テキストだけのメールは送信時に 76 文字で折り返される（quoted-printable）。
+ * 招待URL（約94文字）は途中で折り返され、スマホの Gmail アプリでは青いリンクにならず、
+ * 手で選ぶとトークンが欠けて「有効期限が切れているか無効です」になっていた。
+ * href 属性の URL は折り返されても1本のリンクとして扱われるため、HTML 版を必ず添える。
+ */
+export function mailTextToHtml(text: string): string {
+  const escape = (value: string) =>
+    value
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;')
+      .replaceAll("'", '&#39;');
+  const body = text
+    .split('\n')
+    .map((line) =>
+      line
+        .split(/(https?:\/\/[^\s<>"']+)/)
+        .map((part, index) =>
+          index % 2 === 1
+            ? `<a href="${escape(part)}" style="word-break:break-all">${escape(part)}</a>`
+            : escape(part),
+        )
+        .join(''),
+    )
+    .join('<br>\n');
+  return `<div style="font-family:sans-serif;line-height:1.7">${body}</div>`;
+}
+
 const NOT_CONFIGURED_MESSAGE = 'メール送信の設定が未構成のため、送信は行われていません';
 const PROVIDER_ERROR_MESSAGE = 'メールの送信に失敗しました。時間をおいてお試しください';
 
@@ -104,6 +136,7 @@ async function sendViaGmail(
       to: message.to,
       subject: message.subject,
       text: message.text,
+      html: mailTextToHtml(message.text),
     });
     return { delivered: true, providerMessageId: null };
   } catch (error) {
@@ -114,7 +147,15 @@ async function sendViaGmail(
   }
 }
 
-export async function sendMail(message: MailMessage): Promise<SendResult> {
+export interface DeliveryOptions {
+  /** Resend の Idempotency-Key。同じ通知の再試行で二重に送らない（Gmail SMTP は対象外）。 */
+  idempotencyKey?: string;
+}
+
+export async function sendMail(
+  message: MailMessage,
+  options: DeliveryOptions = {},
+): Promise<SendResult> {
   const gmailUser = process.env.GMAIL_USER;
   const gmailPassword = process.env.GMAIL_APP_PASSWORD;
   if (gmailUser && gmailPassword) return sendViaGmail(message, gmailUser, gmailPassword);
@@ -133,12 +174,17 @@ export async function sendMail(message: MailMessage): Promise<SendResult> {
   try {
     const response = await fetch(RESEND_ENDPOINT, {
       method: 'POST',
-      headers: { authorization: `Bearer ${apiKey}`, 'content-type': 'application/json' },
+      headers: {
+        authorization: `Bearer ${apiKey}`,
+        'content-type': 'application/json',
+        ...(options.idempotencyKey ? { 'Idempotency-Key': options.idempotencyKey } : {}),
+      },
       body: JSON.stringify({
         from,
         to: [message.to],
         subject: message.subject,
         text: message.text,
+        html: mailTextToHtml(message.text),
       }),
     });
 

@@ -15,6 +15,7 @@
  */
 import { TASK_FILTER_TABS } from '@/lib/constants';
 import { resolvePage } from '@/lib/pagination';
+import { isoDate } from '@/lib/validation';
 
 const ORIGINS = {
   home: '/mypage',
@@ -32,16 +33,20 @@ export interface TaskListState {
 /** 「戻る」の行き先を決めるために詳細画面が受け取るクエリ。 */
 export interface TaskBackQuery {
   from?: string | string[];
+  date?: string | string[];
   tab?: string | string[];
   page?: string | string[];
 }
 
 const TASK_LIST = '/mypage/tasks';
 
-/** 既定（すべて・1ページ目）の値は付けず、URL を短く保つ。 */
+/** 既定の絞り込み（これから）。URL に ?tab= が無いときはこれを開く。 */
+const DEFAULT_TAB = TASK_FILTER_TABS[0].key;
+
+/** 既定（これから・1ページ目）の値は付けず、URL を短く保つ。 */
 function listQuery(state: TaskListState | undefined): string {
   const query = new URLSearchParams();
-  if (state && state.tab !== 'all') query.set('tab', state.tab);
+  if (state && state.tab !== DEFAULT_TAB) query.set('tab', state.tab);
   if (state && state.page > 1) query.set('page', String(state.page));
   return query.toString();
 }
@@ -56,9 +61,15 @@ export function taskListHref(state?: TaskListState): string {
  * M03 へのリンク。ホーム・タイムラインからは from を、
  * 宿題一覧からは一覧の表示（タブ・ページ）を付ける。
  */
-export function taskDetailHref(taskId: string, from?: TaskOrigin | TaskListState): string {
+export function taskDetailHref(
+  taskId: string,
+  from?: TaskOrigin | TaskListState | { calendarDate: string },
+): string {
   const base = `${TASK_LIST}/${taskId}`;
   if (typeof from === 'string') return `${base}?from=${from}`;
+  if (from && 'calendarDate' in from) {
+    return `${base}?${new URLSearchParams({ from: 'calendar', date: from.calendarDate })}`;
+  }
   const search = listQuery(from);
   return search ? `${base}?${search}` : base;
 }
@@ -66,7 +77,7 @@ export function taskDetailHref(taskId: string, from?: TaskOrigin | TaskListState
 /** ?tab= のうち、一覧に実在するタブのキーだけを通す。 */
 function resolveListTab(raw: string | string[] | undefined): string {
   const key = typeof raw === 'string' ? raw : undefined;
-  return TASK_FILTER_TABS.find((tab) => tab.key === key)?.key ?? 'all';
+  return TASK_FILTER_TABS.find((tab) => tab.key === key)?.key ?? DEFAULT_TAB;
 }
 
 /**
@@ -77,6 +88,10 @@ function resolveListTab(raw: string | string[] | undefined): string {
  */
 export function taskBackHref(query: TaskBackQuery = {}): string {
   const from = typeof query.from === 'string' ? query.from : undefined;
+  if (from === 'calendar') {
+    const date = isoDate.safeParse(query.date);
+    return `${ORIGINS.timeline}?view=calendar${date.success ? `&date=${date.data}` : ''}`;
+  }
   if (from && Object.hasOwn(ORIGINS, from)) return ORIGINS[from as TaskOrigin];
   if (query.from !== undefined) return TASK_LIST;
   return taskListHref({ tab: resolveListTab(query.tab), page: resolvePage(query.page) });

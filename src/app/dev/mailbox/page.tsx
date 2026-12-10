@@ -23,7 +23,7 @@ export default async function LocalMailboxPage() {
   const messages = await readMailbox(await localDB());
   return (
     <main className="mx-auto max-w-3xl space-y-4 p-6">
-      <h1 className="section-head">{demo ? 'デモ受信箱' : 'ローカル受信箱'}</h1>
+      <h1 className="page-title">{demo ? 'デモ受信箱' : 'ローカル受信箱'}</h1>
       <p className="banner-info">
         {demo
           ? 'デモ中はメールを外部へ送らず、ここに保存します。確認コードとリンクは各利用者へ伝えてください。'

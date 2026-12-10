@@ -19,7 +19,7 @@ export default async function CoupleChatPage() {
   if (!caseId) {
     return (
       <div className="space-y-4">
-        <h1 className="section-head">チャット</h1>
+        <h1 className="page-title">チャット</h1>
         <EmptyState message="担当プランナーが準備を進めています。案件の情報が届くまでお待ちください。" />
       </div>
     );
@@ -27,8 +27,9 @@ export default async function CoupleChatPage() {
   const { items, hasMore } = await listMessages(db, user, caseId, { limit: 50 });
 
   return (
-    <div className="space-y-3">
-      <h1 className="section-head">チャット</h1>
+    // data-wide-form: 入力する画面なので、PC幅では本文を 560px に広げる（(couple)/layout.tsx）
+    <div data-wide-form className="space-y-3">
+      <h1 className="page-title">チャット</h1>
       <p className="text-label text-text-muted">担当プランナーとのやり取りです。</p>
       <ChatPanel
         caseId={caseId}

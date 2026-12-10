@@ -1,10 +1,15 @@
-/** メッセージに添付された やること・ゲスト・席次 のカード。押すと該当の画面へ移る。 */
+/** メッセージに添付された やること・ゲスト・席次・演出ピン のカード。押すと該当の画面へ移る。 */
 import Link from 'next/link';
 
 import { TASK_STATUS_LABEL, type TaskStatus } from '@/lib/constants';
 import type { RefView } from '@/lib/d1/messages';
 
-const TYPE_LABEL = { task: 'やること', guest: 'ゲスト', seating: '席次' } as const;
+const TYPE_LABEL = {
+  task: 'やること',
+  guest: 'ゲスト',
+  seating: '席次',
+  stage_pin: '演出ピン',
+} as const;
 const SEATING_STATUS_LABEL: Record<string, string> = {
   draft: '作成中',
   submitted: '提出済',
@@ -15,7 +20,9 @@ const SEATING_STATUS_LABEL: Record<string, string> = {
 function statusLabel(ref: RefView): string | null {
   if (!ref.status) return null;
   if (ref.type === 'task') return TASK_STATUS_LABEL[ref.status as TaskStatus] ?? null;
-  if (ref.type === 'seating') return SEATING_STATUS_LABEL[ref.status] ?? null;
+  // 演出ピンは案件の演出（stage_plans）の状態。席次と同じ4つ
+  if (ref.type === 'seating' || ref.type === 'stage_pin')
+    return SEATING_STATUS_LABEL[ref.status] ?? null;
   return null;
 }
 
@@ -25,13 +32,14 @@ export function RefCard({ item: view }: { item: RefView }) {
     <>
       <span className="text-label text-text-muted">{TYPE_LABEL[view.type]}</span>
       <span className="block break-words text-body font-bold">
-        {view.title ?? '表示できない項目'}
+        {view.title ?? (view.type === 'stage_pin' ? '削除された演出ピン' : '表示できない項目')}
       </span>
       {status && <span className="text-caption text-text-muted">{status}</span>}
     </>
   );
   const base = 'block rounded-card border border-border-light bg-surface px-3 py-2 text-left';
-  // 題名もリンクも出さない（権限がないか、消えた項目）
+  // 題名もリンクも出さない（権限がないか、消えた項目）。
+  // 演出ピンは案件に入れる人なら必ず見えるので、引けなければ消されたピン
   if (!view.title || !view.href)
     return (
       <span className={`${base} text-text-muted`} data-ref-unavailable>

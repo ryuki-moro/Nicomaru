@@ -12,6 +12,19 @@ import { DASHBOARD_CRUMB, homeCrumbFor, visibleCrumbs } from '@/components/layou
 const TASK_ID = '00000000-0000-4000-8000-000000000001';
 
 describe('宿題詳細（M03）の戻り先', () => {
+  it('月表示から開いた宿題は同じ日付に戻る', () => {
+    const url = new URL(
+      taskDetailHref(TASK_ID, { calendarDate: '2028-02-29' }),
+      'https://app.test',
+    );
+    expect(taskBackHref(Object.fromEntries(url.searchParams))).toBe(
+      '/mypage/timeline?view=calendar&date=2028-02-29',
+    );
+    expect(taskBackHref({ from: 'calendar', date: '2027-02-29' })).toBe(
+      '/mypage/timeline?view=calendar',
+    );
+  });
+
   it('入口を from に載せる。宿題一覧からは付けない', () => {
     expect(taskDetailHref(TASK_ID)).toBe(`/mypage/tasks/${TASK_ID}`);
     expect(taskDetailHref(TASK_ID, 'home')).toBe(`/mypage/tasks/${TASK_ID}?from=home`);
@@ -19,14 +32,14 @@ describe('宿題詳細（M03）の戻り先', () => {
   });
 
   it('宿題一覧から開くときは、いまのタブとページを載せる（既定値は省く）', () => {
-    expect(taskDetailHref(TASK_ID, { tab: 'all', page: 1 })).toBe(`/mypage/tasks/${TASK_ID}`);
+    expect(taskDetailHref(TASK_ID, { tab: 'upcoming', page: 1 })).toBe(`/mypage/tasks/${TASK_ID}`);
     expect(taskDetailHref(TASK_ID, { tab: 'needs_fix', page: 1 })).toBe(
       `/mypage/tasks/${TASK_ID}?tab=needs_fix`,
     );
     expect(taskDetailHref(TASK_ID, { tab: 'needs_fix', page: 2 })).toBe(
       `/mypage/tasks/${TASK_ID}?tab=needs_fix&page=2`,
     );
-    expect(taskDetailHref(TASK_ID, { tab: 'all', page: 3 })).toBe(
+    expect(taskDetailHref(TASK_ID, { tab: 'upcoming', page: 3 })).toBe(
       `/mypage/tasks/${TASK_ID}?page=3`,
     );
   });
@@ -46,11 +59,16 @@ describe('宿題詳細（M03）の戻り先', () => {
     expect(taskBackHref({ page: '2' })).toBe('/mypage/tasks?page=2');
   });
 
+  it('なくなった絞り込み（すべて・未着手など）で戻ると、既定の「これから」へ寄せる', () => {
+    expect(taskBackHref({ tab: 'all' })).toBe('/mypage/tasks');
+    expect(taskBackHref({ tab: 'not_started', page: '2' })).toBe('/mypage/tasks?page=2');
+  });
+
   it('詳細の URL から戻ると、一覧へ渡したときと同じ URL になる', () => {
-    const state = { tab: 'confirmed', page: 4 };
+    const state = { tab: 'done', page: 4 };
     const detail = new URL(taskDetailHref(TASK_ID, state), 'https://app.example.test');
     const back = taskBackHref(Object.fromEntries(detail.searchParams));
-    expect(back).toBe('/mypage/tasks?tab=confirmed&page=4');
+    expect(back).toBe('/mypage/tasks?tab=done&page=4');
   });
 
   it.each([
@@ -82,7 +100,7 @@ describe('宿題詳細（M03）の戻り先', () => {
 
   it('一覧の URL は既定値を省き、タブ・ページを載せる', () => {
     expect(taskListHref()).toBe('/mypage/tasks');
-    expect(taskListHref({ tab: 'all', page: 1 })).toBe('/mypage/tasks');
+    expect(taskListHref({ tab: 'upcoming', page: 1 })).toBe('/mypage/tasks');
     expect(taskListHref({ tab: 'waived', page: 2 })).toBe('/mypage/tasks?tab=waived&page=2');
   });
 
@@ -129,6 +147,21 @@ describe('パンくずに表示する項目', () => {
       { label: 'A-001' },
     ];
     expect(visibleCrumbs(items)).toEqual(items.slice(1));
+  });
+
+  it('1階層目（起点と現在地だけ）では出さない', () => {
+    expect(visibleCrumbs([DASHBOARD_CRUMB, { label: '案件一覧' }])).toEqual([]);
+    expect(visibleCrumbs([DASHBOARD_CRUMB, { label: '提出物確認' }])).toEqual([]);
+    expect(visibleCrumbs([homeCrumbFor('system_admin'), { label: '職員管理' }])).toEqual([]);
+  });
+
+  it('2階層目以下は今までどおり出す', () => {
+    const items = [
+      DASHBOARD_CRUMB,
+      { label: '提出物確認', href: '/submissions' },
+      { label: '席次表の提出' },
+    ];
+    expect(visibleCrumbs(items)).toEqual(items);
   });
 
   it('現在地だけになるなら見出しと重なるので出さない', () => {
