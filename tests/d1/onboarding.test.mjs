@@ -13,6 +13,7 @@ import {
   registerCouple,
   otpEligible,
   invitationRecipientHint,
+  invitationStatus,
 } from '../../src/lib/d1/onboarding.ts';
 import { caseRow, patchCase } from '../../src/lib/d1/cases.ts';
 import { createD1Auth } from '../../src/lib/d1/auth.ts';
@@ -308,6 +309,19 @@ test('宛先指定の招待だけ伏せ字の宛先を案内し、無効な招�
     .bind(inv.id)
     .run();
   assert.equal(await invitationRecipientHint(db, token(inv)), null);
+});
+test('招待URLの状態を読むだけで判定し、登録済みと無効を分ける (#464)', async () => {
+  const { inv } = await fresh();
+  const set = (sql) =>
+    db.prepare(`UPDATE case_invitations SET ${sql} WHERE id=?`).bind(inv.id).run();
+  assert.equal(await invitationStatus(db, token(inv)), 'valid');
+  assert.equal(await invitationStatus(db, randomBytes(32).toString('base64url')), 'unavailable');
+  await set("used_at='2030-01-01T00:00:00.000Z'");
+  assert.equal(await invitationStatus(db, token(inv)), 'registered');
+  await set("used_at=NULL,revoked_at='2030-01-01T00:00:00.000Z'");
+  assert.equal(await invitationStatus(db, token(inv)), 'unavailable');
+  await set("revoked_at=NULL,expires_at='2000-01-01T00:00:00.000Z'");
+  assert.equal(await invitationStatus(db, token(inv)), 'unavailable');
 });
 test('宛先不一致は入力の見直しを促すエラーで、期限切れの案内とは分ける (#406)', async () => {
   const { inv } = await fresh();

@@ -1,8 +1,10 @@
 import { getAppUser, type AppUser } from '@/lib/auth/session';
 import { localD1 } from '@/lib/d1/mode';
-import { invitationRecipientHint } from '@/lib/d1/onboarding';
+import { invitationRecipientHint, invitationStatus } from '@/lib/d1/onboarding';
 import { localDB } from '@/lib/d1/runtime';
 import type { Metadata } from 'next';
+import { LogoutButton } from '@/components/layout/LogoutButton';
+import Link from 'next/link';
 import { RegisterForm } from './RegisterForm';
 export const metadata: Metadata = { title: '初回登録', referrer: 'no-referrer' };
 export const dynamic = 'force-dynamic';
@@ -16,7 +18,11 @@ export default async function RegisterPage({
 }) {
   const { token } = await params;
   if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return <InvalidInvitation />;
-  const hint = await invitationRecipientHint(await localDB(), token);
+  const db = await localDB();
+  const status = await invitationStatus(db, token);
+  if (status === 'registered') return <AlreadyRegistered />;
+  if (status === 'unavailable') return <InvalidInvitation />;
+  const hint = await invitationRecipientHint(db, token);
   return <RegistrationContent token={token} user={await getAppUser()} hint={hint} />;
 }
 function RegistrationContent({
@@ -38,7 +44,8 @@ function RegistrationContent({
       </div>
       {user && (
         <div role="status" className="banner-info">
-          {user.displayName}としてログイン中です。このURLのご本人が登録してください。
+          <span>{user.displayName}としてログイン中です。このURLのご本人が登録してください。</span>
+          <LogoutButton />
         </div>
       )}
       <div role="status" className="banner-info">
@@ -69,6 +76,17 @@ function InvalidInvitation() {
     <div className="space-y-4">
       <h1 className="page-title">有効期限が切れているか無効です</h1>
       <p>プランナーへ再発行をご依頼ください。</p>
+    </div>
+  );
+}
+function AlreadyRegistered() {
+  return (
+    <div className="space-y-4">
+      <h1 className="page-title">登録済みです</h1>
+      <p>このURLでの登録は完了しています。ログインしてご利用ください。</p>
+      <Link href="/login" className="btn-primary">
+        ログイン画面へ
+      </Link>
     </div>
   );
 }
