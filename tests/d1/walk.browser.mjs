@@ -272,27 +272,33 @@ test(
         );
 
         // デバッグ用パラメータ（?debug=1）があるときだけ fps の表示（確認用）を切り替えられる
-        // 直前の重いソフトウェア描画が残ると load が遅れるので、DOM が出来たら進めて viewerReady で待つ
-        await page.goto(`${venueUrl}&debug=1`, { waitUntil: 'domcontentloaded', timeout: 120000 });
-        await viewerReady(page);
-        await open.click();
-        await dialog.waitFor();
-        await page.waitForFunction(
+        // 直前の重いソフトウェア描画が残ると同じページでは遷移が進まないので、ページごと作り直して開く
+        await page.context().close();
+        const debugPage = await newPage(plannerApi);
+        await debugPage.goto(`${venueUrl}&debug=1`, {
+          waitUntil: 'domcontentloaded',
+          timeout: 120000,
+        });
+        await viewerReady(debugPage);
+        await debugPage.getByRole('button', { name: '3Dで歩く（試験）' }).click();
+        const debugDialog = debugPage.getByRole('dialog', { name: '3Dで歩く（試験）' });
+        await debugDialog.waitFor();
+        await debugPage.waitForFunction(
           () => document.querySelector('dialog [role=application]')?.walkTour?.loaded(),
           null,
           { timeout: 120000 },
         );
         // ソフトウェア描画はフレームが遅く、操作前の安定待ちが進まないので force
-        await dialog.getByLabel('fps を表示（確認用）').check({ force: true });
-        await dialog
+        await debugDialog.getByLabel('fps を表示（確認用）').check({ force: true });
+        await debugDialog
           .locator('output')
           .filter({ hasText: /\d+\.\d fps（DPR [\d.]+）/ })
           .waitFor({ timeout: 120000 });
-        await page.keyboard.press('Escape');
-        await dialog.waitFor({ state: 'detached' });
+        await debugPage.keyboard.press('Escape');
+        await debugDialog.waitFor({ state: 'detached' });
 
         // ソフトウェア描画は重いので、次の画面を開く前に閉じる
-        await page.context().close();
+        await debugPage.context().close();
 
         // スマホ（DPR 3）で新郎新婦の演出の画面から: 演出ピンが重なり、描画は DPR 2 まで。
         // 二本指を置いている間は前へ進む
