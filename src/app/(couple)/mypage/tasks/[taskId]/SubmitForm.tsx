@@ -53,6 +53,8 @@ interface Props {
    * case_tasks.status と食い違うため、その場合は出さない（サーバー側も 422 で拒否する）。
    */
   canSaveDraft: boolean;
+  /** 開いたときの最新提出の submitted_at。パートナーが先に保存・提出していたら 409 にする */
+  baseSubmittedAt: string | null;
   /** 「戻る」の行き先。M03 へ入ってきた画面（taskBackHref） */
   backHref: string;
 }
@@ -143,6 +145,7 @@ export function SubmitForm({
   submitLabel,
   resubmission,
   canSaveDraft,
+  baseSubmittedAt,
   backHref,
 }: Props) {
   const router = useRouter();
@@ -165,6 +168,7 @@ export function SubmitForm({
   });
   // 未保存のまま「戻る」を押したときの確認
   const [confirmingBack, setConfirmingBack] = useState(false);
+  const [baseAt, setBaseAt] = useState(baseSubmittedAt);
   const backLinkRef = useRef<HTMLAnchorElement>(null);
   const keepEditingRef = useRef<HTMLButtonElement>(null);
 
@@ -215,16 +219,18 @@ export function SubmitForm({
 
       // 送った内容。送信中に入力が続いても、保存できたのはこの値なので基準はこれにする
       const sent = { text, selected, comment };
-      await api.post(`/api/tasks/${taskId}/submit`, {
+      const saved = await api.post<{ submittedAt: string }>(`/api/tasks/${taskId}/submit`, {
         submissionType: submissionFormat,
         textValue: submissionFormat === 'text' ? sent.text : null,
         selectedValue: submissionFormat === 'select' ? sent.selected : null,
         fileId: submissionFormat === 'file' ? attachedId : null,
         comment: sent.comment.trim() || null,
         draft,
+        baseSubmittedAt: baseAt,
       });
 
       if (draft) {
+        setBaseAt(saved.submittedAt);
         // 一時保存はその場に留まる。保存済みの内容をサーバーから取り直す。
         if (submissionFormat === 'file' && attachedId) {
           setSavedFileName(attachedName);
