@@ -491,6 +491,7 @@ export const seatingChartReviewSchema = z
   .object({
     decision: z.enum(['approved', 'returned']),
     feedback: z.string().trim().max(1000).optional().nullable(),
+    version: z.number().int().min(0),
   })
   .strict()
   .refine((v) => v.decision !== 'returned' || Boolean(v.feedback), {
