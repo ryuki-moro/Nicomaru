@@ -5,14 +5,14 @@
  * three.js ＋ Spark の画面（walkRuntime.ts）で会場を歩けるようにする。卓名・演出ピンは 360度ビューと同じもの。
  *
  * three と Spark は押したときだけ読み込む（他の画面の初回読み込みを増やさない）。
- * 「fps を表示（確認用）」で画面の隅に fps と DPR を出し、実機のスマホで 20fps 以上かを測れるようにする。
+ * URL に `?debug=1` があるときだけ「fps を表示（確認用）」を出し、実機のスマホで 20fps 以上かを測れるようにする。
  * 画面は全画面の <dialog>（VR の画面と同じ作り）。Esc でも閉じる。
  */
 import { useEffect, useId, useRef, useState } from 'react';
 
 import type { PanoramaHall } from '@/lib/d1/panoramas';
 import type { VrItems } from '@/lib/vrTour';
-import { walkStart } from '@/lib/walkTour';
+import { isWalkDebug, walkStart } from '@/lib/walkTour';
 
 /** 歩き始める地点（会場図の座標）と表示の向き（会場図の方位、ラジアン） */
 export interface WalkFrom {
@@ -84,12 +84,15 @@ function WalkTourView({
   const closeButton = useRef<HTMLButtonElement>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [progress, setProgress] = useState<number | null>(null);
+  const [debugFps] = useState(() =>
+    typeof window !== 'undefined' ? isWalkDebug(window.location.search) : false,
+  );
   const [showFps, setShowFps] = useState(false);
   const [fps, setFps] = useState<number | null>(null);
   const [dpr, setDpr] = useState<number | null>(null);
   const setButton = useRef<(forward: number) => void>(() => {});
   // 開いた時点のものだけを使う（後から props が変わっても画面を作り直さない）
-  const initial = useRef({ hall, splatUrl, items, from });
+  const initial = useRef({ hall, splatUrl, items, from, debugFps });
 
   useEffect(() => {
     const opened = dialog.current;
@@ -103,7 +106,7 @@ function WalkTourView({
   }, [returnFocusRef]);
 
   useEffect(() => {
-    const { hall, splatUrl, items, from } = initial.current;
+    const { hall, splatUrl, items, from, debugFps } = initial.current;
     let alive = true;
     let dispose = () => {};
     (async () => {
@@ -120,11 +123,11 @@ function WalkTourView({
           console.error('[WalkTour] 3Dデータを読み込めませんでした', error);
           if (alive) setStatus('failed');
         },
-        onFps: (value) => alive && setFps(value),
+        ...(debugFps ? { onFps: (value: number) => alive && setFps(value) } : {}),
       });
       setButton.current = view.setButton;
       dispose = view.dispose;
-      setDpr(view.pixelRatio);
+      if (debugFps) setDpr(view.pixelRatio);
     })().catch((error) => {
       console.error('[WalkTour] 3Dの画面を開けませんでした', error);
       if (alive) setStatus('failed');
@@ -141,12 +144,13 @@ function WalkTourView({
   return (
     <dialog
       ref={dialog}
+      data-fullscreen
       aria-labelledby={titleId}
       onCancel={(event) => {
         event.preventDefault();
         onClose();
       }}
-      className="fixed inset-0 z-50 m-0 h-full max-h-none w-full max-w-none border-0 bg-black p-2 text-white"
+      className="fixed inset-0 z-50 m-0 h-dvh max-h-none w-full max-w-none overflow-hidden border-0 bg-black p-2 text-white"
     >
       <div className="flex h-full flex-col gap-2">
         <div className="flex flex-wrap items-center gap-3">
@@ -169,15 +173,17 @@ function WalkTourView({
               }[status]
             }
           </p>
-          <label htmlFor={fpsId} className="flex min-h-[44px] items-center gap-2 text-label">
-            <input
-              id={fpsId}
-              type="checkbox"
-              checked={showFps}
-              onChange={(e) => setShowFps(e.target.checked)}
-            />
-            fps を表示（確認用）
-          </label>
+          {debugFps && (
+            <label htmlFor={fpsId} className="flex min-h-[44px] items-center gap-2 text-label">
+              <input
+                id={fpsId}
+                type="checkbox"
+                checked={showFps}
+                onChange={(e) => setShowFps(e.target.checked)}
+              />
+              fps を表示（確認用）
+            </label>
+          )}
           <button
             ref={closeButton}
             type="button"
@@ -194,7 +200,7 @@ function WalkTourView({
             aria-label="会場の3D表示。ドラッグで見回し、キーやボタンで歩きます"
             className="h-full w-full overflow-hidden rounded-card"
           />
-          {showFps && (
+          {debugFps && showFps && (
             <output
               aria-live="off"
               className="pointer-events-none absolute left-2 top-2 rounded bg-black/70 px-2 py-1 font-mono text-label"

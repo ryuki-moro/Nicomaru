@@ -57,6 +57,18 @@ export function ReviewForm({
   const [pending, setPending] = useState(false);
   const [summaryError, setSummaryError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  function clearFieldErrors(...keys: string[]) {
+    if (!keys.some((key) => fieldErrors[key])) return;
+    setFieldErrors((current) => {
+      const next = { ...current };
+      for (const key of keys) delete next[key];
+      return next;
+    });
+  }
+  function updateComment(next: string) {
+    setComment(next);
+    clearFieldErrors('comment');
+  }
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSummaryError(null);
@@ -95,17 +107,33 @@ export function ReviewForm({
     <form onSubmit={handleSubmit} noValidate>
       <ErrorSummary message={summaryError} />
 
-      <fieldset className="mb-4">
-        <legend className="field-label">確認結果</legend>
+      <fieldset
+        className="mb-4"
+        role="radiogroup"
+        aria-labelledby="review-decision-legend"
+        aria-invalid={fieldErrors.decision ? true : undefined}
+        aria-describedby={fieldErrors.decision ? 'review-decision-error' : undefined}
+      >
+        <legend id="review-decision-legend" className="field-label">
+          確認結果
+        </legend>
         <div className="flex flex-wrap gap-4">
           {REVIEW_DECISIONS.map((value) => (
-            <label key={value} className="flex items-center gap-2 text-body text-text-primary">
+            <label
+              key={value}
+              className="flex min-h-[44px] cursor-pointer items-center gap-2 text-body text-text-primary"
+            >
               <input
                 type="radio"
                 name="decision"
                 value={value}
                 checked={decision === value}
-                onChange={() => setDecision(value)}
+                onChange={() => {
+                  setDecision(value);
+                  clearFieldErrors(
+                    ...(value === 'confirmed' ? ['decision', 'comment'] : ['decision']),
+                  );
+                }}
                 className="accent-primary"
               />
               {/* 表示名は表6-9 に従う（画面で独自の文言を作らない） */}
@@ -113,7 +141,7 @@ export function ReviewForm({
             </label>
           ))}
         </div>
-        <FieldError message={fieldErrors.decision} />
+        <FieldError id="review-decision-error" message={fieldErrors.decision} />
       </fieldset>
 
       {/* 9-11 翻訳補助（拡張）。配置はコメント欄の直上。AIが使えないときは下の1行の案内にまとめる */}
@@ -126,7 +154,7 @@ export function ReviewForm({
           comment={comment}
           aiAvailable={aiAvailable}
           lastSeenAt={lastSeenAt}
-          onAdopt={setComment}
+          onAdopt={updateComment}
         />
       )}
 
@@ -140,14 +168,16 @@ export function ReviewForm({
           rows={5}
           maxLength={INPUT_LIMITS.textArea}
           value={comment}
-          onChange={(event) => setComment(event.target.value)}
+          onChange={(event) => updateComment(event.target.value)}
           className="field"
           placeholder="直していただきたい点や、お礼のひとことをご記入ください"
+          aria-invalid={fieldErrors.comment ? true : undefined}
+          aria-describedby={fieldErrors.comment ? 'review-comment-error' : undefined}
         />
         <p className="mt-1 text-label text-text-muted">
           {comment.length} / {INPUT_LIMITS.textArea}字
         </p>
-        <FieldError message={fieldErrors.comment} />
+        <FieldError id="review-comment-error" message={fieldErrors.comment} />
       </div>
 
       {aiAvailable ? (
@@ -160,7 +190,7 @@ export function ReviewForm({
           defectNotes={defectNotes}
           aiAvailable={aiAvailable}
           lastSeenAt={lastSeenAt}
-          onAdopt={setComment}
+          onAdopt={updateComment}
         />
       ) : (
         // AIが使えないあいだは、分類・翻訳・下書きの3つの欄を並べず1行の案内にまとめ、
@@ -178,7 +208,7 @@ export function ReviewForm({
               sourceText={sourceText || comment}
               aiAvailable={false}
               lastSeenAt={lastSeenAt}
-              onAdopt={setComment}
+              onAdopt={updateComment}
               hideUnavailableNotice
             />
           </AiUnavailable>
