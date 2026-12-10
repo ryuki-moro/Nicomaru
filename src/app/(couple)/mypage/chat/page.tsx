@@ -27,7 +27,8 @@ export default async function CoupleChatPage() {
   const { items, hasMore } = await listMessages(db, user, caseId, { limit: 50 });
 
   return (
-    <div className="space-y-3">
+    // data-wide-form: 入力する画面なので、PC幅では本文を 560px に広げる（(couple)/layout.tsx）
+    <div data-wide-form className="space-y-3">
       <h1 className="page-title">チャット</h1>
       <p className="text-label text-text-muted">担当プランナーとのやり取りです。</p>
       <ChatPanel

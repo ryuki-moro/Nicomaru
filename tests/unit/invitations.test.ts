@@ -12,6 +12,7 @@ import {
   invitationExpiresAt,
   invitationMaxUses,
   invitationState,
+  maskEmail,
   matchRecipientEmail,
   type InvitationRow,
 } from '@/lib/services/invitations';
@@ -122,5 +123,16 @@ describe('buildInvitationUrl', () => {
     expect(buildInvitationUrl('https://example.test', 'TOKEN')).toBe(
       'https://example.test/register/TOKEN',
     );
+  });
+});
+
+describe('maskEmail（#406）', () => {
+  it('ローカル部は先頭1文字だけ残し、ドメインは全文を出す', () => {
+    expect(maskEmail('yamada@example.com')).toBe('y***@example.com');
+    expect(maskEmail('a@gmai.com')).toBe('a***@gmai.com');
+  });
+  it('形式が崩れた値は全体を伏せる', () => {
+    expect(maskEmail('no-at-sign')).toBe('***');
+    expect(maskEmail('@example.com')).toBe('***');
   });
 });
