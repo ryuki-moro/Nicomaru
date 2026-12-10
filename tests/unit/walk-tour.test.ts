@@ -7,6 +7,9 @@ import { TABLE_TOP_M } from '@/lib/panorama';
 import type { StagePin } from '@/lib/stage';
 import {
   WALK_EYE_M,
+  WALK_LABEL_MAX_VIEW_HEIGHT,
+  WALK_LABEL_MAX_VIEW_WIDTH,
+  WALK_LABEL_NEAR_M,
   WALK_MAX_DPR,
   WALK_SPEED_MPS,
   WALK_WALL_MARGIN_M,
@@ -14,6 +17,8 @@ import {
   createFpsMeter,
   hallToWorld,
   headingToYaw,
+  isWalkDebug,
+  walkLabelScale,
   walkOverlay,
   walkStart,
   walkStep,
@@ -166,6 +171,48 @@ describe('重ねるもの', () => {
   });
 });
 
+describe('名札の表示サイズの上限', () => {
+  const desktop = { fovDeg: 70, aspect: 1.5 };
+  const phone = { fovDeg: 70, aspect: 0.75 };
+  const projectedRatio = (
+    size: { width: number; height: number },
+    depthM: number,
+    viewport: { fovDeg: number; aspect: number },
+  ) => {
+    const k = walkLabelScale(size, depthM, viewport);
+    const viewH = 2 * depthM * Math.tan(((viewport.fovDeg / 2) * Math.PI) / 180);
+    const viewW = viewH * viewport.aspect;
+    return { width: (size.width * k) / viewW, height: (size.height * k) / viewH };
+  };
+
+  it('十分遠い名札は等倍で、近い名札・視界端の浅い奥行きでは見かけの大きさが一定に抑えられる', () => {
+    const table = { width: 0.9, height: 0.7 };
+    expect(walkLabelScale(table, WALK_LABEL_NEAR_M + 2, desktop)).toBe(1);
+    const atNear = projectedRatio(table, WALK_LABEL_NEAR_M, desktop);
+    const atEdge = projectedRatio(table, 1.2, desktop);
+    expect(atEdge.width).toBeCloseTo(atNear.width);
+    expect(atEdge.height).toBeCloseTo(atNear.height);
+    expect(walkLabelScale(table, 1.2, desktop)).toBeLessThan(1);
+  });
+
+  it('大きい名札や狭い画面でも、画面幅・高さの上限を超えない', () => {
+    const tallTable = { width: 1.2, height: 2.5 };
+    const ratioDesktop = projectedRatio(tallTable, 3, desktop);
+    expect(ratioDesktop.height).toBeLessThanOrEqual(WALK_LABEL_MAX_VIEW_HEIGHT + 1e-9);
+    expect(ratioDesktop.width).toBeLessThanOrEqual(WALK_LABEL_MAX_VIEW_WIDTH + 1e-9);
+
+    const widePin = { width: 2.4, height: 0.6 };
+    const ratioPhone = projectedRatio(widePin, 4, phone);
+    expect(ratioPhone.width).toBeLessThanOrEqual(WALK_LABEL_MAX_VIEW_WIDTH + 1e-9);
+    expect(ratioPhone.height).toBeLessThanOrEqual(WALK_LABEL_MAX_VIEW_HEIGHT + 1e-9);
+  });
+
+  it('カメラ背面（奥行き 0 以下）では 0 を返す', () => {
+    expect(walkLabelScale({ width: 1, height: 1 }, 0, desktop)).toBe(0);
+    expect(walkLabelScale({ width: 1, height: 1 }, -2, desktop)).toBe(0);
+  });
+});
+
 describe('fps', () => {
   it('1秒ごとに、その間の平均 fps を返す', () => {
     const tick = createFpsMeter(1000);
@@ -177,5 +224,14 @@ describe('fps', () => {
 
   it('DPR の上限は既定で 2', () => {
     expect(WALK_MAX_DPR).toBe(2);
+  });
+
+  it('デバッグ用パラメータ（?debug=1）があるときだけ fps 表示を有効にする', () => {
+    expect(isWalkDebug('')).toBe(false);
+    expect(isWalkDebug('?layout=abc')).toBe(false);
+    expect(isWalkDebug('?debug=0')).toBe(false);
+    expect(isWalkDebug('?debug=true')).toBe(false);
+    expect(isWalkDebug('?debug=1')).toBe(true);
+    expect(isWalkDebug('?layout=abc&debug=1')).toBe(true);
   });
 });
