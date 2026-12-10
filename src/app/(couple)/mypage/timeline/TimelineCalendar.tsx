@@ -1,7 +1,8 @@
 import { taskDetailHref } from '@/app/(couple)/mypage/tasks/taskLinks';
+import { SelectedDaySection } from '@/app/(couple)/mypage/timeline/SelectedDaySection';
 import { TaskStatusBadge } from '@/components/ui/StatusBadge';
 import { formatDateJp } from '@/lib/format';
-import { UNSUBMITTED_TASK_STATUSES, type TaskStatus } from '@/lib/constants';
+import { TASK_STATUS_LABEL, UNSUBMITTED_TASK_STATUSES, type TaskStatus } from '@/lib/constants';
 import { daysUntilWedding, type IsoDate } from '@/lib/services/schedule';
 import Link from 'next/link';
 
@@ -20,22 +21,32 @@ const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'];
  * 日付の点の色。やること一覧（M02）の状態バッジ（StatusBadge の TASK_TONE）と同じ意味の色にそろえる。
  * 未着手のバッジは白地で点にすると見えないため、点だけ primary にする。
  * 期限を過ぎても色は変えない（4-3 M01: 遅れを責める配色にしない）。
+ * 不備ありは点にしない。赤系の primary（未着手）と小さな点では見分けられないため、
+ * 「!」の印で形から区別する（NEEDS_FIX_MARK）。
  */
-const DOT_TONE: Record<TaskStatus, string> = {
-  needs_fix: 'bg-danger',
+const DOT_TONE: Record<Exclude<TaskStatus, 'needs_fix'>, string> = {
   not_started: 'bg-primary',
   submitted: 'bg-warning-text',
   confirmed: 'bg-success-text',
   waived: 'bg-border-mid',
 };
 
-/** 点は最大3つ。4件以上あるときは、手を動かす必要があるものから先に出す。 */
-const DOT_ORDER: readonly TaskStatus[] = [
-  'needs_fix',
+/** 点は最大3つ（不備ありの印があるときは2つ）。多いときは、手を動かす必要があるものから先に出す。 */
+const DOT_ORDER: readonly Exclude<TaskStatus, 'needs_fix'>[] = [
   'not_started',
   'submitted',
   'confirmed',
   'waived',
+];
+
+const NEEDS_FIX_MARK =
+  'flex size-4 items-center justify-center rounded-full bg-danger text-caption font-bold leading-none text-white';
+
+/** 点の色の意味。カレンダーの下に出す。対応不要は月表示に出さないので載せない。 */
+const LEGEND: readonly Exclude<TaskStatus, 'needs_fix' | 'waived'>[] = [
+  'not_started',
+  'submitted',
+  'confirmed',
 ];
 
 function asIsoDate(year: number, month: number, day: number): IsoDate {
@@ -83,11 +94,15 @@ export function TimelineCalendar({
 
   return (
     <section aria-label="月間カレンダー" className="flex flex-col gap-4">
+      {/* スマホで日付を押したときの一覧が画面に入るよう、挙式日は1行にまとめて縦幅を抑える */}
       {weddingDate && (
-        <div className="rounded-2xl bg-hero-bg px-4 py-3">
-          <p className="text-label text-primary-dark">挙式日</p>
-          <p className="mt-1 text-base font-bold text-primary-dark">{formatDateJp(weddingDate)}</p>
-        </div>
+        <p className="flex flex-wrap items-baseline gap-x-2 rounded-xl bg-hero-bg px-4 py-2 text-body text-primary-dark">
+          <span className="text-label">挙式日</span>
+          <span className="font-bold">{formatDateJp(weddingDate)}</span>
+          {weddingDate >= today && (
+            <span className="text-label">あと{daysUntilWedding(weddingDate, today)}日</span>
+          )}
+        </p>
       )}
 
       <div className="card">
@@ -159,8 +174,8 @@ export function TimelineCalendar({
                 const statuses = statusesByDate.get(dateKey) ?? [];
                 const needsFix = statuses.filter((status) => status === 'needs_fix').length;
                 const dots = DOT_ORDER.flatMap((tone) =>
-                  statuses.filter((status) => status === tone),
-                ).slice(0, 3);
+                  statuses.filter((status) => status === tone).map(() => tone),
+                ).slice(0, needsFix ? 2 : 3);
                 const isWedding = dateKey === weddingDate;
                 const label = [
                   `${formatDateJp(dateKey)}（${weekday(dateKey)}）`,
@@ -187,13 +202,14 @@ export function TimelineCalendar({
                       !isCurrentMonth ? 'text-text-muted' : 'text-text-primary',
                     ].join(' ')}
                   >
-                    {dots.length > 0 && (
-                      <span aria-hidden="true" className="absolute top-1 flex gap-0.5">
+                    {(needsFix > 0 || dots.length > 0) && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute top-0.5 flex items-center gap-0.5"
+                      >
+                        {needsFix > 0 && <span className={NEEDS_FIX_MARK}>!</span>}
                         {dots.map((status, index) => (
-                          <span
-                            key={index}
-                            className={`size-1.5 rounded-full ${DOT_TONE[status]}`}
-                          />
+                          <span key={index} className={`size-2 rounded-full ${DOT_TONE[status]}`} />
                         ))}
                       </span>
                     )}
@@ -209,9 +225,26 @@ export function TimelineCalendar({
             </div>
           ))}
         </div>
+
+        {/* 色だけに頼らないよう、印の意味を文字で添える。読み上げでは各日付の名前で伝わるので外す */}
+        <ul
+          aria-hidden="true"
+          className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border-light pt-3 text-label text-text-secondary"
+        >
+          <li className="flex items-center gap-1">
+            <span className={NEEDS_FIX_MARK}>!</span>
+            {TASK_STATUS_LABEL.needs_fix}
+          </li>
+          {LEGEND.map((tone) => (
+            <li key={tone} className="flex items-center gap-1">
+              <span className={`size-2 rounded-full ${DOT_TONE[tone]}`} />
+              {TASK_STATUS_LABEL[tone]}
+            </li>
+          ))}
+        </ul>
       </div>
 
-      <div>
+      <SelectedDaySection selectedDate={selectedDate}>
         <div className="mb-2 flex items-baseline justify-between gap-2">
           <h2 className="text-body font-bold text-text-primary">
             {formatDateJp(selectedDate)}（{weekday(selectedDate)}）
@@ -244,7 +277,7 @@ export function TimelineCalendar({
             この日が期限のやることはありません。
           </div>
         )}
-      </div>
+      </SelectedDaySection>
 
       {!selectedTasks.length && nextTask && (
         <Link
@@ -269,12 +302,6 @@ export function TimelineCalendar({
             ›
           </span>
         </Link>
-      )}
-
-      {weddingDate && weddingDate >= today && (
-        <p className="text-label text-text-muted">
-          挙式まであと{daysUntilWedding(weddingDate, today)}日
-        </p>
       )}
     </section>
   );
