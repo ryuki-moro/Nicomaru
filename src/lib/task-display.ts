@@ -63,3 +63,18 @@ export function taskTabCount(
     statuses ?? (Object.keys(counts) as TaskStatus[]).filter((s) => !excludedFromAll.includes(s));
   return targets.reduce((sum, status) => sum + (counts[status] ?? 0), 0);
 }
+
+/**
+ * M02 に出す絞り込み。0件のものは出さない。既定の「これから」と、
+ * いま開いている絞り込みは0件でも出す（どこにいるか分からなくなるため。#346）。
+ */
+export function visibleTaskFilterTabs<T extends { key: string }>(
+  tabs: readonly T[],
+  current: string,
+  counts: Readonly<Record<string, number>>,
+  alwaysShown: string,
+): T[] {
+  return tabs.filter(
+    (tab) => tab.key === current || tab.key === alwaysShown || (counts[tab.key] ?? 0) > 0,
+  );
+}
