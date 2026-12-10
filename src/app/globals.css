@@ -30,6 +30,11 @@
     overscroll-behavior: contain;
   }
 
+  /* 全画面の <dialog>（3Dで歩く）を開いている間は、背面の縦スクロールバーを隠す */
+  html:has(dialog[data-fullscreen]:modal) {
+    overflow: hidden;
+  }
+
   dialog::backdrop {
     overflow: hidden;
     overscroll-behavior: contain;
