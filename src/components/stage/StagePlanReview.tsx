@@ -10,7 +10,7 @@ import { useState } from 'react';
 import { HallMap } from '@/components/seating/HallMap';
 import { StagePanorama } from '@/components/stage/StagePanorama';
 import { ErrorSummary } from '@/components/ui/ErrorSummary';
-import { ApiCallError, api } from '@/lib/api/client';
+import { ApiCallError, api, handleApiError } from '@/lib/api/client';
 import type { PanoramaTourData } from '@/lib/d1/panoramas';
 import type { HallSize } from '@/lib/seating/layout';
 import { STAGE_PIN_KIND_LABEL, STAGE_PIN_MARK, type StagePlan } from '@/lib/stage';
@@ -67,13 +67,11 @@ export function StagePlanReview({
       setFeedback('');
       router.refresh();
     } catch (cause) {
-      setError(
-        cause instanceof ApiCallError && cause.status === 409
-          ? '新郎新婦が内容を変えました。画面を読み込み直してから確認してください'
-          : cause instanceof ApiCallError
-            ? cause.message
-            : '確認を保存できませんでした。',
-      );
+      if (cause instanceof ApiCallError && cause.status === 409) {
+        setError('新郎新婦が内容を変えました。画面を読み込み直してから確認してください');
+      } else {
+        handleApiError(cause, router, { onSummary: setError });
+      }
     } finally {
       setPending(false);
     }

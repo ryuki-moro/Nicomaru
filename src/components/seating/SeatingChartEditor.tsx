@@ -10,11 +10,11 @@
  */
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type MouseEvent } from 'react';
 
 import { GUEST_DRAG_TYPE, HallMap, type HallMapTone } from '@/components/seating/HallMap';
 import { ErrorSummary } from '@/components/ui/ErrorSummary';
-import { ApiCallError, api } from '@/lib/api/client';
+import { ApiCallError, api, handleApiError } from '@/lib/api/client';
 import {
   GUEST_AGE_CATEGORY_LABEL,
   GUEST_SEAT_ROLE_LABEL,
@@ -38,6 +38,7 @@ import {
 } from '@/lib/seating/assign';
 import type { SeatGuestInfo } from '@/lib/seating/guests';
 import { totalSeats, type HallSize } from '@/lib/seating/layout';
+import { useUnsavedGuard } from '@/lib/use-unsaved-guard';
 
 interface Props {
   caseId: string;
@@ -154,6 +155,7 @@ export function SeatingChartEditor({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
+  const [leavingTo, setLeavingTo] = useState<string | null>(null);
 
   const resetFromServer = () => {
     setLayoutId(initial.layoutId);
@@ -185,6 +187,7 @@ export function SeatingChartEditor({
   const guestById = useMemo(() => new Map(guests.map((g) => [g.id, g])), [guests]);
 
   const dirty = !readOnly && snapshot({ layoutId, seating }) !== snapshot(base);
+  useUnsavedGuard(dirty);
   const check = useMemo(() => checkSeating(seating, tables, guests), [seating, tables, guests]);
 
   const seatedCount = guests.length - check.unplaced.length;
@@ -267,6 +270,13 @@ export function SeatingChartEditor({
     setMessage(null);
   };
 
+  /** 未保存のまま画面内のリンクで離れるときは、確認してから移る */
+  const leaveGuard = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (!dirty) return;
+    event.preventDefault();
+    setLeavingTo(event.currentTarget.getAttribute('href'));
+  };
+
   // ---------------------------------------------------------------- 保存・提出
   const assignments = () =>
     layout
@@ -286,7 +296,7 @@ export function SeatingChartEditor({
         setConflict(true);
         setError(CONFLICT_MESSAGE);
       } else {
-        setError(cause instanceof ApiCallError ? cause.message : '保存できませんでした。');
+        handleApiError(cause, router, { onSummary: setError });
       }
     } finally {
       setPending(false);
@@ -452,6 +462,19 @@ export function SeatingChartEditor({
           ))}
         </div>
       )}
+      {leavingTo && (
+        <div className="flex flex-wrap items-center gap-2 rounded-card border border-border-mid p-3">
+          <span className="text-body">
+            保存していない変更があります。このまま移ると、変更は失われます。
+          </span>
+          <button type="button" className="btn-ghost" onClick={() => router.push(leavingTo)}>
+            保存せずに移る
+          </button>
+          <button type="button" className="btn-ghost" onClick={() => setLeavingTo(null)}>
+            編集を続ける
+          </button>
+        </div>
+      )}
       {confirming && typeof confirming === 'object' && (
         <div className="flex flex-wrap items-center gap-2 rounded-card border border-border-mid p-3">
           <span className="text-body">
@@ -526,6 +549,7 @@ export function SeatingChartEditor({
               {hasTour && (
                 <Link
                   href={`/mypage/venue?layout=${layout.id}`}
+                  onClick={leaveGuard}
                   className="btn-secondary w-auto self-start px-5 text-center"
                 >
                   360度で見る{dirty ? '（保存した席次）' : ''}
@@ -565,6 +589,7 @@ export function SeatingChartEditor({
                   {hasTour && (
                     <Link
                       href={`/mypage/venue?layout=${encodeURIComponent(layout.id)}&table=${encodeURIComponent(selectedTable.id)}`}
+                      onClick={leaveGuard}
                       className="btn-secondary mb-3 block w-fit px-4 text-center"
                     >
                       この席からの眺め{dirty ? '（保存した席次）' : ''}
