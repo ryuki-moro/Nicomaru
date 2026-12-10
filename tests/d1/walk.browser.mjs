@@ -272,7 +272,8 @@ test(
         );
 
         // デバッグ用パラメータ（?debug=1）があるときだけ fps の表示（確認用）を切り替えられる
-        await page.goto(`${venueUrl}&debug=1`);
+        // 直前の重いソフトウェア描画が残ると load が遅れるので、DOM が出来たら進めて viewerReady で待つ
+        await page.goto(`${venueUrl}&debug=1`, { waitUntil: 'domcontentloaded', timeout: 120000 });
         await viewerReady(page);
         await open.click();
         await dialog.waitFor();
