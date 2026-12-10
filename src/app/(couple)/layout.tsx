@@ -26,15 +26,9 @@ export default async function CoupleLayout({ children }: { children: React.React
   if (!user) return redirectToLogin();
   if (user.role !== 'couple') redirect('/dashboard');
 
-  // お知らせの未読件数。補助表示なので、取れなくても画面自体は表示する
-  let unreadNotifications = 0;
-  try {
-    const { localDB } = await import('@/lib/d1/runtime');
-    const { countUnreadNotifications } = await import('@/lib/d1/notifications');
-    unreadNotifications = await countUnreadNotifications(await localDB(), user);
-  } catch {
-    unreadNotifications = 0;
-  }
+  const { localDB } = await import('@/lib/d1/runtime');
+  const { countUnreadNotifications } = await import('@/lib/d1/notifications');
+  const unreadNotifications = await countUnreadNotifications(await localDB(), user);
 
   return (
     <div className="min-h-dvh bg-bg pb-20 sm:has-[[data-wide-form]]:[--screen-width:560px] lg:has-[[data-wide-seating]]:[--screen-width:1120px]">

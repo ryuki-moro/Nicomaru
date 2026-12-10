@@ -2,7 +2,6 @@
  * #457 新郎新婦ヘッダーのお知らせ未読表示と SkipLink。
  *   - CoupleLayout にスタッフ側と同じ SkipLink と MAIN_CONTENT_ID を配置する
  *   - 未確認のお知らせがあるとき、ヘッダーのベルアイコンに未読ドットと sr-only テキストを出す
- *   - 未読件数の取得に失敗してもレイアウト全体を壊さない
  */
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -106,18 +105,6 @@ describe('CoupleLayout の SkipLink と未読件数連携', () => {
     expect(html).toContain('<span class="sr-only">お知らせ（未読2件）</span>');
     expect(html).toContain('bg-danger');
     expect(html).toContain('テスト本文');
-  });
-
-  it('未読件数の取得で例外が起きても画面自体は通常どおり描画する', async () => {
-    localDB.mockRejectedValue(new Error('D1 unavailable'));
-    const html = renderToStaticMarkup(
-      await CoupleLayout({ children: createElement('p', null, '本文そのまま') }),
-    );
-    expect(html).toContain(`href="#${MAIN_CONTENT_ID}"`);
-    expect(html).toContain(`<main id="${MAIN_CONTENT_ID}"`);
-    expect(html).toContain('<span class="sr-only">お知らせ</span>');
-    expect(html).not.toContain('bg-danger');
-    expect(html).toContain('本文そのまま');
   });
 });
 
