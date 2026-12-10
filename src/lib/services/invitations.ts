@@ -100,3 +100,13 @@ export function invitationLanding(
   if (state === 'used') return ownsInvitation ? 'mypage' : 'registered';
   return 'invalid';
 }
+
+/**
+ * 招待先メールアドレスの伏せ字表示（#406）。招待URLの保持者に全文を見せないよう、
+ * ローカル部は先頭1文字だけ残し、打ち間違いに気づけるようドメインは全文を出す。
+ */
+export function maskEmail(email: string): string {
+  const at = email.lastIndexOf('@');
+  if (at <= 0) return '***';
+  return `${email[0]}***${email.slice(at)}`;
+}
