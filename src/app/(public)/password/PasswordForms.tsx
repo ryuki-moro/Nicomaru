@@ -2,8 +2,10 @@
 import { ErrorSummary, FieldError } from '@/components/ui/ErrorSummary';
 import { PasswordInput } from '@/components/ui/PasswordInput';
 import { api, ApiCallError } from '@/lib/api/client';
+import { PASSWORD_TOKEN_KEY } from '@/lib/auth/navigate';
 import { PASSWORD_MIN_LENGTH } from '@/lib/constants';
 import { passwordUpdateSchema, toErrorDetails } from '@/lib/validation';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 type Mode = 'reset' | 'invite';
@@ -55,9 +57,13 @@ export function PasswordForms({ mode }: { mode: Mode }) {
     let cancelled = false;
     {
       // D1はリンクのフラグメントにトークンを載せる。検証は送信時にサーバーで行う。
-      const linkToken = new URLSearchParams(window.location.hash.replace(/^#/, '')).get('token');
-      if (linkToken)
+      // URLに残すと履歴・共有で漏れるため消し、再読込用に同一タブの sessionStorage へ移す。
+      const hashToken = new URLSearchParams(window.location.hash.replace(/^#/, '')).get('token');
+      if (hashToken) {
         window.history.replaceState(null, '', `${window.location.pathname}?mode=${mode}`);
+        window.sessionStorage.setItem(PASSWORD_TOKEN_KEY, hashToken);
+      }
+      const linkToken = hashToken ?? window.sessionStorage.getItem(PASSWORD_TOKEN_KEY);
       void Promise.resolve().then(() => {
         if (cancelled) return;
         setToken(linkToken);
@@ -112,8 +118,15 @@ export function PasswordForms({ mode }: { mode: Mode }) {
             ? cause.message
             : 'パスワード設定を完了できませんでした。時間をおいてお試しください',
         );
+        // リンクの無効・期限切れ（422）は再設定メールの再送画面へ移す
+        if (cause instanceof ApiCallError && cause.status === 422) {
+          window.sessionStorage.removeItem(PASSWORD_TOKEN_KEY);
+          setToken(null);
+          setStep('request');
+        }
         return;
       }
+      window.sessionStorage.removeItem(PASSWORD_TOKEN_KEY);
       router.replace('/login?mode=password&reset=done');
       router.refresh();
       return;
@@ -228,6 +241,13 @@ export function PasswordForms({ mode }: { mode: Mode }) {
           </form>
         )}
       </div>
+
+      <p className="text-caption text-text-muted">
+        新郎新婦さまはパスワード不要です（確認コードでログイン）。
+      </p>
+      <Link href="/login" className="btn-secondary">
+        ログイン画面へ戻る
+      </Link>
     </div>
   );
 }

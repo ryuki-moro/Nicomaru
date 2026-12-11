@@ -111,11 +111,12 @@ export async function taskStatusCounts(
   ).results;
   return Object.fromEntries(rows.map((row) => [row.status, Number(row.n)]));
 }
+/** 新郎新婦は同じ案件のパートナーの下書きも読める。スタッフには draft を返さない。 */
 export async function latestSubmission(db: D1Database, user: Actor, id: string) {
   await taskRow(db, user, id);
   const row = await db
     .prepare(
-      `SELECT s.* FROM task_submissions s JOIN case_tasks t ON t.id=s.case_task_id WHERE s.case_task_id=? AND s.is_latest=1 AND ${access} AND (s.review_status<>'draft' OR s.submitted_by=?)`,
+      `SELECT s.* FROM task_submissions s JOIN case_tasks t ON t.id=s.case_task_id WHERE s.case_task_id=? AND s.is_latest=1 AND ${access} AND (s.review_status<>'draft' OR EXISTS(SELECT 1 FROM user_profiles r WHERE r.id=? AND r.role='couple' AND r.status='active'))`,
     )
     .bind(id, user.id, user.id)
     .first<Submission>();
@@ -221,6 +222,9 @@ export async function submitTask(
     .prepare('SELECT * FROM task_submissions WHERE case_task_id=? AND is_latest=1')
     .bind(id)
     .first<Submission>();
+  // 開いた後にパートナーが保存・提出していたら、入力中の内容を上書きせず知らせる
+  if (body.baseSubmittedAt !== undefined && (latest?.submitted_at ?? null) !== body.baseSubmittedAt)
+    throw conflict('パートナーが先に保存・提出しました。内容を確認して、開き直してください');
   if (body.draft && latest?.review_status === 'submitted')
     throw unprocessable('提出済みの内容は一時保存に戻せません');
   const overwrite = latest && ['draft', 'submitted'].includes(latest.review_status);
@@ -234,6 +238,7 @@ export async function submitTask(
         .prepare(`UPDATE task_submissions SET is_latest=0 WHERE id=? AND ${g.sql}`)
         .bind(latest.id, ...g.args),
     );
+  const submittedAt = new Date().toISOString();
   const values = [
     user.id,
     task.submission_format,
@@ -242,7 +247,7 @@ export async function submitTask(
     file,
     encryptPii(body.comment?.trim() || null),
     status,
-    new Date().toISOString(),
+    submittedAt,
   ];
   if (overwrite)
     statements.push(
@@ -280,7 +285,7 @@ export async function submitTask(
       user.id,
     );
   }
-  return { id: submissionId, reviewStatus: status };
+  return { id: submissionId, reviewStatus: status, submittedAt };
 }
 export async function submissionRow(db: D1Database, user: Actor, id: string) {
   await taskRole(db, user, false);
@@ -407,14 +412,20 @@ export async function pendingSubmissions(db: D1Database, user: Actor, offset: nu
     )
     .bind(user.id)
     .first<{ n: number }>();
+  // resubmitted: 同じやることに「不備あり」で差し戻した前回の提出がある（＝再提出）。一覧で例外として示す（#344）
   const ids = await db
     .prepare(
-      `SELECT s.id FROM task_submissions s JOIN case_tasks t ON t.id=s.case_task_id WHERE ${where} ORDER BY t.due_date,s.submitted_at,s.id LIMIT ? OFFSET ?`,
+      `SELECT s.id,EXISTS(SELECT 1 FROM task_submissions p WHERE p.case_task_id=s.case_task_id AND p.id<>s.id AND p.review_status='needs_fix') AS resubmitted FROM task_submissions s JOIN case_tasks t ON t.id=s.case_task_id WHERE ${where} ORDER BY t.due_date,s.submitted_at,s.id LIMIT ? OFFSET ?`,
     )
     .bind(user.id, LIST_PAGE_SIZE, offset)
-    .all<{ id: string }>();
+    .all<{ id: string; resubmitted: number }>();
   return {
-    data: await Promise.all(ids.results.map((r) => submissionRow(db, user, r.id))),
+    data: await Promise.all(
+      ids.results.map(async (r) => ({
+        ...(await submissionRow(db, user, r.id)),
+        resubmitted: r.resubmitted === 1,
+      })),
+    ),
     count: total!.n,
     error: null,
   };

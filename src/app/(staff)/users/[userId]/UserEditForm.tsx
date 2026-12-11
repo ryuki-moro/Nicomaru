@@ -39,7 +39,7 @@ interface Props {
   };
   /** ログイン中の本人かどうか。U04「ログイン中の自身は削除不可」 */
   isSelf: boolean;
-  /** 担当案件数。0 より大きい planner は引き継ぎ先の指定が必須 */
+  /** 担当中（アーカイブ前）の案件数。0 より大きいときは引き継ぎ先の指定が必須 */
   assignedCaseCount: number;
   successorOptions: SuccessorOption[];
 }
@@ -215,6 +215,23 @@ export function UserEditForm({
               停止中にすると、この利用者はすぐにログインできなくなります。あとから利用中に戻せます。
             </p>
           )}
+          {status === 'suspended' && initial.status !== 'suspended' && assignedCaseCount > 0 && (
+            <p role="alert" className="banner-error mt-2">
+              担当中の案件が{assignedCaseCount}
+              件あります。停止しても担当は変わらないため、先に別の担当者へ引き継いでください。
+              {successorOptions.length > 0 ? (
+                '（削除の欄から引き継げます）'
+              ) : (
+                <>
+                  引き継ぎ先にできる担当者がいません。
+                  <Link href="/users/new" className="underline">
+                    先にプランナーを登録
+                  </Link>
+                  してください。
+                </>
+              )}
+            </p>
+          )}
           <FieldError message={fieldErrors.status} />
         </div>
 
@@ -270,7 +287,7 @@ export function UserEditForm({
             <p className="text-body text-text-secondary">
               削除しても記録は残り、ログインだけができなくなります。
               {assignedCaseCount > 0 &&
-                `担当中の案件が${assignedCaseCount}件あるため、引き継ぎ先のプランナーの指定が必要です。`}
+                `担当中の案件が${assignedCaseCount}件あるため、引き継ぎ先の担当者の指定が必要です。`}
             </p>
             <button
               type="button"
@@ -290,10 +307,21 @@ export function UserEditForm({
               {initial.displayName} さんを削除します。よろしいですか。
             </p>
 
-            {assignedCaseCount > 0 && (
+            {assignedCaseCount > 0 && successorOptions.length === 0 && (
+              <p role="alert" className="banner-error">
+                担当中の案件が{assignedCaseCount}
+                件ありますが、引き継ぎ先にできる担当者がいません。
+                <Link href="/users/new" className="underline">
+                  先にプランナーを登録
+                </Link>
+                してから、もう一度削除してください。
+              </p>
+            )}
+
+            {assignedCaseCount > 0 && successorOptions.length > 0 && (
               <div>
                 <label className="field-label" htmlFor="successor">
-                  引き継ぎ先のプランナー（必須）
+                  引き継ぎ先の担当者（必須）
                 </label>
                 <select
                   id="successor"
@@ -310,7 +338,7 @@ export function UserEditForm({
                   ))}
                 </select>
                 <p className="mt-1 text-label text-text-muted">
-                  担当中の{assignedCaseCount}件の案件が、選んだプランナーの担当に切り替わります。
+                  担当中の{assignedCaseCount}件の案件が、選んだ担当者に切り替わります。
                 </p>
                 <FieldError message={fieldErrors.successorPlannerId} />
               </div>
@@ -320,7 +348,7 @@ export function UserEditForm({
               <button
                 type="button"
                 className="btn-primary"
-                disabled={saving}
+                disabled={saving || (assignedCaseCount > 0 && successorOptions.length === 0)}
                 onClick={handleDelete}
               >
                 {saving ? '処理しています…' : '削除する'}

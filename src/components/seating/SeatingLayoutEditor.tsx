@@ -13,7 +13,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { HallMap } from '@/components/seating/HallMap';
 import { ErrorSummary } from '@/components/ui/ErrorSummary';
 import { ApiCallError, api } from '@/lib/api/client';
-import type { SeatingLayout } from '@/lib/d1/seating';
+import type { SeatingChartStatus, SeatingLayout } from '@/lib/d1/seating';
 import {
   HALL_SHAPES,
   HALL_SHAPE_LABEL,
@@ -509,6 +509,13 @@ const toPayloadTables = (tables: DraftTable[]): SeatingTable[] =>
     allowedTags: t.allowedTags,
   }));
 
+const USAGE_LABEL: Record<SeatingChartStatus, string> = {
+  draft: '作成中',
+  returned: '作成中（修正のお願い済み）',
+  submitted: '提出済み',
+  approved: '確定済み',
+};
+
 const snapshot = (d: Draft) =>
   JSON.stringify({ name: d.name.trim(), tables: toPayloadTables(d.tables) });
 
@@ -553,7 +560,7 @@ function LayoutPanel({
   needs,
   attendingPeople,
   tagOptions,
-  editable,
+  editable: editableByCase,
   hallSize,
   onDirtyChange,
   onDeleted,
@@ -571,10 +578,19 @@ function LayoutPanel({
   const { pending, error, setError, mutate } = useMutation();
   const [draft, setDraft] = useState<Draft>(() => toDraft(layout));
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
-  const [confirming, setConfirming] = useState<'rules' | 'delete' | null>(null);
+  const [confirming, setConfirming] = useState<'rules' | 'delete' | 'retract' | 'table' | null>(
+    null,
+  );
+
+  const usage = layout.usage;
+  // 提出済み・確定済みの席次が使っている配置は、差し戻されるまで変えられない
+  const locked = usage?.status === 'submitted' || usage?.status === 'approved';
+  const editable = editableByCase && !locked;
+  const placed = usage?.placed ?? 0;
+  const unplaceNote = placed > 0 ? `席に配置済みの${placed}名が未配置に戻ります。` : '';
 
   // 保存や読み直しでサーバーの値が変わったときだけ下書きを作り直す（他の操作の refresh では消さない）
-  const layoutSig = JSON.stringify(layout);
+  const layoutSig = JSON.stringify({ ...layout, usage: null });
   const [seenSig, setSeenSig] = useState(layoutSig);
   if (layoutSig !== seenSig) {
     setSeenSig(layoutSig);
@@ -621,6 +637,11 @@ function LayoutPanel({
       <div className="flex flex-wrap items-center gap-2">
         <span className="badge badge-neutral">{HALL_SHAPE_LABEL[layout.hallShape]}</span>
         {offered && <span className="badge badge-success">送付済み</span>}
+        {usage && (
+          <span className={`badge ${locked ? 'badge-warning' : 'badge-neutral'}`}>
+            席次: {USAGE_LABEL[usage.status]}（配置済み{usage.placed}名）
+          </span>
+        )}
         {dirty && (
           <span role="status" className="text-caption font-bold text-warning-text">
             保存していない変更があります
@@ -641,6 +662,12 @@ function LayoutPanel({
             onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))}
           />
         </div>
+      )}
+
+      {locked && (
+        <p role="status" className="text-label text-warning-text">
+          この配置は提出済み・確定済みの席次が使っているため、差し戻されるまで変更・削除・送付の取り下げはできません。
+        </p>
       )}
 
       <HallMap
@@ -669,10 +696,36 @@ function LayoutPanel({
           canDelete={draft.tables.length > 1}
           onChange={(patch) => patchTable(selected.key, patch)}
           onDelete={() => {
+            if (usage?.placedByTable[selected.key]) {
+              setConfirming('table');
+              return;
+            }
             setDraft((d) => ({ ...d, tables: d.tables.filter((t) => t.key !== selected.key) }));
             setSelectedKey(null);
           }}
         />
+      )}
+      {editable && selected && confirming === 'table' && (
+        <div role="group" aria-label="卓の削除の確認" className="flex flex-wrap items-center gap-2">
+          <span className="text-body">
+            「{selected.name}」を削除しますか？席に配置済みの{usage?.placedByTable[selected.key]}
+            名が未配置に戻ります（保存したときに反映されます）。
+          </span>
+          <button
+            type="button"
+            className="btn-ghost"
+            onClick={() => {
+              setDraft((d) => ({ ...d, tables: d.tables.filter((t) => t.key !== selected.key) }));
+              setSelectedKey(null);
+              setConfirming(null);
+            }}
+          >
+            削除する
+          </button>
+          <button type="button" className="btn-ghost" onClick={() => setConfirming(null)}>
+            やめる
+          </button>
+        </div>
       )}
 
       {editable && (
@@ -748,14 +801,38 @@ function LayoutPanel({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              className="btn-ghost"
-              disabled={pending || dirty}
-              onClick={() => mutate(() => api.patch(base, { offered: !offered }))}
-            >
-              {offered ? '送るのをやめる' : 'この配置を新郎新婦に送る'}
-            </button>
+            {confirming === 'retract' ? (
+              <>
+                <span className="text-body">新郎新婦への送付を取り下げますか？{unplaceNote}</span>
+                <button
+                  type="button"
+                  className="btn-ghost"
+                  disabled={pending}
+                  onClick={async () => {
+                    await mutate(() => api.patch(base, { offered: false }));
+                    setConfirming(null);
+                  }}
+                >
+                  取り下げる
+                </button>
+                <button type="button" className="btn-ghost" onClick={() => setConfirming(null)}>
+                  やめる
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className="btn-ghost"
+                disabled={pending || dirty}
+                onClick={() =>
+                  offered && placed > 0
+                    ? setConfirming('retract')
+                    : mutate(() => api.patch(base, { offered: !offered }))
+                }
+              >
+                {offered ? '送るのをやめる' : 'この配置を新郎新婦に送る'}
+              </button>
+            )}
             {dirty && (
               <span className="text-caption text-text-muted">
                 先に「保存する」を押してください。
@@ -768,6 +845,7 @@ function LayoutPanel({
               <>
                 <span className="text-body">
                   「{layout.name}」を削除しますか？{offered && '新郎新婦からも見えなくなります。'}
+                  {unplaceNote}
                 </span>
                 <button
                   type="button"
