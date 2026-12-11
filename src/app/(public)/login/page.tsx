@@ -11,7 +11,7 @@ import { LoginForm } from './LoginForm';
 // セッションの有無で分岐するため常に動的に評価する
 export const dynamic = 'force-dynamic';
 
-export const metadata: Metadata = { title: 'ログイン' };
+export const metadata: Metadata = { title: '利用者（新郎新婦）のログイン' };
 
 /**
  * P01 ログイン画面（新郎新婦）。スタッフは /login/staff（./staff/page.tsx）。
@@ -45,7 +45,7 @@ export default async function LoginPage({
   return (
     <div className="flex flex-col gap-4">
       <div>
-        <h1 className="page-title">新郎新婦さまのログイン</h1>
+        <h1 className="page-title">利用者（新郎新婦）のログイン</h1>
         <p className="mt-1 text-body text-text-muted">
           {localD1()
             ? 'メールアドレスに届く6桁の確認コードでログインします。'
