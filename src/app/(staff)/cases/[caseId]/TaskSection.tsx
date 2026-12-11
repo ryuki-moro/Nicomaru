@@ -351,7 +351,7 @@ export function TaskSection({ caseId, tasks, hasPlanType, readOnly }: Props) {
       )}
 
       {adding && !readOnly && (
-        <form onSubmit={addTask} className="card space-y-3" noValidate>
+        <form method="post" onSubmit={addTask} className="card space-y-3" noValidate>
           <h3 className="text-body font-medium">やることを追加</h3>
 
           <div>

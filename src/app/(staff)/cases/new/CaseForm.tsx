@@ -207,7 +207,7 @@ export function CaseForm({ plans, halls, planners, today }: Props) {
 
   return (
     <>
-      <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+      <form method="post" onSubmit={handleSubmit} className="space-y-4" noValidate>
         <ErrorSummary message={summary} />
 
         <div className="card space-y-3">

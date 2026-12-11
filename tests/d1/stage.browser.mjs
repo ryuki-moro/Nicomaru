@@ -180,7 +180,7 @@ test(
       await page.getByText('提出しました。プランナーが確認しています').waitFor();
 
       await staff.reload();
-      await section.getByRole('button', { name: '承認して確定' }).click();
+      await section.getByRole('button', { name: '確定する' }).click();
       await section.getByText('確定済み').waitFor();
       await page.reload();
       await page.getByText('演出が確定しました。').waitFor();
