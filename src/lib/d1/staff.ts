@@ -77,6 +77,36 @@ export async function listStaff(
   return { rows: rows.slice(0, LIST_PAGE_SIZE), hasNext: rows.length > LIST_PAGE_SIZE };
 }
 
+/** 本人がパスワードを一度でも設定したか（credential の account があるか）。 */
+export async function hasPasswordSet(db: D1Database, userId: string) {
+  const row = await db
+    .prepare(
+      "SELECT 1 AS ok FROM account WHERE userId=? AND providerId='credential' AND password IS NOT NULL",
+    )
+    .bind(userId)
+    .first();
+  return row !== null;
+}
+
+/** 初回設定待ちの人ごとに、設定リンクが期限切れか返す。リンクが残っていない人も期限切れ。 */
+export async function expiredInviteIds(db: D1Database, userIds: string[]) {
+  if (userIds.length === 0) return new Set<string>();
+  const marks = userIds.map(() => '?').join(',');
+  const { results } = await db
+    .prepare(
+      `SELECT value AS user_id,expiresAt FROM verification WHERE identifier LIKE '${RESET_PREFIX}%' AND value IN (${marks})`,
+    )
+    .bind(...userIds)
+    .all<{ user_id: string; expiresAt: string | number }>();
+  const now = Date.now();
+  const valid = new Set(
+    results
+      .filter(({ expiresAt }) => new Date(Number(expiresAt) || expiresAt).getTime() > now)
+      .map((row) => row.user_id),
+  );
+  return new Set(userIds.filter((id) => !valid.has(id)));
+}
+
 export async function listVenues(db: D1Database) {
   return (
     await db
@@ -247,7 +277,17 @@ export async function updateStaff(
 ) {
   const target = await managedStaff(db, actor, id);
   if (target.status === 'deleted') throw notFound();
-  const status = input.status ?? target.status;
+  let status = input.status ?? target.status;
+  // パスワードを一度も設定していない停止中の人だけは、初回設定待ちに戻せる。
+  const neverSetPassword = target.status === 'suspended' && !(await hasPasswordSet(db, id));
+  // 設定済みのパスワードと状態が食い違うため、それ以外の人を「初回設定待ち」に変えない。
+  if (status === 'invited' && target.status !== 'invited' && !neverSetPassword)
+    throw unprocessable('初回設定待ち以外の利用者を、初回設定待ちに変えることはできません');
+  // 利用中になるのは、本人がパスワードを設定したときだけ。管理側からは変えられない。
+  if (status === 'active' && target.status === 'invited')
+    throw unprocessable('初回設定待ちの人は、本人がパスワードを設定するまで利用中にできません');
+  // パスワードの無い利用中アカウントを作らない。停止を解くときは初回設定待ちに戻す。
+  if (status === 'active' && neverSetPassword) status = 'invited';
   // 書き込み前に判定し、途中まで反映してから422を返さない。
   if (input.resendInviteLink && status !== 'invited')
     throw unprocessable(
