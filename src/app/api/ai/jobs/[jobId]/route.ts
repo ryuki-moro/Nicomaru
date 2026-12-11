@@ -12,7 +12,7 @@
  */
 import { ok, parseBody, route } from '@/lib/api/route';
 import { requireCaseWorker } from '@/lib/auth/session';
-import { jobRow, reviewJob } from '@/lib/d1/ai';
+import { aiAssistStatus, jobRow, reviewJob } from '@/lib/d1/ai';
 import { localDB } from '@/lib/d1/runtime';
 import { aiJobReviewSchema } from '@/lib/validation';
 export const runtime = 'nodejs';
@@ -27,7 +27,10 @@ export const GET = route(
   ) => {
     const user = await requireCaseWorker();
     const { jobId } = await context.params;
-    return ok(await jobRow(await localDB(), user, jobId));
+    const db = await localDB();
+    // 待っている間にAIが使えなくなったことを画面が知れるよう、判定を添える
+    const [job, status] = await Promise.all([jobRow(db, user, jobId), aiAssistStatus(db)]);
+    return ok({ ...job, ai_available: status.available });
   },
 );
 export const PATCH = route(

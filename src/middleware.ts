@@ -166,6 +166,9 @@ export async function middleware(request: NextRequest) {
       !panoramas &&
       !path.startsWith('/_next/')
     ) {
+      // 画面のパスは存在しないURLと同じ404画面へ。APIはJSONの503のまま。
+      if (!path.startsWith('/api/'))
+        return NextResponse.rewrite(new URL('/_not-found', request.url));
       return NextResponse.json(
         {
           error: {

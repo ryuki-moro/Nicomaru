@@ -9,6 +9,7 @@ import Link from 'next/link';
 
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ROLE_LABEL, USER_STATUS_LABEL, type Role, type UserStatus } from '@/lib/constants';
+import { ResendInviteButton } from './ResendInviteButton';
 
 export interface UserListRow {
   id: string;
@@ -17,6 +18,8 @@ export interface UserListRow {
   role: Role;
   status: UserStatus;
   venueName: string | null;
+  /** 初回設定待ちの人の設定リンクが期限切れか。渡したときだけ再送ボタンを出す */
+  inviteExpired?: boolean;
 }
 
 const STATUS_TONE: Record<UserStatus, string> = {
@@ -70,6 +73,14 @@ export function UserTable({
               <td>{ROLE_LABEL[row.role]}</td>
               <td>
                 <span className={STATUS_TONE[row.status]}>{USER_STATUS_LABEL[row.status]}</span>
+                {row.status === 'invited' && row.inviteExpired !== undefined && (
+                  <div className="mt-1 space-y-1">
+                    {row.inviteExpired && (
+                      <p className="text-label text-text-muted">設定リンクの期限が切れています</p>
+                    )}
+                    <ResendInviteButton userId={row.id} />
+                  </div>
+                )}
               </td>
             </tr>
           ))}

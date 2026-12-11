@@ -27,8 +27,18 @@ describe('Cloudflare本番のD1（NICOMARU_DB=d1）', () => {
 
   it('未移行の機能は503で遮断し、対象外として扱う', async () => {
     // /venues は Wave2 で D1 化したため、未移行の例は /meetings (打ち合わせ) に差し替える
-    const response = await middleware(new NextRequest('https://nicomaru.example.test/meetings'));
+    const response = await middleware(
+      new NextRequest('https://nicomaru.example.test/api/meetings'),
+    );
     expect(response.status).toBe(503);
+  });
+
+  it('存在しない画面のURLは404画面に書き換え、JSONの503にしない', async () => {
+    for (const path of ['/nonexistent-page', '/meetings']) {
+      const response = await middleware(new NextRequest(`https://nicomaru.example.test${path}`));
+      expect(response.status, path).toBe(200);
+      expect(response.headers.get('x-middleware-rewrite'), path).toMatch(/\/_not-found$/);
+    }
   });
 
   it('src/app にある全ての画面・APIを対象外として遮断しない', async () => {
@@ -79,7 +89,7 @@ describe('Cloudflare本番のD1（NICOMARU_DB=d1）', () => {
     const other = await middleware(
       new NextRequest(`https://nicomaru.example.test/cases/${id}/chatx`),
     );
-    expect(other.status).toBe(503);
+    expect(other.headers.get('x-middleware-rewrite')).toMatch(/\/_not-found$/);
   });
 
   it('開こうとした画面のパスとクエリを画面へ渡し、利用者が送った同名ヘッダーは上書きする', async () => {

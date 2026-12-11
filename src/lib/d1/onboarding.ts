@@ -18,6 +18,7 @@ import type { D1Database } from '@cloudflare/workers-types';
 import type { z } from 'zod';
 import { caseRow, scope } from './cases';
 import { captureOnly } from './mode';
+import { recalculateCaseRiskD1 } from './risk';
 
 const staffScope = `${scope} AND c.archived_at IS NULL AND EXISTS (SELECT 1 FROM user_profiles w WHERE w.id=? AND w.status='active' AND w.role IN ('planner','admin'))`;
 const existsCase = `EXISTS (SELECT 1 FROM wedding_cases c WHERE c.id=? AND ${staffScope})`;
@@ -65,6 +66,30 @@ export async function createCase(
     .first();
   if (!plan)
     throw badRequest([{ field: 'planTypeId', reason: '所属式場のプランを指定してください' }]);
+  // 担当は登録した本人。式場管理者だけが、同じ式場の有効なプランナーを指定できる（#495）
+  let planner = user.id;
+  if (input.primaryPlannerId && input.primaryPlannerId !== user.id) {
+    if (user.role !== 'admin') throw forbidden();
+    const found = await db
+      .prepare(
+        "SELECT id FROM user_profiles WHERE id=? AND venue_id=? AND role='planner' AND status='active'",
+      )
+      .bind(input.primaryPlannerId, venue)
+      .first();
+    if (!found)
+      throw badRequest([
+        { field: 'primaryPlannerId', reason: '所属式場の有効なプランナーを指定してください' },
+      ]);
+    planner = input.primaryPlannerId;
+  }
+  if (input.hallId) {
+    const hall = await db
+      .prepare('SELECT id FROM venue_halls WHERE id=? AND venue_id=? AND active=1')
+      .bind(input.hallId, venue)
+      .first();
+    if (!hall)
+      throw badRequest([{ field: 'hallId', reason: '所属式場の利用中の会場を選んでください' }]);
+  }
   const permitted = `EXISTS (SELECT 1 FROM user_profiles a JOIN plan_types p ON p.venue_id=a.venue_id WHERE a.id=? AND a.venue_id=? AND a.status='active' AND a.role IN ('planner','admin') AND p.id=? AND p.active=1)`;
   const args = [user.id, venue, input.planTypeId];
   const id = crypto.randomUUID(),
@@ -85,14 +110,15 @@ export async function createCase(
       .bind(venue, year, ...args),
     db
       .prepare(
-        `INSERT INTO wedding_cases(id,venue_id,primary_planner_id,plan_type_id,case_code,wedding_date,wedding_time,contact_channel,guest_count,venue_room,notes)
-      SELECT ?,?,?,?,v.code||'-'||printf('%04d',?)||'-'||printf('%04d',n.value),?,?,?,?,?,? FROM venues v JOIN case_counters n ON n.venue_id=v.id
-      WHERE v.id=? AND n.year=? AND ${permitted} RETURNING case_code`,
+        `INSERT INTO wedding_cases(id,venue_id,primary_planner_id,plan_type_id,case_code,wedding_date,wedding_time,contact_channel,guest_count,venue_room,notes${input.hallId ? ',hall_id' : ''})
+      SELECT ?,?,?,?,v.code||'-'||printf('%04d',?)||'-'||printf('%04d',n.value),?,?,?,?,?,?${input.hallId ? ',?' : ''} FROM venues v JOIN case_counters n ON n.venue_id=v.id
+      WHERE v.id=? AND n.year=? AND ${permitted}
+      AND EXISTS (SELECT 1 FROM user_profiles WHERE id=? AND venue_id=? AND status='active' AND role IN ('planner','admin'))${input.hallId ? ' AND EXISTS (SELECT 1 FROM venue_halls WHERE id=? AND venue_id=? AND active=1)' : ''} RETURNING case_code`,
       )
       .bind(
         id,
         venue,
-        user.id,
+        planner,
         input.planTypeId,
         year,
         input.weddingDate,
@@ -101,9 +127,13 @@ export async function createCase(
         input.guestCount ?? null,
         input.venueRoom ?? null,
         input.notes ?? null,
+        ...(input.hallId ? [input.hallId] : []),
         venue,
         year,
         ...args,
+        planner,
+        venue,
+        ...(input.hallId ? [input.hallId, venue] : []),
       ),
   ];
   for (const partner of issued) {
@@ -149,6 +179,8 @@ export async function createCase(
   const results = await db.batch(statements);
   const created = results[1].results[0] as { case_code: string } | undefined;
   if (!created) throw conflict();
+  // 登録直後から遅れの度合いが出るようにする。失敗しても招待URLを返すため登録は止めない
+  await recalculateCaseRiskD1(db, id).catch(() => null);
   return {
     caseId: id,
     caseCode: created.case_code,
@@ -206,7 +238,9 @@ export async function assignTasks(db: D1Database, user: AppUser, id: string) {
         );
     }),
   );
-  return { added: results.reduce((n, r) => n + r.results.length, 0) };
+  const added = results.reduce((n, r) => n + r.results.length, 0);
+  if (added > 0) await recalculateCaseRiskD1(db, id).catch(() => null);
+  return { added };
 }
 
 interface Invitation {
@@ -368,8 +402,10 @@ export async function issueInvitation(
         )
         .bind(encryptPii(recipient), id, role, invitation),
     );
+  // 受信箱への保存も「送った」記録として送信日時を残す（招待状況の最終送信日時）
   if (send && captureOnly())
     statements.push(
+      db.prepare('UPDATE case_invitations SET sent_at=? WHERE id=?').bind(now, invitation),
       db
         .prepare(
           `INSERT INTO local_mailbox(id,payload,created_at) SELECT ?,?,? WHERE EXISTS (SELECT 1 FROM case_invitations WHERE id=?)`,
@@ -394,7 +430,7 @@ export async function issueInvitation(
   if (!send || captureOnly())
     return {
       ...tokenResult(invitation, role, channel, expiresAt, token),
-      sentAt: null,
+      sentAt: send && captureOnly() ? now : null,
       delivered: false,
       skippedReason: send ? '外部送信なし。ローカル受信箱に保存した。' : null,
     };
@@ -600,7 +636,7 @@ export async function invitationStatus(
 export async function otpEligible(db: D1Database, email: string) {
   return !!(await db
     .prepare(
-      `SELECT u.id FROM "user" u JOIN user_profiles p ON p.id=u.id WHERE u.email=? AND p.role='couple' AND p.status='active'`,
+      `SELECT u.id FROM "user" u JOIN user_profiles p ON p.id=u.id LEFT JOIN venues v ON v.id=p.venue_id WHERE u.email=? AND p.role='couple' AND p.status='active' AND COALESCE(v.active,1)=1`,
     )
     .bind(normalizeEmail(email))
     .first());

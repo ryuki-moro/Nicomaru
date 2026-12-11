@@ -77,8 +77,9 @@ export function VenueForm() {
           </p>
         ) : (
           <p className="text-body text-text-secondary">
-            管理者アカウントは作成していません{result.reason ? `（${result.reason}）` : ''}。
-            職員管理から追加してください。
+            式場は登録しましたが、式場管理者は作成できませんでした
+            {result.reason ? `（${result.reason}）` : ''}
+            。式場の詳細画面の「式場管理者を追加」から登録してください。
           </p>
         )}
         <div className="flex flex-wrap gap-3">
