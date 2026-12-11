@@ -14,6 +14,8 @@ const response: GuestResponse = {
   guestSide: 'bride',
   relationship: 'friend',
   respondedAt: '2026-12-01T00:00:00.000Z',
+  postalCode: '100-0001',
+  address: '東京都千代田区千代田1-1',
   people: [
     {
       id: 'p1',
