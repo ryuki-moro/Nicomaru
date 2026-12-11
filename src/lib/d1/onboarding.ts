@@ -570,7 +570,7 @@ export async function invitationRecipientHint(
 export async function otpEligible(db: D1Database, email: string) {
   return !!(await db
     .prepare(
-      `SELECT u.id FROM "user" u JOIN user_profiles p ON p.id=u.id WHERE u.email=? AND p.role='couple' AND p.status='active'`,
+      `SELECT u.id FROM "user" u JOIN user_profiles p ON p.id=u.id LEFT JOIN venues v ON v.id=p.venue_id WHERE u.email=? AND p.role='couple' AND p.status='active' AND COALESCE(v.active,1)=1`,
     )
     .bind(normalizeEmail(email))
     .first());
