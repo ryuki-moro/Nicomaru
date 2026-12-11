@@ -34,7 +34,7 @@ import {
 } from '@/lib/constants';
 import { readPii } from '@/lib/crypto';
 import { demoLogin } from '@/lib/d1/mode';
-import { formatDate } from '@/lib/format';
+import { formatDate, todayInJst } from '@/lib/format';
 import { AUTO_GUEST_TAGS, customTagKey } from '@/lib/guest-tags';
 import { seatGuestsFromBook } from '@/lib/seating/guests';
 import { needsFrom } from '@/lib/seating/layout';
@@ -94,6 +94,7 @@ interface CaseRow {
     importance: Importance;
     display_order: number;
     submission_format: SubmissionFormat;
+    submission_id: string | null;
   }[];
   /** 現在値は case_id ごと1件だが、埋め込みは配列で返るので is_current で絞る（6-8） */
   risk_score_snapshots: {
@@ -255,6 +256,9 @@ export default async function CaseDetailPage({
       status: task.status,
       importance: task.importance,
       submissionFormat: task.submission_format,
+      submissionId: task.submission_id,
+      // 期限日の当日はまだ期限内。翌日から期限切れ（提出物確認と同じ）
+      overdue: INCOMPLETE_TASK_STATUSES.includes(task.status) && task.due_date < todayInJst(),
       aiLabels: classifications.get(task.id) ?? [],
     }));
 
@@ -274,7 +278,6 @@ export default async function CaseDetailPage({
   } | null = null;
   if (!row.archived_at) {
     try {
-      const { todayInJst } = await import('@/lib/format');
       const today = todayInJst();
       const { aggregateHandover, buildHandoverFallback } = await import('@/lib/ai/handover');
       const { buildReschedulePlan } = await import('@/lib/ai/reschedule');

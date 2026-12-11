@@ -49,6 +49,8 @@ interface Task {
   submission_format: SubmissionFormat;
   description: string | null;
   phase_name: string | null;
+  /** 確認待ちの提出があるときだけ、その提出の id（案件詳細から提出物の確認へ移る） */
+  submission_id: string | null;
 }
 export interface D1Case {
   id: string;
@@ -92,7 +94,7 @@ export async function caseRow(db: D1Database, user: AppUser, id: string): Promis
       .all<Profile>(),
     db
       .prepare(
-        `SELECT * FROM case_tasks WHERE case_id=? AND EXISTS (SELECT 1 FROM wedding_cases c WHERE c.id=case_id AND ${scope}) ORDER BY due_date,display_order,id`,
+        `SELECT t.*,(SELECT s.id FROM task_submissions s WHERE s.case_task_id=t.id AND s.is_latest=1 AND s.review_status='submitted') AS submission_id FROM case_tasks t WHERE t.case_id=? AND EXISTS (SELECT 1 FROM wedding_cases c WHERE c.id=t.case_id AND ${scope}) ORDER BY t.due_date,t.display_order,t.id`,
       )
       .bind(id, user.id)
       .all<Task>(),

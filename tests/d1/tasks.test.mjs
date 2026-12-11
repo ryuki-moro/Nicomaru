@@ -62,6 +62,14 @@ test('一時保存→提出→差し戻し→再提出→確認、暗号化と�
   assert.equal(pendingFirst.count, 1);
   // 初回の提出は再提出ではない（#344）
   assert.equal(pendingFirst.data[0].resubmitted, false);
+  // 案件で絞り込める。別の案件で絞れば出ない
+  assert.equal((await pendingSubmissions(db, planner, 0, ids.caseA)).count, 1);
+  assert.equal((await pendingSubmissions(db, planner, 0, 'case-none')).count, 0);
+  // 案件詳細のやること表は、確認待ちの提出の id を持つ
+  const submittedRow = (await caseRow(db, planner, ids.caseA)).case_tasks.find(
+    (t) => t.id === task,
+  );
+  assert.equal(submittedRow.submission_id, first.id);
   await assert.rejects(reviewSubmission(db, planner, first.id, { decision: 'needs_fix' }), {
     code: 'VALIDATION_ERROR',
   });
