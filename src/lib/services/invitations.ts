@@ -63,7 +63,6 @@ export function invitationState(row: InvitationRow, now: Date = new Date()): Inv
  * トークンの原子的な消費（6-6-1）。
  *
  * 実体は security definer 関数 consume_invitation(token_hash, purpose)
- * （supabase/migrations/20260828000700_auth_functions.sql）。SQL の正本はそちらに1本だけ置く。
  * 単一の UPDATE ... WHERE ... RETURNING で「検証」と「消費」を同時に行うため、
  * 同一URLへの同時2リクエストでも1つしか通らない。0行なら 422 を返す。
  *
@@ -90,4 +89,24 @@ export function matchRecipientEmail(
 ): EmailMatchResult {
   if (recipientEmailHash === null) return 'requires_verification';
   return recipientEmailHash === inputEmailHash ? 'match' : 'mismatch';
+}
+
+/** P02表示用の判定。消費処理や登録APIの最終判定を置き換えない。 */
+export function invitationLanding(
+  state: InvitationState | null,
+  ownsInvitation: boolean,
+): 'form' | 'registered' | 'invalid' | 'mypage' {
+  if (state === 'unused') return 'form';
+  if (state === 'used') return ownsInvitation ? 'mypage' : 'registered';
+  return 'invalid';
+}
+
+/**
+ * 招待先メールアドレスの伏せ字表示（#406）。招待URLの保持者に全文を見せないよう、
+ * ローカル部は先頭1文字だけ残し、打ち間違いに気づけるようドメインは全文を出す。
+ */
+export function maskEmail(email: string): string {
+  const at = email.lastIndexOf('@');
+  if (at <= 0) return '***';
+  return `${email[0]}***${email.slice(at)}`;
 }

@@ -6,28 +6,31 @@
  *     スナップショットされているため、task_templates は参照しない（6-6-2）。
  *   - 表示する入力項目は case_tasks.submission_format に従う（text／select／file／none）。
  *
- * 読み取りは Supabase クライアントから直接行い（6-5）、書き込みだけを
  * /api/tasks/{taskId}/submit に寄せる。どの宿題が見えるかは付録A の RLS が決める。
  */
-import { notFound } from 'next/navigation';
-
+import { ConfirmedAnswer } from '@/app/(couple)/mypage/tasks/[taskId]/ConfirmedAnswer';
+import { TranslatableText } from '@/app/(couple)/mypage/tasks/[taskId]/TranslatableText';
 import { SubmitForm } from '@/app/(couple)/mypage/tasks/[taskId]/SubmitForm';
+import { taskBackHref, type TaskBackQuery } from '@/app/(couple)/mypage/tasks/taskLinks';
 import { TaskStatusBadge } from '@/components/ui/StatusBadge';
+import { requireRole } from '@/lib/auth/session';
 import {
   ALLOWED_FILE_TYPES,
-  SUBMISSION_FORMAT_LABEL,
   type AllowedFileType,
   type ReviewStatus,
   type SubmissionFormat,
   type TaskStatus,
 } from '@/lib/constants';
 import { isEncrypted, readPii } from '@/lib/crypto';
+import { confirmedTranslations } from '@/lib/d1/ai';
+import { localDB } from '@/lib/d1/runtime';
+import { latestSubmission, taskRow } from '@/lib/d1/tasks';
 import { formatDateJp } from '@/lib/format';
 import { type IsoDate } from '@/lib/services/schedule';
-import { createSupabaseServerClient } from '@/lib/supabase/server';
-
-export const metadata = { title: '宿題の詳細' };
-
+import { isResubmission, submitButtonLabel, TASK_ANSWER_METHOD_LABEL } from '@/lib/task-display';
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+export const metadata = { title: 'やることの詳細' };
 interface TaskRow {
   id: string;
   title: string;
@@ -38,7 +41,6 @@ interface TaskRow {
   due_date: IsoDate;
   status: TaskStatus;
 }
-
 interface SubmissionRow {
   id: string;
   text_value: string | null;
@@ -47,8 +49,9 @@ interface SubmissionRow {
   comment: string | null;
   review_status: ReviewStatus;
   planner_feedback: string | null;
+  submitted_by: string;
+  submitted_at: string;
 }
-
 /**
  * task_submissions.text_value はアプリ側 AES-256-GCM の暗号化対象（5-3／13-1）。
  * 開発用シードなど平文のまま入っている値も表示できるよう readPii を使う。
@@ -61,12 +64,10 @@ function initialText(stored: string | null): string {
   const value = readPii(stored);
   return isEncrypted(value) ? '' : value;
 }
-
 function choicesOf(options: Record<string, unknown> | null): string[] {
   const raw = options?.choices;
   return Array.isArray(raw) ? raw.filter((c): c is string => typeof c === 'string') : [];
 }
-
 function allowedTypesOf(raw: unknown): AllowedFileType[] {
   if (!Array.isArray(raw)) return [];
   return raw.filter(
@@ -74,104 +75,169 @@ function allowedTypesOf(raw: unknown): AllowedFileType[] {
       typeof v === 'string' && (ALLOWED_FILE_TYPES as readonly string[]).includes(v),
   );
 }
-
-export default async function TaskDetailPage({ params }: { params: Promise<{ taskId: string }> }) {
+export default async function TaskDetailPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{
+    taskId: string;
+  }>;
+  // from: ホーム・タイムラインから来たとき。tab/page: 宿題一覧から来たときの表示（#301）
+  searchParams: Promise<TaskBackQuery>;
+}) {
   const { taskId } = await params;
-  const supabase = await createSupabaseServerClient();
-
-  const taskResult = await supabase
-    .from('case_tasks')
-    .select(
-      'id, title, description, submission_format, allowed_file_types, options, due_date, status',
-    )
-    .eq('id', taskId)
-    .maybeSingle();
-
+  const backHref = taskBackHref(await searchParams);
+  const user = await requireRole('couple');
+  const taskResult = {
+    data: await taskRow(await localDB(), user, taskId).catch((error: unknown) => {
+      if (error && typeof error === 'object' && 'status' in error && error.status === 404)
+        notFound();
+      throw error;
+    }),
+    error: null,
+  };
   // 不存在・権限外はいずれも 404 として扱う（4-3 エラー表示規約）。
   // RLS で弾かれた場合も 0 行として返るため、存在の有無を推測させない。
   if (taskResult.error || !taskResult.data) notFound();
   const task = taskResult.data as TaskRow;
-
   // 最新提出。draft は本人にしか見えない（付録A task_submissions_hide_draft）。
-  const submissionResult = await supabase
-    .from('task_submissions')
-    .select('id, text_value, selected_value, file_id, comment, review_status, planner_feedback')
-    .eq('case_task_id', taskId)
-    .eq('is_latest', true)
-    .maybeSingle();
+  const submissionResult = { data: await latestSubmission(await localDB(), user, taskId) };
   const latest = (submissionResult.data ?? null) as SubmissionRow | null;
-
   let attachedFileName: string | null = null;
   if (latest?.file_id) {
-    const fileResult = await supabase
-      .from('storage_files')
-      .select('original_filename')
-      .eq('id', latest.file_id)
-      .maybeSingle();
+    const fileResult = {
+      data: await (
+        await localDB()
+      )
+        .prepare('SELECT original_filename FROM storage_files WHERE id=? AND case_id=?')
+        .bind(
+          latest.file_id,
+          (
+            taskResult.data as {
+              case_id?: string;
+            }
+          ).case_id ?? '',
+        )
+        .first(),
+    };
     attachedFileName =
-      (fileResult.data as { original_filename: string | null } | null)?.original_filename ?? null;
+      (
+        fileResult.data as {
+          original_filename: string | null;
+        } | null
+      )?.original_filename ?? null;
   }
-
+  // 9-11 翻訳補助: プランナーが確認済みにした英訳だけを、原文と切り替えて見せる（正は原文）
+  const showsFeedback =
+    (task.status === 'needs_fix' || task.status === 'confirmed') && !!latest?.planner_feedback;
+  const translations = await confirmedTranslations(
+    await localDB(),
+    (task as unknown as { case_id: string }).case_id,
+    task.id,
+    [task.description, showsFeedback ? latest?.planner_feedback : null]
+      .map((text) => text?.trim() ?? '')
+      .filter(Boolean),
+  );
   const format = task.submission_format;
-
+  const defaultText = initialText(latest?.text_value ?? null);
+  const defaultComment = latest?.comment ?? '';
+  // 確認済の宿題で読み取り表示する回答。空の項目は出さない。
+  const answerItems = [
+    { label: '回答', value: format === 'text' ? defaultText : (latest?.selected_value ?? '') },
+    { label: '添付ファイル', value: attachedFileName ?? '' },
+    { label: '補足', value: defaultComment },
+  ].filter((item) => item.value !== '');
+  const form = (
+    <SubmitForm
+      taskId={task.id}
+      submissionFormat={format}
+      choices={choicesOf(task.options)}
+      allowedFileTypes={allowedTypesOf(task.allowed_file_types)}
+      defaultText={defaultText}
+      defaultSelected={latest?.selected_value ?? ''}
+      defaultComment={defaultComment}
+      defaultFileId={latest?.file_id ?? null}
+      defaultFileName={attachedFileName}
+      // submission_format='none' は「確認しました」、提出済みからは「再提出する」（表4-13・#300）
+      submitLabel={submitButtonLabel(format, latest?.review_status)}
+      resubmission={isResubmission(latest?.review_status)}
+      canSaveDraft={latest?.review_status !== 'submitted'}
+      baseSubmittedAt={latest?.submitted_at ?? null}
+      backHref={backHref}
+    />
+  );
   return (
-    <div className="flex flex-col gap-3">
+    // data-wide-form: 入力する画面なので、PC幅では本文を 560px に広げる（(couple)/layout.tsx）
+    <div data-wide-form className="flex flex-col gap-3">
       <header>
-        <h1 className="text-title font-bold text-text-primary">{task.title}</h1>
+        <h1 className="page-title">{task.title}</h1>
         <div className="mt-2 flex items-center gap-2">
           <TaskStatusBadge status={task.status} />
-          <span className="text-label text-text-muted">
-            {formatDateJp(task.due_date)}まで・{SUBMISSION_FORMAT_LABEL[format]}
+          <span className="text-body text-text-muted">
+            {formatDateJp(task.due_date)}まで・{TASK_ANSWER_METHOD_LABEL[format]}
           </span>
         </div>
       </header>
 
       {task.description && (
-        <p className="card whitespace-pre-wrap text-body text-text-secondary">{task.description}</p>
+        <TranslatableText
+          original={task.description}
+          translation={translations.get(task.description.trim()) ?? null}
+          className="card whitespace-pre-wrap text-body text-text-secondary"
+        />
       )}
 
-      {/* 不備あり時のプランナーコメント。責める調子にならないよう情報バナーで示す（4-3 M01 の方針） */}
-      {task.status === 'needs_fix' && latest?.planner_feedback && (
+      {/* 不備あり・確認済み時のプランナーコメント。責める調子にならないよう情報バナーで示す（4-3 M01 の方針）。
+          確認済みでも任意コメントを書けるため、届かないまま消えないよう同じ形で見せる */}
+      {(task.status === 'needs_fix' || task.status === 'confirmed') && latest?.planner_feedback && (
         <div className="banner-info">
           <span>
             <span className="block font-bold">プランナーからのご連絡</span>
-            <span className="block whitespace-pre-wrap">{latest.planner_feedback}</span>
+            <TranslatableText
+              original={latest.planner_feedback}
+              translation={translations.get(latest.planner_feedback.trim()) ?? null}
+              className="block whitespace-pre-wrap"
+            />
           </span>
         </div>
       )}
 
       {latest?.review_status === 'draft' && (
         <div className="banner-info">
-          <span>保存した内容を読み込みました。続きから入力できます。</span>
+          <span>
+            {latest.submitted_by === user.id
+              ? '保存した内容を読み込みました。続きから入力できます。'
+              : 'パートナーが一時保存した内容を読み込みました。続きから入力して、保存や提出ができます。'}
+          </span>
         </div>
       )}
 
       {task.status === 'confirmed' && (
         <div className="banner-info">
-          <span>確認済みです。内容を変えたいときは、入力し直して提出してください。</span>
+          <span>
+            {format === 'none'
+              ? '確認済みです。'
+              : '確認済みです。内容を変えたいときは「内容を変更する」を押してください。'}
+          </span>
         </div>
       )}
 
       {task.status === 'waived' ? (
         // waived（マイページ表示は「対応不要」）は提出の対象外（表6-9）
-        <p className="card text-label text-text-secondary">
-          この宿題は対応不要になりました。提出は必要ありません。
-        </p>
+        <>
+          <p className="card text-body text-text-secondary">
+            このやることは対応不要になりました。提出は必要ありません。
+          </p>
+          <Link href={backHref} className="btn-ghost self-center">
+            戻る
+          </Link>
+        </>
+      ) : task.status === 'confirmed' ? (
+        <ConfirmedAnswer items={answerItems} backHref={backHref} canChange={format !== 'none'}>
+          {form}
+        </ConfirmedAnswer>
       ) : (
-        <SubmitForm
-          taskId={task.id}
-          submissionFormat={format}
-          choices={choicesOf(task.options)}
-          allowedFileTypes={allowedTypesOf(task.allowed_file_types)}
-          defaultText={initialText(latest?.text_value ?? null)}
-          defaultSelected={latest?.selected_value ?? ''}
-          defaultComment={latest?.comment ?? ''}
-          defaultFileId={latest?.file_id ?? null}
-          defaultFileName={attachedFileName}
-          // submission_format='none' はボタンのラベルだけを差し替える（表4-13）
-          submitLabel={format === 'none' ? '確認しました' : '提出する'}
-          canSaveDraft={latest?.review_status !== 'submitted'}
-        />
+        form
       )}
     </div>
   );

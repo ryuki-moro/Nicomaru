@@ -4,20 +4,19 @@
  * K02 宿題一覧セクション（機能5-5。planner／admin のみ）。
  *
  * 正本: 基本設計書 Version 1.2 4-3 K02。
- *   - 宿題行ごとに「期限を変更」「対応不要にする（waived）」
+ *   - 宿題行ごとに「期限を変更」「対応不要にする（waived）」（普段は「変更」1つに畳む。TaskRowActions）
  *   - 「宿題を追加」の入力項目は T02（表4-17）と同一。ただし逆算日数ではなく期限を直接指定し、
  *     task_template_id は NULL、display_order は既存の最大値+1（採番はDB側）
  *   - couple には本セクションの操作を表示しない（画面の出し分けは K02 ページ側の責務）
  *
  * 状態の表示名は表6-9 を唯一の対応表とする。waived は「対応不要」と表示する。
  */
-import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { useState } from 'react';
 
 import { ErrorSummary, FieldError } from '@/components/ui/ErrorSummary';
 import { TaskStatusBadge } from '@/components/ui/StatusBadge';
 import { ApiCallError, api, handleApiError } from '@/lib/api/client';
-import { formatDate } from '@/lib/format';
 import {
   ALLOWED_FILE_TYPES,
   IMPORTANCE_LABEL,
@@ -30,6 +29,7 @@ import {
   type SubmissionFormat,
   type TaskStatus,
 } from '@/lib/constants';
+import { formatDate } from '@/lib/format';
 
 export interface CaseTaskRow {
   id: string;
@@ -84,7 +84,20 @@ export function TaskSection({ caseId, tasks, hasPlanType, readOnly }: Props) {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingDate, setEditingDate] = useState('');
+  /** 「対応不要にしますか？」をその場で出している行。window.confirm は E2E で扱いにくいので使わない */
+  const [confirmingWaiveId, setConfirmingWaiveId] = useState<string | null>(null);
+  /** 行の「変更」を開いて、その行の操作を並べている行（同時に開くのは1行だけ） */
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  /** 操作を閉じたあと、フォーカスを「変更」ボタンへ戻す行（docs/ui-review/p2 のフォーカス迷子対策） */
+  const [returnFocusId, setReturnFocusId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+
+  function closeAll() {
+    setOpenMenuId(null);
+    setEditingId(null);
+    setConfirmingWaiveId(null);
+    setReturnFocusId(null);
+  }
   const [draft, setDraft] = useState(emptyDraft);
 
   function fail(error: unknown, fallback: string) {
@@ -120,21 +133,26 @@ export function TaskSection({ caseId, tasks, hasPlanType, readOnly }: Props) {
     run(async () => {
       const result = await api.post<{ added: number }>(`/api/cases/${caseId}/assign-tasks`);
       return result.added === 0
-        ? '追加する宿題はありませんでした。'
-        : `宿題を${result.added}件追加しました。`;
+        ? '追加するやることはありませんでした。'
+        : `やることを${result.added}件追加しました。`;
     });
 
   const saveDueDate = (taskId: string) =>
     run(async () => {
       await api.patch(`/api/cases/${caseId}/tasks/${taskId}`, { dueDate: editingDate });
-      setEditingId(null);
+      closeAll();
+      setReturnFocusId(taskId);
       return '期限を変更しました。';
     });
 
   const setWaived = (taskId: string, waived: boolean) =>
     run(async () => {
       await api.patch(`/api/cases/${caseId}/tasks/${taskId}`, { waived });
-      return waived ? '対応不要に変更しました。' : '対応不要を解除しました。';
+      closeAll();
+      setReturnFocusId(taskId);
+      return waived
+        ? '対応不要に変更しました。同じ行の「変更」→「対応不要を解除」で元に戻せます。'
+        : '対応不要を解除しました。';
     });
 
   const addTask = (event: React.FormEvent<HTMLFormElement>) => {
@@ -157,7 +175,7 @@ export function TaskSection({ caseId, tasks, hasPlanType, readOnly }: Props) {
       });
       setDraft(emptyDraft);
       setAdding(false);
-      return '宿題を追加しました。';
+      return 'やることを追加しました。';
     });
   };
 
@@ -172,7 +190,7 @@ export function TaskSection({ caseId, tasks, hasPlanType, readOnly }: Props) {
   return (
     <section className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="section-head">宿題（{tasks.length}件）</h2>
+        <h2 className="section-head">やること（{tasks.length}件）</h2>
         {!readOnly && (
           <button
             type="button"
@@ -180,7 +198,7 @@ export function TaskSection({ caseId, tasks, hasPlanType, readOnly }: Props) {
             onClick={() => setAdding((prev) => !prev)}
             disabled={busy}
           >
-            {adding ? '追加をやめる' : '宿題を追加'}
+            {adding ? '追加をやめる' : 'やることを追加'}
           </button>
         )}
       </div>
@@ -194,14 +212,14 @@ export function TaskSection({ caseId, tasks, hasPlanType, readOnly }: Props) {
 
       {tasks.length === 0 && (
         <div className="card space-y-2">
-          <p className="text-label text-text-secondary">まだ宿題が割り当てられていません。</p>
+          <p className="text-body text-text-secondary">まだやることが割り当てられていません。</p>
           {!readOnly && hasPlanType && (
             <button type="button" className="btn-primary" onClick={assignTasks} disabled={busy}>
-              プラン種別の宿題を割り当てる
+              プラン種別のやることを割り当てる
             </button>
           )}
           {!hasPlanType && (
-            <p className="text-caption text-text-muted">
+            <p className="text-label text-text-muted">
               プラン種別が設定されていないため一括割当ができません。案件変更から設定してください。
             </p>
           )}
@@ -210,10 +228,12 @@ export function TaskSection({ caseId, tasks, hasPlanType, readOnly }: Props) {
 
       {tasks.length > 0 && (
         <div className="table-wrap">
-          <table className="table">
+          {/* スマホ幅では1件ずつのカードに組み替え、状態と操作を画面の外に出さない（.table-stack）。
+              カードでは「期限・状態」を名前のすぐ下に出すため order で並べ替える（表では効かない） */}
+          <table className="table table-stack">
             <thead>
               <tr>
-                <th scope="col">宿題名</th>
+                <th scope="col">やることの名前</th>
                 <th scope="col">提出形式</th>
                 <th scope="col">重要度</th>
                 <th scope="col">期限</th>
@@ -224,7 +244,7 @@ export function TaskSection({ caseId, tasks, hasPlanType, readOnly }: Props) {
             <tbody>
               {tasks.map((task) => (
                 <tr key={task.id}>
-                  <td>
+                  <td className="stack-full">
                     {task.title}
                     {task.aiLabels.length > 0 && (
                       // 7-1「AIが生成した文面・分類であることを画面上に明示する」。
@@ -242,13 +262,19 @@ export function TaskSection({ caseId, tasks, hasPlanType, readOnly }: Props) {
                       </span>
                     )}
                   </td>
-                  <td>{SUBMISSION_FORMAT_LABEL[task.submissionFormat]}</td>
-                  <td>{IMPORTANCE_LABEL[task.importance]}</td>
-                  <td>
+                  <td data-label="提出形式" className="order-2">
+                    {SUBMISSION_FORMAT_LABEL[task.submissionFormat]}
+                  </td>
+                  <td data-label="重要度" className="stack-end order-2">
+                    {IMPORTANCE_LABEL[task.importance]}
+                  </td>
+                  <td data-label="期限" className="order-1">
                     {editingId === task.id ? (
                       <input
                         type="date"
                         className="field"
+                        // 「期限を変更」を押した直後に、置き換わった入力欄へフォーカスを移す
+                        autoFocus
                         aria-label={`${task.title}の新しい期限`}
                         value={editingDate}
                         onChange={(e) => setEditingDate(e.target.value)}
@@ -257,53 +283,45 @@ export function TaskSection({ caseId, tasks, hasPlanType, readOnly }: Props) {
                       formatDate(task.dueDate)
                     )}
                   </td>
-                  <td>
+                  <td className="stack-end order-1">
                     <TaskStatusBadge status={task.status} />
                   </td>
                   {!readOnly && (
-                    <td>
-                      <div className="flex flex-wrap gap-2">
-                        {editingId === task.id ? (
-                          <>
-                            <button
-                              type="button"
-                              className="btn-ghost"
-                              disabled={busy || editingDate === ''}
-                              onClick={() => saveDueDate(task.id)}
-                            >
-                              保存
-                            </button>
-                            <button
-                              type="button"
-                              className="btn-ghost"
-                              onClick={() => setEditingId(null)}
-                            >
-                              やめる
-                            </button>
-                          </>
-                        ) : (
-                          <button
-                            type="button"
-                            className="btn-ghost"
-                            onClick={() => {
-                              setEditingId(task.id);
-                              setEditingDate(task.dueDate);
-                            }}
-                          >
-                            期限を変更
-                          </button>
-                        )}
-                        {WAIVABLE_STATUSES.includes(task.status) && (
-                          <button
-                            type="button"
-                            className="btn-ghost"
-                            disabled={busy}
-                            onClick={() => setWaived(task.id, task.status !== 'waived')}
-                          >
-                            {task.status === 'waived' ? '対応不要を解除' : '対応不要にする'}
-                          </button>
-                        )}
-                      </div>
+                    <td className="stack-full order-3">
+                      <TaskRowActions
+                        task={task}
+                        busy={busy}
+                        mode={
+                          editingId === task.id
+                            ? 'editing'
+                            : confirmingWaiveId === task.id
+                              ? 'confirmingWaive'
+                              : openMenuId === task.id
+                                ? 'menu'
+                                : 'closed'
+                        }
+                        returnFocus={returnFocusId === task.id}
+                        editingDate={editingDate}
+                        onOpen={() => {
+                          closeAll();
+                          setOpenMenuId(task.id);
+                        }}
+                        onClose={() => {
+                          closeAll();
+                          setReturnFocusId(task.id);
+                        }}
+                        onEditDue={() => {
+                          closeAll();
+                          setEditingId(task.id);
+                          setEditingDate(task.dueDate);
+                        }}
+                        onSaveDue={() => saveDueDate(task.id)}
+                        onAskWaive={() => {
+                          closeAll();
+                          setConfirmingWaiveId(task.id);
+                        }}
+                        onWaive={(waived) => setWaived(task.id, waived)}
+                      />
                     </td>
                   )}
                 </tr>
@@ -315,11 +333,11 @@ export function TaskSection({ caseId, tasks, hasPlanType, readOnly }: Props) {
 
       {adding && !readOnly && (
         <form onSubmit={addTask} className="card space-y-3" noValidate>
-          <h3 className="text-label font-medium">宿題を追加</h3>
+          <h3 className="text-body font-medium">やることを追加</h3>
 
           <div>
             <label htmlFor="task-title" className="field-label">
-              宿題名（必須）
+              やることの名前（必須）
             </label>
             <input
               id="task-title"
@@ -373,7 +391,7 @@ export function TaskSection({ caseId, tasks, hasPlanType, readOnly }: Props) {
               <legend className="field-label">受入ファイル形式（1つ以上）</legend>
               <div className="flex gap-4">
                 {ALLOWED_FILE_TYPES.map((type) => (
-                  <label key={type} className="flex items-center gap-1 text-label">
+                  <label key={type} className="flex items-center gap-1 text-body">
                     <input
                       type="checkbox"
                       checked={draft.allowedFileTypes.includes(type)}
@@ -421,7 +439,7 @@ export function TaskSection({ caseId, tasks, hasPlanType, readOnly }: Props) {
             </select>
           </div>
 
-          <label className="flex items-center gap-2 text-label">
+          <label className="flex items-center gap-2 text-body">
             <input
               type="checkbox"
               checked={draft.isRequired}
@@ -451,5 +469,131 @@ export function TaskSection({ caseId, tasks, hasPlanType, readOnly }: Props) {
         </form>
       )}
     </section>
+  );
+}
+
+/**
+ * やること1行ぶんの操作（docs/ui-review/info-load 中-3）。
+ *
+ * 全行に「期限を変更」と赤枠の「対応不要にする」を並べると、表を読む視線がボタン列に引っ張られ、
+ * 赤が期限切れ・不備ありの色と競合する。そこで普段は中立色の「変更」1つだけを出し、
+ * 押した行でだけ操作を並べる。赤（注意色）は「対応不要にしますか？」の確認の段だけに使う。
+ *
+ * ボタンが置き換わるたびにフォーカスが body へ落ちないよう、出てきた要素へフォーカスを移し、
+ * 閉じたら「変更」へ戻す（docs/ui-review/p2）。
+ */
+function TaskRowActions({
+  task,
+  busy,
+  mode,
+  returnFocus,
+  editingDate,
+  onOpen,
+  onClose,
+  onEditDue,
+  onSaveDue,
+  onAskWaive,
+  onWaive,
+}: {
+  task: CaseTaskRow;
+  busy: boolean;
+  mode: 'closed' | 'menu' | 'editing' | 'confirmingWaive';
+  returnFocus: boolean;
+  editingDate: string;
+  onOpen: () => void;
+  onClose: () => void;
+  onEditDue: () => void;
+  onSaveDue: () => void;
+  onAskWaive: () => void;
+  onWaive: (waived: boolean) => void;
+}) {
+  if (mode === 'editing') {
+    return (
+      <div key="editing" className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          className="btn-ghost"
+          disabled={busy || editingDate === ''}
+          onClick={onSaveDue}
+        >
+          保存
+        </button>
+        <button type="button" className="btn-ghost" onClick={onClose}>
+          やめる
+        </button>
+      </div>
+    );
+  }
+
+  if (mode === 'confirmingWaive') {
+    // 誤操作を防ぐため、その行で確認してから変更する。既定のフォーカスは安全な「やめる」に置く
+    return (
+      <div
+        key="confirmingWaive"
+        role="group"
+        aria-label={`${task.title}を対応不要にするかの確認`}
+        className="flex flex-wrap items-center gap-2 rounded-button bg-danger-bg px-2 py-1"
+      >
+        <span className="text-label text-danger">対応不要にしますか？</span>
+        <button
+          type="button"
+          className="btn-ghost border-danger bg-danger text-white hover:bg-danger hover:opacity-90"
+          disabled={busy}
+          onClick={() => onWaive(true)}
+        >
+          はい
+        </button>
+        <button type="button" className="btn-ghost" disabled={busy} onClick={onClose} autoFocus>
+          やめる
+        </button>
+      </div>
+    );
+  }
+
+  if (mode === 'menu') {
+    const waivable = WAIVABLE_STATUSES.includes(task.status);
+    return (
+      <div
+        key="menu"
+        role="group"
+        aria-label={`${task.title}の変更`}
+        className="flex flex-wrap gap-2"
+      >
+        <button type="button" className="btn-ghost" onClick={onEditDue} autoFocus>
+          期限を変更
+        </button>
+        {waivable &&
+          (task.status === 'waived' ? (
+            <button
+              type="button"
+              className="btn-ghost"
+              disabled={busy}
+              onClick={() => onWaive(false)}
+            >
+              対応不要を解除
+            </button>
+          ) : (
+            <button type="button" className="btn-ghost" disabled={busy} onClick={onAskWaive}>
+              対応不要にする
+            </button>
+          ))}
+        <button type="button" className="btn-ghost" onClick={onClose}>
+          閉じる
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <button
+      key="closed"
+      type="button"
+      className="btn-ghost"
+      aria-label={`${task.title}を変更`}
+      onClick={onOpen}
+      autoFocus={returnFocus}
+    >
+      変更
+    </button>
   );
 }

@@ -4,17 +4,16 @@
  *   確認ステータス: ラジオ（確認済／不備あり）必須
  *   コメント      : 不備あり時必須・1000字上限
  *
- * AI補助のうち 9-3（コメント下書き）はこのフォームの中に置く（DraftAssist）。
+ * AI補助のうち 9-3（コメント下書き）はこのフォームの中、コメント欄の直下に置く（DraftAssist）。
+ * 読み元・書き先であるコメント欄のすぐそばに置き、往復スクロールを無くすため。
  * 下書きは「コメント欄に入れる」までで、送信も確定もしない（7-1）。
  * 9-4（不備一次チェック）は確認結果の入力とは独立した参考情報なので、別セクションに置く。
  * 添付ファイルの署名付きURL取得も同じ画面の対話操作なので本ファイルにまとめている。
  */
 'use client';
-
-import { useRouter } from 'next/navigation';
-import { useState } from 'react';
-
 import { DraftAssist } from '@/app/(staff)/submissions/[submissionId]/DraftAssist';
+import { TranslationPanel } from '@/app/(staff)/submissions/[submissionId]/TranslationPanel';
+import { AiUnavailable } from '@/components/ai/AiNotice';
 import { ErrorSummary, FieldError } from '@/components/ui/ErrorSummary';
 import { ApiCallError, api, handleApiError } from '@/lib/api/client';
 import {
@@ -23,18 +22,24 @@ import {
   REVIEW_STATUS_LABEL,
   type ReviewDecision,
 } from '@/lib/constants';
-
+import { useRouter } from 'next/navigation';
+import { useState } from 'react';
 interface Props {
   submissionId: string;
-  /** 「確定する」「キャンセル」いずれも K02 案件詳細へ戻る（4-3 D02） */
+  /** 9-3 の下書き依頼に使う */
   caseId: string;
   /** 9-3 の下書き依頼に使う（ジョブを宿題に紐づける） */
   taskId: string;
   taskTitle: string;
   aiAvailable: boolean;
   lastSeenAt: string | null;
+  /** 9-11 翻訳の初期値（提出の自由記述）。無い画面では空 */
+  sourceText?: string;
+  /** 9-11 新郎新婦の画面で訳と切り替えて見せる、宿題の説明 */
+  taskDescription?: string;
+  /** 一次チェックの指摘（行番号つき）。差し戻し文の下書きの材料にする */
+  defectNotes?: string[];
 }
-
 export function ReviewForm({
   submissionId,
   caseId,
@@ -42,6 +47,9 @@ export function ReviewForm({
   taskTitle,
   aiAvailable,
   lastSeenAt,
+  sourceText = '',
+  taskDescription = '',
+  defectNotes = [],
 }: Props) {
   const router = useRouter();
   const [decision, setDecision] = useState<ReviewDecision | null>(null);
@@ -49,12 +57,22 @@ export function ReviewForm({
   const [pending, setPending] = useState(false);
   const [summaryError, setSummaryError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-
+  function clearFieldErrors(...keys: string[]) {
+    if (!keys.some((key) => fieldErrors[key])) return;
+    setFieldErrors((current) => {
+      const next = { ...current };
+      for (const key of keys) delete next[key];
+      return next;
+    });
+  }
+  function updateComment(next: string) {
+    setComment(next);
+    clearFieldErrors('comment');
+  }
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSummaryError(null);
     setFieldErrors({});
-
     // 送信前の入力チェック（4-3 エラー表示規約。サーバー側でも同じ規則を再検証する）
     if (!decision) {
       setFieldErrors({ decision: '確認結果を選択してください' });
@@ -64,14 +82,16 @@ export function ReviewForm({
       setFieldErrors({ comment: '不備の内容を入力してください' });
       return;
     }
-
     setPending(true);
     try {
       await api.post(`/api/submissions/${submissionId}/review`, {
         decision,
         comment: comment.trim() === '' ? null : comment.trim(),
       });
-      router.push(`/cases/${caseId}`);
+      // 確定後は提出物確認の一覧へ戻し、一覧の上で結果を知らせる（?reviewed= は ID だけを渡す）。
+      // 4-3 D02 は「K02 案件詳細へ」だが、この画面へはグローバルナビの一覧から入るので、
+      // 1件ごとに案件詳細へ飛ばすと一覧へ戻り直す手間になる（docs/ui-review/p2 中-4）。
+      router.push(`/submissions?reviewed=${submissionId}`);
       router.refresh();
     } catch (error) {
       // 4-3 エラー表示規約: 権限エラー・不存在は P04 へ遷移する。
@@ -83,22 +103,37 @@ export function ReviewForm({
       setPending(false);
     }
   }
-
   return (
     <form onSubmit={handleSubmit} noValidate>
       <ErrorSummary message={summaryError} />
 
-      <fieldset className="mb-4">
-        <legend className="field-label">確認結果</legend>
+      <fieldset
+        className="mb-4"
+        role="radiogroup"
+        aria-labelledby="review-decision-legend"
+        aria-invalid={fieldErrors.decision ? true : undefined}
+        aria-describedby={fieldErrors.decision ? 'review-decision-error' : undefined}
+      >
+        <legend id="review-decision-legend" className="field-label">
+          確認結果
+        </legend>
         <div className="flex flex-wrap gap-4">
           {REVIEW_DECISIONS.map((value) => (
-            <label key={value} className="flex items-center gap-2 text-label text-text-primary">
+            <label
+              key={value}
+              className="flex min-h-[44px] cursor-pointer items-center gap-2 text-body text-text-primary"
+            >
               <input
                 type="radio"
                 name="decision"
                 value={value}
                 checked={decision === value}
-                onChange={() => setDecision(value)}
+                onChange={() => {
+                  setDecision(value);
+                  clearFieldErrors(
+                    ...(value === 'confirmed' ? ['decision', 'comment'] : ['decision']),
+                  );
+                }}
                 className="accent-primary"
               />
               {/* 表示名は表6-9 に従う（画面で独自の文言を作らない） */}
@@ -106,19 +141,22 @@ export function ReviewForm({
             </label>
           ))}
         </div>
-        <FieldError message={fieldErrors.decision} />
+        <FieldError id="review-decision-error" message={fieldErrors.decision} />
       </fieldset>
 
-      <DraftAssist
-        caseId={caseId}
-        taskId={taskId}
-        taskTitle={taskTitle}
-        decision={decision}
-        memo={comment}
-        aiAvailable={aiAvailable}
-        lastSeenAt={lastSeenAt}
-        onAdopt={setComment}
-      />
+      {/* 9-11 翻訳補助（拡張）。配置はコメント欄の直上。AIが使えないときは下の1行の案内にまとめる */}
+      {aiAvailable && (
+        <TranslationPanel
+          caseId={caseId}
+          taskId={taskId}
+          sourceText={sourceText || comment}
+          taskDescription={taskDescription}
+          comment={comment}
+          aiAvailable={aiAvailable}
+          lastSeenAt={lastSeenAt}
+          onAdopt={updateComment}
+        />
+      )}
 
       <div className="mb-4">
         <label htmlFor="review-comment" className="field-label">
@@ -130,15 +168,52 @@ export function ReviewForm({
           rows={5}
           maxLength={INPUT_LIMITS.textArea}
           value={comment}
-          onChange={(event) => setComment(event.target.value)}
+          onChange={(event) => updateComment(event.target.value)}
           className="field"
           placeholder="直していただきたい点や、お礼のひとことをご記入ください"
+          aria-invalid={fieldErrors.comment ? true : undefined}
+          aria-describedby={fieldErrors.comment ? 'review-comment-error' : undefined}
         />
-        <p className="mt-1 text-caption text-text-muted">
+        <p className="mt-1 text-label text-text-muted">
           {comment.length} / {INPUT_LIMITS.textArea}字
         </p>
-        <FieldError message={fieldErrors.comment} />
+        <FieldError id="review-comment-error" message={fieldErrors.comment} />
       </div>
+
+      {aiAvailable ? (
+        <DraftAssist
+          caseId={caseId}
+          taskId={taskId}
+          taskTitle={taskTitle}
+          decision={decision}
+          memo={comment}
+          defectNotes={defectNotes}
+          aiAvailable={aiAvailable}
+          lastSeenAt={lastSeenAt}
+          onAdopt={updateComment}
+        />
+      ) : (
+        // AIが使えないあいだは、分類・翻訳・下書きの3つの欄を並べず1行の案内にまとめ、
+        // 確認結果の入力を画面の下へ押し出さない（7-1 手動運用へのフォールバック）。
+        // AIが無くても使える辞書翻訳だけは、折りたたみの中に残す。
+        <div className="mb-4">
+          <AiUnavailable
+            summary="ただいまAI補助（分類・翻訳・下書き）を利用できません（詳細）"
+            lastSeenAt={lastSeenAt}
+            fallback="確認結果とコメントは、そのまま手入力で登録できます。定型表現の翻訳だけは、下の「辞書で翻訳する」でその場で訳せます。"
+          >
+            <TranslationPanel
+              caseId={caseId}
+              taskId={taskId}
+              sourceText={sourceText || comment}
+              aiAvailable={false}
+              lastSeenAt={lastSeenAt}
+              onAdopt={updateComment}
+              hideUnavailableNotice
+            />
+          </AiUnavailable>
+        </div>
+      )}
 
       <div className="flex flex-col gap-2 sm:flex-row-reverse">
         <button type="submit" className="btn-primary sm:w-40" disabled={pending}>
@@ -148,7 +223,7 @@ export function ReviewForm({
           type="button"
           className="btn-secondary sm:w-40"
           disabled={pending}
-          onClick={() => router.push(`/cases/${caseId}`)}
+          onClick={() => router.push('/submissions')}
         >
           キャンセル
         </button>
@@ -156,7 +231,6 @@ export function ReviewForm({
     </form>
   );
 }
-
 /**
  * 提出ファイルのダウンロード（6-5 表6-6 /api/files/{fileId}/download）。
  * 署名付きURLは TTL 60秒・都度発行のため、ページに URL を焼き込まずクリック時に取得する。
@@ -164,12 +238,13 @@ export function ReviewForm({
 export function SubmissionFileLink({ fileId, fileName }: { fileId: string; fileName: string }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
   async function handleClick() {
     setError(null);
     setPending(true);
     try {
-      const { url } = await api.get<{ url: string }>(`/api/files/${fileId}/download`);
+      const { url } = await api.get<{
+        url: string;
+      }>(`/api/files/${fileId}/download`);
       // await のあとの window.open はポップアップブロックに掛かることがあるため、
       // アンカーの programmatic click で開く。
       const anchor = document.createElement('a');
@@ -189,7 +264,6 @@ export function SubmissionFileLink({ fileId, fileName }: { fileId: string; fileN
       setPending(false);
     }
   }
-
   return (
     <div>
       <button type="button" className="btn-ghost" onClick={handleClick} disabled={pending}>

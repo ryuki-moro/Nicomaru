@@ -9,23 +9,24 @@
  * の順で呼ぶ。案件登録が成功した時点で招待URLの平文は二度と得られなくなるため（6-3-6）、
  * 宿題の一括割当が失敗しても登録完了モーダルは必ず開き、割当だけ後から再実行できる旨を伝える。
  */
-import { useState } from 'react';
 import Link from 'next/link';
+import { useEffect, useState } from 'react';
 
-import { InvitationResultModal, type IssuedInvitation } from './InvitationResultModal';
 import { ErrorSummary, FieldError } from '@/components/ui/ErrorSummary';
 import { ApiCallError, api } from '@/lib/api/client';
+import { preferredScrollBehavior } from '@/lib/motion';
 import {
-  CONTACT_CHANNELS,
   CONTACT_CHANNEL_LABEL,
   INPUT_LIMITS,
   PARTNER_ROLES,
   PARTNER_ROLE_LABEL,
+  SENDABLE_CHANNELS,
   type ContactChannel,
   type PartnerRole,
 } from '@/lib/constants';
 import { formatDate } from '@/lib/format';
 import { dueDateFrom } from '@/lib/services/schedule';
+import { InvitationResultModal, type IssuedInvitation } from './InvitationResultModal';
 
 export interface PlanOption {
   id: string;
@@ -50,6 +51,28 @@ interface Props {
 }
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const CASE_FIELD_ORDER = [
+  'weddingDate',
+  'weddingTime',
+  'groomName',
+  'brideName',
+  'primaryContact',
+  'contactEmail',
+  'contactChannel',
+  'guestCount',
+  'planTypeId',
+] as const;
+
+/**
+ * プラン種別の初期値（#393）。
+ * 有効なプランが複数あるときは「選択してください」（空）から始め、選択漏れのまま
+ * 先頭プランのやることが割り当てられるのを防ぐ。空のまま送るとサーバーの
+ * caseCreateSchema がプラン欄のエラーを返し、案件もやることも作られない。
+ * 選ぶ余地のない1件だけのときは、そのプランを初期選択にする。
+ */
+export function initialPlanTypeId(plans: readonly Pick<PlanOption, 'id'>[]): string {
+  return plans.length === 1 ? plans[0].id : '';
+}
 
 export function CaseForm({ plans, today }: Props) {
   const [form, setForm] = useState({
@@ -61,7 +84,7 @@ export function CaseForm({ plans, today }: Props) {
     primaryContact: 'bride' as PartnerRole,
     contactChannel: 'email' as ContactChannel,
     guestCount: '',
-    planTypeId: plans[0]?.id ?? '',
+    planTypeId: initialPlanTypeId(plans),
   });
   const [submitting, setSubmitting] = useState(false);
   const [summary, setSummary] = useState<string | null>(null);
@@ -69,6 +92,23 @@ export function CaseForm({ plans, today }: Props) {
   const [result, setResult] = useState<
     (CreateCaseResponse & { assigned: number; assignError: string | null }) | null
   >(null);
+
+  useEffect(() => {
+    const firstInvalid = CASE_FIELD_ORDER.find((field) => fieldErrors[field]);
+    if (!firstInvalid) return;
+    const input = document.getElementById(firstInvalid);
+    input?.focus({ preventScroll: true });
+    input?.scrollIntoView({ block: 'center', behavior: preferredScrollBehavior() });
+  }, [fieldErrors]);
+
+  const fieldA11y = (field: string, helpId?: string) => {
+    const invalid = Boolean(fieldErrors[field]);
+    return {
+      'aria-invalid': invalid || undefined,
+      'aria-describedby':
+        [helpId, invalid ? `${field}-error` : undefined].filter(Boolean).join(' ') || undefined,
+    };
+  };
 
   const update = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) =>
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -117,7 +157,7 @@ export function CaseForm({ plans, today }: Props) {
         assignError =
           error instanceof ApiCallError
             ? error.message
-            : '宿題の割り当てが完了しませんでした。案件詳細から再度お試しください。';
+            : 'やることの割り当てが完了しませんでした。案件詳細から再度お試しください。';
       }
 
       setResult({ ...created, assigned, assignError });
@@ -139,7 +179,7 @@ export function CaseForm({ plans, today }: Props) {
         <ErrorSummary message={summary} />
 
         <div className="card space-y-3">
-          <p className="text-caption text-text-muted">
+          <p className="text-label text-text-muted">
             案件番号は登録時に自動で採番されます。入力の必要はありません。
           </p>
 
@@ -154,9 +194,10 @@ export function CaseForm({ plans, today }: Props) {
               min={today}
               value={form.weddingDate}
               onChange={(e) => update('weddingDate', e.target.value)}
+              {...fieldA11y('weddingDate')}
               required
             />
-            <FieldError message={fieldErrors.weddingDate} />
+            <FieldError id="weddingDate-error" message={fieldErrors.weddingDate} />
           </div>
 
           <div>
@@ -169,8 +210,9 @@ export function CaseForm({ plans, today }: Props) {
               className="field"
               value={form.weddingTime}
               onChange={(e) => update('weddingTime', e.target.value)}
+              {...fieldA11y('weddingTime')}
             />
-            <FieldError message={fieldErrors.weddingTime} />
+            <FieldError id="weddingTime-error" message={fieldErrors.weddingTime} />
           </div>
 
           <div>
@@ -183,9 +225,10 @@ export function CaseForm({ plans, today }: Props) {
               maxLength={INPUT_LIMITS.shortText}
               value={form.groomName}
               onChange={(e) => update('groomName', e.target.value)}
+              {...fieldA11y('groomName')}
               required
             />
-            <FieldError message={fieldErrors.groomName} />
+            <FieldError id="groomName-error" message={fieldErrors.groomName} />
           </div>
 
           <div>
@@ -198,9 +241,10 @@ export function CaseForm({ plans, today }: Props) {
               maxLength={INPUT_LIMITS.shortText}
               value={form.brideName}
               onChange={(e) => update('brideName', e.target.value)}
+              {...fieldA11y('brideName')}
               required
             />
-            <FieldError message={fieldErrors.brideName} />
+            <FieldError id="brideName-error" message={fieldErrors.brideName} />
           </div>
 
           <div>
@@ -212,6 +256,7 @@ export function CaseForm({ plans, today }: Props) {
               className="field"
               value={form.primaryContact}
               onChange={(e) => update('primaryContact', e.target.value as PartnerRole)}
+              {...fieldA11y('primaryContact')}
             >
               {PARTNER_ROLES.map((role) => (
                 <option key={role} value={role}>
@@ -219,10 +264,10 @@ export function CaseForm({ plans, today }: Props) {
                 </option>
               ))}
             </select>
-            <p className="mt-1 text-caption text-text-muted">
+            <p className="mt-1 text-label text-text-muted">
               下の連絡先メールは、こちらで選んだ方の連絡先として登録します。
             </p>
-            <FieldError message={fieldErrors.primaryContact} />
+            <FieldError id="primaryContact-error" message={fieldErrors.primaryContact} />
           </div>
 
           <div>
@@ -235,9 +280,10 @@ export function CaseForm({ plans, today }: Props) {
               className="field"
               value={form.contactEmail}
               onChange={(e) => update('contactEmail', e.target.value)}
+              {...fieldA11y('contactEmail')}
               required
             />
-            <FieldError message={fieldErrors.contactEmail} />
+            <FieldError id="contactEmail-error" message={fieldErrors.contactEmail} />
           </div>
 
           <div>
@@ -249,14 +295,15 @@ export function CaseForm({ plans, today }: Props) {
               className="field"
               value={form.contactChannel}
               onChange={(e) => update('contactChannel', e.target.value as ContactChannel)}
+              {...fieldA11y('contactChannel')}
             >
-              {CONTACT_CHANNELS.map((channel) => (
+              {SENDABLE_CHANNELS.map((channel) => (
                 <option key={channel} value={channel}>
                   {CONTACT_CHANNEL_LABEL[channel]}
                 </option>
               ))}
             </select>
-            <FieldError message={fieldErrors.contactChannel} />
+            <FieldError id="contactChannel-error" message={fieldErrors.contactChannel} />
           </div>
 
           <div>
@@ -268,11 +315,16 @@ export function CaseForm({ plans, today }: Props) {
               type="number"
               min={0}
               step={1}
+              inputMode="numeric"
               className="field"
               value={form.guestCount}
               onChange={(e) => update('guestCount', e.target.value)}
+              {...fieldA11y('guestCount', 'guest-count-help')}
             />
-            <FieldError message={fieldErrors.guestCount} />
+            <p id="guest-count-help" className="mt-1 text-label text-text-muted">
+              人数が未定の場合は空欄にしてください。
+            </p>
+            <FieldError id="guestCount-error" message={fieldErrors.guestCount} />
           </div>
 
           <div>
@@ -284,6 +336,7 @@ export function CaseForm({ plans, today }: Props) {
               className="field"
               value={form.planTypeId}
               onChange={(e) => update('planTypeId', e.target.value)}
+              {...fieldA11y('planTypeId')}
               required
             >
               <option value="">選択してください</option>
@@ -293,18 +346,18 @@ export function CaseForm({ plans, today }: Props) {
                 </option>
               ))}
             </select>
-            <FieldError message={fieldErrors.planTypeId} />
+            <FieldError id="planTypeId-error" message={fieldErrors.planTypeId} />
           </div>
         </div>
 
         <section className="card space-y-2">
-          <h2 className="section-head">割当宿題プレビュー</h2>
+          <h2 className="section-head">割り当てるやることのプレビュー</h2>
           {preview.length === 0 ? (
-            <p className="text-label text-text-muted">
-              挙式日とプラン種別を選ぶと、割り当てる宿題と期限を確認できます。
+            <p className="text-body text-text-muted">
+              挙式日とプラン種別を選ぶと、割り当てるやることと期限を確認できます。
             </p>
           ) : (
-            <ul className="space-y-1 text-label">
+            <ul className="space-y-1 text-body">
               {preview.map((item) => (
                 <li
                   key={item.id}

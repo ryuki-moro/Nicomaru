@@ -70,15 +70,15 @@ export function VenueForm() {
       <div className="card space-y-3">
         <h2 className="section-head">式場を登録しました</h2>
         {result.adminCreated ? (
-          <p className="text-label text-text-secondary">
+          <p className="text-body text-text-secondary">
             {result.mailDelivered
               ? '式場管理者へ初回パスワード設定のご案内を送信しました。'
               : `初回パスワード設定のご案内は送信されていません（${result.mailReason ?? '送信未構成'}）。`}
           </p>
         ) : (
-          <p className="text-label text-text-secondary">
+          <p className="text-body text-text-secondary">
             管理者アカウントは作成していません{result.reason ? `（${result.reason}）` : ''}。
-            利用者管理から追加してください。
+            職員管理から追加してください。
           </p>
         )}
         <div className="flex flex-wrap gap-3">
@@ -108,7 +108,11 @@ export function VenueForm() {
           maxLength={INPUT_LIMITS.shortText}
           onChange={(e) => setName(e.target.value)}
           required
+          aria-describedby="venue-name-count"
         />
+        <p id="venue-name-count" className="mt-1 text-label text-text-muted">
+          {name.length} / {INPUT_LIMITS.shortText}字
+        </p>
         <FieldError message={fieldErrors.name} />
       </div>
 
@@ -125,7 +129,7 @@ export function VenueForm() {
           required
         />
         <FieldError message={fieldErrors.code} />
-        <p className="mt-1 text-caption text-text-muted">
+        <p className="mt-1 text-label text-text-muted">
           案件番号の先頭に使われます（例 BRIDAL01-2026-0001）。あとから変更できません。
         </p>
       </div>
@@ -171,13 +175,13 @@ export function VenueForm() {
             onChange={(e) => setAdminEmail(e.target.value)}
           />
           <FieldError message={fieldErrors.adminEmail} />
-          <p className="mt-1 text-caption text-text-muted">
+          <p className="mt-1 text-label text-text-muted">
             初期パスワードは発行しません。ご本人がパスワードを設定するリンクをお送りします。
           </p>
         </div>
       </fieldset>
 
-      <label className="flex items-center gap-2 text-label">
+      <label className="flex items-center gap-2 text-body">
         <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
         利用中
       </label>

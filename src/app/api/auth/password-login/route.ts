@@ -1,24 +1,27 @@
 import { ok, route } from '@/lib/api/route';
-import { ApiError, rateLimited, unauthenticated } from '@/lib/errors';
-import { recordAuthenticationFailure } from '@/lib/services/audit';
-import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { clientIp, localD1 } from '@/lib/d1/mode';
+import { rateLimited, unauthenticated } from '@/lib/errors';
 import { passwordLoginSchema } from '@/lib/validation';
 import { parsePasswordBody } from '../password-body';
-import { enforceAuthRateLimit } from '../shared';
-
 export const POST = route(async (request) => {
   const body = await parsePasswordBody(request, passwordLoginSchema);
-  await enforceAuthRateLimit(request, 'password_login', body.email);
-  const supabase = await createSupabaseServerClient();
-  const { data, error } = await supabase.auth.signInWithPassword(body).catch(() => {
-    throw new ApiError('SERVICE_UNAVAILABLE');
-  });
-  if (error || !data.user) {
-    // サービス停止は入力間違いと区別する。エラーメッセージに資格情報を混ぜない。
-    if (error && (!error.status || error.status >= 500)) throw new ApiError('SERVICE_UNAVAILABLE');
-    if (error?.status === 429) throw rateLimited();
-    await recordAuthenticationFailure(body.email, 'password');
-    throw unauthenticated('メールアドレスまたはパスワードが正しくありません');
+  {
+    const { localDB } = await import('@/lib/d1/runtime');
+    const { passwordLoginLimit, recordPasswordLoginFailure } = await import('@/lib/d1/auth-limits');
+    const db = await localDB();
+    const ip = clientIp(request.headers);
+    const limitIp = localD1() ? undefined : ip;
+    await passwordLoginLimit(db, body.email, limitIp);
+    const { signInD1WithPassword } = await import('@/lib/d1/auth');
+    const result = await signInD1WithPassword(body.email, body.password, ip);
+    if (!result.ok) {
+      if (result.status === 429) throw rateLimited();
+      await recordPasswordLoginFailure(db, body.email, limitIp);
+      throw unauthenticated('メールアドレスまたはパスワードが正しくありません');
+    }
+    const response = ok({ redirectTo: '/' });
+    for (const cookie of result.headers.getSetCookie())
+      response.headers.append('set-cookie', cookie);
+    return response;
   }
-  return ok({ redirectTo: '/' });
 });

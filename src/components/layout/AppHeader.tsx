@@ -1,30 +1,43 @@
 /**
  * 全画面共通ヘッダー（4-3 全画面共通仕様）。
  *   サービス名／ログイン中の利用者種別・表示名／ログアウト（機能1-5）。
- *   planner・admin 側画面にはパンくずを置き、couple 側は最小構成にする。
+ *   couple 側は最小構成にする。パンくずはヘッダーではなく各画面が Breadcrumbs で描画する。
+ *   staff 側はヘッダー内にグローバルナビ（StaffNav）を常設する。couple 側の主要導線は下部の CoupleNav。
  */
 import Link from 'next/link';
 
+import { DemoRoleSwitcher } from '@/components/layout/DemoRoleSwitcher';
 import { LogoutButton } from '@/components/layout/LogoutButton';
-import { ROLE_LABEL, type Role } from '@/lib/constants';
+import { StaffNav } from '@/components/layout/StaffNav';
+import { isStaff, ROLE_LABEL, type Role } from '@/lib/constants';
+import { demoMailbox } from '@/lib/d1/mode';
 
-export interface Crumb {
-  label: string;
-  href?: string;
-}
+/** 立場ごとの帯。同じ画面構成でも、誰として操作しているかを色と文言で示す。白文字とのコントラスト比は4.5以上。 */
+const ROLE_BAND: Partial<Record<Role, { className: string; note: string }>> = {
+  system_admin: { className: 'bg-[#1f3a5f]', note: '式場管理者の登録・管理を行います' },
+  admin: { className: 'bg-[#2f6b4f]', note: '自式場のプランナーと案件を管理します' },
+  planner: { className: 'bg-[#a3385f]', note: '担当案件と提出物を確認します' },
+};
 
 interface Props {
   role: Role;
   displayName: string;
-  /** planner／admin 側のみ。couple 側は渡さない */
-  breadcrumbs?: Crumb[];
   /** couple 側はヘッダーを最小構成にする */
   minimal?: boolean;
 }
 
-export function AppHeader({ role, displayName, breadcrumbs, minimal = false }: Props) {
+export function AppHeader({ role, displayName, minimal = false }: Props) {
+  const band = minimal ? undefined : ROLE_BAND[role];
   return (
     <header className="no-print border-b border-border-light bg-surface">
+      <DemoRoleSwitcher role={role} minimal={minimal} />
+      {band && (
+        <p className={`${band.className} text-caption text-white`}>
+          <span className="mx-auto block w-full max-w-6xl px-4 py-1">
+            <strong>{ROLE_LABEL[role]}</strong>として操作中　{band.note}
+          </span>
+        </p>
+      )}
       <div
         className={
           minimal
@@ -32,35 +45,60 @@ export function AppHeader({ role, displayName, breadcrumbs, minimal = false }: P
             : 'mx-auto flex w-full max-w-6xl items-center justify-between px-4 py-3'
         }
       >
-        <Link href="/" prefetch={false} className="text-logo font-bold text-text-primary">
-          にこまる
+        {/* スマートフォン幅で「Bellink」やログアウトが2行に割れないよう、ロゴとボタンは折り返さず、
+            縮むのは利用者名だけにする（長い名前は省略し、全体は title で読める） */}
+        <Link
+          href="/"
+          prefetch={false}
+          className="shrink-0 whitespace-nowrap text-logo font-bold text-text-primary"
+        >
+          Bellink
         </Link>
-        <div className="flex items-center gap-3">
-          <span className="text-caption text-text-muted">
+        <div className="flex min-w-0 items-center gap-3">
+          <span
+            className="hidden min-w-0 truncate text-label text-text-secondary sm:inline"
+            title={`${ROLE_LABEL[role]} / ${displayName}`}
+          >
             {ROLE_LABEL[role]} / {displayName}
           </span>
+          {role === 'system_admin' && demoMailbox() && (
+            <Link href="/dev/mailbox" prefetch={false} className="btn-ghost">
+              デモ受信箱
+            </Link>
+          )}
+          {/*
+            couple 側のお知らせ（M05）は下部ナビに項目が無いので、どの画面からも1回で開けるよう
+            ヘッダーに置く。アイコンだけだと分かりにくいので読み上げ名を付け、押せる範囲は44pxを確保する。
+          */}
+          {role === 'couple' && (
+            <Link
+              href="/mypage/notifications"
+              prefetch={false}
+              aria-label="お知らせ"
+              title="お知らせ"
+              className="-my-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-button text-text-secondary"
+            >
+              <svg
+                aria-hidden
+                width="22"
+                height="22"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M10 5a2 2 0 1 1 4 0a7 7 0 0 1 4 6v3a4 4 0 0 0 2 3h-16a4 4 0 0 0 2 -3v-3a7 7 0 0 1 4 -6" />
+                <path d="M9 17v1a3 3 0 0 0 6 0v-1" />
+              </svg>
+            </Link>
+          )}
           <LogoutButton />
         </div>
       </div>
 
-      {!minimal && breadcrumbs && breadcrumbs.length > 0 && (
-        <nav aria-label="パンくず" className="mx-auto w-full max-w-6xl px-4 pb-2">
-          <ol className="flex flex-wrap items-center gap-1 text-caption text-text-muted">
-            {breadcrumbs.map((crumb, index) => (
-              <li key={`${crumb.label}-${index}`} className="flex items-center gap-1">
-                {index > 0 && <span aria-hidden>/</span>}
-                {crumb.href ? (
-                  <Link href={crumb.href} prefetch={false} className="text-link hover:underline">
-                    {crumb.label}
-                  </Link>
-                ) : (
-                  <span aria-current="page">{crumb.label}</span>
-                )}
-              </li>
-            ))}
-          </ol>
-        </nav>
-      )}
+      {!minimal && isStaff(role) && <StaffNav role={role} />}
     </header>
   );
 }

@@ -3,7 +3,6 @@
  *
  * 正本: 基本設計書 Version 1.2 表6-9「DB値とUI表示名の対応」。
  * 12-2 の開発標準により、画面ごとに独自の表示名を発明せず必ず本モジュールを参照する。
- * 値域を増減するときは、対応する CHECK 制約（supabase/migrations）も同時に変更する。
  */
 
 // ---------------------------------------------------------------- ロール
@@ -20,6 +19,8 @@ export const ROLE_LABEL: Record<Role, string> = {
 /** planner／admin／system_admin をまとめて指す。RLS の staff 条件と対応する。 */
 export const STAFF_ROLES: readonly Role[] = ['planner', 'admin', 'system_admin'];
 export const isStaff = (role: Role): boolean => STAFF_ROLES.includes(role);
+/** 案件・提出物・通知を扱う立場。system_admin は式場と職員の管理が役目なので含めない。 */
+export const CASE_WORK_ROLES: readonly Role[] = ['planner', 'admin'];
 
 // ------------------------------------------------------------ 利用者の状態
 export const USER_STATUSES = ['active', 'invited', 'suspended', 'deleted'] as const;
@@ -51,22 +52,26 @@ export const TASK_STATUS_LABEL: Record<TaskStatus, string> = {
   waived: '対応不要',
 };
 
-/** M02 の状態フィルタタブ。既定タブ「すべて」では waived を除外する（4-3 M02）。 */
+/**
+ * M02 の状態フィルタタブ（4-3 M02）。新郎新婦が知りたいのは「次に何を出すか」なので、
+ * 「これから」（未完了）と「済んだもの」（確認済・対応不要）の2つに絞り、
+ * 出し直しが要る「不備あり」だけは件数があるときに別に出す（#346）。
+ */
 export const TASK_FILTER_TABS = [
-  { key: 'all', label: 'すべて', statuses: null },
-  { key: 'not_started', label: '未着手', statuses: ['not_started'] },
-  { key: 'submitted', label: '提出済', statuses: ['submitted'] },
+  { key: 'upcoming', label: 'これから', statuses: ['not_started', 'submitted', 'needs_fix'] },
   { key: 'needs_fix', label: '不備あり', statuses: ['needs_fix'] },
-  { key: 'confirmed', label: '確認済', statuses: ['confirmed'] },
-  { key: 'waived', label: '対応不要', statuses: ['waived'] },
+  { key: 'done', label: '済んだもの', statuses: ['confirmed', 'waived'] },
 ] as const satisfies readonly {
   key: string;
   label: string;
-  statuses: readonly TaskStatus[] | null;
+  statuses: readonly TaskStatus[];
 }[];
 
-/** 「すべて」タブで除外する状態。 */
+/** 準備の流れの月表示などで、残っているやることから外す状態（対応不要）。 */
 export const TASK_STATUSES_EXCLUDED_FROM_ALL: readonly TaskStatus[] = ['waived'];
+
+/** 件数が0件でも出す絞り込み（既定の「これから」）。ほかは0件なら出さない（#346）。 */
+export const TASK_FILTER_TAB_ALWAYS_SHOWN = TASK_FILTER_TABS[0].key;
 
 /** 6-8 のリスク算出で「未提出」とみなす状態（6-6-2 の期限再計算の母集合と同一）。 */
 export const UNSUBMITTED_TASK_STATUSES: readonly TaskStatus[] = ['not_started', 'needs_fix'];
@@ -156,8 +161,10 @@ export const CASE_STATUS_LABEL: Record<CaseStatus, string> = {
   archived: 'アーカイブ済み',
 };
 
+/** line は LINE連携終了前に保存された値の表示用。新規の入力・送信は SENDABLE_CHANNELS に限る。 */
 export const CONTACT_CHANNELS = ['line', 'email'] as const;
 export type ContactChannel = (typeof CONTACT_CHANNELS)[number];
+export const SENDABLE_CHANNELS = ['email'] as const;
 
 export const CONTACT_CHANNEL_LABEL: Record<ContactChannel, string> = {
   line: '公式LINE',
@@ -173,6 +180,85 @@ export const PARTNER_ROLE_LABEL: Record<PartnerRole, string> = {
   bride: '新婦',
 };
 
+// ------------------------------------------------------------ ゲストの出欠回答
+/** 1回の回答で登録できる人数（本人＋同伴者）。DB の submit_guest_response() と揃える。 */
+export const GUEST_RESPONSE_MAX_PEOPLE = 10;
+
+export const GUEST_AGE_CATEGORIES = ['adult', 'child', 'infant'] as const;
+export type GuestAgeCategory = (typeof GUEST_AGE_CATEGORIES)[number];
+export const GUEST_AGE_CATEGORY_LABEL: Record<GuestAgeCategory, string> = {
+  adult: '大人（中学生以上）',
+  child: '子ども（小学生）',
+  infant: '幼児（未就学）',
+};
+
+export const GUEST_GENDERS = ['male', 'female', 'unspecified'] as const;
+export type GuestGender = (typeof GUEST_GENDERS)[number];
+export const GUEST_GENDER_LABEL: Record<GuestGender, string> = {
+  male: '男性',
+  female: '女性',
+  unspecified: '回答しない',
+};
+
+/**
+ * 特記事項のうち「身体的なご事情」の区分。座席や動線の配慮に使う。
+ * DB の case_guests_assistance_needs_check と揃える。
+ */
+export const GUEST_ASSISTANCE_NEEDS = [
+  'mobility',
+  'wheelchair',
+  'pregnancy',
+  'hearing',
+  'vision',
+  'other',
+] as const;
+export type GuestAssistanceNeed = (typeof GUEST_ASSISTANCE_NEEDS)[number];
+export const GUEST_ASSISTANCE_NEED_LABEL: Record<GuestAssistanceNeed, string> = {
+  mobility: '足腰が弱い・杖を使う',
+  wheelchair: '車いすを使う',
+  pregnancy: '妊娠中',
+  hearing: '耳が聞こえにくい',
+  vision: '目が見えにくい',
+  other: 'その他',
+};
+/** タグ・一覧で使う短い名前。 */
+export const GUEST_ASSISTANCE_NEED_SHORT_LABEL: Record<GuestAssistanceNeed, string> = {
+  mobility: '足腰',
+  wheelchair: '車いす',
+  pregnancy: '妊娠中',
+  hearing: '耳',
+  vision: '目',
+  other: '配慮その他',
+};
+
+export const GUEST_RELATIONSHIPS = [
+  'family',
+  'relative',
+  'friend',
+  'colleague',
+  'teacher',
+  'other',
+] as const;
+export type GuestRelationship = (typeof GUEST_RELATIONSHIPS)[number];
+export const GUEST_RELATIONSHIP_LABEL: Record<GuestRelationship, string> = {
+  family: '家族',
+  relative: '親族',
+  friend: '友人',
+  colleague: '職場関係',
+  teacher: '恩師',
+  other: 'その他',
+};
+
+/** 席次での役割。主賓は前の卓の上座、乾杯のご発声はその次の席に入れる（#179）。 */
+export const GUEST_SEAT_ROLES = ['chief', 'toast'] as const;
+export type GuestSeatRole = (typeof GUEST_SEAT_ROLES)[number];
+export const GUEST_SEAT_ROLE_LABEL: Record<GuestSeatRole, string> = {
+  chief: '主賓',
+  toast: '乾杯のご発声',
+};
+/** 席次表に載せる肩書きの上限。DB の varchar(30) と揃える。 */
+export const GUEST_SEAT_TITLE_MAX = 30;
+
 export const INVITATION_PURPOSES = ['initial_registration', 'mypage_access'] as const;
 export type InvitationPurpose = (typeof INVITATION_PURPOSES)[number];
 
@@ -186,8 +272,11 @@ export const INVITATION_STATE_LABEL: Record<InvitationState, string> = {
   revoked: '失効',
 };
 
-export const FOLLOW_METHODS = ['phone', 'line', 'email', 'meeting', 'other'] as const;
-export type FollowMethod = (typeof FOLLOW_METHODS)[number];
+/** 新規のフォロー記録で選べる連絡方法。LINE連携終了後は新規登録を受け付けない。 */
+export const FOLLOW_METHODS = ['phone', 'email', 'meeting', 'other'] as const;
+export type FollowMethodOption = (typeof FOLLOW_METHODS)[number];
+/** 過去のフォロー記録に残るLINEも表示できるよう、保存データ型は旧値を含める。 */
+export type FollowMethod = FollowMethodOption | 'line';
 
 export const FOLLOW_METHOD_LABEL: Record<FollowMethod, string> = {
   phone: '電話',
@@ -218,6 +307,8 @@ export const INPUT_LIMITS = {
   textArea: 1000,
   answerText: 2000,
   templateDescription: 500,
+  guestAllergyNote: 500,
+  guestAssistanceNote: 500,
   fileBytes: 5 * 1024 * 1024,
   caseTotalFileBytes: 100 * 1024 * 1024,
 } as const;
@@ -227,6 +318,13 @@ export const PASSWORD_MIN_LENGTH = 12;
 
 /** 初回パスワード設定リンクの有効期限（6-3-1）。 */
 export const INVITE_LINK_TTL_HOURS = 72;
+
+/**
+ * ログインセッション（6-3-1）。最後の操作から ttlSeconds 操作が無ければ切れる。
+ * 操作のたびに延ばすと書き込みが増えるので、DBの期限は refreshAfterSeconds 以上たってから延ばし、
+ * その遅れの分だけDBの期限を長くとる（Cookie の期限が ttlSeconds）。
+ */
+export const SESSION = { ttlSeconds: 3600, refreshAfterSeconds: 300 } as const;
 
 /** ワンタイムコード（6-3-1／5-3 auth_rate_limits の初期値）。 */
 export const OTP = {
@@ -250,7 +348,12 @@ export const RATE_LIMITS = {
   otp_verify_failure: { windowSeconds: OTP.ttlSeconds, max: OTP.verifyFailuresBeforeInvalidation },
   initial_register: { windowSeconds: 3600, max: 10 },
   password_reset: { windowSeconds: 3600, max: 10 },
+  /** 送信元IP＋メールごとの失敗回数。成功したログインは数えない */
   password_login: { windowSeconds: 3600, max: 20 },
+  /** ゲストの出欠回答。同じ回線から家族分を続けて送れるよう、認証系より緩める */
+  guest_rsvp: { windowSeconds: 3600, max: 30 },
+  /** 案件チャットの投稿。利用者単位 */
+  chatPost: { windowSeconds: 60, max: 20 },
 } as const;
 
 /** 一覧画面の既定表示件数（4-3 一覧画面共通）。 */

@@ -1,0 +1,142 @@
+# CI（必須チェック verify・e2e・security）が通ったPRを自動でマージする。
+#
+#   - 対象: main 向け・下書きでない・このリポジトリ内のブランチ（フォーク除外）・「マージ保留」ラベルなし
+#   - マージ方法は merge commit（PR内のコミットを1変更単位のまま残す）
+#   - main が進んで遅れたPR（BEHIND）のうち必須チェックが通っているものは main を取り込み、CIを起動し直す
+#     （bot の更新後のCIは follow-ci が承認・待機し、終わったらこのワークフローを起動し直す）
+#   - 1回の実行でマージ・main の取り込みはそれぞれ1本まで。次のCI完了で次のPRへ進む
+#   - 古いPR（番号が小さい順）から処理する。マージを先に行い、そのあと取り込む
+#   - 必須でないチェック（Vercel 等）が未完了の UNSTABLE でも、必須チェックが通っていればマージする
+#   - CI完了時に加え、30分ごとにも見回る（Dependabot起点やラベル変更の取りこぼし対策）
+#   - マージしたPRが `Closes #番号` でリンクしている Issue は、ここで閉じる
+#     （GITHUB_TOKEN でのマージでは、GitHub の自動クローズが働かないため）
+name: 自動マージ
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+  schedule:
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  actions: write
+
+concurrency:
+  group: auto-merge
+  cancel-in-progress: false
+
+jobs:
+  merge:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Merge passing PRs
+        id: sweep
+        shell: bash
+        run: |
+          set -euo pipefail
+          merged=""
+          updated=""
+          # 古いPRから順に処理する（新しいPRが割り込み続けて古いPRが後回しになるのを防ぐ）
+          prs=$(gh pr list --state open --base main --limit 200 \
+            --json number,isDraft,isCrossRepository,labels,mergeStateStatus,headRefName,headRefOid \
+            --jq '[.[] | select((.isDraft or .isCrossRepository) | not)
+                       | select([.labels[].name] | index("マージ保留") | not)]
+                  | sort_by(.number) | .[]
+                  | "\(.number) \(.mergeStateStatus) \(.headRefName) \(.headRefOid)"')
+
+          # 一覧では状態が遅延計算され UNKNOWN になりやすいため、PRごとに取り直す
+          resolved=""
+          while read -r num state branch sha; do
+            [ -n "${num:-}" ] || continue
+            for _ in 1 2 3 4 5; do
+              [ "$state" != "UNKNOWN" ] && break
+              sleep 3
+              state=$(gh pr view "$num" --json mergeStateStatus --jq .mergeStateStatus)
+            done
+            resolved+="$num $state $branch $sha"$'\n'
+          done <<< "$prs"
+
+          # 1周目: マージできるPRを1本マージする（取り込みより先に行い、取り込んだ直後に遅れさせない）
+          # UNSTABLE は必須でないチェック（Vercel のデプロイ等）が未完了・失敗の状態。必須チェックが通っていればマージする
+          while read -r num state branch sha; do
+            [ -n "${num:-}" ] || continue
+            case "$state" in
+              CLEAN) ;;
+              UNSTABLE) gh pr checks "$num" --required >/dev/null 2>&1 || continue ;;
+              *) continue ;;
+            esac
+            if gh pr merge "$num" --merge --match-head-commit "$sha"; then
+              echo "::notice::#$num をマージしました"
+              merged="$num"
+              # GITHUB_TOKEN でマージすると、本文の `Closes #番号` があっても Issue は自動で閉じない。
+              # リンクされた Issue のうち、このリポジトリのものを閉じる（失敗してもマージの流れは止めない）
+              issues=$(gh pr view "$num" --json closingIssuesReferences \
+                --jq ".closingIssuesReferences[] | select(.url | startswith(\"https://github.com/$GH_REPO/issues/\")) | .number" \
+                || echo "")
+              for issue in $issues; do
+                if [ "$(gh issue view "$issue" --json state --jq .state || true)" = "OPEN" ]; then
+                  gh issue close "$issue" --reason completed \
+                    --comment "#$num のマージで閉じます（自動マージ）。" \
+                    && echo "::notice::#$issue を閉じました" \
+                    || echo "::warning::#$issue を閉じられませんでした"
+                fi
+              done
+              break
+            fi
+            echo "::warning::#$num のマージに失敗しました"
+          done <<< "$resolved"
+
+          # 2周目: 1本だけ main を取り込み、CIを起動し直す
+          while read -r num state branch sha; do
+            [ -n "${num:-}" ] || continue
+            [ "$num" = "$merged" ] && continue
+            # 承認されないまま残った bot 更新後のCIがあれば、承認して見届ける（必須チェックが未報告のまま止まるため）
+            if [ "$(gh api "repos/$GH_REPO/actions/runs?head_sha=$sha&event=pull_request" --jq '[.workflow_runs[] | select(.name == "CI")][0].conclusion')" = "action_required" ]; then
+              updated="$num"
+              echo "sha=$sha" >> "$GITHUB_OUTPUT"
+              echo "#$num の承認待ちCIを承認します"
+              break
+            fi
+            # マージ後は他のPRが遅れるため、CLEAN・UNSTABLE だったものも取り込み対象にする。
+            # 作業中のPRまで更新しないよう、必須チェックが通っていて遅れているだけのPRに限る。
+            # 1本ずつ順に通す（まとめて更新すると、マージのたびに全PRのCIをやり直すことになる）
+            if { [ "$state" = "BEHIND" ] || { [ -n "$merged" ] && { [ "$state" = "CLEAN" ] || [ "$state" = "UNSTABLE" ]; }; }; } &&
+              gh pr checks "$num" --required >/dev/null 2>&1; then
+              if gh api -X PUT "repos/$GH_REPO/pulls/$num/update-branch" -f expected_head_sha="$sha" >/dev/null; then
+                # update-branch は非同期のため、先頭コミットが変わるのを待つ
+                new_sha="$sha"
+                for _ in $(seq 1 15); do
+                  new_sha=$(gh pr view "$num" --json headRefOid --jq .headRefOid)
+                  [ "$new_sha" != "$sha" ] && break
+                  sleep 2
+                done
+                updated="$num"
+                echo "sha=$new_sha" >> "$GITHUB_OUTPUT"
+                echo "#$num に main を取り込みました"
+                break
+              fi
+              echo "::warning::#$num のブランチ更新に失敗しました（衝突の可能性）"
+            else
+              echo "#$num: $state のため見送り"
+            fi
+          done <<< "$resolved"
+
+      - uses: actions/checkout@v7
+        if: steps.sweep.outputs.sha
+        with:
+          sparse-checkout: .github/actions
+
+      - uses: ./.github/actions/follow-ci
+        if: steps.sweep.outputs.sha
+        with:
+          sha: ${{ steps.sweep.outputs.sha }}

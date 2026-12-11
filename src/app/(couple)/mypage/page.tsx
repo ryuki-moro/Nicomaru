@@ -6,16 +6,18 @@
  *   リスクスコアなど『責められている』と感じさせる表現は使用しない（4-3 M01）ため、
  *   risk_score_snapshots は参照せず、遅延・超過を強調する配色も使わない。
  *
- * 読み取りのみの画面なので Route Handler を介さず Supabase クライアントから直接 select する
- * （6-5「本表に現れない画面操作は Supabase クライアント経由の直接アクセス（RLS適用）」）。
  * どの案件が見えるかは付録A の accessible_case_ids() が決めるため、
  * 本画面では case_id の絞り込みを自前で書かず RLS に委ねる。
  */
-import Link from 'next/link';
-
+import { taskDetailHref } from '@/app/(couple)/mypage/tasks/taskLinks';
+import { UnreadBadge } from '@/components/chat/UnreadBadge';
+import { InstallGuide } from '@/components/InstallGuide';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { NoCaseNotice } from '@/components/ui/NoCaseNotice';
+import { ReloadButton } from '@/components/ui/ReloadButton';
+import { TaskStatusBadge } from '@/components/ui/StatusBadge';
+import { requirePageUser } from '@/lib/auth/session';
 import {
-  COUPLE_PROFILE_COLUMNS,
   PARTNER_ROLES,
   UNSUBMITTED_TASK_STATUSES,
   type PartnerRole,
@@ -24,10 +26,9 @@ import {
 import { isEncrypted, readPii } from '@/lib/crypto';
 import { formatDateJp, todayInJst } from '@/lib/format';
 import { daysUntilWedding, nextActions, type IsoDate } from '@/lib/services/schedule';
-import { createSupabaseServerClient } from '@/lib/supabase/server';
-
+import { relativeTaskDeadline } from '@/lib/task-display';
+import Link from 'next/link';
 export const metadata = { title: 'マイページ' };
-
 interface TaskRow {
   id: string;
   title: string;
@@ -35,59 +36,78 @@ interface TaskRow {
   status: TaskStatus;
   display_order: number;
 }
-
 interface ProfileRow {
   partner_role: PartnerRole;
   full_name: string | null;
 }
-
 export default async function MyPage() {
-  const supabase = await createSupabaseServerClient();
-
+  const user = await requirePageUser('couple');
+  let local: Awaited<ReturnType<(typeof import('@/lib/d1/cases'))['caseRow']>> | null = null;
+  let loadFailed = false;
+  try {
+    const { localDB } = await import('@/lib/d1/runtime');
+    const { listCases, caseRow } = await import('@/lib/d1/cases');
+    const db = await localDB();
+    const id = (await listCases(db, user)).items[0]?.id;
+    if (id) local = await caseRow(db, user, id);
+  } catch (error) {
+    // 読めなかったことを「案件がまだ無い」と取り違えさせない。
+    console.error('[mypage] 案件を読み込めませんでした', error);
+    loadFailed = true;
+  }
   // RLS により couple には自分の案件しか見えない。複数ある場合は挙式日が近いものを主とする。
-  const { data: weddingCase, error } = await supabase
-    .from('wedding_cases')
-    .select('id, wedding_date')
-    .order('wedding_date', { ascending: true })
-    .limit(1)
-    .maybeSingle();
-
-  if (error) {
+  const weddingCase = local;
+  if (loadFailed) {
     return (
       <div role="alert" className="banner-error">
         <span>情報を読み込めませんでした。時間をおいて開き直してください。</span>
+        <ReloadButton />
       </div>
     );
   }
-
   if (!weddingCase) {
-    return (
-      <EmptyState message="担当プランナーが準備を進めています。案件の情報が届くまでお待ちください。" />
-    );
+    return <NoCaseNotice user={user} />;
   }
-
-  const caseId = weddingCase.id as string;
+  // チャットの未読件数。補助表示なので、取れなくても画面は出す
+  let chatUnread = 0;
+  try {
+    const { localDB } = await import('@/lib/d1/runtime');
+    const { unreadCounts } = await import('@/lib/d1/messages');
+    chatUnread = (await unreadCounts(await localDB(), user, [weddingCase.id]))[weddingCase.id] ?? 0;
+  } catch {
+    chatUnread = 0;
+  }
+  // 会場の360度写真（#414）。会場が未設定か写真が無ければ入口を出さない。補助表示なので失敗しても画面は出す
+  // 演出（#417）は会場があれば出す（写真が無くても会場図で置ける）
+  let hasVenueTour = false;
+  let hasHall = false;
+  try {
+    const { localDB } = await import('@/lib/d1/runtime');
+    const { loadCaseTour } = await import('@/lib/d1/panoramas');
+    const { loadCaseHallSize } = await import('@/lib/d1/halls');
+    const db = await localDB();
+    const [tour, hall] = await Promise.all([
+      loadCaseTour(db, user, weddingCase.id),
+      loadCaseHallSize(db, user, weddingCase.id),
+    ]);
+    hasVenueTour = tour !== null;
+    hasHall = hall !== null;
+  } catch {
+    hasVenueTour = false;
+    hasHall = false;
+  }
   const weddingDate = weddingCase.wedding_date as IsoDate;
-
   // 「次にやること」と「これから提出する宿題」は同じ母集合から作る。
   // 6-8 の未提出判定（not_started／needs_fix。waived は対象外）に一本化することで、
   // 「0件」と表示しながら提出済みの宿題が並ぶ矛盾を防ぐ。
   // 提出済み（submitted）は新郎新婦の手を離れているので「次にやること」ではない。
   // 件数用の別クエリを持たないのは、母集合が二重定義になると同じ矛盾が再発するため。
-  const [profileResult, taskResult] = await Promise.all([
-    supabase.from('couple_profiles').select(COUPLE_PROFILE_COLUMNS).eq('case_id', caseId),
-    supabase
-      .from('case_tasks')
-      .select('id, title, due_date, status, display_order')
-      .eq('case_id', caseId)
-      .in('status', [...UNSUBMITTED_TASK_STATUSES])
-      // 並びの正本は 4-3／6-6-2 の ORDER BY due_date, display_order, id
-      .order('due_date', { ascending: true })
-      .order('display_order', { ascending: true })
-      .order('id', { ascending: true }),
-  ]);
-
-  // COUPLE_PROFILE_COLUMNS は連結で組み立てた string のため supabase-js の
+  const [profileResult, taskResult] = [
+    { data: local?.couple_profiles ?? [] },
+    {
+      data: (local?.case_tasks ?? []).filter((t) => UNSUBMITTED_TASK_STATUSES.includes(t.status)),
+    },
+  ];
   // 型レベル select パーサが解決できない。行の形は上の ProfileRow が正本。
   const profiles = (profileResult.data ?? []) as unknown as ProfileRow[];
   const names = [...profiles]
@@ -97,7 +117,6 @@ export default async function MyPage() {
     // 鍵未設定・改ざんで復号できなかった値は暗号文のまま返る。
     // 新郎新婦に暗号文を見せる意味はないので名前だけ落とし、カウントダウンは表示する。
     .filter((name) => name !== '' && !isEncrypted(name));
-
   const tasks = (taskResult.data ?? []) as TaskRow[];
   // 「最大3件」の切り出しはサービス層の nextActions() に寄せる（11章の単体テスト対象）。
   // nextActions は「未完了」で絞るが、渡す時点で未提出だけに揃えてあるので結果は変わらない。
@@ -105,21 +124,22 @@ export default async function MyPage() {
     tasks.map((t) => ({ ...t, dueDate: t.due_date, displayOrder: t.display_order })),
   );
   const unsubmitted = tasks.length;
-
   const today = todayInJst();
   const remaining = daysUntilWedding(weddingDate, today);
-
   return (
     <div className="flex flex-col gap-[14px]">
-      {/* 挙式カウントダウン（design_guide 5.8） */}
+      {/* 見た目上の画面名はヘッダーとナビで足りるので、見出し移動用に読み上げだけに置く */}
+      <h1 className="sr-only">マイページ</h1>
+      {/* 挙式カウントダウン */}
       <section className="card-hero" aria-label="挙式までの残り日数">
-        <p className="text-label text-primary-dark/70">
+        {/* 不透明度で薄めるとトークンのコントラスト検証（QA-08）を外れるので、トークン色をそのまま使う */}
+        <p className="text-body text-primary-dark">
           {names.length > 0 && <>{names.join('・')}　</>}
           {formatDateJp(weddingDate)}
         </p>
         {remaining > 0 ? (
           <p className="mt-1 flex items-baseline gap-1 text-primary-darker">
-            <span className="text-label">挙式まであと</span>
+            <span className="text-body">挙式まであと</span>
             <span className="text-hero font-bold">{remaining}</span>
             <span className="text-base font-bold">日</span>
           </p>
@@ -136,57 +156,119 @@ export default async function MyPage() {
       <section>
         <h2 className="section-head mb-2">次にやること</h2>
         {actions.length === 0 ? (
-          <EmptyState message="いまお願いしている宿題はありません。ゆっくり準備を進めましょう。" />
+          <EmptyState message="いまお願いしているやることはありません。ゆっくり準備を進めましょう。" />
         ) : (
           <ul className="flex flex-col gap-[10px]">
-            {actions.map((task) => (
-              <li key={task.id}>
-                <Link
-                  href={`/mypage/tasks/${task.id}`}
-                  prefetch={false}
-                  className="flex items-center gap-3 rounded-card bg-field-filled-bg px-4 py-[13px]"
-                >
-                  <span className="flex-1">
-                    <span className="block text-label text-text-muted">
-                      {formatDateJp(task.due_date)}まで
+            {actions.map((task) => {
+              const relativeDeadline = relativeTaskDeadline(task.due_date, today, task.status);
+              return (
+                <li key={task.id}>
+                  <Link
+                    href={taskDetailHref(task.id, 'home')}
+                    prefetch={false}
+                    className="flex items-center gap-3 rounded-card bg-field-filled-bg px-4 py-[13px]"
+                  >
+                    <span className="min-w-0 flex-1">
+                      {/* 差し戻しはいちばん急ぐので、色だけに頼らず文字つきのバッジで示す */}
+                      {task.status === 'needs_fix' && (
+                        <span className="mb-1 block">
+                          <TaskStatusBadge status={task.status} />
+                        </span>
+                      )}
+                      <span className="block text-body text-text-muted">
+                        {formatDateJp(task.due_date)}まで
+                        {relativeDeadline && (
+                          <span className="inline-block">（{relativeDeadline}）</span>
+                        )}
+                      </span>
+                      <span className="block text-base text-text-primary">{task.title}</span>
                     </span>
-                    <span className="block text-base text-text-primary">{task.title}</span>
-                  </span>
-                  <ChevronRight />
-                </Link>
-              </li>
-            ))}
+                    <ChevronRight />
+                  </Link>
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>
 
-      {/* 未提出件数。件数だけを淡々と示し、遅れを責める配色・文言にしない（4-3 M01） */}
-      <section className="card flex items-center justify-between">
-        <span className="text-label text-text-secondary">これから提出する宿題</span>
-        <span className="text-title font-bold text-text-primary">{unsubmitted}件</span>
-      </section>
+      {/*
+        主ボタンは「次にやること」のすぐ後に置き、スマホでも最初の1画面（下部ナビより上）に入れる（Issue #343）。
+        未提出件数（4-3 M01）は別カードにせずボタンの中に出す。件数だけを淡々と示し、遅れを責める配色・文言にしない。
+      */}
+      <Link href="/mypage/tasks" prefetch={false} className="btn-primary mt-1 block text-center">
+        やること・提出物を見る
+        {unsubmitted > 0 && <span className="inline-block">（あと{unsubmitted}件）</span>}
+      </Link>
 
-      <div className="mt-1 flex flex-col gap-[10px]">
-        <Link href="/mypage/tasks" prefetch={false} className="btn-primary block text-center">
-          宿題・提出物を見る
-        </Link>
-        <Link href="/mypage/timeline" prefetch={false} className="btn-secondary block text-center">
-          準備タイムラインを見る
-        </Link>
-        {/* 4-3 M01「通知一覧（M05）は Phase 2 で追加する」 */}
+      {/*
+        準備の流れ・チャットは下部ナビ、お知らせはヘッダーのベルから開けるので、ここに同じボタンを並べない。
+        ただしチャットの未読は下部ナビに出ないため、未読があるときだけ知らせる。
+      */}
+      {chatUnread > 0 && (
         <Link
-          href="/mypage/notifications"
+          href="/mypage/chat"
           prefetch={false}
-          className="btn-secondary block text-center"
+          className="card flex items-center gap-3 text-base text-text-primary"
         >
-          お知らせを見る
+          <span className="min-w-0 flex-1">プランナーから新しいメッセージがあります</span>
+          <UnreadBadge count={chatUnread} />
+          <ChevronRight />
         </Link>
-      </div>
+      )}
+
+      <Link
+        href="/mypage/guests"
+        prefetch={false}
+        className="card flex items-center gap-3 text-base text-text-primary"
+      >
+        <span className="min-w-0 flex-1">ゲストの出欠</span>
+        <ChevronRight />
+      </Link>
+
+      <Link
+        href="/mypage/seating"
+        prefetch={false}
+        className="card flex items-center gap-3 text-base text-text-primary"
+      >
+        <span className="min-w-0 flex-1">席次</span>
+        <ChevronRight />
+      </Link>
+
+      {hasVenueTour && (
+        <Link
+          href="/mypage/venue"
+          prefetch={false}
+          className="card flex items-center gap-3 text-base text-text-primary"
+        >
+          <span className="min-w-0 flex-1">会場を見る（360度）</span>
+          <ChevronRight />
+        </Link>
+      )}
+
+      {hasHall && (
+        <Link
+          href="/mypage/stage"
+          prefetch={false}
+          className="card flex items-center gap-3 text-base text-text-primary"
+        >
+          <span className="min-w-0 flex-1">演出（入場ルート・装花など）</span>
+          <ChevronRight />
+        </Link>
+      )}
+
+      <InstallGuide />
+
+      {/* よくある質問は下部ナビ・ヘッダーに無いので、ここから開く */}
+      <nav aria-label="そのほかのメニュー" className="flex justify-center">
+        <Link href="/mypage/faq" prefetch={false} className="btn-ghost">
+          よくある質問
+        </Link>
+      </nav>
     </div>
   );
 }
-
-/** Tabler Icons の chevron-right（design_guide 6 のアイコンセット）。 */
+/** Tabler Icons の chevron-right。 */
 function ChevronRight() {
   return (
     <svg

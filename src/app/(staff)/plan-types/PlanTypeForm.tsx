@@ -4,7 +4,6 @@
  * 正本: 基本設計書 Version 1.2 4-3 表4-18。
  *   割当テンプレートは複数選択とし、行ごとに表示順とプラン固有の逆算日数上書きを設定できる。
  *
- * 保存は page.tsx の Server Action（Supabase クライアント経由・RLS適用）で行い、
  * plan_task_templates は差分更新する。ここは入力と表示だけを持つ。
  */
 'use client';
@@ -14,6 +13,7 @@ import { useState } from 'react';
 
 import { ErrorSummary, FieldError } from '@/components/ui/ErrorSummary';
 import { INPUT_LIMITS } from '@/lib/constants';
+import type { TemplateSetPick } from '@/lib/ai/template-set';
 import type { ErrorCode, ErrorDetail } from '@/lib/errors';
 
 /** 6-5-1 のエラーコードと details[] を運ぶ（TemplateForm と同じ約束）。 */
@@ -51,6 +51,8 @@ interface Props {
   initial: PlanTypeFormInitial;
   templates: TemplateChoice[];
   save: (values: unknown) => Promise<SavePlanTypeResult>;
+  /** AIにテンプレートセット案を依頼する。案を返すだけで保存はしない。 */
+  suggest?: () => Promise<TemplateSetPick[] | null>;
 }
 
 interface AssignmentState {
@@ -67,7 +69,7 @@ function parseOptionalInt(value: string): number | null | 'invalid' {
   return parsed;
 }
 
-export function PlanTypeForm({ mode, initial, templates, save }: Props) {
+export function PlanTypeForm({ mode, initial, templates, save, suggest }: Props) {
   const router = useRouter();
 
   const [name, setName] = useState(initial.name);
@@ -95,6 +97,32 @@ export function PlanTypeForm({ mode, initial, templates, save }: Props) {
   const [summary, setSummary] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
+  // AIの案。管理者が外したものを除いて「割当に反映」し、保存は通常の「登録する」で行う
+  const [proposal, setProposal] = useState<Record<string, boolean> | null>(null);
+
+  const requestSuggestion = async () => {
+    setSummary(null);
+    try {
+      const picks = await suggest?.();
+      if (!picks) throw new Error('no suggestion');
+      setProposal(Object.fromEntries(picks.map((p) => [p.taskTemplateId, true])));
+    } catch {
+      setSummary('案を作れませんでした。時間をおいて再度お試しください。');
+    }
+  };
+
+  const applyProposal = () => {
+    setAssignments((current) => {
+      const next = { ...current };
+      Object.entries(proposal ?? {}).forEach(([id, keep], order) => {
+        if (keep && next[id])
+          next[id] = { ...next[id], selected: true, displayOrder: String(order) };
+      });
+      return next;
+    });
+    setProposal(null);
+  };
+
   const patchAssignment = (id: string, patch: Partial<AssignmentState>) => {
     setAssignments((current) => ({ ...current, [id]: { ...current[id], ...patch } }));
   };
@@ -116,7 +144,7 @@ export function PlanTypeForm({ mode, initial, templates, save }: Props) {
 
     const selected = templates.filter((t) => assignments[t.id]?.selected);
     if (selected.length === 0) {
-      localErrors.assignments = '宿題テンプレートを1件以上選択してください';
+      localErrors.assignments = 'やることテンプレートを1件以上選択してください';
     }
 
     const rows: {
@@ -145,16 +173,23 @@ export function PlanTypeForm({ mode, initial, templates, save }: Props) {
     }
 
     setSaving(true);
-    const result = await save({
-      name,
-      description: description.trim() === '' ? null : description,
-      defaultGuestCountMin: min,
-      defaultGuestCountMax: max,
-      displayOrder: order ?? 0,
-      active,
-      assignments: rows,
-    });
-    setSaving(false);
+    let result: SavePlanTypeResult;
+    try {
+      result = await save({
+        name,
+        description: description.trim() === '' ? null : description,
+        defaultGuestCountMin: min,
+        defaultGuestCountMax: max,
+        displayOrder: order ?? 0,
+        active,
+        assignments: rows,
+      });
+    } catch {
+      setSummary('保存に失敗しました。時間をおいて再度お試しください。');
+      return;
+    } finally {
+      setSaving(false);
+    }
 
     if (result.ok) {
       router.push('/plan-types');
@@ -265,14 +300,44 @@ export function PlanTypeForm({ mode, initial, templates, save }: Props) {
 
       <fieldset className="space-y-2">
         <legend className="field-label">割当テンプレート（1件以上）</legend>
-        <p className="text-caption text-text-muted">
-          チェックした宿題が、このプラン種別の案件に一括で割り当てられます。
-          逆算日数を空欄にすると、宿題テンプレート側の日数がそのまま使われます。
+        <p className="text-label text-text-muted">
+          チェックしたやることが、このプラン種別の案件に一括で割り当てられます。
+          逆算日数を空欄にすると、やることテンプレート側の日数がそのまま使われます。
         </p>
+
+        {suggest && templates.length > 0 && (
+          <div className="space-y-2">
+            <button type="button" className="btn-secondary" onClick={requestSuggestion}>
+              AIにセットの案を作ってもらう
+            </button>
+            {proposal && (
+              <div className="banner-info space-y-2">
+                <p>
+                  登録済みのやることから選んだ案です（AIの案・要確認）。不要なものは外してから反映してください。反映しても保存はされません。
+                </p>
+                {templates
+                  .filter((t) => t.id in proposal)
+                  .map((t) => (
+                    <label key={t.id} className="flex items-center gap-2 text-body">
+                      <input
+                        type="checkbox"
+                        checked={proposal[t.id]}
+                        onChange={(e) => setProposal({ ...proposal, [t.id]: e.target.checked })}
+                      />
+                      {t.name}（{t.dueOffsetDays}日前）
+                    </label>
+                  ))}
+                <button type="button" className="btn-primary w-auto" onClick={applyProposal}>
+                  選んだ内容を割当に反映
+                </button>
+              </div>
+            )}
+          </div>
+        )}
 
         {templates.length === 0 ? (
           <p className="banner-info">
-            先に宿題テンプレートを登録してください。宿題テンプレート画面から追加できます。
+            先にやることテンプレートを登録してください。やることテンプレート画面から追加できます。
           </p>
         ) : (
           <div className="table-wrap">
@@ -280,7 +345,7 @@ export function PlanTypeForm({ mode, initial, templates, save }: Props) {
               <thead>
                 <tr>
                   <th scope="col">割当</th>
-                  <th scope="col">宿題名</th>
+                  <th scope="col">やることの名前</th>
                   <th scope="col">既定の逆算日数</th>
                   <th scope="col">表示順</th>
                   <th scope="col">逆算日数の上書き</th>
@@ -348,11 +413,11 @@ export function PlanTypeForm({ mode, initial, templates, save }: Props) {
       </fieldset>
 
       <div>
-        <label className="flex items-center gap-2 text-label">
+        <label className="flex items-center gap-2 text-body">
           <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
           利用中にする
         </label>
-        <p className="mt-1 text-caption text-text-muted">
+        <p className="mt-1 text-label text-text-muted">
           オフにすると、これから登録する案件で選べなくなります。すでに登録済みの案件はそのままです。
         </p>
       </div>

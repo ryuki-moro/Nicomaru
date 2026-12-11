@@ -2,7 +2,6 @@
  * T02 宿題テンプレート登録・編集フォーム（admin）。
  *
  * 正本: 基本設計書 Version 1.2 4-3 表4-17。
- * 保存は page.tsx の Server Action（Supabase クライアント経由・RLS適用）へ委ねる。
  * ここは入力と表示だけを持ち、値域・表示名は @/lib/constants を単一ソースとする（12-2）。
  */
 'use client';
@@ -71,6 +70,11 @@ export function TemplateForm({ mode, initial, save }: Props) {
   const [summary, setSummary] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
+  const choices = choicesText
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean);
+
   const toggleFileType = (type: AllowedFileType) => {
     setAllowedFileTypes((current) =>
       current.includes(type) ? current.filter((t) => t !== type) : [...current, type],
@@ -96,15 +100,7 @@ export function TemplateForm({ mode, initial, save }: Props) {
       submissionFormat,
       // 提出フォーマットに関係ない値を送ると DB のスナップショット（6-6-2）が汚れる
       allowedFileTypes: submissionFormat === 'file' ? allowedFileTypes : [],
-      defaultOptions:
-        submissionFormat === 'select'
-          ? {
-              choices: choicesText
-                .split('\n')
-                .map((line) => line.trim())
-                .filter(Boolean),
-            }
-          : {},
+      defaultOptions: submissionFormat === 'select' ? { choices } : {},
       dueOffsetDays: offset,
       importance,
       isRequired,
@@ -136,7 +132,7 @@ export function TemplateForm({ mode, initial, save }: Props) {
 
       <div>
         <label className="field-label" htmlFor="template-name">
-          宿題名（必須）
+          やることの名前（必須）
         </label>
         <input
           id="template-name"
@@ -188,7 +184,7 @@ export function TemplateForm({ mode, initial, save }: Props) {
           <legend className="field-label">受入ファイル形式（1つ以上）</legend>
           <div className="flex flex-wrap gap-4">
             {ALLOWED_FILE_TYPES.map((type) => (
-              <label key={type} className="flex items-center gap-2 text-label">
+              <label key={type} className="flex items-center gap-2 text-body">
                 <input
                   type="checkbox"
                   checked={allowedFileTypes.includes(type)}
@@ -216,6 +212,20 @@ export function TemplateForm({ mode, initial, save }: Props) {
             onChange={(e) => setChoicesText(e.target.value)}
           />
           <FieldError message={fieldErrors.defaultOptions} />
+          <div className="mt-2 text-caption text-text-muted">
+            <p>保存される選択肢（{choices.length}件）</p>
+            {choices.length === 0 ? (
+              <p>選択肢がありません。1行に1つ入力してください。</p>
+            ) : (
+              <ol className="list-inside list-decimal">
+                {choices.map((choice, index) => (
+                  <li key={index} className="break-words">
+                    {choice}
+                  </li>
+                ))}
+              </ol>
+            )}
+          </div>
         </div>
       )}
 
@@ -253,13 +263,13 @@ export function TemplateForm({ mode, initial, save }: Props) {
             </option>
           ))}
         </select>
-        <p className="mt-1 text-caption text-text-muted">
-          「重要」以上はプランナー側のリスク判定に使われます。
+        <p className="mt-1 text-label text-text-muted">
+          「重要」以上はプランナー側で遅れそうな案件を見つける判定に使われます。
         </p>
         <FieldError message={fieldErrors.importance} />
       </div>
 
-      <label className="flex items-center gap-2 text-label">
+      <label className="flex items-center gap-2 text-body">
         <input
           type="checkbox"
           checked={isRequired}
@@ -269,13 +279,13 @@ export function TemplateForm({ mode, initial, save }: Props) {
       </label>
 
       <div>
-        <label className="flex items-center gap-2 text-label">
+        <label className="flex items-center gap-2 text-body">
           <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
           利用中にする
         </label>
-        <p className="mt-1 text-caption text-text-muted">
+        <p className="mt-1 text-label text-text-muted">
           オフにすると、これから登録する案件には割り当てられなくなります。
-          すでに割り当て済みの案件の宿題はそのまま残ります。
+          すでに割り当て済みの案件のやることはそのまま残ります。
         </p>
       </div>
 

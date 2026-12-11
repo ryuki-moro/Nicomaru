@@ -2,7 +2,7 @@
 @config "../../tailwind.config.ts";
 
 /*
- * デザイン基準: design-system/bridalhub-design-system.skill の references/design_guide.md。
+ * デザイン基準: 色・文字・角丸のトークンは tailwind.config.ts、部品の見た目はこのファイルの @layer components が正本。
  * 画面共通の横パディング 28px、カード間の余白 10〜14px。
  * スマートフォン縦画面での操作性を最優先とする（4-3）。
  */
@@ -10,6 +10,9 @@
 @layer base {
   html {
     -webkit-text-size-adjust: 100%;
+    /* 配色はライトのみ。端末がダークモードでも、入力欄・スクロールバーなどの標準部品を
+       ライトの見た目にそろえ、ページ背景と食い違わないようにする（ルート要素に指定する） */
+    color-scheme: light;
   }
 
   body {
@@ -20,10 +23,26 @@
   :focus-visible {
     @apply outline-2 outline-offset-2 outline-primary;
   }
+
+  /* モーダル（<dialog> を showModal で開いたもの）の裏でページがスクロールしないようにする。
+     html／body の overflow を書き換えるとスクロール位置が飛ぶので使わない */
+  dialog:modal {
+    overscroll-behavior: contain;
+  }
+
+  /* 全画面の <dialog>（3Dで歩く）を開いている間は、背面の縦スクロールバーを隠す */
+  html:has(dialog[data-fullscreen]:modal) {
+    overflow: hidden;
+  }
+
+  dialog::backdrop {
+    overflow: hidden;
+    overscroll-behavior: contain;
+  }
 }
 
 @layer components {
-  /* ---- ボタン（design_guide 5.1） ---- */
+  /* ---- ボタン ---- */
   .btn-primary {
     @apply w-full rounded-button bg-primary px-4 py-[13px] text-body font-medium text-white
            transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50;
@@ -35,26 +54,45 @@
            disabled:cursor-not-allowed disabled:opacity-50;
   }
 
+  /* 補助的な操作（戻る・ページ送り・再送信など）。テキストリンク風だと押せる場所が
+     分かりにくいため、控えめな枠付きボタンにそろえる。タップ領域は 44px を確保する。
+     下線つきの文字リンクを使ってよいのは次の2つだけ（Issue #208）。
+       - パンくず・本文中の参照リンク
+       - 表のセルの中で、その行の詳細を開くリンク（.table-link。1行に1つ） */
   .btn-ghost {
-    @apply text-body text-link underline underline-offset-2 hover:opacity-80;
+    @apply inline-flex min-h-[44px] items-center justify-center rounded-button border
+           border-border-mid bg-surface px-4 py-2 text-body text-text-primary
+           transition-colors hover:bg-field-filled-bg
+           disabled:cursor-not-allowed disabled:opacity-50;
   }
 
-  /* ---- 入力欄（design_guide 5.3） ---- */
+  /* ---- 入力欄 ---- */
   .field-label {
-    @apply mb-1 block text-caption text-text-muted;
+    @apply mb-1 block text-label font-medium text-text-secondary;
   }
 
   .field {
     @apply w-full rounded-field border border-border-mid bg-surface px-3 py-[10px]
-           text-label text-text-primary placeholder:text-text-muted
+           text-body text-text-primary placeholder:text-text-muted
            focus:border-primary;
+    /* iOS Safari は 16px 未満の入力欄にフォーカスすると画面を拡大する。
+       text-label の行の高さは残しつつ、文字だけは最低 1rem にそろえる */
+    font-size: max(1rem, 1em);
+  }
+
+  /* 入力に問題がある欄は枠を赤くする。文言（.field-error）だけだと、長いフォームでどの欄か探しにくい。
+     - aria-invalid="true" … サーバー側の検証で見つかった問題（画面側でセット済み）
+     - :user-invalid      … 必須・形式の問題。触った欄・送信した後だけ赤くし、開いた直後の空欄は赤くしない */
+  .field[aria-invalid='true'],
+  .field:user-invalid {
+    @apply border-danger;
   }
 
   .field-error {
-    @apply mt-1 text-caption text-danger;
+    @apply mt-1 text-label text-danger;
   }
 
-  /* ---- バッジ（design_guide 5.6） ---- */
+  /* ---- バッジ ---- */
   .badge,
   .badge-neutral,
   .badge-success,
@@ -63,8 +101,10 @@
     @apply inline-flex items-center rounded-badge px-[11px] py-1 text-caption;
   }
 
+  /* 背景を bg にするとページ背景（bg）の上で見えなくなるため、白地に細い枠で示す
+     （宿題一覧の絞り込みタブ・回答方法ラベルと同じ作り） */
   .badge-neutral {
-    @apply bg-bg text-text-secondary;
+    @apply bg-surface text-text-secondary ring-1 ring-inset ring-border-light;
   }
   .badge-success {
     @apply bg-success-bg text-success-text;
@@ -76,22 +116,31 @@
     @apply bg-danger-bg text-danger;
   }
 
-  /* ---- カード（design_guide 5.7 / 5.9） ---- */
+  /* ---- カード ---- */
   .card {
-    @apply rounded-card border border-border-light bg-surface px-4 py-[13px];
+    @apply rounded-card border border-border-light bg-surface px-5 py-4;
   }
 
   .card-hero {
     @apply rounded-hero bg-hero-bg px-5 py-[18px];
   }
 
-  /* ---- インフォバナー（design_guide 5.5） ---- */
+  /* ---- インフォバナー ---- */
   .banner-info {
-    @apply flex gap-2 rounded-banner bg-info-bg px-[14px] py-3 text-label text-link;
+    @apply flex gap-2 rounded-banner bg-info-bg px-4 py-3 text-body text-link;
   }
 
   .banner-error {
-    @apply flex gap-2 rounded-banner bg-danger-bg px-[14px] py-3 text-label text-danger;
+    @apply flex gap-2 rounded-banner bg-danger-bg px-4 py-3 text-body text-danger;
+  }
+
+  .banner-warning {
+    @apply flex gap-2 rounded-banner bg-warning-bg px-4 py-3 text-body text-warning-text;
+  }
+
+  /* ---- 画面見出し（各画面の h1）。節見出しより一段大きくし、画面の主題を先に読ませる ---- */
+  .page-title {
+    @apply text-title font-bold text-text-primary md:text-page;
   }
 
   /* ---- セクション見出し ---- */
@@ -105,20 +154,82 @@
   }
 
   /* ---- 一覧（planner 側は PC 表示が主） ---- */
+  /* relative: 表内の sr-only（position:absolute）が基準を持たず表の外へ出て、
+     スマホでページ全体が横にはみ出していた。横送りの容器の中に閉じ込める */
   .table-wrap {
-    @apply overflow-x-auto rounded-card border border-border-light bg-surface;
+    @apply relative overflow-x-auto rounded-card border border-border-light bg-surface;
   }
 
+  /* 表は毎日長く読むので、本文（text-body 14px）を基準にする。見出し行だけ 13px */
   .table {
-    @apply w-full min-w-[640px] border-collapse text-label;
+    @apply w-full min-w-[640px] border-collapse text-body;
   }
 
   .table th {
-    @apply border-b border-border-light px-3 py-2 text-left text-caption font-normal text-text-muted;
+    @apply border-b border-border-light bg-field-filled-bg px-3 py-2 text-left text-label font-medium
+           whitespace-nowrap text-text-secondary;
   }
 
   .table td {
     @apply border-b border-border-light px-3 py-3 align-middle;
+  }
+
+  .table tbody tr:last-child td {
+    @apply border-b-0;
+  }
+
+  .table tbody tr {
+    @apply transition-colors hover:bg-field-filled-bg;
+  }
+
+  /* スマホ幅（640px 未満）では、表を1行＝1枚のカードに組み替える（docs/ui-review/info-load 高-2）。
+     横スクロールの表だと右側の列（状態・操作）が画面の外に出て見えず、狭い列で語が途中で割れる。
+     使い方: <table class="table table-stack">。カードの中は2列で、セルの左から順に詰める。
+       - data-label="期限" … 値の前に項目名を出す（見出し行はスマホでは隠すため）
+       - .stack-full        … 1行を占める（名前・説明・操作）
+       - .stack-end         … 右の列で右寄せにする（状態バッジなど） */
+  @media (width < 40rem) {
+    .table-stack {
+      min-width: 0;
+    }
+    .table-stack thead {
+      @apply sr-only;
+    }
+    .table-stack tbody {
+      display: block;
+    }
+    .table-stack tr {
+      @apply grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 border-b border-border-light px-4 py-3;
+    }
+    .table-stack tr:last-child {
+      border-bottom: 0;
+    }
+    .table-stack td {
+      @apply block min-w-0 border-0 p-0;
+    }
+    /* カードの見出しにあたる1つ目のセル（やることの名前など）は太字にして、値の行と見分ける */
+    .table-stack td:first-child {
+      @apply font-bold;
+    }
+    .table-stack td[data-label]::before {
+      content: attr(data-label) '：';
+      @apply text-label text-text-secondary;
+    }
+    .table-stack td.stack-full {
+      grid-column: 1 / -1;
+    }
+    .table-stack td.stack-end {
+      justify-self: end;
+      text-align: right;
+    }
+  }
+
+  /* 表の行から詳細を開くリンク。セルごとに枠付きボタンを並べると表がボタンで埋まり、
+     どれを押しても同じ画面へ行くのに選ばせてしまう。行の名前にあたる1か所だけを
+     下線つきのリンクにし、押せることは色・太字・下線で示す。タップ領域は 44px を確保する */
+  .table-link {
+    @apply inline-flex min-h-[44px] items-center font-bold text-link underline underline-offset-2
+           hover:no-underline;
   }
 }
 
@@ -177,4 +288,69 @@
   .sheet section {
     page-break-inside: avoid;
   }
+}
+
+/* 会場の360度ビュー（#414）。ミニ会場図は会場全体が収まるので、拡大・縮小の帯は出さない（現在地を隠すため） */
+.venue-tour .psv-map__toolbar {
+  display: none;
+}
+/* 折りたたんだミニ会場図の開閉ボタン（#451）。スマホで視界を塞がず 44px のタップ領域を確保する */
+.venue-tour .psv-map--collapsed {
+  width: 44px !important;
+  height: 44px !important;
+}
+.venue-tour .psv-map--collapsed .psv-map__button-close {
+  width: 44px;
+  height: 44px;
+  background: rgb(0 0 0 / 0.65);
+  color: #fff;
+}
+
+/* 写真に重ねる卓（#415）。マーカーは PSV が置くので、Tailwind ではなくここで形を決める */
+.venue-tour .seat-marker {
+  max-width: 10rem;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: rgb(255 255 255 / 0.9);
+  color: #2c2c2a;
+  font-size: 11px;
+  line-height: 1.35;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.35);
+  pointer-events: none;
+}
+.venue-tour .seat-marker strong {
+  display: block;
+  color: #72243e;
+  font-size: 13px;
+}
+.venue-tour .seat-marker--takasago {
+  background: #72243e;
+  color: #fff;
+}
+.venue-tour .seat-marker--takasago strong {
+  color: #fff;
+}
+/* 360度写真に重ねる演出ピン（#417）。会場図のピンと同じ見た目にする */
+.stage-pin {
+  display: flex;
+  width: 30px;
+  height: 30px;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #7a4655;
+  border-radius: 9999px;
+  background: #fff;
+  color: #7a4655;
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.45);
+  cursor: pointer;
+}
+.stage-pin.is-selected {
+  border-color: #fff;
+  background: #b25a6e;
+  color: #fff;
+}
+.stage-placing .psv-canvas-container {
+  cursor: crosshair;
 }

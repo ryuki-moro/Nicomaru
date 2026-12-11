@@ -1,19 +1,24 @@
 'use client';
-
+import { ErrorSummary, FieldError } from '@/components/ui/ErrorSummary';
+import { PasswordInput } from '@/components/ui/PasswordInput';
+import { api, ApiCallError } from '@/lib/api/client';
+import { PASSWORD_TOKEN_KEY } from '@/lib/auth/navigate';
+import { PASSWORD_MIN_LENGTH } from '@/lib/constants';
+import { passwordUpdateSchema, toErrorDetails } from '@/lib/validation';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-
-import { ErrorSummary, FieldError } from '@/components/ui/ErrorSummary';
-import { api, ApiCallError } from '@/lib/api/client';
-import { PASSWORD_MIN_LENGTH } from '@/lib/constants';
-import { createSupabaseBrowserClient } from '@/lib/supabase/client';
-import { passwordUpdateSchema, toErrorDetails } from '@/lib/validation';
-
 type Mode = 'reset' | 'invite';
 /** 'checking' = リンク由来のセッションを確立できるか判定中 */
 type Step = 'checking' | 'request' | 'update';
-
-const COPY: Record<Mode, { title: string; lead: string; submit: string }> = {
+const COPY: Record<
+  Mode,
+  {
+    title: string;
+    lead: string;
+    submit: string;
+  }
+> = {
   reset: {
     title: 'パスワードの再設定',
     lead: '新しいパスワードを設定してください。',
@@ -25,7 +30,6 @@ const COPY: Record<Mode, { title: string; lead: string; submit: string }> = {
     submit: 'パスワードを設定してログインへ',
   },
 };
-
 /**
  * P03 の2ステップ（4-3 P03）。
  *
@@ -34,75 +38,42 @@ const COPY: Record<Mode, { title: string; lead: string; submit: string }> = {
  * URL に付くので、それをセッションへ交換できたときだけ新パスワード入力を表示する。
  *
  * パスワード要件は 6-3-1／13-1 のとおり12文字以上。
- * 漏えいパスワードのチェックは Supabase Auth の設定（Leaked Password Protection）に委ね、
  * アプリ側では拒否理由を利用者向けの文言に変換するだけにする。
  * リストをアプリ側に持つと更新が追随できず、判定が形骸化するため。
  */
 export function PasswordForms({ mode }: { mode: Mode }) {
   const router = useRouter();
-
   const [step, setStep] = useState<Step>('checking');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [passwordConfirm, setPasswordConfirm] = useState('');
-
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-
+  const [token, setToken] = useState<string | null>(null);
   // メール内リンクからの着地処理。初回マウント時に1度だけ行う。
   useEffect(() => {
     let cancelled = false;
-
-    void (async () => {
-      const supabase = createSupabaseBrowserClient();
-      const url = new URL(window.location.href);
-      const hashParams = new URLSearchParams(url.hash.replace(/^#/, ''));
-      const authCode = url.searchParams.get('code');
-      const accessToken = hashParams.get('access_token');
-      const refreshToken = hashParams.get('refresh_token');
-      const linkError =
-        url.searchParams.get('error_description') ?? hashParams.get('error_description');
-
-      if (authCode || accessToken || linkError) {
-        // トークンを含むURLを履歴に残さない
-        window.history.replaceState(null, '', `${url.pathname}?mode=${mode}`);
+    {
+      // D1はリンクのフラグメントにトークンを載せる。検証は送信時にサーバーで行う。
+      // URLに残すと履歴・共有で漏れるため消し、再読込用に同一タブの sessionStorage へ移す。
+      const hashToken = new URLSearchParams(window.location.hash.replace(/^#/, '')).get('token');
+      if (hashToken) {
+        window.history.replaceState(null, '', `${window.location.pathname}?mode=${mode}`);
+        window.sessionStorage.setItem(PASSWORD_TOKEN_KEY, hashToken);
       }
-
-      if (!linkError) {
-        if (authCode) await supabase.auth.exchangeCodeForSession(authCode);
-        else if (accessToken && refreshToken) {
-          await supabase.auth.setSession({
-            access_token: accessToken,
-            refresh_token: refreshToken,
-          });
-        }
-      }
-
-      const { data } = await supabase.auth.getSession();
-      if (cancelled) return;
-
-      if (data.session) {
-        setStep('update');
-        return;
-      }
-
-      setStep('request');
-      if (linkError || authCode || accessToken) {
-        setError(
-          mode === 'invite'
-            ? 'この設定リンクは有効期限が切れています。管理者に再送をご依頼ください'
-            : 'この再設定リンクは有効期限が切れています。お手数ですが再度お手続きください',
-        );
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
+      const linkToken = hashToken ?? window.sessionStorage.getItem(PASSWORD_TOKEN_KEY);
+      void Promise.resolve().then(() => {
+        if (cancelled) return;
+        setToken(linkToken);
+        setStep(linkToken ? 'update' : 'request');
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
   }, [mode]);
-
   const requestReset = async () => {
     setPending(true);
     setError(null);
@@ -125,11 +96,9 @@ export function PasswordForms({ mode }: { mode: Mode }) {
       setPending(false);
     }
   };
-
   const updatePassword = async () => {
     setError(null);
     setFieldErrors({});
-
     // 12文字以上・一致の検証はサーバーと同じスキーマで行う（6-5-1 の details[] と同じ形に写像）
     const parsed = passwordUpdateSchema.safeParse({ password, passwordConfirm });
     if (!parsed.success) {
@@ -138,45 +107,42 @@ export function PasswordForms({ mode }: { mode: Mode }) {
       setError('入力内容をご確認ください');
       return;
     }
-
     setPending(true);
-    const supabase = createSupabaseBrowserClient();
-    try {
-      await api.post('/api/auth/password-update', parsed.data);
-      if (mode === 'invite') {
-        // 初回設定の完了を user_profiles.status へ反映する（6-3-1）。
-        // これを行わないと current_app_user() が0行を返し続け、恒久的にログインできない。
-        await api.post('/api/auth/complete-invite');
+    if (token) {
+      try {
+        await api.post('/api/auth/password-update', { ...parsed.data, token });
+      } catch (cause) {
+        setPending(false);
+        setError(
+          cause instanceof ApiCallError
+            ? cause.message
+            : 'パスワード設定を完了できませんでした。時間をおいてお試しください',
+        );
+        // リンクの無効・期限切れ（422）は再設定メールの再送画面へ移す
+        if (cause instanceof ApiCallError && cause.status === 422) {
+          window.sessionStorage.removeItem(PASSWORD_TOKEN_KEY);
+          setToken(null);
+          setStep('request');
+        }
+        return;
       }
-    } catch (cause) {
-      setPending(false);
-      setError(
-        cause instanceof ApiCallError
-          ? cause.message
-          : 'パスワード設定を完了できませんでした。時間をおいてお試しください',
-      );
+      window.sessionStorage.removeItem(PASSWORD_TOKEN_KEY);
+      router.replace('/login?mode=password&reset=done');
+      router.refresh();
       return;
     }
-
-    // 4-3 P03「更新後 P01 へ」。設定直後のセッションは破棄し、新しいパスワードで入り直してもらう。
-    await supabase.auth.signOut();
-    router.replace('/login?reset=done');
-    router.refresh();
+    setPending(false);
+    setError('リンクが無効です。再設定リンクを再発行してください');
   };
-
   const copy = COPY[mode];
-
   if (step === 'checking') {
-    return <p className="card text-center text-label text-text-muted">確認しています…</p>;
+    return <p className="card text-center text-body text-text-muted">確認しています…</p>;
   }
-
   return (
     <div className="flex flex-col gap-4">
       <div>
-        <h1 className="text-title font-bold text-text-primary">
-          {step === 'update' ? copy.title : 'パスワードの再設定'}
-        </h1>
-        <p className="mt-1 text-label text-text-muted">
+        <h1 className="page-title">{step === 'update' ? copy.title : 'パスワードの再設定'}</h1>
+        <p className="mt-1 text-body text-text-muted">
           {step === 'update'
             ? copy.lead
             : 'ご登録のメールアドレス宛に、再設定用のリンクをお送りします。'}
@@ -236,10 +202,8 @@ export function PasswordForms({ mode }: { mode: Mode }) {
               <label className="field-label" htmlFor="new-password">
                 新しいパスワード（{PASSWORD_MIN_LENGTH}文字以上）
               </label>
-              <input
+              <PasswordInput
                 id="new-password"
-                className="field"
-                type="password"
                 autoComplete="new-password"
                 required
                 minLength={PASSWORD_MIN_LENGTH}
@@ -256,10 +220,8 @@ export function PasswordForms({ mode }: { mode: Mode }) {
               <label className="field-label" htmlFor="new-password-confirm">
                 新しいパスワード（確認）
               </label>
-              <input
+              <PasswordInput
                 id="new-password-confirm"
-                className="field"
-                type="password"
                 autoComplete="new-password"
                 required
                 disabled={pending}
@@ -279,6 +241,13 @@ export function PasswordForms({ mode }: { mode: Mode }) {
           </form>
         )}
       </div>
+
+      <p className="text-caption text-text-muted">
+        新郎新婦さまはパスワード不要です（確認コードでログイン）。
+      </p>
+      <Link href="/login" className="btn-secondary">
+        ログイン画面へ戻る
+      </Link>
     </div>
   );
 }

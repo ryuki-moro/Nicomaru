@@ -1,7 +1,7 @@
 'use client';
 
-import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { useRef, useState } from 'react';
 
 import { ErrorSummary, FieldError } from '@/components/ui/ErrorSummary';
 import { ApiCallError, handleApiError } from '@/lib/api/client';
@@ -84,10 +84,10 @@ export function NotificationLogExportForm() {
       onSubmit={download}
       noValidate
     >
-      <p id="notification-log-period-help" className="text-caption text-text-secondary">
+      <p id="notification-log-period-help" className="text-label text-text-secondary">
         期間は日本時間で指定します。終了日当日のログも含みます。未指定の場合は期間を絞りません。
       </p>
-      <p className="text-caption text-text-secondary">
+      <p className="text-label text-text-secondary">
         対象の最新10,000件を出力します。通知本文・氏名・メールアドレスなどの個人情報は含みません。
       </p>
       <ErrorSummary message={summary} />
@@ -129,9 +129,25 @@ export function NotificationLogExportForm() {
           </div>
         </div>
       </fieldset>
-      <button type="submit" className="btn-secondary w-auto" disabled={busy}>
-        {busy ? '取得中…' : 'ログをCSV出力'}
-      </button>
+      <div className="flex flex-wrap gap-3">
+        <button type="submit" className="btn-secondary w-auto" disabled={busy}>
+          {busy ? '取得中…' : 'ログをCSV出力'}
+        </button>
+        <button
+          type="button"
+          className="btn-secondary w-auto"
+          disabled={busy}
+          onClick={(event) => {
+            if (downloading.current) return;
+            event.currentTarget.form?.reset();
+            setSummary(null);
+            setFieldErrors({});
+            setNotice(null);
+          }}
+        >
+          期間をクリア
+        </button>
+      </div>
       {notice && (
         <p role="status" className="banner-info">
           {notice}

@@ -14,13 +14,15 @@
  */
 import Link from 'next/link';
 
+import { Breadcrumbs, DASHBOARD_CRUMB } from '@/components/layout/Breadcrumbs';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { requireStaff } from '@/lib/auth/session';
 import { CONTACT_CHANNEL_LABEL, LIST_PAGE_SIZE } from '@/lib/constants';
+import { staffNotificationHistory } from '@/lib/d1/notifications';
+import { localDB } from '@/lib/d1/runtime';
 import { formatDateTime } from '@/lib/format';
 import { NOTIFICATION_TYPE_LABEL, type NotificationType } from '@/lib/notify/templates';
 import { resolvePage } from '@/lib/pagination';
-import { createSupabaseServerClient } from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
 
@@ -57,24 +59,13 @@ interface Props {
 }
 
 export default async function NotificationHistoryPage({ searchParams }: Props) {
-  await requireStaff();
+  const user = await requireStaff();
   const params = await searchParams;
   const page = resolvePage(params.page);
   const offset = (page - 1) * LIST_PAGE_SIZE;
 
-  const supabase = await createSupabaseServerClient();
-  const { data, error } = await supabase
-    .from('notifications')
-    .select(
-      `id, case_id, channel, notification_type, title, status, sent_at, created_at,
-       wedding_cases ( case_code ),
-       notification_logs ( provider, status, attempt_no )`,
-    )
-    .order('created_at', { ascending: false })
-    .order('id', { ascending: false })
-    .range(offset, offset + LIST_PAGE_SIZE);
-
-  const rows = (data ?? []) as unknown as NotificationRow[];
+  const rows = await staffNotificationHistory(await localDB(), user, offset, LIST_PAGE_SIZE);
+  const error = false;
   const hasNext = rows.length > LIST_PAGE_SIZE;
   const visible = rows.slice(0, LIST_PAGE_SIZE);
 
@@ -82,19 +73,9 @@ export default async function NotificationHistoryPage({ searchParams }: Props) {
 
   return (
     <div className="space-y-4">
-      <nav aria-label="パンくず">
-        <ol className="flex flex-wrap items-center gap-1 text-caption text-text-muted">
-          <li>
-            <Link href="/dashboard" className="text-link hover:underline">
-              ダッシュボード
-            </Link>
-          </li>
-          <li aria-hidden>/</li>
-          <li aria-current="page">通知履歴</li>
-        </ol>
-      </nav>
+      <Breadcrumbs items={[DASHBOARD_CRUMB, { label: '通知履歴' }]} />
 
-      <h1 className="section-head">通知履歴</h1>
+      <h1 className="page-title">通知履歴</h1>
 
       {error && (
         <div role="alert" className="banner-error">
@@ -124,7 +105,7 @@ export default async function NotificationHistoryPage({ searchParams }: Props) {
                   <td>{formatDateTime(row.sent_at ?? row.created_at)}</td>
                   <td>
                     {row.case_id ? (
-                      <Link href={`/cases/${row.case_id}`} className="text-link hover:underline">
+                      <Link href={`/cases/${row.case_id}`} className="table-link">
                         {row.wedding_cases?.case_code ?? '—'}
                       </Link>
                     ) : (

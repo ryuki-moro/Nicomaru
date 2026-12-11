@@ -5,7 +5,7 @@
  *
  * 正本: 基本設計書 Version 1.2 4-3 K02／6-3-6「招待トークンの保存方式」。
  *   - 新郎・新婦それぞれの発行日時・送付チャネル・状態・有効期限・最終送信日時を表示する
- *   - 操作は「再発行して送信」（メール／LINE を選択）と「再発行してURLを表示」の2つ
+ *   - 操作は「再発行して送信」（メール）と「再発行してURLを表示」の2つ
  *   - 平文トークンは保存しないため、いずれの操作も既存の有効トークンを失効させて新規発行する
  *
  * 状態（未使用／使用済み／期限切れ／失効）の判定は invitations.ts の invitationState() が正本。
@@ -15,17 +15,18 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { ErrorSummary } from '@/components/ui/ErrorSummary';
+import { Modal } from '@/components/ui/Modal';
 import { InvitationStateBadge } from '@/components/ui/StatusBadge';
 import { ApiCallError, api } from '@/lib/api/client';
-import { formatDateTime } from '@/lib/format';
 import {
-  CONTACT_CHANNELS,
   CONTACT_CHANNEL_LABEL,
   PARTNER_ROLE_LABEL,
+  SENDABLE_CHANNELS,
   type ContactChannel,
   type InvitationState,
   type PartnerRole,
 } from '@/lib/constants';
+import { formatDateTime } from '@/lib/format';
 
 interface InvitationSummary {
   id: string;
@@ -35,6 +36,7 @@ interface InvitationSummary {
   createdAt: string;
   expiresAt: string;
   lastSentAt: string | null;
+  hasEmail: boolean;
 }
 
 interface IssueResponse {
@@ -51,6 +53,8 @@ export function InvitationSection({ caseId, readOnly }: { caseId: string; readOn
   const [invitations, setInvitations] = useState<InvitationSummary[] | null>(null);
   const [summary, setSummary] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [recipientEmails, setRecipientEmails] = useState<Record<string, string>>({});
+  const [confirmEmails, setConfirmEmails] = useState<Record<string, string>>({});
   const [channel, setChannel] = useState<ContactChannel>('email');
   /** 平文URLは1度だけ表示する（6-3-6）。閉じると再表示できない。 */
   const [revealed, setRevealed] = useState<{
@@ -61,18 +65,16 @@ export function InvitationSection({ caseId, readOnly }: { caseId: string; readOn
   } | null>(null);
   const [copyNote, setCopyNote] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    try {
-      const result = await api.get<{ invitations: InvitationSummary[] }>(
-        `/api/cases/${caseId}/invitations`,
-      );
-      setInvitations(result.invitations);
-    } catch (error) {
-      setInvitations([]);
-      setSummary(
-        error instanceof ApiCallError ? error.message : '招待状況を取得できませんでした。',
-      );
-    }
+  const load = useCallback(() => {
+    return api.get<{ invitations: InvitationSummary[] }>(`/api/cases/${caseId}/invitations`).then(
+      (result) => setInvitations(result.invitations),
+      (error: unknown) => {
+        setInvitations([]);
+        setSummary(
+          error instanceof ApiCallError ? error.message : '招待状況を取得できませんでした。',
+        );
+      },
+    );
   }, [caseId]);
 
   useEffect(() => {
@@ -99,13 +101,23 @@ export function InvitationSection({ caseId, readOnly }: { caseId: string; readOn
 
   async function reissueAndSend(invitation: InvitationSummary) {
     if (busy) return;
+    const needsEmail = channel === 'email' && !invitation.hasEmail;
+    const recipientEmail = recipientEmails[invitation.id]?.trim() ?? '';
+    if (
+      needsEmail &&
+      (!recipientEmail ||
+        recipientEmail.toLowerCase() !== confirmEmails[invitation.id]?.trim().toLowerCase())
+    ) {
+      setSummary('メールアドレスと確認用メールアドレスを同じ内容で入力してください。');
+      return;
+    }
     setBusy(true);
     setSummary(null);
     setCopyNote(null);
     try {
       const sent = await api.post<IssueResponse>(
         `/api/cases/${caseId}/invitations/${invitation.id}/send`,
-        { channel },
+        { channel, ...(needsEmail ? { recipientEmail } : {}) },
       );
       // 送信が未構成でスキップされた場合、URLを見せないと誰も招待に到達できなくなる（13-1）
       setRevealed(
@@ -156,15 +168,15 @@ export function InvitationSection({ caseId, readOnly }: { caseId: string; readOn
         </span>
       </div>
 
-      {invitations === null && <p className="text-label text-text-muted">読み込んでいます…</p>}
+      {invitations === null && <p className="text-body text-text-muted">読み込んでいます…</p>}
 
       {invitations !== null && invitations.length === 0 && (
-        <p className="text-label text-text-muted">招待はまだ発行されていません。</p>
+        <p className="text-body text-text-muted">招待はまだ発行されていません。</p>
       )}
 
       {invitations !== null && invitations.length > 0 && (
         <div className="table-wrap">
-          <table className="table">
+          <table className="table table-stack">
             <thead>
               <tr>
                 <th scope="col">対象</th>
@@ -180,21 +192,63 @@ export function InvitationSection({ caseId, readOnly }: { caseId: string; readOn
               {invitations.map((invitation) => (
                 <tr key={invitation.id}>
                   <td>{PARTNER_ROLE_LABEL[invitation.targetPartnerRole]}</td>
-                  <td>{formatDateTime(invitation.createdAt)}</td>
-                  <td>{CONTACT_CHANNEL_LABEL[invitation.channel]}</td>
-                  <td>
+                  <td data-label="発行日時" className="stack-full order-1">
+                    {formatDateTime(invitation.createdAt)}
+                  </td>
+                  <td data-label="送付チャネル" className="stack-full order-1">
+                    {CONTACT_CHANNEL_LABEL[invitation.channel]}
+                  </td>
+                  <td className="stack-end">
                     <InvitationStateBadge state={invitation.state} />
                   </td>
-                  <td>{formatDateTime(invitation.expiresAt)}</td>
-                  <td>{formatDateTime(invitation.lastSentAt)}</td>
+                  <td data-label="有効期限" className="stack-full order-1">
+                    {formatDateTime(invitation.expiresAt)}
+                  </td>
+                  <td data-label="最終送信日時" className="stack-full order-1">
+                    {formatDateTime(invitation.lastSentAt)}
+                  </td>
                   {!readOnly && (
-                    <td>
+                    <td className="stack-full order-2">
                       {invitation.state === 'used' ? (
                         // initial_registration は max_uses=1（6-3-6）。
                         // 登録済みの相手に新しいトークンを配ると二重登録の入口になるため操作を出さない。
                         <span className="text-caption text-text-muted">登録済み</span>
                       ) : (
                         <div className="flex flex-wrap gap-2">
+                          {channel === 'email' && !invitation.hasEmail && (
+                            <div className="w-full space-y-2">
+                              <label className="block text-caption">
+                                メールアドレス
+                                <input
+                                  type="email"
+                                  autoComplete="off"
+                                  className="field"
+                                  value={recipientEmails[invitation.id] ?? ''}
+                                  onChange={(e) =>
+                                    setRecipientEmails((v) => ({
+                                      ...v,
+                                      [invitation.id]: e.target.value,
+                                    }))
+                                  }
+                                />
+                              </label>
+                              <label className="block text-caption">
+                                メールアドレス（確認用）
+                                <input
+                                  type="email"
+                                  autoComplete="off"
+                                  className="field"
+                                  value={confirmEmails[invitation.id] ?? ''}
+                                  onChange={(e) =>
+                                    setConfirmEmails((v) => ({
+                                      ...v,
+                                      [invitation.id]: e.target.value,
+                                    }))
+                                  }
+                                />
+                              </label>
+                            </div>
+                          )}
                           <button
                             type="button"
                             className="btn-ghost"
@@ -233,7 +287,7 @@ export function InvitationSection({ caseId, readOnly }: { caseId: string; readOn
             value={channel}
             onChange={(e) => setChannel(e.target.value as ContactChannel)}
           >
-            {CONTACT_CHANNELS.map((value) => (
+            {SENDABLE_CHANNELS.map((value) => (
               <option key={value} value={value}>
                 {CONTACT_CHANNEL_LABEL[value]}
               </option>
@@ -242,14 +296,10 @@ export function InvitationSection({ caseId, readOnly }: { caseId: string; readOn
         </div>
       )}
 
-      {revealed && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="invitation-url-title"
-          className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-text-primary/40 p-4"
-        >
-          <div className="card mt-16 w-full max-w-xl space-y-3">
+      {/* 一度しか表示できないURLなので、Esc では閉じない（閉じるボタンだけ） */}
+      <Modal open={revealed !== null} labelledBy="invitation-url-title">
+        {revealed && (
+          <>
             <h3 id="invitation-url-title" className="section-head">
               {PARTNER_ROLE_LABEL[revealed.role]}の招待URL
             </h3>
@@ -258,7 +308,7 @@ export function InvitationSection({ caseId, readOnly }: { caseId: string; readOn
                 <span>{revealed.note}</span>
               </div>
             )}
-            <p className="text-label text-text-secondary">
+            <p className="text-body text-text-secondary">
               このURLを表示できるのは今回だけです。閉じる前にコピーしてご案内ください。 （有効期限{' '}
               {formatDateTime(revealed.expiresAt)}）
             </p>
@@ -285,9 +335,9 @@ export function InvitationSection({ caseId, readOnly }: { caseId: string; readOn
                 閉じる
               </button>
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </Modal>
     </section>
   );
 }
