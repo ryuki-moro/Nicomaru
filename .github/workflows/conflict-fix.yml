@@ -205,6 +205,9 @@ jobs:
           claude_code_oauth_token: ${{ env.CLAUDE_OAUTH_TOKEN }}
           anthropic_api_key: ${{ env.CLAUDE_API_KEY }}
           github_token: ${{ github.token }}
+          # 自動マージ（github-actions[bot]）が workflow_dispatch で起動するため許可する。
+          # 起動元は workflow_dispatch（書き込み権限が要る）だけなので、外部の bot からは呼べない
+          allowed_bots: github-actions[bot]
           # PRブランチの .claude/settings.json のフックが、認証情報の入ったこのジョブで動かないようにする
           settings: '{"disableAllHooks": true}'
           prompt: |
