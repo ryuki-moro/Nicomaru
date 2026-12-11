@@ -5,6 +5,7 @@ import { api, ApiCallError } from '@/lib/api/client';
 import { PASSWORD_TOKEN_KEY } from '@/lib/auth/navigate';
 import { PASSWORD_MIN_LENGTH } from '@/lib/constants';
 import { passwordUpdateSchema, toErrorDetails } from '@/lib/validation';
+import { STAFF_LOGIN_PATH } from '@/lib/auth/login-path';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -127,7 +128,7 @@ export function PasswordForms({ mode }: { mode: Mode }) {
         return;
       }
       window.sessionStorage.removeItem(PASSWORD_TOKEN_KEY);
-      router.replace('/login?mode=password&reset=done');
+      router.replace(`${STAFF_LOGIN_PATH}?reset=done`);
       router.refresh();
       return;
     }
@@ -245,7 +246,7 @@ export function PasswordForms({ mode }: { mode: Mode }) {
       <p className="text-caption text-text-muted">
         新郎新婦さまはパスワード不要です（確認コードでログイン）。
       </p>
-      <Link href="/login" className="btn-secondary">
+      <Link href={STAFF_LOGIN_PATH} className="btn-secondary">
         ログイン画面へ戻る
       </Link>
     </div>
