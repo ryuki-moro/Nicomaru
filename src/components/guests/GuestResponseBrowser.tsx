@@ -23,6 +23,7 @@ import {
   GUEST_SEAT_ROLES,
   GUEST_SEAT_ROLE_LABEL,
   GUEST_SEAT_TITLE_MAX,
+  INPUT_LIMITS,
   PARTNER_ROLE_LABEL,
   type GuestRelationship,
   type GuestSeatRole,
@@ -205,6 +206,17 @@ export function GuestResponseBrowser({ caseId, responses, tags, editable }: Prop
                   {formatDateTime(response.respondedAt)}
                 </span>
               </div>
+              {/* 送付先は回答に1つ（本人宛て）。ご出席の回答でだけ伺う。住所欄を足す前の回答には無い */}
+              {response.attending && (
+                <p className="mt-1 text-caption text-text-secondary">
+                  <span className="text-text-muted">送付先 </span>
+                  {response.address ? (
+                    `〒${response.postalCode} ${response.address}`
+                  ) : (
+                    <span className="text-text-muted">未回答</span>
+                  )}
+                </p>
+              )}
               <ul className="mt-2 flex flex-col gap-3">
                 {people.map(({ person, tags: personTags }) => (
                   <PersonRow
@@ -399,6 +411,8 @@ function PersonRow({
  */
 export interface ReviewPatch {
   checked?: boolean;
+  fullName?: string;
+  kana?: string | null;
   relationship?: GuestRelationship;
   seatRole?: GuestSeatRole | null;
   seatTitle?: string | null;
@@ -409,11 +423,24 @@ export interface ReviewPatch {
  * check が true なら、修正と一緒に確認済みにする（#405）。
  */
 export function buildGuestReview(
-  person: Pick<GuestPerson, 'relationship' | 'seatRole' | 'customSeatTitle'>,
-  input: { relationship: GuestRelationship | ''; seatRole: GuestSeatRole | ''; seatTitle: string },
+  person: Pick<GuestPerson, 'relationship' | 'seatRole' | 'customSeatTitle'> &
+    Partial<Pick<GuestPerson, 'fullName' | 'kana'>>,
+  input: {
+    /** 表記の直し（敬称を外す・誤字を直す）。省略した項目は送らない */
+    fullName?: string;
+    kana?: string;
+    relationship: GuestRelationship | '';
+    seatRole: GuestSeatRole | '';
+    seatTitle: string;
+  },
   check = false,
 ): ReviewPatch {
   const review: ReviewPatch = {};
+  const fullName = input.fullName?.trim();
+  if (fullName && fullName !== person.fullName) review.fullName = fullName;
+  if (input.kana !== undefined && input.kana.trim() !== person.kana) {
+    review.kana = input.kana.trim() || null;
+  }
   if (input.relationship && input.relationship !== person.relationship) {
     review.relationship = input.relationship;
   }
@@ -441,6 +468,8 @@ function GuestEditor({
   onSave: (review: ReviewPatch, tagIds: string[]) => void;
   onCancel: () => void;
 }) {
+  const [fullName, setFullName] = useState(person.fullName);
+  const [kana, setKana] = useState(person.kana);
   const [relationship, setRelationship] = useState<GuestRelationship | ''>(
     person.relationship ?? '',
   );
@@ -451,10 +480,40 @@ function GuestEditor({
 
   // 変わった項目だけを送る（送らない項目は保存済みの値のまま）
   const save = (check = false) =>
-    onSave(buildGuestReview(person, { relationship, seatRole, seatTitle }, check), chosen);
+    onSave(
+      buildGuestReview(person, { fullName, kana, relationship, seatRole, seatTitle }, check),
+      chosen,
+    );
 
   return (
     <div className="flex flex-col gap-3 rounded-card border border-border-mid p-3">
+      {/* 表記の直し。席次表・宛名に載るので、敬称（様）を外す・誤字を直すときに使う */}
+      <div className="flex flex-col gap-3 sm:flex-row">
+        <div className="flex-1">
+          <label className="field-label" htmlFor={id('name')}>
+            お名前（敬称は付けません）
+          </label>
+          <input
+            id={id('name')}
+            className="field"
+            maxLength={INPUT_LIMITS.shortText}
+            value={fullName}
+            onChange={(e) => setFullName(e.target.value)}
+          />
+        </div>
+        <div className="flex-1">
+          <label className="field-label" htmlFor={id('kana')}>
+            ふりがな
+          </label>
+          <input
+            id={id('kana')}
+            className="field"
+            maxLength={INPUT_LIMITS.shortText}
+            value={kana}
+            onChange={(e) => setKana(e.target.value)}
+          />
+        </div>
+      </div>
       <div>
         <label className="field-label" htmlFor={id('relationship')}>
           ご関係

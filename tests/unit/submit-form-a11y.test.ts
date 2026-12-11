@@ -34,9 +34,10 @@ const STATE = {
   notice: 8,
   error: 9,
   fieldErrors: 10,
-  baseline: 11,
-  confirmingBack: 12,
-  baseAt: 13,
+  bgmAnswer: 11,
+  baseline: 12,
+  confirmingBack: 13,
+  baseAt: 14,
 } as const;
 const STATE_COUNT = Object.keys(STATE).length;
 
