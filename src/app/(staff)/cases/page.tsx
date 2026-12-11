@@ -27,6 +27,7 @@ import { revalidatePath } from 'next/cache';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { CaseArchivedNotice } from './CaseArchivedNotice';
+import { CaseScopeNotice } from './CaseScopeNotice';
 import { caseDetailHref, caseListHref, resolveScope, type CaseListState } from './caseListLinks';
 export const dynamic = 'force-dynamic';
 /**
@@ -80,6 +81,7 @@ export default async function CaseListPage({ searchParams }: Props) {
   let visible: CaseListItem[] = [];
   let hasNext = false;
   let truncated = false;
+  let total: number | null = null;
   let loadError = false;
   let chatUnread: Record<string, number> = {};
   try {
@@ -97,6 +99,7 @@ export default async function CaseListPage({ searchParams }: Props) {
     visible = result.items;
     hasNext = result.hasNext;
     truncated = result.truncated;
+    total = result.total;
     // チャットの未読件数。補助表示なので、取れなくても一覧は出す
     try {
       const { localDB } = await import('@/lib/d1/runtime');
@@ -151,6 +154,8 @@ export default async function CaseListPage({ searchParams }: Props) {
           <span>復元できませんでした。時間をおいてもう一度お試しください。</span>
         </div>
       )}
+
+      <CaseScopeNotice state={listState} count={loadError || truncated ? null : total} />
 
       {/* 検索・表示範囲フィルタ。GET フォームなので状態はURLに残り、共有・再読込に耐える */}
       <form method="get" action="/cases" className="card flex flex-wrap items-end gap-3">
