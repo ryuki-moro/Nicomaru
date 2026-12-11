@@ -173,6 +173,10 @@ export const caseCreateSchema = z.object({
   planTypeId: z.string().uuid('プラン種別を選択してください'),
   venueRoom: z.string().trim().max(INPUT_LIMITS.shortText).optional().nullable(),
   notes: optionalTextArea,
+  /** 担当プランナー（#495）。省略すると登録した本人。式場管理者だけが他のプランナーを指定できる */
+  primaryPlannerId: z.string().uuid('担当プランナーを選び直してください').optional(),
+  /** 案件の会場（#412）。同じ式場の利用中の会場だけ */
+  hallId: z.string().uuid('会場を選び直してください').optional().nullable(),
 });
 
 export const caseUpdateSchema = caseCreateSchema.partial().extend({

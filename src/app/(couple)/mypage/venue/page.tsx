@@ -2,12 +2,12 @@
  * 会場を見る（couple 向け、#414）。案件の会場の360度写真を、地点を移りながら見る。
  * 送られた配置パターンの卓名と、席次のゲスト名も重ねる（#415。?layout= で初めに出すものを指定）。
  * ?table= があれば、その卓に近い地点から高砂を向いて開く（#416「この席からの眺め」）。
- * 会場が未設定か、見られる写真が無ければマイページへ戻す（マイページにも入口を出さない）。
+ * 会場が未設定か、見られる写真が無ければ、見られない理由を出す。
  */
 import { SeatingTour } from '@/components/venue/SeatingTour';
+import { EmptyState } from '@/components/ui/EmptyState';
 import { requirePageUser } from '@/lib/auth/session';
 import Link from 'next/link';
-import { redirect } from 'next/navigation';
 export const metadata = { title: '会場を見る' };
 export const dynamic = 'force-dynamic';
 
@@ -40,7 +40,16 @@ export default async function CoupleVenuePage({
       </div>
     );
   }
-  if (!tour) redirect('/mypage');
+  if (!tour)
+    return (
+      <div className="flex flex-col gap-[14px]">
+        <h1 className="page-title">会場を見る</h1>
+        <EmptyState message="会場の写真がまだ届いていません。プランナーが会場を設定すると見られるようになります。" />
+        <Link href="/mypage" className="btn-secondary block text-center">
+          マイページへ戻る
+        </Link>
+      </div>
+    );
   return (
     // PC幅では席次と同じく広げる（layout.tsx の data-wide-seating）
     <div className="flex flex-col gap-[14px]" data-wide-seating>

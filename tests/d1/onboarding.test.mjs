@@ -15,7 +15,7 @@ import {
   invitationRecipientHint,
   invitationStatus,
 } from '../../src/lib/d1/onboarding.ts';
-import { caseRow, patchCase } from '../../src/lib/d1/cases.ts';
+import { caseRow, patchCase, plannerChoices } from '../../src/lib/d1/cases.ts';
 import { createD1Auth } from '../../src/lib/d1/auth.ts';
 import { readMailbox } from '../../src/lib/d1/mailbox.ts';
 import { authLimit } from '../../src/lib/d1/auth-limits.ts';
@@ -82,7 +82,9 @@ before(async () => {
     '0003_onboarding.sql',
     '0004_tasks.sql',
     '0012_risk.sql',
+    '0021_admin.sql',
     '0022_follow.sql',
+    '0033_venue_halls.sql',
   ]) {
     const sql = await readFile(`cloudflare/migrations/${file}`, 'utf8');
     await db.batch(
@@ -192,6 +194,64 @@ test('案件登録は自式場・自身担当で2招待を発行し、宿題割�
     code: 'FORBIDDEN',
   });
 });
+test('案件登録で担当プランナーと会場を選べ、権限と所属を検査する (#495)', async () => {
+  const admin = actor(ids.adminA, 'admin');
+  const hall = (id, venue, active = 1) =>
+    db
+      .prepare(
+        "INSERT INTO venue_halls(id,venue_id,name,hall_shape,width_m,depth_m,active) VALUES (?,?,?,'wide',20,12,?)",
+      )
+      .bind(id, venue, `会場${id}`, active)
+      .run();
+  await hall('hall-495-a', ids.venueA);
+  await hall('hall-495-off', ids.venueA, 0);
+  await hall('hall-495-b', ids.venueB);
+  const email = () => `${randomUUID()}@example.test`;
+  const planned = await createCase(db, admin, {
+    ...input(email()),
+    primaryPlannerId: ids.plannerA2,
+    hallId: 'hall-495-a',
+  });
+  const row = await caseRow(db, admin, planned.caseId);
+  assert.equal(row.primary_planner_id, ids.plannerA2);
+  assert.equal(row.hall_id, 'hall-495-a');
+  // 省略すれば登録した本人。会場は未設定
+  const own = await caseRow(db, admin, (await createCase(db, admin, input(email()))).caseId);
+  assert.equal(own.primary_planner_id, ids.adminA);
+  assert.equal(own.hall_id, null);
+  // プランナーは自分以外を担当にできない。自分の指定は通る
+  await assert.rejects(
+    createCase(db, planner, { ...input(email()), primaryPlannerId: ids.plannerA2 }),
+    { code: 'FORBIDDEN' },
+  );
+  await createCase(db, planner, { ...input(email()), primaryPlannerId: ids.plannerA });
+  // 他式場・管理者・停止中の担当、他式場・停止中の会場は指定できない
+  for (const bad of [
+    { primaryPlannerId: ids.plannerB },
+    { primaryPlannerId: ids.adminB },
+    { primaryPlannerId: ids.suspended },
+    { hallId: 'hall-495-b' },
+    { hallId: 'hall-495-off' },
+  ]) {
+    await assert.rejects(createCase(db, admin, { ...input(email()), ...bad }), {
+      code: 'VALIDATION_ERROR',
+    });
+  }
+});
+
+test('案件変更の担当の選択肢に、今の担当を管理者でも入れる (#495)', async () => {
+  const names = (list) => list.map((p) => p.id);
+  const plain = await plannerChoices(db, ids.venueA, ids.plannerA);
+  assert.ok(names(plain).includes(ids.plannerA) && names(plain).includes(ids.plannerA2));
+  assert.ok(!names(plain).includes(ids.adminA) && !names(plain).includes(ids.suspended));
+  const withAdmin = await plannerChoices(db, ids.venueA, ids.adminA);
+  assert.deepEqual(
+    withAdmin.find((p) => p.id === ids.adminA)?.displayName.endsWith('（管理者）'),
+    true,
+  );
+  assert.ok(names(withAdmin).includes(ids.plannerA));
+});
+
 test('人数は空欄ならnull、明示した0は0で保存し、編集で消すとnullに戻る (#392)', async () => {
   const unknown = await createCase(db, planner, {
     ...input(`${randomUUID()}@example.test`),
@@ -287,9 +347,12 @@ test('期限切れ・失効・宛先不一致の招待ではユーザーも作�
   assert.equal((await db.prepare('SELECT count(*) AS n FROM "user"').first()).n, count.n);
   const next = await issueInvitation(db, planner, created.caseId, 'bride', 'email', inv.id);
   assert.equal(next.delivered, false);
-  assert.equal(next.sentAt, null);
+  // 受信箱へ保存した送信も、招待状況の最終送信日時に残す
+  assert.ok(next.sentAt);
   assert.notEqual(next.url, inv.url);
-  assert.equal((await listInvitations(db, planner, created.caseId)).invitations.length, 2);
+  const listed = (await listInvitations(db, planner, created.caseId)).invitations;
+  assert.equal(listed.length, 2);
+  assert.equal(listed.find((i) => i.id === next.id).lastSentAt, next.sentAt);
   await assert.rejects(registerCouple(db, registration(inv, email), null), {
     code: 'UNPROCESSABLE',
   });
@@ -436,6 +499,15 @@ test('未登録メールでOTPアカウントを自動作成せず、停止済�
   } finally {
     await db.prepare("UPDATE user_profiles SET status='active' WHERE id=?").bind(ids.coupleA).run();
   }
+});
+test('停止中の式場の新郎新婦にはOTPを送らない', async () => {
+  await db.prepare('UPDATE venues SET active=0 WHERE id=?').bind(ids.venueA).run();
+  try {
+    assert.equal(await otpEligible(db, 'couplea@example.test'), false);
+  } finally {
+    await db.prepare('UPDATE venues SET active=1 WHERE id=?').bind(ids.venueA).run();
+  }
+  assert.equal(await otpEligible(db, 'couplea@example.test'), true);
 });
 test('OTP発行後にスタッフへ変更された利用者はOTPでセッションを作れない', async () => {
   const { email, inv } = await fresh();

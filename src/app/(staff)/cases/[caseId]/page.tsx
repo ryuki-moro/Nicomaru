@@ -10,6 +10,7 @@
  * リスクスコアは Phase 2 のため表示しない。
  * couple 向けの K02 は (couple) 側の画面として別に用意する（本画面は (staff) レイアウト配下）。
  */
+import Link from 'next/link';
 import { CaseAiPanels } from './CaseAiPanels';
 import { GuestCheckPanel } from './GuestCheckPanel';
 import { checkGuestResponses } from '@/lib/ai/guestCheck';
@@ -34,9 +35,10 @@ import {
   type SubmissionFormat,
   type TaskStatus,
 } from '@/lib/constants';
+import { isPostWedding } from '@/lib/case-display';
 import { readPii } from '@/lib/crypto';
 import { demoLogin } from '@/lib/d1/mode';
-import { formatDate } from '@/lib/format';
+import { formatDate, todayInJst } from '@/lib/format';
 import { AUTO_GUEST_TAGS, customTagKey } from '@/lib/guest-tags';
 import { seatGuestsFromBook } from '@/lib/seating/guests';
 import { needsFrom } from '@/lib/seating/layout';
@@ -73,7 +75,7 @@ interface CaseRow {
   contact_channel: ContactChannel;
   status: CaseStatus;
   guest_count: number | null;
-  venue_room: string | null;
+  hall_name: string | null;
   plan_type_id: string | null;
   archived_at: string | null;
   plan_types: {
@@ -96,6 +98,7 @@ interface CaseRow {
     importance: Importance;
     display_order: number;
     submission_format: SubmissionFormat;
+    submission_id: string | null;
   }[];
   /** 現在値は case_id ごと1件だが、埋め込みは配列で返るので is_current で絞る（6-8） */
   risk_score_snapshots: {
@@ -257,6 +260,9 @@ export default async function CaseDetailPage({
       status: task.status,
       importance: task.importance,
       submissionFormat: task.submission_format,
+      submissionId: task.submission_id,
+      // 期限日の当日はまだ期限内。翌日から期限切れ（提出物確認と同じ）
+      overdue: INCOMPLETE_TASK_STATUSES.includes(task.status) && task.due_date < todayInJst(),
       aiLabels: classifications.get(task.id) ?? [],
     }));
 
@@ -276,7 +282,6 @@ export default async function CaseDetailPage({
   } | null = null;
   if (!row.archived_at) {
     try {
-      const { todayInJst } = await import('@/lib/format');
       const today = todayInJst();
       const { aggregateHandover, buildHandoverFallback } = await import('@/lib/ai/handover');
       const { buildReschedulePlan } = await import('@/lib/ai/reschedule');
@@ -444,6 +449,9 @@ export default async function CaseDetailPage({
               .filter(Boolean)
               .join('・') || '案件詳細'}
           </h1>
+          {!archived && isPostWedding(row.wedding_date) && (
+            <span className="badge-neutral">式後</span>
+          )}
         </div>
         {/* 案件変更で保存して戻った直後だけ、見出しの下に「案件情報を更新しました」を出す（#395）。
             知らせの枠は空でも置くので、見出しと同じ囲みに入れて余白を増やさない。
@@ -470,6 +478,18 @@ export default async function CaseDetailPage({
       {archived && (
         <div className="banner-info">
           <span>この案件はアーカイブ済みです。内容の変更はできません。</span>
+        </div>
+      )}
+
+      {!archived && isAdmin && isPostWedding(row.wedding_date) && (
+        <div className="banner-info">
+          <span>
+            挙式日を過ぎました。やり取りが済んだら
+            <Link href={`/cases/${row.id}/archive`} className="underline">
+              アーカイブ
+            </Link>
+            してください。
+          </span>
         </div>
       )}
 
@@ -518,6 +538,7 @@ export default async function CaseDetailPage({
                 value: partner.fullName || '（未登録）',
                 note: partner.email || undefined,
               })),
+              { label: '会場', value: row.hall_name ?? '未設定' },
               {
                 label: '人数',
                 value: row.guest_count == null ? '未定' : `${row.guest_count}名`,

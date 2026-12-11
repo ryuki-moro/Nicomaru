@@ -11,6 +11,7 @@ import {
 } from '@/lib/constants';
 import { encryptPii, readPii } from '@/lib/crypto';
 import { badRequest, conflict, forbidden, notFound } from '@/lib/errors';
+import { todayInJst } from '@/lib/format';
 import type { CaseListItem } from '@/lib/services/cases';
 import {
   phaseNameFor,
@@ -19,6 +20,7 @@ import {
   recalculateDueDates,
   type TemplateForAssign,
 } from '@/lib/services/schedule';
+import { caseMatchesKeyword } from '@/lib/case-search';
 import type { casePatchSchema } from '@/lib/validation';
 import type { D1Database } from '@cloudflare/workers-types';
 import type { z } from 'zod';
@@ -49,6 +51,8 @@ interface Task {
   submission_format: SubmissionFormat;
   description: string | null;
   phase_name: string | null;
+  /** 確認待ちの提出があるときだけ、その提出の id（案件詳細から提出物の確認へ移る） */
+  submission_id: string | null;
 }
 export interface D1Case {
   id: string;
@@ -63,6 +67,7 @@ export interface D1Case {
   guest_count: number | null;
   venue_room: string | null;
   hall_id: string | null;
+  hall_name: string | null;
   notes: string | null;
   archived_at: string | null;
   version: number;
@@ -79,11 +84,16 @@ export async function caseRow(db: D1Database, user: AppUser, id: string): Promis
     .first<
       Omit<
         D1Case,
-        'plan_types' | 'user_profiles' | 'couple_profiles' | 'case_tasks' | 'risk_score_snapshots'
+        | 'plan_types'
+        | 'user_profiles'
+        | 'couple_profiles'
+        | 'case_tasks'
+        | 'risk_score_snapshots'
+        | 'hall_name'
       >
     >();
   if (!row) throw notFound();
-  const [profiles, tasks, plan, planner] = await Promise.all([
+  const [profiles, tasks, plan, planner, hall] = await Promise.all([
     db
       .prepare(
         `SELECT partner_role,full_name,email,is_primary_contact FROM couple_profiles WHERE case_id=? AND EXISTS (SELECT 1 FROM wedding_cases c WHERE c.id=case_id AND ${scope})`,
@@ -92,7 +102,7 @@ export async function caseRow(db: D1Database, user: AppUser, id: string): Promis
       .all<Profile>(),
     db
       .prepare(
-        `SELECT * FROM case_tasks WHERE case_id=? AND EXISTS (SELECT 1 FROM wedding_cases c WHERE c.id=case_id AND ${scope}) ORDER BY due_date,display_order,id`,
+        `SELECT t.*,(SELECT s.id FROM task_submissions s WHERE s.case_task_id=t.id AND s.is_latest=1 AND s.review_status='submitted') AS submission_id FROM case_tasks t WHERE t.case_id=? AND EXISTS (SELECT 1 FROM wedding_cases c WHERE c.id=t.case_id AND ${scope}) ORDER BY t.due_date,t.display_order,t.id`,
       )
       .bind(id, user.id)
       .all<Task>(),
@@ -104,6 +114,12 @@ export async function caseRow(db: D1Database, user: AppUser, id: string): Promis
       .prepare('SELECT u.id,u.name AS display_name FROM "user" u WHERE id=?')
       .bind(row.primary_planner_id)
       .first<{ id: string; display_name: string }>(),
+    row.hall_id
+      ? db
+          .prepare('SELECT name FROM venue_halls WHERE id=? AND venue_id=?')
+          .bind(row.hall_id, row.venue_id)
+          .first<{ name: string }>()
+      : null,
   ]);
   return {
     ...row,
@@ -117,10 +133,27 @@ export async function caseRow(db: D1Database, user: AppUser, id: string): Promis
     case_tasks: tasks.results,
     plan_types: plan,
     user_profiles: planner,
+    hall_name: hall?.name ?? null,
     // couple にはリスクを見せない (6-3)。staff のみに現在値を返す。
     risk_score_snapshots:
       user.role === 'couple' ? [] : await getCurrentRiskD1(db, id).then((r) => (r ? [r] : [])),
   };
+}
+/**
+ * 案件変更画面の担当プランナーの選択肢。有効なプランナーに加え、今の担当は管理者でも入れる。
+ * 入れないと選択欄の先頭のプランナーが選ばれた状態に見え、触らずに保存しても担当が付け替わる。
+ */
+export async function plannerChoices(db: D1Database, venueId: string, currentPlannerId: string) {
+  const { results } = await db
+    .prepare(
+      "SELECT p.id,u.name,p.role FROM user_profiles p JOIN user u ON u.id=p.id WHERE p.venue_id=? AND ((p.role='planner' AND p.status='active') OR p.id=?) ORDER BY u.name,p.id",
+    )
+    .bind(venueId, currentPlannerId)
+    .all<{ id: string; name: string; role: string }>();
+  return results.map((p) => ({
+    id: p.id,
+    displayName: p.role === 'planner' ? p.name : `${p.name}（管理者）`,
+  }));
 }
 // 新郎新婦に進行中の案件が無いとき、アーカイブ済みの紐づきがあるかだけを返す（中身は読まない）。
 export async function hasArchivedCase(db: D1Database, user: AppUser) {
@@ -132,6 +165,16 @@ export async function hasArchivedCase(db: D1Database, user: AppUser) {
     )
     .bind(user.id)
     .first());
+}
+/** 挙式日を過ぎて、まだアーカイブしていない案件の数（式場管理者のダッシュボード用） */
+export async function postWeddingCaseCount(db: D1Database, user: AppUser): Promise<number> {
+  const row = await db
+    .prepare(
+      `SELECT count(*) AS n FROM wedding_cases c WHERE ${scope} AND c.archived_at IS NULL AND c.wedding_date<?`,
+    )
+    .bind(user.id, todayInJst())
+    .first<{ n: number }>();
+  return row?.n ?? 0;
 }
 export async function listCases(
   db: D1Database,
@@ -145,6 +188,7 @@ export async function listCases(
   } = {},
 ) {
   const archived = options.scope === 'archived';
+  const afterWedding = options.scope === 'after';
   const found = await db
     .prepare(
       `SELECT c.id,c.case_code,c.wedding_date,c.status,p.name AS plan_name,
@@ -152,9 +196,9 @@ export async function listCases(
     (SELECT count(*) FROM case_tasks t WHERE t.case_id=c.id) AS task_total,
     (SELECT count(*) FROM case_tasks t WHERE t.case_id=c.id AND t.status IN ('confirmed','waived')) AS task_done
     FROM wedding_cases c LEFT JOIN plan_types p ON p.id=c.plan_type_id AND p.venue_id=c.venue_id
-    WHERE ${scope} AND c.archived_at IS ${archived ? 'NOT ' : ''}NULL ORDER BY c.wedding_date,c.id LIMIT 501`,
+    WHERE ${scope} AND c.archived_at IS ${archived ? 'NOT ' : ''}NULL${afterWedding ? ' AND c.wedding_date<?' : ''} ORDER BY c.wedding_date,c.id LIMIT 501`,
     )
-    .bind(user.id)
+    .bind(...(afterWedding ? [user.id, todayInJst()] : [user.id]))
     .all<{
       id: string;
       case_code: string;
@@ -165,7 +209,6 @@ export async function listCases(
       task_total: number;
       task_done: number;
     }>();
-  const keyword = (options.keyword ?? '').toLowerCase();
   // 現在リスクを一括で引く。0012 未適用の DB ではリスク無しとして一覧自体は出す。
   const riskByCase = new Map<string, RiskSnapshotView>();
   if (user.role !== 'couple' && found.results.length) {
@@ -222,7 +265,13 @@ export async function listCases(
           : null,
       };
     })
-    .filter((r) => !keyword || `${r.caseCode} ${r.coupleName}`.toLowerCase().includes(keyword));
+    .filter((r) =>
+      caseMatchesKeyword(
+        options.keyword ?? '',
+        r.caseCode,
+        r.partners.map((p) => p.fullName),
+      ),
+    );
   if (options.sort === 'risk') {
     items.sort(
       (a, b) =>
