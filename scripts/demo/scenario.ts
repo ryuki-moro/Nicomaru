@@ -20,9 +20,8 @@ export const DEMO_PLAN_TYPES = {
   一般挙式: '21111111-1111-4111-8111-111111111114',
 } as const;
 
-/** 提出に使う宿題テンプレート（text／select と、添付を用意した file） */
+/** 提出に使う宿題テンプレート（text／select） */
 export const DEMO_TEMPLATES = {
-  ゲストリスト提出: '31111111-1111-4111-8111-111111111101',
   BGMリクエスト: '31111111-1111-4111-8111-111111111103',
   料理コースの選択: '31111111-1111-4111-8111-111111111104',
   引き出物の選択: '31111111-1111-4111-8111-111111111105',
@@ -146,7 +145,8 @@ export const DEMO_CASES: readonly DemoCase[] = [
   {
     key: 'demo-02',
     // AIデモ（docs/発表/AIデモ/発表台本.md）の主役。提出は済ませておき、本番はプランナー側のAI操作だけを見せる
-    purpose: 'AIデモ：不備入りのゲストリストと英語のBGM希望が確認待ち',
+    // ゲストの回答（不備入り）は d1-demo-fixtures.mjs の DEMO_GUEST_DETAILS で入れる
+    purpose: 'AIデモ：不備入りのゲスト回答と英語のBGM希望が確認待ち',
     daysUntilWedding: 70,
     planType: '家族婚',
     guestCount: 24,
@@ -154,11 +154,6 @@ export const DEMO_CASES: readonly DemoCase[] = [
     groom: { name: '石井 健太', email: 'demo-02-groom@demo.nicomaru.test', registered: true },
     bride: { name: '石井 結衣', email: 'demo-02-bride@demo.nicomaru.test', registered: true },
     submissions: [
-      {
-        template: 'ゲストリスト提出',
-        result: 'submitted',
-        file: 'docs/発表/AIデモ/ゲストリスト_石井家.csv',
-      },
       {
         template: 'BGMリクエスト',
         result: 'submitted',
@@ -175,12 +170,12 @@ export const DEMO_CASES: readonly DemoCase[] = [
     messages: [
       {
         from: 'planner',
-        body: 'ゲストリストをお預かりしました。住所に不足がある方が数名いらっしゃるので、後ほど一覧でお送りしますね。',
+        body: 'ゲストの皆さまからの回答が届きはじめましたね。宛名や席次表に載せる前に、こちらでも一度見ておきます。',
         minutesAgo: 2880,
       },
       {
         from: 'couple',
-        body: 'ありがとうございます！確認して、今週中に追記します。',
+        body: 'ありがとうございます！気になるところがあれば教えてください。',
         minutesAgo: 2700,
       },
       {

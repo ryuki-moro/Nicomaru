@@ -351,6 +351,29 @@ export const guestResponseSchema = z
     attending: z.boolean({ message: 'ご出席・ご欠席を選択してください' }),
     guestSide: z.enum(PARTNER_ROLES, { message: '新郎側・新婦側を選択してください' }),
     relationship: z.enum(GUEST_RELATIONSHIPS, { message: 'ご関係を選択してください' }),
+    /**
+     * 回答者本人の送付先（引出物・お礼状などの発送に使う）。1回の回答に1つ。
+     * 全角数字やハイフン違いでも受け付け、「123-4567」の形にそろえて保存する。
+     */
+    postalCode: z
+      .string({ message: '郵便番号をご記入ください' })
+      .transform((value) =>
+        value
+          .normalize('NFKC')
+          .replace(/\s/g, '')
+          .replace(/[‐‑–—―ー−]/g, '-'),
+      )
+      .pipe(
+        z
+          .string()
+          .regex(/^\d{3}-?\d{4}$/, { message: '郵便番号は「123-4567」の形でご記入ください' })
+          .transform((value) => `${value.replace('-', '').slice(0, 3)}-${value.slice(-4)}`),
+      ),
+    address: z
+      .string({ message: 'ご住所をご記入ください' })
+      .trim()
+      .min(1, { message: 'ご住所をご記入ください' })
+      .max(INPUT_LIMITS.guestAddress),
     guests: z.array(guestPersonSchema).min(1).max(GUEST_RESPONSE_MAX_PEOPLE),
   })
   .refine((v) => v.attending || v.guests.length === 1, {
@@ -379,6 +402,14 @@ export const guestTagAssignmentSchema = z.object({
 export const guestReviewSchema = z
   .object({
     checked: z.boolean().optional(),
+    /** 表記の直し（「様」付き・誤字など）。AIの一次チェックで見つかったものを新郎新婦が直す */
+    fullName: z
+      .string()
+      .trim()
+      .min(1, 'お名前を入力してください')
+      .max(INPUT_LIMITS.shortText)
+      .optional(),
+    kana: z.string().trim().max(INPUT_LIMITS.shortText).nullable().optional(),
     relationship: z.enum(GUEST_RELATIONSHIPS, { message: 'ご関係を選択してください' }).optional(),
     seatRole: z.enum(GUEST_SEAT_ROLES, { message: '役割が正しくありません' }).nullable().optional(),
     seatTitle: z

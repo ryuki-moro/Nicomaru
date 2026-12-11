@@ -23,6 +23,7 @@ import {
   GUEST_SEAT_ROLES,
   GUEST_SEAT_ROLE_LABEL,
   GUEST_SEAT_TITLE_MAX,
+  INPUT_LIMITS,
   PARTNER_ROLE_LABEL,
   type GuestRelationship,
   type GuestSeatRole,
@@ -205,6 +206,15 @@ export function GuestResponseBrowser({ caseId, responses, tags, editable }: Prop
                   {formatDateTime(response.respondedAt)}
                 </span>
               </div>
+              {/* 送付先は回答に1つ（本人宛て）。住所欄を足す前の回答には無い */}
+              <p className="mt-1 text-caption text-text-secondary">
+                <span className="text-text-muted">送付先 </span>
+                {response.address ? (
+                  `〒${response.postalCode} ${response.address}`
+                ) : (
+                  <span className="text-text-muted">未回答</span>
+                )}
+              </p>
               <ul className="mt-2 flex flex-col gap-3">
                 {people.map(({ person, tags: personTags }) => (
                   <PersonRow
@@ -392,6 +402,8 @@ function PersonRow({
  * 自動タグは回答と上の項目から決まるので、ここでは選ばせない。
  */
 interface ReviewPatch {
+  fullName?: string;
+  kana?: string | null;
   relationship?: GuestRelationship;
   seatRole?: GuestSeatRole | null;
   seatTitle?: string | null;
@@ -410,6 +422,8 @@ function GuestEditor({
   onSave: (review: ReviewPatch, tagIds: string[]) => void;
   onCancel: () => void;
 }) {
+  const [fullName, setFullName] = useState(person.fullName);
+  const [kana, setKana] = useState(person.kana);
   const [relationship, setRelationship] = useState<GuestRelationship | ''>(
     person.relationship ?? '',
   );
@@ -421,6 +435,8 @@ function GuestEditor({
   const save = () => {
     // 変わった項目だけを送る（送らない項目は保存済みの値のまま）
     const review: ReviewPatch = {};
+    if (fullName.trim() && fullName.trim() !== person.fullName) review.fullName = fullName.trim();
+    if (kana.trim() !== person.kana) review.kana = kana.trim() || null;
     if (relationship && relationship !== person.relationship) review.relationship = relationship;
     if ((seatRole || null) !== person.seatRole) review.seatRole = seatRole || null;
     if ((seatTitle.trim() || null) !== person.customSeatTitle) {
@@ -431,6 +447,33 @@ function GuestEditor({
 
   return (
     <div className="flex flex-col gap-3 rounded-card border border-border-mid p-3">
+      {/* 表記の直し。席次表・宛名に載るので、敬称（様）を外す・誤字を直すときに使う */}
+      <div className="flex flex-col gap-3 sm:flex-row">
+        <div className="flex-1">
+          <label className="field-label" htmlFor={id('name')}>
+            お名前（敬称は付けません）
+          </label>
+          <input
+            id={id('name')}
+            className="field"
+            maxLength={INPUT_LIMITS.shortText}
+            value={fullName}
+            onChange={(e) => setFullName(e.target.value)}
+          />
+        </div>
+        <div className="flex-1">
+          <label className="field-label" htmlFor={id('kana')}>
+            ふりがな
+          </label>
+          <input
+            id={id('kana')}
+            className="field"
+            maxLength={INPUT_LIMITS.shortText}
+            value={kana}
+            onChange={(e) => setKana(e.target.value)}
+          />
+        </div>
+      </div>
       <div>
         <label className="field-label" htmlFor={id('relationship')}>
           ご関係

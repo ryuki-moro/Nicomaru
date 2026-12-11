@@ -18,7 +18,13 @@ const guest = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
-const base = { attending: true, guestSide: 'bride', relationship: 'friend' };
+const base = {
+  attending: true,
+  guestSide: 'bride',
+  relationship: 'friend',
+  postalCode: '100-0005',
+  address: '東京都千代田区丸の内1-1-1',
+};
 
 describe('guestResponseSchema', () => {
   it('本人と同伴者をまとめて受け付ける', () => {
@@ -39,6 +45,8 @@ describe('guestResponseSchema', () => {
         'attending',
         'guestSide',
         'relationship',
+        'postalCode',
+        'address',
         'guests.0.fullName',
         'guests.0.ageCategory',
         'guests.0.gender',
@@ -75,6 +83,25 @@ describe('guestResponseSchema', () => {
         guests: [guest({ assistanceNeeds: ['unknown'] })],
       }).success,
     ).toBe(false);
+  });
+
+  it('郵便番号は全角やハイフン無しでも「123-4567」の形にそろえ、桁違いは断る', () => {
+    for (const input of ['1000005', '１００－０００５', ' 100 - 0005 ', '100ー0005']) {
+      const parsed = guestResponseSchema.safeParse({
+        ...base,
+        postalCode: input,
+        guests: [guest()],
+      });
+      expect(parsed.data?.postalCode).toBe('100-0005');
+    }
+    const wrong = guestResponseSchema.safeParse({
+      ...base,
+      postalCode: '100-005',
+      guests: [guest()],
+    });
+    expect(wrong.error!.issues[0].message).toBe('郵便番号は「123-4567」の形でご記入ください');
+    const blank = guestResponseSchema.safeParse({ ...base, address: '  ', guests: [guest()] });
+    expect(blank.error!.issues[0].path).toEqual(['address']);
   });
 
   it('1回の回答は10名まで', () => {
@@ -217,7 +244,12 @@ describe('guestReviewSchema', () => {
     expect(guestReviewSchema.safeParse({ checked: true }).success).toBe(true);
     expect(guestReviewSchema.safeParse({ seatRole: null, seatTitle: null }).success).toBe(true);
     expect(guestReviewSchema.safeParse({}).success).toBe(false);
-    expect(guestReviewSchema.safeParse({ fullName: '別人' }).success).toBe(false);
+    // 表記の直し（敬称を外す・ふりがなを足す）は受け付ける。空のお名前は断る
+    expect(guestReviewSchema.safeParse({ fullName: '佐藤 花子', kana: 'さとう' }).success).toBe(
+      true,
+    );
+    expect(guestReviewSchema.safeParse({ fullName: '  ' }).success).toBe(false);
+    expect(guestReviewSchema.safeParse({ unknown: '別人' }).success).toBe(false);
     expect(guestReviewSchema.safeParse({ seatRole: 'mc' }).success).toBe(false);
   });
 });
