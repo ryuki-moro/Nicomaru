@@ -13,7 +13,7 @@ import type { userCreateSchema, userUpdateWithActionSchema } from '@/lib/validat
 import type { D1Database } from '@cloudflare/workers-types';
 import type { z } from 'zod';
 import { createD1Auth, passwordLink } from './auth';
-import { deliverMail } from './mailbox';
+import { deliverMail, LOCAL_CAPTURED } from './mailbox';
 
 // 操作者の役割・所属・停止状態は毎回DBの現在値で判定する。t は対象の user_profiles。
 const visible = `EXISTS (SELECT 1 FROM user_profiles a WHERE a.id=? AND a.status='active'
@@ -105,16 +105,17 @@ export async function managedStaff(db: D1Database, actor: AppUser, id: string) {
 
 /** U04 の引き継ぎに必要な担当件数と候補。 */
 export async function handoverOptions(db: D1Database, target: D1StaffRow) {
-  if (target.role !== 'planner') return { assignedCaseCount: 0, successors: [] };
   const count = await db
-    .prepare('SELECT count(*) AS n FROM wedding_cases WHERE primary_planner_id=?')
+    .prepare(
+      'SELECT count(*) AS n FROM wedding_cases WHERE primary_planner_id=? AND archived_at IS NULL',
+    )
     .bind(target.id)
     .first<{ n: number }>();
   const successors = (
     await db
       .prepare(
         `SELECT t.id,u.name AS displayName FROM user_profiles t JOIN "user" u ON u.id=t.id
-        WHERE t.role='planner' AND t.status='active' AND t.venue_id=? AND t.id<>? ORDER BY u.name,t.id`,
+        WHERE t.role IN ('planner','admin') AND t.status='active' AND t.venue_id=? AND t.id<>? ORDER BY u.name,t.id`,
       )
       .bind(target.venue_id, target.id)
       .all<{ id: string; displayName: string }>()
@@ -171,7 +172,8 @@ async function sendSetupLink(
     isResend,
   });
   const sent = await deliverMail(db, { kind: 'password', email: target.email, url, ...message });
-  return sent.delivered;
+  // ローカル検証・デモでは受信箱への保存を送れたものとして扱う（/dev/mailbox で読める）。
+  return sent.delivered || sent.skippedReason === LOCAL_CAPTURED;
 }
 
 export async function createStaff(
@@ -317,22 +319,22 @@ export async function deleteStaff(
   const field = 'successorPlannerId';
   if (assignedCaseCount > 0) {
     if (!successorPlannerId)
-      throw unprocessable('担当している案件があるため、引き継ぎ先のプランナーが必要です', [
-        { field, reason: '引き継ぎ先のプランナーを選んでください' },
+      throw unprocessable('担当している案件があるため、引き継ぎ先の担当者が必要です', [
+        { field, reason: '引き継ぎ先の担当者を選んでください' },
       ]);
     const usable = await db
       .prepare(
-        "SELECT 1 FROM user_profiles WHERE id=? AND id<>? AND role='planner' AND status='active' AND venue_id=?",
+        "SELECT 1 FROM user_profiles WHERE id=? AND id<>? AND role IN ('planner','admin') AND status='active' AND venue_id=?",
       )
       .bind(successorPlannerId, id, target.venue_id)
       .first();
     if (!usable)
       throw unprocessable('引き継ぎ先に指定できない利用者です', [
-        { field, reason: '同じ式場の利用中プランナーを選んでください' },
+        { field, reason: '同じ式場の利用中の担当者を選んでください' },
       ]);
   }
   const target_ = `EXISTS (SELECT 1 FROM user_profiles t WHERE t.id=? AND ${manageable})`;
-  const successorOk = `EXISTS (SELECT 1 FROM user_profiles s WHERE s.id=? AND s.id<>? AND s.role='planner' AND s.status='active' AND s.venue_id=?)`;
+  const successorOk = `EXISTS (SELECT 1 FROM user_profiles s WHERE s.id=? AND s.id<>? AND s.role IN ('planner','admin') AND s.status='active' AND s.venue_id=?)`;
   const deleted = "EXISTS (SELECT 1 FROM user_profiles WHERE id=? AND status='deleted')";
   const statements = [];
   if (successorPlannerId && assignedCaseCount > 0)
@@ -340,7 +342,7 @@ export async function deleteStaff(
       db
         .prepare(
           `UPDATE wedding_cases SET primary_planner_id=?,version=version+1,updated_at=CURRENT_TIMESTAMP
-          WHERE primary_planner_id=? AND ${target_} AND ${successorOk}`,
+          WHERE primary_planner_id=? AND archived_at IS NULL AND ${target_} AND ${successorOk}`,
         )
         .bind(successorPlannerId, id, id, actor.id, successorPlannerId, id, target.venue_id),
     );
@@ -350,7 +352,7 @@ export async function deleteStaff(
     db
       .prepare(
         `UPDATE user_profiles AS t SET status='deleted',version=version+1 WHERE t.id=? AND t.status<>'deleted' AND ${manageable}
-        AND NOT EXISTS (SELECT 1 FROM wedding_cases WHERE primary_planner_id=t.id) RETURNING id`,
+        AND NOT EXISTS (SELECT 1 FROM wedding_cases WHERE primary_planner_id=t.id AND archived_at IS NULL) RETURNING id`,
       )
       .bind(id, actor.id),
     db.prepare(`DELETE FROM session WHERE userId=? AND ${deleted}`).bind(id, id),
@@ -366,7 +368,8 @@ export async function deleteStaff(
     ),
   );
   const results = await db.batch(statements);
-  if (!results[deleteIndex].results.length) throw conflict();
+  if (!results[deleteIndex].results.length)
+    throw conflict('担当している案件が増えたため削除できませんでした。画面を開き直してください');
 }
 
 /** P03: パスワード再設定の対象は職員のみ。存否は応答で区別しない。 */

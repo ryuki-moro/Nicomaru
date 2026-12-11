@@ -7,6 +7,8 @@ import { APIError } from 'better-auth/api';
 import { emailOTP } from 'better-auth/plugins';
 import { headers } from 'next/headers';
 import { deliverMail } from './mailbox';
+import { demoLogin } from './mode';
+import { roleSwitchPlugin } from './role-switch-plugin';
 import { localDB } from './runtime';
 
 /** トークンはフラグメントに置き、サーバーのアクセスログとReferer に残さない。 */
@@ -93,6 +95,7 @@ ${passwordLink('reset', token)}
             console.error('[d1-auth] 確認コードのメール送信に失敗しました');
         },
       }),
+      roleSwitchPlugin(db),
     ],
     // 最後の操作から1時間で切れる。updateAge を既定（1日）のままにすると期限が延びず、
     // 操作中でもログインから1時間で締め出される。DBの期限は更新間隔ごとにしか延びないので、
@@ -108,7 +111,8 @@ ${passwordLink('reset', token)}
       window: 60,
       max: 100,
       customRules: {
-        '/sign-in/email': { window: 60, max: 10 },
+        // npm run demo は全員が 127.0.0.1 の役割ログインを共有するので、デモに限り外す。
+        '/sign-in/email': demoLogin() ? false : { window: 60, max: 10 },
         // 公開API側でメール別・IP別の永続制限を先に適用する。
         '/email-otp/send-verification-otp': false,
         '/sign-in/email-otp': false,
