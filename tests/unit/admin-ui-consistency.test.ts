@@ -29,6 +29,9 @@ vi.mock('@/lib/d1/batches', () => ({ listBatchRuns }));
 vi.mock('@/app/(staff)/dashboard/AdminSetupChecklist', () => ({
   AdminSetupChecklist: () => null,
 }));
+vi.mock('@/app/(staff)/dashboard/PostWeddingNotice', () => ({
+  PostWeddingNotice: () => null,
+}));
 
 import PlannerDashboardPage from '@/app/(staff)/dashboard/page';
 import { SystemDashboard } from '@/app/(staff)/dashboard/SystemDashboard';
