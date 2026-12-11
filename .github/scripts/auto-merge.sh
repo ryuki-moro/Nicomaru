@@ -131,6 +131,14 @@ while read -r num state branch sha no_autofix; do
     echo "::notice::#$num をマージしました"
     merged_any=true
     close_linked_issues "$num"
+    # マージ済みブランチを消す（#631）。main と、ほかの開いたPRの土台になっている
+    # ブランチは消さない。フォークからのPRは一覧の時点で対象外。
+    if [ "$branch" != "main" ] &&
+      [ -z "$(gh pr list --state open --base "$branch" --limit 1 --json number --jq '.[0].number // empty' 2>/dev/null)" ]; then
+      gh api -X DELETE "repos/$GH_REPO/git/refs/heads/$branch" >/dev/null 2>&1 \
+        && echo "::notice::ブランチ $branch を削除しました" \
+        || echo "::warning::ブランチ $branch を削除できませんでした"
+    fi
   else
     echo "::warning::#$num のマージに失敗しました"
   fi
