@@ -434,11 +434,10 @@ test('式場を停止すると、その式場の職員の新規ログインと�
   assert.equal((await signIn(email, password)).status, 200);
 });
 
-test('削除済みの利用者のメールアドレスで登録すると、別のメールアドレスを使うよう案内する', async () => {
-  const { user, email } = await newPlanner();
-  await deleteStaff(db, adminA, user.id);
-  await assert.rejects(
-    createStaff(db, adminA, { displayName: '再登録', email }),
-    (e) => status(e, 'CONFLICT') && e.message.includes('削除済み'),
-  );
+test('削除した利用者のメールアドレスは、行が残っていても空き、同じアドレスで登録し直せる', async () => {
+  const { email } = seeded.users.plannerA;
+  await deleteStaff(db, adminA, ids.plannerA, ids.plannerA2);
+  const created = await createStaff(db, adminA, { displayName: '再登録', email });
+  assert.ok(created.user.id);
+  assert.notEqual(created.user.id, ids.plannerA);
 });
