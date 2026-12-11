@@ -218,7 +218,18 @@ export function UserEditForm({
           {status === 'suspended' && initial.status !== 'suspended' && assignedCaseCount > 0 && (
             <p role="alert" className="banner-error mt-2">
               担当中の案件が{assignedCaseCount}
-              件あります。停止しても担当は変わらないため、先に別の担当者へ引き継いでください（削除の欄から引き継げます）。
+              件あります。停止しても担当は変わらないため、先に別の担当者へ引き継いでください。
+              {successorOptions.length > 0 ? (
+                '（削除の欄から引き継げます）'
+              ) : (
+                <>
+                  引き継ぎ先にできる担当者がいません。
+                  <Link href="/users/new" className="underline">
+                    先にプランナーを登録
+                  </Link>
+                  してください。
+                </>
+              )}
             </p>
           )}
           <FieldError message={fieldErrors.status} />
