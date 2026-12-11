@@ -34,6 +34,8 @@ test(
       const nav = page.getByRole('navigation', { name: '主要メニュー' });
       const more = nav.getByRole('button', { name: /^その他/ });
       const caseLink = nav.getByRole('link', { name: '挙式情報' });
+      const guestsLink = nav.getByRole('link', { name: 'ゲストの出欠' });
+      const seatingLink = nav.getByRole('link', { name: '席次' });
       const accountLink = nav.getByRole('link', { name: 'アカウント' });
       const expanded = () => more.getAttribute('aria-expanded');
       const focused = () => page.evaluate(() => document.activeElement?.textContent?.trim());
@@ -83,6 +85,10 @@ test(
       await page.keyboard.press('ArrowDown');
       assert.equal(await expanded(), 'true');
       assert.equal(await focused(), '挙式情報');
+      await page.keyboard.press('ArrowDown');
+      assert.equal(await focused(), 'ゲストの出欠');
+      await page.keyboard.press('ArrowDown');
+      assert.equal(await focused(), '席次');
       await page.keyboard.press('ArrowDown');
       assert.equal(await focused(), 'アカウント');
       await page.keyboard.press('ArrowDown');
@@ -135,7 +141,7 @@ test(
       assert.equal(await expanded(), 'false');
       assert.equal(await caseLink.isVisible(), false);
 
-      // 6つの移動先すべてへナビから届く。
+      // すべての移動先へナビから届き、「その他」配下の現在地も示す。
       for (const [label, path] of [
         ['ホーム', '/mypage'],
         ['やること', '/mypage/tasks'],
@@ -145,12 +151,17 @@ test(
         await nav.getByRole('link', { name: label, exact: true }).click();
         await pathIs(path);
       }
-      await more.click();
-      await accountLink.click();
-      await pathIs('/mypage/account');
-      await more.click();
-      await caseLink.click();
-      await pathIs('/mypage/case');
+      for (const [link, label, path] of [
+        [guestsLink, 'ゲストの出欠', '/mypage/guests'],
+        [seatingLink, '席次', '/mypage/seating'],
+        [accountLink, 'アカウント', '/mypage/account'],
+        [caseLink, '挙式情報', '/mypage/case'],
+      ]) {
+        await more.click();
+        await link.click();
+        await pathIs(path);
+        assert.match((await more.textContent()) ?? '', new RegExp(`表示中: ${label}`));
+      }
     } finally {
       await browser.close();
       await api.dispose();

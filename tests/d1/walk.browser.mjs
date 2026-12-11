@@ -1,8 +1,8 @@
 // 会場を3Dで歩く試験表示（#440）。npm run dev:d1（:3104）を起動してから実行する。
 // デモ会場の splat（demo/venue-360/venue.spz）を R2 に置き、会場に object_key を入れて確かめる:
 //   - 配信 API は写真と同じ権限（式場のスタッフ／会場の案件の新郎新婦）で、ほかの式場・splat の無い会場は 404
-//   - splat のある会場だけ「3Dで歩く（試験）」が出て、卓名・高砂・演出ピンが会場図の位置に重なる（HTML に入れない）
-//   - キー・二本指で歩ける。fps の表示を切り替えられる（会場の外へ出ないことは単体テスト）
+//   - splat のある会場で、?experimental=1 のときだけ「3Dで歩く（試験）」が出て、卓名・高砂・演出ピンが会場図の位置に重なる（HTML に入れない）
+//   - キー・二本指で歩ける。通常の画面では fps の確認UIを出さず、?debug=1 のときだけ切り替えられる（会場の外へ出ないことは単体テスト）
 // SCREENSHOT_DIR を指定すると、開いた画面をそこへ保存する。
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -199,8 +199,13 @@ test(
           });
           return context.newPage();
         };
-        const venueUrl = `/cases/${ids.caseA}/venue?layout=${layoutId}`;
+        // 3Dで歩くは試験表示なので、?experimental=1 のときだけ入口を出す
+        const plainUrl = `/cases/${ids.caseA}/venue?layout=${layoutId}`;
+        const venueUrl = `${plainUrl}&experimental=1`;
         const page = await newPage(plannerApi);
+        await page.goto(plainUrl);
+        await viewerReady(page);
+        assert.equal(await page.getByRole('button', { name: '3Dで歩く（試験）' }).count(), 0);
         await page.goto(venueUrl);
         await viewerReady(page);
         const open = page.getByRole('button', { name: '3Dで歩く（試験）' });
@@ -253,12 +258,16 @@ test(
         assert.ok(Math.abs(turned.yaw - back.yaw) > 0.2, JSON.stringify(turned));
         assert.deepEqual(turned.position, back.position);
 
-        // fps の表示（確認用）。ソフトウェア描画はフレームが遅く、操作前の安定待ちが進まないので force
-        await dialog.getByLabel('fps を表示（確認用）').check({ force: true });
-        await dialog
-          .locator('output')
-          .filter({ hasText: /\d+\.\d fps（DPR [\d.]+）/ })
-          .waitFor({ timeout: 120000 });
+        // 通常表示では確認用の fps 表示は出さず、全画面ダイアログに縦スクロールバーも出ない
+        assert.equal(await dialog.getByLabel('fps を表示（確認用）').count(), 0);
+        const scrollState = await page.evaluate(() => {
+          const d = document.querySelector('dialog[data-fullscreen]');
+          return {
+            dialogOverflowY: d ? d.scrollHeight > d.clientHeight : true,
+            rootScrollbar: document.documentElement.clientWidth < window.innerWidth,
+          };
+        });
+        assert.deepEqual(scrollState, { dialogOverflowY: false, rootScrollbar: false });
         // Esc で閉じて元の画面へ戻る
         await page.keyboard.press('Escape');
         await dialog.waitFor({ state: 'detached' });
@@ -267,8 +276,34 @@ test(
           '3Dで歩く（試験）',
         );
 
-        // ソフトウェア描画は重いので、次の画面を開く前に閉じる
+        // デバッグ用パラメータ（?debug=1）があるときだけ fps の表示（確認用）を切り替えられる
+        // 直前の重いソフトウェア描画が残ると同じページでは遷移が進まないので、ページごと作り直して開く
         await page.context().close();
+        const debugPage = await newPage(plannerApi);
+        await debugPage.goto(`${venueUrl}&debug=1`, {
+          waitUntil: 'domcontentloaded',
+          timeout: 120000,
+        });
+        await viewerReady(debugPage);
+        await debugPage.getByRole('button', { name: '3Dで歩く（試験）' }).click();
+        const debugDialog = debugPage.getByRole('dialog', { name: '3Dで歩く（試験）' });
+        await debugDialog.waitFor();
+        await debugPage.waitForFunction(
+          () => document.querySelector('dialog [role=application]')?.walkTour?.loaded(),
+          null,
+          { timeout: 120000 },
+        );
+        // ソフトウェア描画はフレームが遅く、操作前の安定待ちが進まないので force
+        await debugDialog.getByLabel('fps を表示（確認用）').check({ force: true });
+        await debugDialog
+          .locator('output')
+          .filter({ hasText: /\d+\.\d fps（DPR [\d.]+）/ })
+          .waitFor({ timeout: 120000 });
+        await debugPage.keyboard.press('Escape');
+        await debugDialog.waitFor({ state: 'detached' });
+
+        // ソフトウェア描画は重いので、次の画面を開く前に閉じる
+        await debugPage.context().close();
 
         // スマホ（DPR 3）で新郎新婦の演出の画面から: 演出ピンが重なり、描画は DPR 2 まで。
         // 二本指を置いている間は前へ進む
@@ -276,7 +311,7 @@ test(
           ...devices['Pixel 7'],
           viewport: { width: 360, height: 480 },
         });
-        await phone.goto('/mypage/stage');
+        await phone.goto('/mypage/stage?experimental=1');
         await viewerReady(phone);
         await phone.getByRole('button', { name: '3Dで歩く（試験）' }).click();
         await phone.waitForFunction(

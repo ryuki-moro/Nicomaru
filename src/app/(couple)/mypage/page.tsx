@@ -218,6 +218,24 @@ export default async function MyPage() {
         </Link>
       )}
 
+      <Link
+        href="/mypage/guests"
+        prefetch={false}
+        className="card flex items-center gap-3 text-base text-text-primary"
+      >
+        <span className="min-w-0 flex-1">ゲストの出欠</span>
+        <ChevronRight />
+      </Link>
+
+      <Link
+        href="/mypage/seating"
+        prefetch={false}
+        className="card flex items-center gap-3 text-base text-text-primary"
+      >
+        <span className="min-w-0 flex-1">席次</span>
+        <ChevronRight />
+      </Link>
+
       {hasVenueTour && (
         <Link
           href="/mypage/venue"
