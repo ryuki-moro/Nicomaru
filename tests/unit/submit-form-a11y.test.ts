@@ -3,6 +3,7 @@
  *   - 項目のエラーを aria-describedby／aria-invalid で入力欄に結び付ける（解消したら外れる）
  *   - 送信に失敗したら（ローカルのファイル検証を含む）上部の要約へフォーカスを移す
  *   - 正常な提出・一時保存は今までどおり
+ * #407 一時保存の後に入力し直したら未保存と示し、「戻る」で保存するか選べるようにする。
  */
 import * as React from 'react';
 import { createElement } from 'react';
@@ -16,6 +17,8 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push, refresh }) }));
 vi.mock('react', async (original) => ({
   ...(await original<typeof import('react')>()),
   useState: vi.fn(),
+  // SubmitForm を関数として直接呼ぶテストがあるため、ref も描画の外で使えるようにする
+  useRef: vi.fn((initial: unknown) => ({ current: initial })),
 }));
 
 // SubmitForm の useState の並び（宣言順）
@@ -31,7 +34,11 @@ const STATE = {
   notice: 8,
   error: 9,
   fieldErrors: 10,
+  baseline: 11,
+  confirmingBack: 12,
+  baseAt: 13,
 } as const;
+const STATE_COUNT = Object.keys(STATE).length;
 
 let overrides: Partial<Record<number, unknown>> = {};
 const setters: ReturnType<typeof vi.fn>[] = [];
@@ -44,7 +51,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   let index = 0;
   vi.mocked(React.useState).mockImplementation(((initial: unknown) => {
-    const i = index++ % 11;
+    const i = index++ % STATE_COUNT;
     const value =
       i in overrides ? overrides[i] : typeof initial === 'function' ? initial() : initial;
     const set = vi.fn();
@@ -61,7 +68,7 @@ afterEach(() => {
 });
 
 type Format = 'text' | 'select' | 'file' | 'none';
-function props(submissionFormat: Format) {
+function props(submissionFormat: Format, extra: Record<string, unknown> = {}) {
   return {
     taskId: 'task-1',
     submissionFormat,
@@ -75,12 +82,14 @@ function props(submissionFormat: Format) {
     submitLabel: '提出する',
     resubmission: false,
     canSaveDraft: true,
+    baseSubmittedAt: null,
     backHref: '/mypage/tasks',
+    ...extra,
   };
 }
 
-function html(format: Format) {
-  return renderToStaticMarkup(createElement(SubmitForm, props(format)));
+function html(format: Format, extra: Record<string, unknown> = {}) {
+  return renderToStaticMarkup(createElement(SubmitForm, props(format, extra)));
 }
 
 type AnyProps = Record<string, unknown> & { children?: unknown };
@@ -106,13 +115,26 @@ function findProps(node: unknown, match: (props: AnyProps) => boolean): AnyProps
  *   saveDraft: 「一時保存」ボタンの onClick
  *   change: id で指定した入力欄の onChange
  */
-function handlers(format: Format) {
-  const tree = SubmitForm(props(format));
+function handlers(format: Format, extra: Record<string, unknown> = {}) {
+  const tree = SubmitForm(props(format, extra));
   const formProps = findProps(tree, (p) => typeof p.onSubmit === 'function')!;
   const draftProps = findProps(tree, (p) => p.children === '一時保存');
   return {
     submit: () => (formProps.onSubmit as (e: unknown) => void)({ preventDefault: () => {} }),
     saveDraft: () => (draftProps!.onClick as () => void)(),
+    /** 「戻る」を押す。既定の移動を止めたら true */
+    back: () => {
+      let prevented = false;
+      (findProps(tree, (p) => p.children === '戻る')!.onClick as (e: unknown) => void)({
+        preventDefault: () => {
+          prevented = true;
+        },
+      });
+      return prevented;
+    },
+    /** 文言で指定したボタン（未保存の確認の中も含む）を押す */
+    click: (label: string) =>
+      (findProps(tree, (p) => p.children === label)!.onClick as () => void)(),
     change: (id: string, value: string) =>
       (findProps(tree, (p) => p.id === id)!.onChange as (e: unknown) => void)({
         target: { value },
@@ -342,5 +364,120 @@ describe('正常な提出は今までどおり', () => {
     );
     expect(push).toHaveBeenCalledWith(expect.stringContaining('/mypage/tasks'));
     expect(focused).toEqual([]);
+  });
+});
+
+describe('一時保存の後に入力し直したとき（#407）', () => {
+  const SAVED = '入力中の内容を保存しました。あとから続きを入力できます。';
+  const saved = { text: '保存した回答', selected: '', comment: '' };
+
+  it('保存した内容のままなら「保存しました」を出す', () => {
+    overrides[STATE.notice] = SAVED;
+    overrides[STATE.text] = '保存した回答';
+    overrides[STATE.baseline] = saved;
+    const markup = html('text');
+    expect(markup).toContain(SAVED);
+    expect(markup).not.toContain('未保存の変更があります');
+  });
+
+  it('回答を変えると「保存しました」を消し、「未保存の変更があります」に切り替える', () => {
+    overrides[STATE.notice] = SAVED;
+    overrides[STATE.text] = '保存した回答に追記';
+    overrides[STATE.baseline] = saved;
+    const markup = html('text');
+    expect(markup).not.toContain('保存しました');
+    expect(markup).toMatch(
+      /<div role="status" class="banner-warning"><span>未保存の変更があります/,
+    );
+  });
+
+  it('補足を変えたとき、ファイルを選んだときも未保存とみなす', () => {
+    overrides[STATE.comment] = '補足を追加';
+    expect(html('text')).toContain('未保存の変更があります');
+    overrides[STATE.comment] = '';
+    overrides[STATE.file] = new File(['a'], 'list.csv');
+    expect(html('file')).toContain('未保存の変更があります');
+  });
+
+  it('変更が無ければ「戻る」はそのまま移動する', () => {
+    expect(handlers('text').back()).toBe(false);
+    expect(setters[STATE.confirmingBack]).not.toHaveBeenCalled();
+  });
+
+  it('未保存の変更があれば「戻る」で移動を止め、確認を開く', () => {
+    overrides[STATE.text] = '追記';
+    expect(handlers('text').back()).toBe(true);
+    expect(setters[STATE.confirmingBack]).toHaveBeenCalledWith(true);
+  });
+
+  it('確認では「保存して戻る」と「編集を続ける」を選べる', () => {
+    overrides[STATE.text] = '追記';
+    overrides[STATE.confirmingBack] = true;
+    const markup = html('text');
+    expect(markup).toContain('保存していない変更があります');
+    expect(markup).toContain('保存して戻る');
+    expect(markup).toContain('編集を続ける');
+    handlers('text').click('編集を続ける');
+    expect(setters[STATE.confirmingBack]).toHaveBeenLastCalledWith(false);
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it('一時保存できない（提出済み）宿題では「保存して戻る」を出さない', () => {
+    overrides[STATE.text] = '追記';
+    overrides[STATE.confirmingBack] = true;
+    const markup = html('text', { canSaveDraft: false, submitLabel: '再提出する' });
+    expect(markup).not.toContain('保存して戻る');
+    expect(markup).toContain('「再提出する」を押してください');
+  });
+
+  it('「保存して戻る」は一時保存してから戻り先へ移り、保存した値を新しい基準にする', async () => {
+    const fetchMock = vi.fn(async () => Response.json({ ok: true }));
+    vi.stubGlobal('fetch', fetchMock);
+    overrides[STATE.text] = '追記した回答';
+    overrides[STATE.confirmingBack] = true;
+    handlers('text').click('保存して戻る');
+    await flush();
+    const body = JSON.parse(
+      (fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body as string,
+    );
+    expect(body).toMatchObject({ textValue: '追記した回答', draft: true });
+    expect(setters[STATE.baseline]).toHaveBeenCalledWith({
+      text: '追記した回答',
+      selected: '',
+      comment: '',
+    });
+    expect(push).toHaveBeenCalledWith('/mypage/tasks');
+    expect(refresh).toHaveBeenCalled();
+  });
+
+  it('「保存して戻る」に失敗したら移動せず、入力を残したまま要約へフォーカスする', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        Response.json(
+          { error: { code: 'INTERNAL_ERROR', message: '保存できませんでした', details: [] } },
+          { status: 500 },
+        ),
+      ),
+    );
+    overrides[STATE.text] = '追記した回答';
+    overrides[STATE.confirmingBack] = true;
+    handlers('text').click('保存して戻る');
+    await flush();
+    expect(setters[STATE.confirmingBack]).toHaveBeenCalledWith(false);
+    expect(push).not.toHaveBeenCalled();
+    expect(setters[STATE.text]).not.toHaveBeenCalled();
+    expect(setters[STATE.baseline]).not.toHaveBeenCalled();
+    expect(focused).toEqual([ERROR_SUMMARY_ID]);
+  });
+
+  it('「保存せずに戻る」は保存せずに戻り先へ移る', () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    overrides[STATE.text] = '追記';
+    overrides[STATE.confirmingBack] = true;
+    handlers('text').click('保存せずに戻る');
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(push).toHaveBeenCalledWith('/mypage/tasks');
   });
 });

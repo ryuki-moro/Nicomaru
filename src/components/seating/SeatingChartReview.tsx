@@ -65,10 +65,17 @@ export function SeatingChartReview({
       await api.post(`/api/cases/${caseId}/seating-chart/review`, {
         decision,
         feedback: feedback.trim() ? feedback.trim() : null,
+        version: chart.version,
       });
       router.refresh();
     } catch (cause) {
-      setError(cause instanceof ApiCallError ? cause.message : '確認を保存できませんでした。');
+      setError(
+        cause instanceof ApiCallError && cause.status === 409
+          ? '新郎新婦が席次を変えました。画面を読み込み直してから確認してください'
+          : cause instanceof ApiCallError
+            ? cause.message
+            : '確認を保存できませんでした。',
+      );
     } finally {
       setPending(false);
     }

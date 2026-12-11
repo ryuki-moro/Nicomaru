@@ -13,6 +13,7 @@ import { taskDetailHref } from '@/app/(couple)/mypage/tasks/taskLinks';
 import { UnreadBadge } from '@/components/chat/UnreadBadge';
 import { InstallGuide } from '@/components/InstallGuide';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { NoCaseNotice } from '@/components/ui/NoCaseNotice';
 import { ReloadButton } from '@/components/ui/ReloadButton';
 import { TaskStatusBadge } from '@/components/ui/StatusBadge';
 import { requirePageUser } from '@/lib/auth/session';
@@ -65,9 +66,7 @@ export default async function MyPage() {
     );
   }
   if (!weddingCase) {
-    return (
-      <EmptyState message="担当プランナーが準備を進めています。案件の情報が届くまでお待ちください。" />
-    );
+    return <NoCaseNotice user={user} />;
   }
   // チャットの未読件数。補助表示なので、取れなくても画面は出す
   let chatUnread = 0;
@@ -217,6 +216,24 @@ export default async function MyPage() {
           <ChevronRight />
         </Link>
       )}
+
+      <Link
+        href="/mypage/guests"
+        prefetch={false}
+        className="card flex items-center gap-3 text-base text-text-primary"
+      >
+        <span className="min-w-0 flex-1">ゲストの出欠</span>
+        <ChevronRight />
+      </Link>
+
+      <Link
+        href="/mypage/seating"
+        prefetch={false}
+        className="card flex items-center gap-3 text-base text-text-primary"
+      >
+        <span className="min-w-0 flex-1">席次</span>
+        <ChevronRight />
+      </Link>
 
       {hasVenueTour && (
         <Link

@@ -17,7 +17,7 @@
  * couple が見られるのは自分の案件だけ（付録A accessible_case_ids()）なので、
  * M01 と同じくパスに caseId を取らず、参照できる案件から挙式日が近いものを主として解決する。
  */
-import { EmptyState } from '@/components/ui/EmptyState';
+import { NoCaseNotice } from '@/components/ui/NoCaseNotice';
 import { requirePageUser } from '@/lib/auth/session';
 import {
   INCOMPLETE_TASK_STATUSES,
@@ -55,7 +55,7 @@ async function D1CoupleCase() {
     console.error('[mypage/case] D1の読み込みに失敗しました', error);
     return <LoadError />;
   }
-  if (!row) return <Waiting />;
+  if (!row) return <NoCaseNotice user={user} />;
   const incomplete = row.case_tasks.filter((t) => INCOMPLETE_TASK_STATUSES.includes(t.status));
   return (
     <CaseView
@@ -70,9 +70,6 @@ const LoadError = () => (
   <div role="alert" className="banner-error">
     <span>挙式の情報を読み込めませんでした。時間をおいて開き直してください。</span>
   </div>
-);
-const Waiting = () => (
-  <EmptyState message="担当プランナーが準備を進めています。案件の情報が届くまでお待ちください。" />
 );
 export default async function CoupleCasePage() {
   return D1CoupleCase();

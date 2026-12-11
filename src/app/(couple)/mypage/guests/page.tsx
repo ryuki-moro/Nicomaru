@@ -6,7 +6,7 @@
  * 案件の解決は挙式情報（/mypage/case）と同じく、参照できる案件から挙式日が近いものを主とする。
  */
 import { GuestResponseList } from '@/components/guests/GuestResponseList';
-import { EmptyState } from '@/components/ui/EmptyState';
+import { NoCaseNotice } from '@/components/ui/NoCaseNotice';
 import { requirePageUser } from '@/lib/auth/session';
 import { decryptPii } from '@/lib/crypto';
 import { appBaseUrl } from '@/lib/notify/mailer';
@@ -18,9 +18,6 @@ const LoadError = () => (
   <div role="alert" className="banner-error">
     <span>情報を読み込めませんでした。時間をおいて開き直してください。</span>
   </div>
-);
-const Waiting = () => (
-  <EmptyState message="担当プランナーが準備を進めています。案件の情報が届くまでお待ちください。" />
 );
 async function D1CoupleGuests() {
   const user = await requirePageUser('couple');
@@ -41,7 +38,7 @@ async function D1CoupleGuests() {
     console.error('[mypage/guests] D1の読み込みに失敗しました', error);
     return <LoadError />;
   }
-  if (!caseId) return <Waiting />;
+  if (!caseId) return <NoCaseNotice user={user} />;
   return <GuestsView caseId={caseId} url={formUrl(tokenEnc)} book={book} />;
 }
 function formUrl(tokenEnc: string | null | undefined) {
