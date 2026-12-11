@@ -34,6 +34,7 @@ before(async () => {
     '0002_cases.sql',
     '0003_onboarding.sql',
     '0004_tasks.sql',
+    '0005_notifications.sql',
     '0022_follow.sql',
     '0028_case_messages.sql',
     '0029_chat_links.sql',
@@ -291,4 +292,29 @@ test('承認と差し戻しもシステムメッセージが1件ずつ流れ、�
     .map((m) => m.body);
   assert.equal(bodies[1], 'plannerAさんが『チャット連携の確認』の修正を依頼しました');
   assert.equal(bodies[3], 'plannerAさんが『チャット連携の確認』を承認しました');
+});
+
+test('不備ありと確認済みは新郎新婦のお知らせに届き、コメントも載る', async () => {
+  const id = await newTask();
+  const notices = async () =>
+    (
+      await db
+        .prepare(
+          'SELECT recipient_user_id,notification_type,title,body FROM notifications WHERE link_path=? ORDER BY rowid',
+        )
+        .bind(`/mypage/tasks/${id}`)
+        .all()
+    ).results;
+  const first = await submitTask(db, couple, id, answer('1回目'));
+  await reviewSubmission(db, planner, first.id, { decision: 'needs_fix', comment: '人数を追記' });
+  const [returned] = await notices();
+  assert.equal(returned.recipient_user_id, ids.coupleA);
+  assert.equal(returned.notification_type, 'needs_fix');
+  assert.equal(returned.title, '「チャット連携の確認」の修正のお願い');
+  assert.match(returned.body, /人数を追記/);
+  const second = await submitTask(db, couple, id, answer('2回目'));
+  await reviewSubmission(db, planner, second.id, { decision: 'confirmed' });
+  const confirmed = (await notices()).at(-1);
+  assert.equal(confirmed.notification_type, 'info');
+  assert.equal(confirmed.title, '「チャット連携の確認」を確認しました');
 });
