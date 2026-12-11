@@ -19,10 +19,10 @@ const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'];
 
 /**
  * 日付の下に出す札。以前は状態ごとの色の点（最大3つ）だったが、6px の点では
- * 未着手（えんじ）・提出済み（こげ茶）・不備あり（赤）の見分けがつかなかった。
+ * 未着手（えんじ）・提出済み（こげ茶）・修正のお願い（赤）の見分けがつかなかった。
  * そこで「その日にまだ手を動かすものが何件あるか」を文字で出し、色は3通りに絞る。
- *   - 不備あり: 赤地に「要修正」（直す必要がいちばん高い）
- *   - 未着手が残る: えんじの枠に「N件」（N はその日の未着手と不備ありの合計）
+ *   - 修正のお願い: 赤地に「要修正」（直す必要がいちばん高い）
+ *   - 未着手が残る: えんじの枠に「N件」（N はその日の未着手と修正のお願いの合計）
  *   - 全部済み（提出済み・確認済み・対応不要）: 緑の淡色地に「済」
  * 色だけに頼らず文字でも区別できる。期限を過ぎても色は変えない（4-3 M01: 遅れを責める配色にしない）。
  */
@@ -40,7 +40,11 @@ export function dayMark(statuses: readonly TaskStatus[]): DayMark | null {
   const needsFix = statuses.filter((status) => status === 'needs_fix').length;
   const open = statuses.filter((status) => UNSUBMITTED_TASK_STATUSES.includes(status)).length;
   if (needsFix > 0) {
-    return { kind: 'fix', text: '要修正', label: `未提出${open}件（うち不備あり${needsFix}件）` };
+    return {
+      kind: 'fix',
+      text: '要修正',
+      label: `未提出${open}件（うち修正のお願い${needsFix}件）`,
+    };
   }
   if (open > 0) return { kind: 'todo', text: `${open}件`, label: `未提出${open}件` };
   return { kind: 'done', text: '済', label: `やること${statuses.length}件はすべて提出済み` };
@@ -278,7 +282,7 @@ export function TimelineCalendar({
               <li key={task.id} className="card">
                 <div className="flex items-start justify-between gap-2">
                   <p className="text-base text-text-primary">{task.title}</p>
-                  <TaskStatusBadge status={task.status} />
+                  <TaskStatusBadge status={task.status} audience="couple" />
                 </div>
                 <p className="mt-1 text-label text-text-muted">
                   期限 {formatDateJp(task.due_date)}

@@ -52,6 +52,12 @@ export const TASK_STATUS_LABEL: Record<TaskStatus, string> = {
   waived: '対応不要',
 };
 
+/** 新郎新婦に見せる表示名。差し戻しは責める調子にならないよう「修正のお願い」にする（職員側は不備あり）。 */
+export const COUPLE_TASK_STATUS_LABEL: Record<TaskStatus, string> = {
+  ...TASK_STATUS_LABEL,
+  needs_fix: '修正のお願い',
+};
+
 /**
  * M02 の状態フィルタタブ（4-3 M02）。新郎新婦が知りたいのは「次に何を出すか」なので、
  * 「これから」（未完了）と「済んだもの」（確認済・対応不要）の2つに絞り、
@@ -59,7 +65,7 @@ export const TASK_STATUS_LABEL: Record<TaskStatus, string> = {
  */
 export const TASK_FILTER_TABS = [
   { key: 'upcoming', label: 'これから', statuses: ['not_started', 'submitted', 'needs_fix'] },
-  { key: 'needs_fix', label: '不備あり', statuses: ['needs_fix'] },
+  { key: 'needs_fix', label: COUPLE_TASK_STATUS_LABEL.needs_fix, statuses: ['needs_fix'] },
   { key: 'done', label: '済んだもの', statuses: ['confirmed', 'waived'] },
 ] as const satisfies readonly {
   key: string;
@@ -336,6 +342,8 @@ export const OTP = {
   length: 6,
   ttlSeconds: 10 * 60,
   resendIntervalSeconds: 60,
+  /** 再送の間隔内に受け付ける回数（押し直しを含む）。1時間の上限は requestsPerHour */
+  resendBurst: 3,
   requestsPerHour: 5,
   verifyFailuresBeforeInvalidation: 5,
 } as const;

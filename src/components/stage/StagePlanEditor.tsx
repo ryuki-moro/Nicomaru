@@ -319,7 +319,7 @@ export function StagePlanEditor({ caseId, plan, hallSize, tour, initialPinId = n
           {!readOnly && (
             <div className="flex flex-wrap items-end gap-2">
               <label className="flex flex-col gap-1">
-                <span className="field-label">ピンの種類</span>
+                <span className="field-label">目印の種類</span>
                 <select
                   className="field"
                   value={newKind}
@@ -338,7 +338,7 @@ export function StagePlanEditor({ caseId, plan, hallSize, tour, initialPinId = n
                 disabled={pins.length >= STAGE_PINS_MAX}
                 onClick={addPin}
               >
-                ピンを追加
+                目印を追加
               </button>
             </div>
           )}
@@ -366,10 +366,10 @@ export function StagePlanEditor({ caseId, plan, hallSize, tour, initialPinId = n
           )}
 
           <section>
-            <h2 className="section-head mb-2">置いたピン（{pins.length}）</h2>
+            <h2 className="section-head mb-2">置いた目印（{pins.length}）</h2>
             {pins.length === 0 ? (
               <p className="text-label text-text-secondary">
-                {readOnly ? 'ピンはありません。' : '種類を選んで「ピンを追加」を押してください。'}
+                {readOnly ? '目印はありません。' : '種類を選んで「目印を追加」を押してください。'}
               </p>
             ) : (
               <ul className="flex flex-col gap-1">
@@ -403,7 +403,7 @@ export function StagePlanEditor({ caseId, plan, hallSize, tour, initialPinId = n
 
       {!readOnly && (
         <section className="flex flex-wrap items-center gap-2">
-          {blank && <p className="w-full text-label text-danger">名前の無いピンがあります</p>}
+          {blank && <p className="w-full text-label text-danger">名前の無い目印があります</p>}
           <button
             type="button"
             className="btn-primary w-auto px-5"
@@ -464,7 +464,7 @@ function PinPanel({
 }) {
   if (readOnly)
     return (
-      <section className="card flex flex-col gap-1" aria-label="選んだピン">
+      <section className="card flex flex-col gap-1" aria-label="選んだ目印">
         <p className="text-caption text-text-secondary">{STAGE_PIN_KIND_LABEL[pin.kind]}</p>
         <p className="text-base font-bold break-all">{pin.label}</p>
         {pin.heightM !== null && <p className="text-label">高さ {pin.heightM}m</p>}
@@ -473,7 +473,7 @@ function PinPanel({
     );
   const hasHeight = pin.kind in STAGE_PIN_DEFAULT_HEIGHT;
   return (
-    <section className="card flex flex-col gap-2" aria-label="選んだピン">
+    <section className="card flex flex-col gap-2" aria-label="選んだ目印">
       <label className="flex flex-col gap-1">
         <span className="field-label">種類</span>
         <select
@@ -555,7 +555,7 @@ function PinPanel({
           </button>
         )}
         <button type="button" className="btn-ghost text-danger" onClick={onDelete}>
-          このピンを消す
+          この目印を消す
         </button>
       </div>
     </section>

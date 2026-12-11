@@ -51,7 +51,11 @@ function SystemRow({ message }: { message: MessageView }) {
   return (
     <p className="text-center" data-system-message>
       {href ? (
-        <Link href={href} className={`${cls} underline-offset-2 hover:underline`}>
+        // 押せる行は指で押しやすいよう、高さを44px以上にする
+        <Link
+          href={href}
+          className={`${cls} inline-flex min-h-11 items-center underline-offset-2 hover:underline`}
+        >
           {text}
         </Link>
       ) : (
@@ -281,7 +285,7 @@ export function ChatThread({
                             <span>取り消しますか？</span>
                             <button
                               type="button"
-                              className="font-bold text-danger underline underline-offset-2"
+                              className="inline-flex min-h-11 items-center px-2 font-bold text-danger underline underline-offset-2"
                               disabled={busyId === message.id}
                               onClick={() => void retract(message.id)}
                             >
@@ -289,7 +293,7 @@ export function ChatThread({
                             </button>
                             <button
                               type="button"
-                              className="underline underline-offset-2"
+                              className="inline-flex min-h-11 items-center px-2 underline underline-offset-2"
                               disabled={busyId === message.id}
                               onClick={() => setConfirmId(null)}
                             >
@@ -299,7 +303,7 @@ export function ChatThread({
                         ) : (
                           <button
                             type="button"
-                            className="underline underline-offset-2"
+                            className="inline-flex min-h-11 items-center px-2 underline underline-offset-2"
                             onClick={() => setConfirmId(message.id)}
                           >
                             取り消す
