@@ -40,6 +40,13 @@ declare global {
 
 const RESEND_ENDPOINT = 'https://api.resend.com/emails';
 
+/**
+ * Resend への送信要求の上限時間。Gmail 経路（socketTimeoutMs／responseTimeoutMs）と同じ 10 秒にそろえる。
+ * 送信は招待URLの発行などの応答の中で待つため、相手先が応答しないときに Worker の実行時間を使い切らないよう
+ * 打ち切り、時間切れは送信失敗（provider_error）として扱う。
+ */
+const RESEND_TIMEOUT_MS = 10_000;
+
 export interface MailMessage {
   to: string;
   subject: string;
@@ -186,6 +193,7 @@ export async function sendMail(
         text: message.text,
         html: mailTextToHtml(message.text),
       }),
+      signal: AbortSignal.timeout(RESEND_TIMEOUT_MS),
     });
 
     if (!response.ok) {
