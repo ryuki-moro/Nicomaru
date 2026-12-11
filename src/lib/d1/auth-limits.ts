@@ -48,12 +48,14 @@ export async function authLimit(
   const max = { otp_request: 5, otp_verify: 20, initial_register: 10, password_reset: 10 }[
     operation
   ];
+  // 再送間隔を先に見る。断られた再送で1時間の枠まで減らすと、送られていないのに
+  // 連打しただけで1時間発行できなくなる。
+  if (operation === 'otp_request') await limit(db, `otp_resend:${normalized}`, 1, 60);
   await limit(db, `${operation}:${ip}`, operation === 'otp_verify' ? 200 : 100, 3600);
   // 検証の上限をメール単位にすると、第三者の誤入力で本人まで締め出される。
   // 総当たりはコードごとの失効（誤り5回）と再送制限で抑える。
   const subject = operation === 'otp_verify' ? `${ip}:${normalized}` : normalized;
   await limit(db, `${operation}:${subject}`, max, 3600);
-  if (operation === 'otp_request') await limit(db, `otp_resend:${normalized}`, 1, 60);
 }
 
 /**
