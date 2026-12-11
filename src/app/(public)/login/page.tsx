@@ -15,6 +15,7 @@ export const metadata: Metadata = { title: '利用者（新郎新婦）のログ
 
 /**
  * P01 ログイン画面（新郎新婦）。スタッフは /login/staff（./staff/page.tsx）。
+ * デモ版（npm run demo）だけは以前の1画面のままにし、ここから全役割で入れる。
  *
  * 正本: 基本設計書 Version 1.2 4-3 P01（表4-11）／6-3-1「認証方式」。
  *   - couple: ワンタイム認証（6桁コード）
@@ -33,8 +34,10 @@ export default async function LoginPage({
   const user = await getAppUser();
   if (user) redirect(destination ?? landingPathFor(user.role));
 
-  // 旧URL（/login?mode=password）と、スタッフの画面への戻り先はスタッフの入口へ送る
-  if (mode === 'password' || loginPathFor(destination) === STAFF_LOGIN_PATH) {
+  // 旧URL（/login?mode=password）と、スタッフの画面への戻り先はスタッフの入口へ送る。
+  // デモ版は1画面のまま、パスワード入力を最初から出す
+  const wantsStaff = mode === 'password' || loginPathFor(destination) === STAFF_LOGIN_PATH;
+  if (wantsStaff && !demoLogin()) {
     const query = new URLSearchParams();
     if (destination) query.set('next', destination);
     if (reset === 'done') query.set('reset', 'done');
@@ -45,17 +48,22 @@ export default async function LoginPage({
   return (
     <div className="flex flex-col gap-4">
       <div>
-        <h1 className="page-title">利用者（新郎新婦）のログイン</h1>
+        <h1 className="page-title">{demoLogin() ? 'ログイン' : '利用者（新郎新婦）のログイン'}</h1>
         <p className="mt-1 text-body text-text-muted">
-          {localD1()
-            ? 'メールアドレスに届く6桁の確認コードでログインします。'
-            : 'メールアドレスだけでログインできます。届いた6桁の確認コードを入力してください。'}
+          {demoLogin()
+            ? '新郎新婦は確認コード、プランナー・式場管理者・システム管理者はパスワードでログインできます。'
+            : localD1()
+              ? 'メールアドレスに届く6桁の確認コードでログインします。'
+              : 'メールアドレスだけでログインできます。届いた6桁の確認コードを入力してください。'}
         </p>
       </div>
 
       {demoLogin() && (
         <div role="note" className="banner-info">
-          <span>デモ版です。入力は空欄のままで、新郎新婦としてログインできます。</span>
+          <span>
+            デモ版です。入力は空欄のままでログインできます。「確認コードを送信」で新郎新婦、
+            「パスワードでログイン」でプランナーとして入ります。
+          </span>
         </div>
       )}
       {localD1() && !demoLogin() && (
@@ -63,7 +71,12 @@ export default async function LoginPage({
           ローカル受信箱で確認コードを見る
         </a>
       )}
-      <LoginForm next={destination} mode="otp" />
+      {/* デモ版は以前の1画面（新郎新婦とプランナーを切り替えられる形）のまま。本番・ローカル版は新郎新婦専用 */}
+      <LoginForm
+        next={destination}
+        mode={demoLogin() && wantsStaff ? 'password' : 'otp'}
+        switchable={demoLogin()}
+      />
     </div>
   );
 }
