@@ -521,12 +521,21 @@ test('OTP発行後にスタッフへ変更された利用者はOTPでセッシ�
     0,
   );
 });
-test('再送60秒・1時間5回・検証20回の制限をD1で保持', async () => {
+test('再送は60秒に3回・1時間5回・検証20回の制限をD1で保持し、待ち時間を案内する', async () => {
   const email = `limit-${randomUUID()}@example.test`;
-  await authLimit(db, 'otp_request', email);
+  // 正当な再送（押し直しを含む）2回までは止めない。
+  for (let i = 0; i < 3; i++) await authLimit(db, 'otp_request', email);
+  await assert.rejects(authLimit(db, 'otp_request', email), (e) => {
+    assert.equal(e.code, 'RATE_LIMITED');
+    assert.match(e.message, /1分ほど待ってからもう一度お試しください/);
+    return true;
+  });
   await assert.rejects(authLimit(db, 'otp_request', email), { code: 'RATE_LIMITED' });
-  for (let i = 0; i < 4; i++)
-    await assert.rejects(authLimit(db, 'otp_request', email), { code: 'RATE_LIMITED' });
+  // 1時間の上限（5回）を超えたら、残り時間を分で示す。
+  await assert.rejects(authLimit(db, 'otp_request', email), (e) => {
+    assert.match(e.message, /(5\d|60)分ほど待ってからもう一度お試しください/);
+    return true;
+  });
   for (let i = 0; i < 20; i++) await authLimit(db, 'otp_verify', email);
   await assert.rejects(authLimit(db, 'otp_verify', email), { code: 'RATE_LIMITED' });
   // 他の接続元からの誤入力では本人の検証を締め出さない。

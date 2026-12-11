@@ -340,6 +340,8 @@ export const OTP = {
   length: 6,
   ttlSeconds: 10 * 60,
   resendIntervalSeconds: 60,
+  /** 再送の間隔内に受け付ける回数（押し直しを含む）。1時間の上限は requestsPerHour */
+  resendBurst: 3,
   requestsPerHour: 5,
   verifyFailuresBeforeInvalidation: 5,
 } as const;
