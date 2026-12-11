@@ -13,8 +13,11 @@ import { resolvePage } from '@/lib/pagination';
 /** 一覧の検索欄の maxLength と合わせる。これより長い値は手で作られた URL とみなして捨てる。 */
 export const CASE_KEYWORD_MAX = 100;
 
-/** after: 挙式日を過ぎて、まだアーカイブしていない案件（式後） */
-export type CaseListScope = 'active' | 'archived' | 'after';
+/**
+ * after: 挙式日を過ぎて、まだアーカイブしていない案件（式後）
+ * orphan: 担当のプランナーが停止・削除済みの進行中の案件
+ */
+export type CaseListScope = 'active' | 'archived' | 'after' | 'orphan';
 export type CaseListSort = 'wedding_date' | 'risk';
 
 /** 案件一覧のいまの表示。 */
@@ -38,7 +41,9 @@ export const DEFAULT_CASE_LIST_STATE: CaseListState = {
 };
 
 export function resolveScope(raw: string | undefined, canSeeArchived: boolean): CaseListScope {
-  return canSeeArchived && (raw === 'archived' || raw === 'after') ? raw : 'active';
+  return canSeeArchived && (raw === 'archived' || raw === 'after' || raw === 'orphan')
+    ? raw
+    : 'active';
 }
 
 function single(raw: string | string[] | undefined): string | undefined {
