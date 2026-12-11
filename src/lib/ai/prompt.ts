@@ -1,6 +1,6 @@
 /**
  * LLM へ渡すプロンプト入力と出力スキーマの組み立て（7-6）。
- * ローカルワーカー（worker/ai-worker.ts）とアプリ内の Workers AI 実行（src/lib/d1/aiRunner.ts）で共用する。
+ * アプリ内の Workers AI 実行（src/lib/d1/aiRunner.ts）が使う。
  */
 import { z } from 'zod';
 
@@ -11,7 +11,7 @@ export interface PromptJobInput {
   params?: Record<string, unknown>;
 }
 
-/** 出力スキーマを JSON Schema にした形（Ollama の format／Workers AI の response_format に渡す） */
+/** 出力スキーマを JSON Schema にした形（Workers AI の response_format に渡す） */
 export function outputFormat(jobType: AiJobType): Record<string, unknown> {
   const schema: Record<string, unknown> = z.toJSONSchema(AI_OUTPUT_SCHEMAS[jobType], {
     io: 'output',

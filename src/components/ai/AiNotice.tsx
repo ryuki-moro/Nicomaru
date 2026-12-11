@@ -24,7 +24,6 @@ import {
   AI_TIMEOUT_MESSAGE,
   humanAiError,
 } from '@/lib/ai/aiMessages';
-import { formatDateTime } from '@/lib/format';
 
 /** 7-2 の表記に合わせた見出し。ここに無い文言を画面側で作らない。 */
 export const AI_HEADINGS = {
@@ -54,19 +53,17 @@ export function AiHeading({
 }
 
 /**
- * ワーカー停止時の案内（7-1）。
+ * AI補助を使えないときの案内（7-1）。
  *
  * 普段は1行だけを出し、本来の作業（コメント欄など）を押し出さない
- * （docs/ui-review/p2 低-5）。手作業で進められる旨と最終確認時刻は
+ * （docs/ui-review/p2 低-5）。手作業で進められる旨は
  * 折りたたみの中に置き、知りたい人だけが開く。
  */
 export function AiUnavailable({
-  lastSeenAt,
   fallback,
   summary = 'ただいまAI補助を利用できません（詳細）',
   children,
 }: {
-  lastSeenAt: string | null;
   fallback: string;
   /** 1行目の文言。複数のAI欄をまとめて案内するときに、対象を書き添える */
   summary?: string;
@@ -77,14 +74,7 @@ export function AiUnavailable({
     <details className="text-body text-text-secondary">
       <summary className="cursor-pointer py-1 text-text-muted">{summary}</summary>
       <div className="banner-info mt-1">
-        <div>
-          <p>{fallback}</p>
-          {lastSeenAt && (
-            <p className="mt-1 text-label">
-              最後にAIサーバーの応答を確認したのは {formatDateTime(lastSeenAt)} です。
-            </p>
-          )}
-        </div>
+        <p>{fallback}</p>
       </div>
       {children && <div className="mt-2">{children}</div>}
     </details>

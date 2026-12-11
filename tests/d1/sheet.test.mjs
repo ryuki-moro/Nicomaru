@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { getPlatformProxy } from 'wrangler';
 import { ids, seedAppFixtures } from '../../scripts/d1-fixtures.mjs';
 import { encryptPii } from '../../src/lib/crypto.ts';
-import { jobRow, reviewJob, workerClaim, workerComplete, workerPing } from '../../src/lib/d1/ai.ts';
+import { jobRow, reviewJob, workerClaim, workerComplete } from '../../src/lib/d1/ai.ts';
 import { listNotes, saveNote } from '../../src/lib/d1/meeting.ts';
 import { recordSheet, requestSheetDraft, sheetData } from '../../src/lib/d1/sheet.ts';
 import { addTask } from '../../src/lib/d1/tasks.ts';
@@ -77,7 +77,6 @@ test('準備シート: 記録の保存と前回記録の取得。他式場・新
 });
 
 test('準備シートAI下書き: 依頼→ワーカー処理→採用でシートに載せられる', async () => {
-  await workerPing(db, 'gpu-sheet', 'gemma3:12b');
   const jobId = await requestSheetDraft(db, planner, ids.caseA);
   assert.ok(jobId);
   const claimed = await workerClaim(db, 'gpu-sheet', ['draft']);

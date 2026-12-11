@@ -33,11 +33,9 @@ import { ApiCallError, api } from '@/lib/api/client';
 export function ClassificationPanel({
   initialJob,
   aiAvailable = true,
-  lastSeenAt = null,
 }: {
   initialJob: AiJobView | null;
   aiAvailable?: boolean;
-  lastSeenAt?: string | null;
 }) {
   const { job, setJob, timedOut } = useAiJob(initialJob);
   const [selected, setSelected] = useState<ClassificationLabel[] | null>(null);
@@ -67,10 +65,7 @@ export function ClassificationPanel({
             提出時の自動分類が行われていません。分類がなくても、提出内容の確認はそのまま進められます。
           </p>
         ) : (
-          <AiUnavailable
-            lastSeenAt={lastSeenAt}
-            fallback="分類が付かなくても、提出内容の確認はそのまま進められます。"
-          />
+          <AiUnavailable fallback="分類が付かなくても、提出内容の確認はそのまま進められます。" />
         )}
       </section>
     );

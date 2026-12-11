@@ -38,7 +38,6 @@ interface Props {
   caseId: string;
   initialJob: AiJobView | null;
   aiAvailable: boolean;
-  lastSeenAt: string | null;
 }
 
 interface Proposal {
@@ -49,7 +48,7 @@ interface Proposal {
   registered: boolean;
 }
 
-export function TaskProposalPanel({ caseId, initialJob, aiAvailable, lastSeenAt }: Props) {
+export function TaskProposalPanel({ caseId, initialJob, aiAvailable }: Props) {
   const router = useRouter();
   const { job, setJob, timedOut } = useAiJob(initialJob);
   const [proposals, setProposals] = useState<Proposal[] | null>(null);
@@ -132,10 +131,7 @@ export function TaskProposalPanel({ caseId, initialJob, aiAvailable, lastSeenAt 
       </AiHeading>
 
       {!aiAvailable && !job && (
-        <AiUnavailable
-          lastSeenAt={lastSeenAt}
-          fallback="起票案は出せませんが、やることは案件詳細から手で追加できます。"
-        />
+        <AiUnavailable fallback="起票案は出せませんが、やることは案件詳細から手で追加できます。" />
       )}
 
       {!job && aiAvailable && (

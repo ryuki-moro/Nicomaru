@@ -43,9 +43,8 @@ export const AI_JOB_COLUMNS =
 export const AI_JOB_PENDING: readonly AiJobStatus[] = ['queued', 'processing'];
 
 export interface AiAssistStatus {
-  /** 7-3 (4)「最終ポーリングから10分以上経過」していなければ true */
+  /** Workers AI の束縛がある環境なら true（7-3 (3)） */
   available: boolean;
-  lastSeenAt: string | null;
 }
 
 /**

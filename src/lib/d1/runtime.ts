@@ -11,7 +11,7 @@ interface Bindings {
   FILES?: R2Bucket;
   // チャットWorkerへのservice binding。秘密値(CHAT_TICKET_SECRET)と接続先(CHAT_WS_URL)は process.env から読む。
   CHAT?: Fetcher;
-  // Workers AI。本番は wrangler.jsonc の ai で束縛する。ローカルは npm run demo -- --workers-ai のときだけ。
+  // Workers AI。本番は wrangler.jsonc の ai で束縛する。ローカルは npm run demo（wrangler login 済み）か --workers-ai のときだけ。
   AI?: WorkersAiBinding;
 }
 const local = globalThis as typeof globalThis & { nicomaruD1?: Promise<{ env: Bindings }> };
@@ -35,7 +35,7 @@ async function bindings(): Promise<Bindings> {
     import(/* webpackIgnore: true */ wrangler) as Promise<typeof import('wrangler')>
   ).then(({ getPlatformProxy }) =>
     getPlatformProxy<Bindings>({
-      // --workers-ai のデモは Workers AI の束縛を足した設定を読む（それ以外は従来どおり）
+      // Workers AI を使う起動は、その束縛を足した設定を読む（scripts/d1-local.mjs が指定する）
       configPath: process.env.NICOMARU_WRANGLER_CONFIG ?? 'cloudflare/wrangler.jsonc',
       persist: { path: `${process.env.NICOMARU_D1_DIR ?? '.wrangler/app-local'}/v3` },
     }),
@@ -60,7 +60,7 @@ export async function chatService(): Promise<Fetcher | undefined> {
 
 /**
  * Workers AI の束縛。本番（d1）と、ローカルで明示的に有効にしたとき（NICOMARU_WORKERS_AI=on）だけ返す。
- * ローカルの束縛は Cloudflare アカウントへ実際に問い合わせて課金されるため、既定では使わない。
+ * ローカルの束縛は Cloudflare アカウントへ実際に問い合わせて課金されるため、起動スクリプトが決めたときだけ使う。
  */
 export async function workersAi(): Promise<WorkersAiBinding | undefined> {
   if (process.env.NICOMARU_DB !== 'd1' && process.env.NICOMARU_WORKERS_AI !== 'on')

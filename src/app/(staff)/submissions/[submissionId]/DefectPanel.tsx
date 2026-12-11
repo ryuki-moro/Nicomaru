@@ -38,7 +38,6 @@ interface Props {
   ruleFindings: DefectFinding[] | null;
   initialJob: AiJobView | null;
   aiAvailable: boolean;
-  lastSeenAt: string | null;
 }
 
 function FindingRow({ finding, source }: { finding: DefectFinding; source: string }) {
@@ -56,13 +55,7 @@ function FindingRow({ finding, source }: { finding: DefectFinding; source: strin
   );
 }
 
-export function DefectPanel({
-  submissionId,
-  ruleFindings,
-  initialJob,
-  aiAvailable,
-  lastSeenAt,
-}: Props) {
+export function DefectPanel({ submissionId, ruleFindings, initialJob, aiAvailable }: Props) {
   const router = useRouter();
   const { job, setJob, track, timedOut } = useAiJob(initialJob);
   const [pending, setPending] = useState(false);
@@ -162,10 +155,7 @@ export function DefectPanel({
 
         {!aiAvailable && !showLlm && (
           <div className="mt-1">
-            <AiUnavailable
-              lastSeenAt={lastSeenAt}
-              fallback="表記ゆれ・敬称は目視でご確認ください。上の確認結果はそのままご利用いただけます。"
-            />
+            <AiUnavailable fallback="表記ゆれ・敬称は目視でご確認ください。上の確認結果はそのままご利用いただけます。" />
           </div>
         )}
 

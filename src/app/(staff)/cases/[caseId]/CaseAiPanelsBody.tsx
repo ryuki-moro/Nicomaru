@@ -30,7 +30,6 @@ import { HandoverPanel } from './HandoverPanel';
 export interface CaseAiPanelsProps {
   caseId: string;
   aiAvailable: boolean;
-  lastSeenAt: string | null;
   handoverFallback: HandoverSummaryOutput;
   handoverJob: AiJobView | null;
   rescheduleFallback: ReschedulePlanOutput;
@@ -121,7 +120,6 @@ export default function CaseAiPanelsBody(props: CaseAiPanelsProps) {
       {!props.aiAvailable && (
         <div className="pb-3">
           <AiUnavailable
-            lastSeenAt={props.lastSeenAt}
             summary="AIは現在使えません。集計・ルールによる案を表示しています（詳細）"
             fallback="引継ぎサマリーはやることの状態からの集計、リスケジュール案とテンプレート案はルールで作った案です。AIへの作り直しの依頼は、AIが使えるようになると出ます。"
           />

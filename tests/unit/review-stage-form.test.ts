@@ -61,7 +61,6 @@ const reviewProps = {
   taskId: 'task-1',
   taskTitle: '料理コースの選択',
   aiAvailable: false,
-  lastSeenAt: null,
 };
 
 type AnyProps = Record<string, unknown> & { children?: unknown };
