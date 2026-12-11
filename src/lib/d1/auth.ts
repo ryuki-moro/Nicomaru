@@ -11,6 +11,9 @@ import { demoLogin } from './mode';
 import { roleSwitchPlugin } from './role-switch-plugin';
 import { localDB } from './runtime';
 
+/** 式場の停止でログインできないことを route へ伝える印。 */
+export const VENUE_SUSPENDED_CODE = 'VENUE_SUSPENDED';
+
 /** トークンはフラグメントに置き、サーバーのアクセスログとReferer に残さない。 */
 export const passwordLink = (mode: 'reset' | 'invite', token: string) =>
   `${process.env.APP_BASE_URL}/password?mode=${mode}#token=${encodeURIComponent(token)}`;
@@ -131,8 +134,13 @@ ${passwordLink('reset', token)}
               .bind(session.userId)
               .first<{ status: string; role: string; venue_active: number | null }>();
             // 停止中の式場に属する職員・新郎新婦も新規ログインさせない。
-            if (profile?.status !== 'active' || profile.venue_active === 0)
-              throw new APIError('FORBIDDEN');
+            // 式場の停止だけは理由を返す。パスワードが合ったあとの判定なので、在籍の推測には使えない。
+            if (profile?.status === 'active' && profile.venue_active === 0)
+              throw new APIError('FORBIDDEN', {
+                code: VENUE_SUSPENDED_CODE,
+                message: VENUE_SUSPENDED_CODE,
+              });
+            if (profile?.status !== 'active') throw new APIError('FORBIDDEN');
             if (context?.path === '/sign-in/email-otp' && profile.role !== 'couple')
               throw new APIError('FORBIDDEN');
             return { data: session };
@@ -163,7 +171,9 @@ export async function resolveD1User(): Promise<ResolvedUser> {
       venue_active: number | null;
     }>();
   // 利用者の停止に加え、式場の停止でも既存セッションを使えなくする。
-  if (!row || row.status !== 'active' || row.venue_active === 0) return { state: 'inactive' };
+  if (row?.status === 'active' && row.venue_active === 0)
+    return { state: 'inactive', reason: 'venue_suspended' };
+  if (!row || row.status !== 'active') return { state: 'inactive' };
   return {
     state: 'active',
     user: {

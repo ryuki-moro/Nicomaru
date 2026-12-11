@@ -37,6 +37,8 @@ export type ResolvedUser =
     }
   | {
       state: 'inactive';
+      /** 式場の停止が理由のとき。ログイン画面で案内を出すために使う */
+      reason?: 'venue_suspended';
     }
   | {
       state: 'active';
