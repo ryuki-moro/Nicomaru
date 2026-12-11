@@ -320,7 +320,7 @@ export function CaseForm({ plans, halls, planners, today }: Props) {
 
           <div>
             <label htmlFor="contactChannel" className="field-label">
-              連絡起点（必須）
+              連絡手段（必須）
             </label>
             <select
               id="contactChannel"

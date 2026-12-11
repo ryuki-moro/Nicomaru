@@ -20,7 +20,7 @@ export async function captureMail(db: D1Database, mail: LocalMail) {
     .bind(crypto.randomUUID(), encryptPii(JSON.stringify(mail)), new Date().toISOString())
     .run();
 }
-export const LOCAL_CAPTURED = '外部送信なし。ローカル受信箱に保存しました';
+export const LOCAL_CAPTURED = 'デモのため送らずに受信箱に保存しました';
 
 /** 本番D1はメールを外部送信し、ローカル検証とデモ受信箱は受信箱へ保存する。 */
 export async function deliverMail(
