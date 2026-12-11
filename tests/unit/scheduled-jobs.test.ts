@@ -8,6 +8,9 @@ afterEach(() => vi.restoreAllMocks());
 
 describe('Cloudflare scheduled handler', () => {
   it('UTCのCronを定期処理一覧へ登録する', () => {
+    expect(scheduledJobs['0 17 * * *']).toBe('/api/internal/rate-limit-cleanup');
+    expect(scheduledJobs['10 17 * * *']).toBe('/api/internal/case-purge');
+    expect(scheduledJobs['20 17 * * *']).toBe('/api/internal/audit-log-purge');
     expect(scheduledJobs['0 19 * * *']).toBe('/api/internal/monitoring');
   });
 
