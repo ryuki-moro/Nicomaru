@@ -230,10 +230,10 @@ export function RegisterForm({ token }: { token: string }) {
         {otpPurpose === null && (
           <div>
             {/* 同意チェック行 */}
-            <label className="flex items-start gap-2 text-caption text-text-secondary">
+            <label className="flex min-h-11 items-center gap-2 text-caption text-text-secondary">
               <input
                 type="checkbox"
-                className="mt-[2px] h-4 w-4 accent-primary"
+                className="h-4 w-4 shrink-0 accent-primary"
                 checked={termsAccepted}
                 disabled={pending}
                 aria-invalid={fieldErrors.termsAccepted ? true : undefined}

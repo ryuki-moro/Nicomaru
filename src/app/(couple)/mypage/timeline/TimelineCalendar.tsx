@@ -114,8 +114,9 @@ export function TimelineCalendar({
         </p>
       )}
 
-      <div className="card">
-        <div className="mb-3 flex items-center justify-between gap-2">
+      {/* 日付を指で押しやすい幅（44px以上）にするため、カードの左右の余白を詰めて外へ広げる */}
+      <div className="card -mx-3 px-2">
+        <div className="mb-3 flex items-center justify-between gap-2 px-2">
           <h2 className="text-base font-bold text-text-primary">
             {year}年{month}月
           </h2>
@@ -201,7 +202,7 @@ export function TimelineCalendar({
                     aria-label={label}
                     aria-current={isToday ? 'date' : undefined}
                     className={[
-                      'flex h-16 w-full flex-col items-center justify-start gap-0.5 rounded-xl pt-1.5 text-body',
+                      'flex h-16 min-w-11 w-full flex-col items-center justify-start gap-0.5 rounded-xl pt-1.5 text-body',
                       isSelected ? 'bg-hero-bg font-bold text-primary-dark' : '',
                       isToday && !isSelected ? 'ring-2 ring-inset ring-primary' : '',
                       'text-text-primary',
@@ -237,7 +238,7 @@ export function TimelineCalendar({
         {/* 札の意味。読み上げでは各日付のリンク名に件数を含めているので、凡例は見た目だけの補助 */}
         <ul
           aria-hidden="true"
-          className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t border-border-light pt-3 text-label text-text-secondary"
+          className="mx-2 mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t border-border-light pt-3 text-label text-text-secondary"
         >
           <li className="flex items-center gap-1.5">
             <span

@@ -184,7 +184,13 @@ export default async function MyPage() {
             </ol>
           </div>
         ) : actionCount === 0 ? (
-          <EmptyState message="いまお願いしているやることはありません。ゆっくり準備を進めましょう。" />
+          <EmptyState
+            message={
+              remaining < 0
+                ? 'いまお願いしているやることはありません。ご結婚、おめでとうございます。'
+                : 'いまお願いしているやることはありません。ゆっくり準備を進めましょう。'
+            }
+          />
         ) : (
           <ul className="flex flex-col gap-[10px]">
             {returned.map((request) => (

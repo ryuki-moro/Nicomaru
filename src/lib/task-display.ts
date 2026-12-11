@@ -81,7 +81,7 @@ export function taskTabCount(
 }
 
 /**
- * M02 に出す絞り込み。0件のものは出さない。既定の「これから」と、
+ * M02 に出す絞り込み。0件のものは出さない。既定の「未提出」と、
  * いま開いている絞り込みは0件でも出す（どこにいるか分からなくなるため。#346）。
  */
 export function visibleTaskFilterTabs<T extends { key: string }>(
