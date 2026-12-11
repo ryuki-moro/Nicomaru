@@ -138,6 +138,17 @@ export async function plannerChoices(db: D1Database, venueId: string, currentPla
     displayName: p.role === 'planner' ? p.name : `${p.name}（管理者）`,
   }));
 }
+// 新郎新婦に進行中の案件が無いとき、アーカイブ済みの紐づきがあるかだけを返す（中身は読まない）。
+export async function hasArchivedCase(db: D1Database, user: AppUser) {
+  return !!(await db
+    .prepare(
+      `SELECT 1 FROM wedding_cases c JOIN couple_profiles cp ON cp.case_id=c.id
+       JOIN user_profiles a ON a.id=cp.user_id AND a.venue_id=c.venue_id
+       WHERE cp.user_id=? AND a.status='active' AND a.role='couple' AND c.archived_at IS NOT NULL LIMIT 1`,
+    )
+    .bind(user.id)
+    .first());
+}
 export async function listCases(
   db: D1Database,
   user: AppUser,

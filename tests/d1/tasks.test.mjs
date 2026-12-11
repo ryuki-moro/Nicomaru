@@ -167,7 +167,7 @@ test('途中のDB例外では提出・状態・監査をまとめて巻き戻す
   );
 });
 
-test('相手の下書きは表示せず、同じ案件の提出として引き継ぎ、スタッフの閲覧も拒否', async () => {
+test('相手の下書きを読み込んで引き継ぎ、スタッフには見せず、裏で進んだら409', async () => {
   const partner = randomUUID();
   await db
     .prepare(
@@ -184,9 +184,27 @@ test('相手の下書きは表示せず、同じ案件の提出として引き�
     .bind(partner, ids.caseA)
     .run();
   const draft = await submitTask(db, couple, task, { ...answer('本人の下書き'), draft: true });
-  assert.equal(await latestSubmission(db, actor(partner), task), null);
+  const seen = await latestSubmission(db, actor(partner), task);
+  assert.equal(seen.review_status, 'draft');
+  assert.equal(seen.submitted_by, couple.id);
+  assert.equal(await latestSubmission(db, planner, task), null);
   await assert.rejects(submissionRow(db, planner, draft.id), { code: 'NOT_FOUND' });
-  const submitted = await submitTask(db, actor(partner), task, answer('新郎から提出'));
+  await assert.rejects(
+    submitTask(db, actor(partner), task, { ...answer('古い版'), baseSubmittedAt: null }),
+    { status: 409 },
+  );
+  const submitted = await submitTask(db, actor(partner), task, {
+    ...answer('新郎から提出'),
+    baseSubmittedAt: seen.submitted_at,
+  });
+  await assert.rejects(
+    submitTask(db, couple, task, {
+      ...answer('古い版'),
+      draft: false,
+      baseSubmittedAt: seen.submitted_at,
+    }),
+    { status: 409 },
+  );
   assert.equal(submitted.id, draft.id);
   assert.equal((await latestSubmission(db, couple, task)).submitted_by, partner);
 });
