@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   localDB: vi.fn(),
   jobRow: vi.fn(),
   aiAssistStatus: vi.fn(),
+  startAiProcessing: vi.fn(),
 }));
 vi.mock('@/lib/auth/session', () => ({ requireCaseWorker: mocks.requireCaseWorker }));
 vi.mock('@/lib/d1/runtime', () => ({ localDB: mocks.localDB }));
@@ -14,6 +15,7 @@ vi.mock('@/lib/d1/ai', () => ({
   jobRow: mocks.jobRow,
   aiAssistStatus: mocks.aiAssistStatus,
   reviewJob: vi.fn(),
+  startAiProcessing: mocks.startAiProcessing,
 }));
 
 import { GET } from '@/app/api/ai/jobs/[jobId]/route';
@@ -82,5 +84,6 @@ describe('GET /api/ai/jobs/{jobId}', () => {
     mocks.aiAssistStatus.mockResolvedValue({ available: true, lastSeenAt: 'x' });
     const again = await (await call()).json();
     expect(again.data ?? again).toMatchObject({ ai_available: true });
+    expect(mocks.startAiProcessing).toHaveBeenCalledTimes(2);
   });
 });

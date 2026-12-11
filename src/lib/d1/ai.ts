@@ -8,6 +8,7 @@ import { badRequest, conflict, notFound, unprocessable } from '@/lib/errors';
 import type { D1Database, R2Bucket } from '@cloudflare/workers-types';
 import { randomUUID } from 'node:crypto';
 import { scope } from './cases';
+import { workersAi } from './runtime';
 import { taskRole, taskRow } from './tasks';
 
 type Actor = Pick<AppUser, 'id'>;
@@ -66,11 +67,16 @@ function view(row: StoredJob): AiJobRow & { model_name: string | null; started_a
 const staffCase = `EXISTS(SELECT 1 FROM wedding_cases c WHERE c.id=j.case_id AND c.archived_at IS NULL AND ${scope}) AND EXISTS(SELECT 1 FROM user_profiles r WHERE r.id=? AND r.status='active' AND r.role IN ('planner','admin'))`;
 
 export async function aiAssistStatus(db: D1Database): Promise<AiAssistStatus> {
+  // Workers AI はアプリ内で処理するため、ワーカーの心拍を待たずに常に利用できる。
+  const cloud = await workersAi().catch(() => undefined);
   const row = await db
     .prepare('SELECT MAX(last_seen_at) AS last FROM ai_worker_heartbeats')
     .first<{ last: string | null }>();
   const last = row?.last ?? null;
-  return { available: last !== null && Date.parse(last) > Date.now() - ALIVE_MS, lastSeenAt: last };
+  return {
+    available: Boolean(cloud) || (last !== null && Date.parse(last) > Date.now() - ALIVE_MS),
+    lastSeenAt: last,
+  };
 }
 
 export async function jobRow(db: D1Database, user: Actor, id: string) {
@@ -198,7 +204,21 @@ export async function enqueueJob(
     (await taskRow(db, user, input.relatedTaskId)).case_id !== input.caseId
   )
     throw notFound();
-  return insertJob(db, input.caseId, input.relatedTaskId ?? null, input.jobType, input.input);
+  const id = await insertJob(
+    db,
+    input.caseId,
+    input.relatedTaskId ?? null,
+    input.jobType,
+    input.input,
+  );
+  await startAiProcessing();
+  return id;
+}
+
+/** Workers AI が使える環境なら、投入したジョブをアプリ内で処理し始める（aiRunner.ts）。 */
+export async function startAiProcessing() {
+  const { kickAiJobs } = await import('./aiRunner');
+  await kickAiJobs();
 }
 
 /**
@@ -220,7 +240,10 @@ export async function enqueueTaskJob(
     )
     .bind(seal(input), new Date().toISOString(), taskId, jobType)
     .first<{ id: string }>();
-  if (queued) return queued.id;
+  if (queued) {
+    await startAiProcessing();
+    return queued.id;
+  }
   // 二重送信などで同時に来ても queued を2件にしない（判定と追加を1文で行う）。
   const id = randomUUID(),
     now = new Date().toISOString();
@@ -230,7 +253,10 @@ export async function enqueueTaskJob(
     )
     .bind(id, taskId, jobType, seal(input), now, now, task.case_id, taskId, jobType)
     .run();
-  if (inserted.meta.changes) return id;
+  if (inserted.meta.changes) {
+    await startAiProcessing();
+    return id;
+  }
   return enqueueTaskJob(db, user, taskId, jobType, input);
 }
 
@@ -295,24 +321,32 @@ export async function workerPing(db: D1Database, worker: string, model: string |
 }
 
 /** 1件だけ掴む。D1は文を直列に実行するため、条件付きUPDATEで二重取得を防げる。 */
-export async function workerClaim(db: D1Database, worker: string, jobTypes: readonly string[]) {
+export async function workerClaim(
+  db: D1Database,
+  worker: string,
+  jobTypes: readonly string[],
+  /** 自分が掴んだジョブだけ、30分より短い時間で回収する（応答後に処理するアプリ内実行用） */
+  options: { ownStaleMs?: number } = {},
+) {
   const types = jobTypes.filter((t) => (AI_JOB_TYPES as readonly string[]).includes(t));
   if (!types.length) return null;
   const now = new Date(),
     iso = now.toISOString(),
-    stale = new Date(now.getTime() - STALE_MS).toISOString();
+    stale = new Date(now.getTime() - STALE_MS).toISOString(),
+    ownStale = new Date(now.getTime() - (options.ownStaleMs ?? STALE_MS)).toISOString();
+  const lapsed = '(locked_at<? OR (locked_by=? AND locked_at<?))';
   // 定期処理を持たないため、取得のたびに滞留ジョブを回収する（7-3／6-12）。
   const [, , claimed] = await db.batch([
     db
       .prepare(
-        "UPDATE ai_jobs SET status='failed',error_message='ワーカーからの応答がないまま試行回数の上限に達しました',locked_by=NULL,locked_at=NULL,finished_at=?,updated_at=? WHERE status='processing' AND locked_at<? AND attempts>=?",
+        `UPDATE ai_jobs SET status='failed',error_message='ワーカーからの応答がないまま試行回数の上限に達しました',locked_by=NULL,locked_at=NULL,finished_at=?,updated_at=? WHERE status='processing' AND ${lapsed} AND attempts>=?`,
       )
-      .bind(iso, iso, stale, MAX_ATTEMPTS),
+      .bind(iso, iso, stale, worker, ownStale, MAX_ATTEMPTS),
     db
       .prepare(
-        "UPDATE ai_jobs SET status='queued',locked_by=NULL,locked_at=NULL,updated_at=? WHERE status='processing' AND locked_at<? AND attempts<?",
+        `UPDATE ai_jobs SET status='queued',locked_by=NULL,locked_at=NULL,updated_at=? WHERE status='processing' AND ${lapsed} AND attempts<?`,
       )
-      .bind(iso, stale, MAX_ATTEMPTS),
+      .bind(iso, stale, worker, ownStale, MAX_ATTEMPTS),
     db
       .prepare(
         `UPDATE ai_jobs SET status='processing',locked_by=?,locked_at=?,started_at=COALESCE(started_at,?),attempts=attempts+1,updated_at=? WHERE id=(SELECT id FROM ai_jobs WHERE status='queued' AND job_type IN (${types.map(() => '?').join(',')}) ORDER BY created_at LIMIT 1) AND status='queued' RETURNING *`,

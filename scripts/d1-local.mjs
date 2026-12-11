@@ -52,6 +52,9 @@ const chatSecret = Buffer.from(
 ).toString('base64url');
 const chatPort = demo ? '8795' : '8794';
 const setupOnly = process.argv.includes('--setup-only');
+// --workers-ai: 本番と同じく、AI補助をアプリ内で Cloudflare Workers AI に処理させる（ワーカー不要）。
+// Workers AI にはローカルの代替が無いため、wrangler login 済みのアカウントへ実際に問い合わせ、課金される。
+const workersAi = process.argv.includes('--workers-ai');
 // Windows では child.kill() が孫プロセス(workerd)を残すため、プロセスツリーごと止める
 const killTree = (c) => {
   if (!c || c.exitCode !== null) return;
@@ -140,6 +143,10 @@ if (demoLogin && !(demoLogin.admin && demoLogin.systemAdmin)) {
   );
   process.exit(1);
 }
+if (workersAi)
+  console.log(
+    'AI補助は Cloudflare Workers AI で処理します（wrangler login 済みのアカウントに課金されます）。',
+  );
 if (!demo) console.log('D1ローカル準備完了。検証アカウント: .wrangler/app-local/credentials.json');
 if (setupOnly) process.exit(0);
 const child = spawn(
@@ -155,6 +162,10 @@ const child = spawn(
       CHAT_WS_URL: `ws://127.0.0.1:${chatPort}/ws`,
       CHAT_TICKET_SECRET: chatSecret,
       NICOMARU_D1_DIR: dir,
+      ...(workersAi && {
+        NICOMARU_WORKERS_AI: 'on',
+        NICOMARU_WRANGLER_CONFIG: 'cloudflare/wrangler.workers-ai.jsonc',
+      }),
       BETTER_AUTH_SECRET: secret,
       ...(demoLogin && {
         NICOMARU_DEMO_LOGIN: 'true',

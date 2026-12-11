@@ -36,5 +36,7 @@
     },
   ],
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "nicomaru-files" }],
+  // AI補助（分類・下書き・不備チェック等）はアプリ内で Workers AI を呼んで処理する（src/lib/d1/aiRunner.ts）。
+  "ai": { "binding": "AI" },
   "observability": { "enabled": true },
 }
