@@ -74,7 +74,9 @@ it('一覧は各カードに状態を出し、カード全体を詳細へのリ�
   expect(html).toMatch(
     /<a [^>]*href="\/mypage\/tasks\/task-fix[^>]*>[^]*?不備のある項目[^]*?不備あり/,
   );
-});\n\nit('月を送ると、その月の最初の期限日を選ぶ。期限が無い月は1日を選ぶ（#447）', async () => {
+});
+
+it('月を送ると、その月の最初の期限日を選ぶ。期限が無い月は1日を選ぶ（#447）', async () => {
   const html = await renderCalendar('2028-02-29');
   const link = (label: string) => html.match(new RegExp(`<a [^>]*aria-label="${label}"[^>]*>`))![0];
   expect(link('次の月')).toContain('date=2028-03-10');

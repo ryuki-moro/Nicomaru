@@ -403,7 +403,9 @@ test('式場を停止すると、その式場の職員の新規ログインと�
   assert.equal((await signIn(other.email, other.password)).status, 200);
   await updateVenueD1(db, system, ids.venueA, { active: true });
   assert.equal((await signIn(email, password)).status, 200);
-});\n\ntest('削除済みの利用者のメールアドレスで登録すると、別のメールアドレスを使うよう案内する', async () => {
+});
+
+test('削除済みの利用者のメールアドレスで登録すると、別のメールアドレスを使うよう案内する', async () => {
   const { user, email } = await newPlanner();
   await deleteStaff(db, adminA, user.id);
   await assert.rejects(
