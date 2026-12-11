@@ -5,7 +5,7 @@
  * 案件の解決はゲストの出欠（/mypage/guests）と同じく、参照できる案件から挙式日が近いものを主とする。
  */
 import { SeatingChartEditor } from '@/components/seating/SeatingChartEditor';
-import { EmptyState } from '@/components/ui/EmptyState';
+import { NoCaseNotice } from '@/components/ui/NoCaseNotice';
 import { requirePageUser } from '@/lib/auth/session';
 import { AUTO_GUEST_TAGS, customTagKey } from '@/lib/guest-tags';
 import { seatGuestsFromBook } from '@/lib/seating/guests';
@@ -15,9 +15,6 @@ const LoadError = () => (
   <div role="alert" className="banner-error">
     <span>情報を読み込めませんでした。時間をおいて開き直してください。</span>
   </div>
-);
-const Waiting = () => (
-  <EmptyState message="担当プランナーが準備を進めています。案件の情報が届くまでお待ちください。" />
 );
 async function D1CoupleSeating() {
   const user = await requirePageUser('couple');
@@ -70,7 +67,7 @@ async function D1CoupleSeating() {
     console.error('[mypage/seating] D1の読み込みに失敗しました', error);
     return <LoadError />;
   }
-  if (waiting || !data) return <Waiting />;
+  if (waiting || !data) return <NoCaseNotice user={user} />;
   return (
     <div className="flex flex-col gap-[14px]">
       <h1 className="page-title">席次</h1>
