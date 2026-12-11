@@ -1,4 +1,4 @@
-import { sendMail } from '@/lib/notify/mailer';
+import { mailTextToHtml, sendMail } from '@/lib/notify/mailer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   connect: vi.fn(),
@@ -47,6 +47,7 @@ describe('Gmail SMTP での送信', () => {
       to: 'couple@example.test',
       subject: '件名',
       text: '本文',
+      html: mailTextToHtml('本文'),
     });
   });
   it('送信の例外は投げずに provider_error として返し、接続を閉じる', async () => {
@@ -69,5 +70,29 @@ describe('Gmail SMTP での送信', () => {
     mocks.fetch.mockResolvedValue(new Response(JSON.stringify({ id: 'r1' })));
     expect(await sendMail(message)).toEqual({ delivered: true, providerMessageId: 'r1' });
     expect(mocks.send).not.toHaveBeenCalled();
+  });
+});
+describe('HTML 版の本文', () => {
+  const url = `https://nicomaru.nicomaru-app.workers.dev/register/${'A'.repeat(21)}-_${'b'.repeat(20)}`;
+  it('URL を1本の <a href> にし、改行を <br> にする', () => {
+    const html = mailTextToHtml(`山田 様\n\n下のURLからご登録ください。\n${url}\n※期限があります`);
+    expect(html).toContain(`<a href="${url}"`);
+    expect(html.match(/<a /g)).toHaveLength(1);
+    expect(html).toContain('山田 様<br>');
+    expect(html).toContain('※期限があります');
+  });
+  it('本文の記号はエスケープし、タグとして解釈させない', () => {
+    const html = mailTextToHtml('<b>"A" & \'B\'</b>');
+    expect(html).toContain('&lt;b&gt;&quot;A&quot; &amp; &#39;B&#39;&lt;/b&gt;');
+    expect(html).not.toContain('<b>');
+  });
+  it('Gmail でも Resend でも HTML 版を添えて送る', async () => {
+    mocks.send.mockResolvedValue(undefined);
+    await sendMail({ ...message, text: url });
+    expect(mocks.send.mock.calls[0][0].html).toContain(`<a href="${url}"`);
+    vi.stubEnv('GMAIL_APP_PASSWORD', '');
+    mocks.fetch.mockResolvedValue(new Response(JSON.stringify({ id: 'r2' })));
+    await sendMail({ ...message, text: url });
+    expect(JSON.parse(mocks.fetch.mock.calls[0][1].body).html).toContain(`<a href="${url}"`);
   });
 });

@@ -28,6 +28,17 @@ export const WALK_WALL_MARGIN_M = 0.4;
 export const WALK_SPEED_MPS = 1.4;
 /** 描画の DPR の上限。#439 の計測でスマホ相当は DPR 3 で約 20fps、2 で約 37fps だったため 2 */
 export const WALK_MAX_DPR = 2;
+/** 名札がカメラ前方からこれより近いときは、この奥行きで見た大きさに抑える（m） */
+export const WALK_LABEL_NEAR_M = 5;
+/** 1つの名札が画面の幅・高さに占める割合の上限。視界端や近距離で見切れないようにする */
+export const WALK_LABEL_MAX_VIEW_WIDTH = 0.28;
+export const WALK_LABEL_MAX_VIEW_HEIGHT = 0.22;
+/** 横長の画面での縦の画角（度） */
+export const WALK_FOV_DEG = 70;
+/** 縦長の画面でも横にこれだけは見えるようにする（度）。スマホの縦持ちで視野が狭くなりすぎないように */
+export const WALK_MIN_HFOV_DEG = 75;
+/** 縦の画角の上限（度）。これを超えると端の歪みが強くなる */
+export const WALK_MAX_FOV_DEG = 100;
 /** 名札の下端を置く高さ（卓の天板からの浮き、m）。天板の上の花などに埋もれないように */
 const LABEL_LIFT_M = 0.35;
 /** ルートの線を床から浮かせる高さ（m） */
@@ -154,6 +165,48 @@ export function walkOverlay(
   }
   return { labels, routes };
 }
+
+/**
+ * 3D 空間の名札（Sprite）に掛ける倍率（0〜1）を返す。
+ * 透視投影の拡大はユークリッド距離ではなくカメラ前方の奥行き（depthM）に反比例するため、
+ * depthM を基準に近距離を頭打ちにし、さらに画面幅・高さに対する上限で抑える。
+ */
+export function walkLabelScale(
+  baseSize: { width: number; height: number },
+  depthM: number,
+  viewport: { fovDeg: number; aspect: number },
+): number {
+  if (depthM <= 0 || baseSize.width <= 0 || baseSize.height <= 0 || viewport.aspect <= 0) return 0;
+  const near = Math.min(1, depthM / WALK_LABEL_NEAR_M);
+  const viewH = 2 * depthM * Math.tan(((viewport.fovDeg / 2) * Math.PI) / 180);
+  const viewW = viewH * viewport.aspect;
+  const maxByWidth = (viewW * WALK_LABEL_MAX_VIEW_WIDTH) / baseSize.width;
+  const maxByHeight = (viewH * WALK_LABEL_MAX_VIEW_HEIGHT) / baseSize.height;
+  return Math.min(near, maxByWidth, maxByHeight);
+}
+
+/**
+ * 画面の縦横比（幅÷高さ）からカメラの縦の画角（度）を決める。横長では WALK_FOV_DEG のまま。
+ * 縦長では横の画角が WALK_MIN_HFOV_DEG を下回らないよう縦の画角を広げ、WALK_MAX_FOV_DEG で止める。
+ */
+export function walkFovDeg(aspect: number): number {
+  if (!(aspect > 0)) return WALK_FOV_DEG;
+  const halfH = (WALK_MIN_HFOV_DEG / 2) * (Math.PI / 180);
+  const needed = 2 * Math.atan(Math.tan(halfH) / aspect) * (180 / Math.PI);
+  return Math.min(WALK_MAX_FOV_DEG, Math.max(WALK_FOV_DEG, needed));
+}
+
+/**
+ * 「3Dで歩く（試験）」の入口を出すか。URL クエリに ?experimental=1 があるときだけ出す。
+ * 成約後の打合せで使う根拠が見つからず、実機のスマホで 20fps を確かめていない（#439 の見送り条件が未確認）ため、
+ * 普段の画面には出さず、発表・検証のときだけ開けるようにする。
+ */
+export const isWalkEnabled = (search: string): boolean =>
+  new URLSearchParams(search).get('experimental') === '1';
+
+/** URL クエリにデバッグ用パラメータ（?debug=1）があるときだけ、確認用の fps 表示を有効にする */
+export const isWalkDebug = (search: string): boolean =>
+  new URLSearchParams(search).get('debug') === '1';
 
 /**
  * fps を数える（確認用の表示）。tick に毎フレームの時刻（ミリ秒）を渡すと、windowMs ごとに
