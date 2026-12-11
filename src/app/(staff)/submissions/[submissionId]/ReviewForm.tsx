@@ -24,6 +24,16 @@ import {
 } from '@/lib/constants';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { flushSync } from 'react-dom';
+
+const REVIEW_DECISION_FIRST_ID = `review-decision-${REVIEW_DECISIONS[0]}`;
+const REVIEW_COMMENT_ID = 'review-comment';
+
+/** 検証エラー後に該当欄へフォーカスを移す。flushSync で aria-invalid／aria-describedby を反映してから呼ぶ。 */
+function focusElement(id: string) {
+  if (typeof document === 'undefined') return;
+  document.getElementById(id)?.focus();
+}
 interface Props {
   submissionId: string;
   /** 9-3 の下書き依頼に使う */
@@ -75,11 +85,13 @@ export function ReviewForm({
     setFieldErrors({});
     // 送信前の入力チェック（4-3 エラー表示規約。サーバー側でも同じ規則を再検証する）
     if (!decision) {
-      setFieldErrors({ decision: '確認結果を選択してください' });
+      flushSync(() => setFieldErrors({ decision: '確認結果を選択してください' }));
+      focusElement(REVIEW_DECISION_FIRST_ID);
       return;
     }
     if (decision === 'needs_fix' && comment.trim() === '') {
-      setFieldErrors({ comment: '不備の内容を入力してください' });
+      flushSync(() => setFieldErrors({ comment: '不備の内容を入力してください' }));
+      focusElement(REVIEW_COMMENT_ID);
       return;
     }
     setPending(true);
@@ -96,10 +108,21 @@ export function ReviewForm({
     } catch (error) {
       // 4-3 エラー表示規約: 権限エラー・不存在は P04 へ遷移する。
       // 他のプランナーが先に確認を確定させた場合などがここに来る。
-      handleApiError(error, router, {
-        onSummary: setSummaryError,
-        onFieldErrors: setFieldErrors,
+      let nextFieldErrors: Record<string, string> = {};
+      let navigated = false;
+      flushSync(() => {
+        navigated = handleApiError(error, router, {
+          onSummary: setSummaryError,
+          onFieldErrors: (errors) => {
+            nextFieldErrors = errors;
+            setFieldErrors(errors);
+          },
+        });
       });
+      if (!navigated) {
+        if (nextFieldErrors.decision) focusElement(REVIEW_DECISION_FIRST_ID);
+        else if (nextFieldErrors.comment) focusElement(REVIEW_COMMENT_ID);
+      }
       setPending(false);
     }
   }
@@ -125,6 +148,7 @@ export function ReviewForm({
             >
               <input
                 type="radio"
+                id={`review-decision-${value}`}
                 name="decision"
                 value={value}
                 checked={decision === value}
@@ -159,11 +183,11 @@ export function ReviewForm({
       )}
 
       <div className="mb-4">
-        <label htmlFor="review-comment" className="field-label">
+        <label htmlFor={REVIEW_COMMENT_ID} className="field-label">
           コメント{decision === 'needs_fix' ? '（必須）' : '（任意）'}
         </label>
         <textarea
-          id="review-comment"
+          id={REVIEW_COMMENT_ID}
           name="comment"
           rows={5}
           maxLength={INPUT_LIMITS.textArea}

@@ -182,7 +182,7 @@ export function VenueForm() {
         </div>
       </fieldset>
 
-      <label className="flex items-center gap-2 text-body">
+      <label className="check-row">
         <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
         利用中
       </label>

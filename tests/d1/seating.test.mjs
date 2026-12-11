@@ -13,6 +13,7 @@ import {
 } from '../../src/lib/d1/guests.ts';
 import {
   deleteSeatingLayout,
+  hasOfferedSeatingLayout,
   loadSeatingChart,
   loadSeatingLayouts,
   reviewSeatingChart,
@@ -176,7 +177,9 @@ test('配置パターンは担当スタッフだけが作れ、卓のIDは保存
 
 test('送った配置だけが新郎新婦に見え、削除もできる（#180）', async () => {
   assert.equal((await loadSeatingLayouts(db, coupleA, ids.caseA)).length, 0);
+  assert.equal(await hasOfferedSeatingLayout(db, coupleA, ids.caseA), false);
   await setSeatingLayoutOffered(db, adminA, layoutId, true);
+  assert.equal(await hasOfferedSeatingLayout(db, coupleA, ids.caseA), true);
   const offered = await loadSeatingLayouts(db, coupleA, ids.caseA);
   assert.equal(offered.length, 1);
   assert.ok(offered[0].offeredAt);

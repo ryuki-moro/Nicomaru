@@ -1,0 +1,58 @@
+/** ゲストの絞り込みタグは、回答に使われているものだけを並べる。 */
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it, vi } from 'vitest';
+
+import { GuestResponseBrowser } from '@/components/guests/GuestResponseBrowser';
+import type { GuestResponse } from '@/lib/services/guests';
+
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+
+const response: GuestResponse = {
+  id: 'r1',
+  attending: true,
+  guestSide: 'bride',
+  relationship: 'friend',
+  respondedAt: '2026-12-01T00:00:00.000Z',
+  postalCode: '',
+  address: '',
+  people: [
+    {
+      id: 'p1',
+      fullName: '山田 花子',
+      kana: 'やまだ はなこ',
+      ageCategory: 'adult',
+      gender: 'female',
+      allergyNote: '',
+      assistanceNeeds: [],
+      assistanceNote: '',
+      tagIds: [],
+      relationship: 'friend',
+      answeredRelationship: 'friend',
+      checked: false,
+      seatRole: null,
+      customSeatTitle: null,
+      seatTitle: '新婦友人',
+      suggestedSeatTitle: '新婦友人',
+    },
+  ],
+};
+
+const render = (responses: GuestResponse[]) =>
+  renderToStaticMarkup(
+    createElement(GuestResponseBrowser, { caseId: 'c1', responses, tags: [], editable: false }),
+  );
+
+describe('絞り込みタグ', () => {
+  it('回答に使われているタグだけを並べる', () => {
+    const markup = render([response]);
+    expect(markup).toContain('新婦側');
+    expect(markup).toContain('友人');
+    expect(markup).not.toContain('新郎側');
+    expect(markup).not.toContain('親族');
+  });
+
+  it('回答が無ければ絞り込みの欄ごと出さない', () => {
+    expect(render([])).not.toContain('タグで絞り込む');
+  });
+});

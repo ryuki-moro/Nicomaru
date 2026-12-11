@@ -105,6 +105,14 @@ describe('important_task_overdue（挙式30日以内 × 重要宿題が未提出
     expect(result.reasons.map((r) => r.conditionKey)).not.toContain('important_task_overdue');
   });
 
+  it('挙式日を過ぎた案件では成立しない（当日は成立する）', () => {
+    const tasks = [task({ status: 'not_started', importance: 'important' })];
+    const keys = (weddingDate: string) =>
+      calculateRisk(input({ weddingDate, tasks }), RULES).reasons.map((r) => r.conditionKey);
+    expect(keys('2026-09-14')).not.toContain('important_task_overdue');
+    expect(keys('2026-09-15')).toContain('important_task_overdue');
+  });
+
   it('normal の宿題では成立しない（「重要宿題」は important 以上）', () => {
     const result = calculateRisk(
       input({

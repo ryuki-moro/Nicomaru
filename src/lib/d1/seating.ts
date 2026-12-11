@@ -159,6 +159,23 @@ const parseTags = (raw: string): string[] => {
   }
 };
 
+/** 新郎新婦に送られた配置パターンが1つでもあるか。席次への入口を押せる見た目にするかの判定に使う。 */
+export async function hasOfferedSeatingLayout(
+  db: D1Database,
+  user: Actor,
+  caseId: string,
+): Promise<boolean> {
+  await assertVisible(db, user, caseId);
+  const row = await db
+    .prepare(
+      `SELECT 1 AS found FROM seating_layouts
+       WHERE case_id=? AND offered_at IS NOT NULL AND ${visible} LIMIT 1`,
+    )
+    .bind(caseId, caseId, user.id)
+    .first<{ found: number }>();
+  return row !== null;
+}
+
 /** 案件の配置パターンを作成順に読む。新郎新婦には送られたものだけを返す。 */
 export async function loadSeatingLayouts(
   db: D1Database,

@@ -192,7 +192,9 @@ function VenueSummary({ overview }: { overview: VenueOverviewRow }) {
   ];
   const notes = [
     overview.adminCount === 0 &&
-      '利用中の式場管理者がいません。「式場管理者を追加」から登録してください。',
+      (overview.invitedAdminCount > 0
+        ? '式場管理者は初回設定待ちです。職員の一覧から設定リンクを再送できます。'
+        : '利用中の式場管理者がいません。「式場管理者を追加」から登録してください。'),
     overview.planCount === 0 &&
       'プランがまだありません。式場管理者が「プランとやること」で登録します。',
     overview.emptyPlanCount > 0 &&

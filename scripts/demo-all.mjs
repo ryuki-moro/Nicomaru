@@ -102,7 +102,6 @@ async function demoSignIn(role) {
 async function warmUp() {
   const { scenes } = JSON.parse(await readFile('.wrangler/demo/credentials.json', 'utf8'));
   state.scenes = scenes;
-  const submission = (path) => path.split('/').pop().split('?')[0];
   const caseId = scenes.meeting.split('/')[2];
   const visit = async (cookie, path) =>
     fetch(`${APP}${path}`, { headers: { cookie }, redirect: 'manual' }).catch(() => undefined);
@@ -140,8 +139,9 @@ async function warmUp() {
     '/api/ai/status',
     '/api/ai/jobs',
     '/api/ai/jobs/00000000-0000-4000-8000-000000000000',
-    `/api/submissions/${submission(scenes.guests)}/defect-check`,
-    `/api/submissions/${submission(scenes.guests)}/review`,
+    // 第2幕: ゲスト回答の一次チェックと、新郎新婦への連絡（チャット）
+    `/api/cases/${caseId}/guest-check`,
+    `/api/cases/${caseId}/messages`,
     `/api/cases/${caseId}/tasks`,
   ])
     await visit(planner, path);
