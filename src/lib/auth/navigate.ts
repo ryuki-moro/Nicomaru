@@ -14,6 +14,10 @@
  * 古いセッションで描画した RSC のキャッシュも残らない。
  * replace にするのは、戻るボタンでログイン画面やログアウト前の画面へ戻さないため。
  */
+/** /password のメールリンク由来トークンを同一タブの再読込まで保持する sessionStorage のキー。 */
+export const PASSWORD_TOKEN_KEY = 'nicomaru:password-token';
+
 export function navigateAfterSessionChange(path: string): void {
+  window.sessionStorage.removeItem(PASSWORD_TOKEN_KEY);
   window.location.replace(path);
 }

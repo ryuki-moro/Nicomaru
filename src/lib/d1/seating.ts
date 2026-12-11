@@ -43,6 +43,16 @@ export interface SeatingLayout {
   /** 新郎新婦に送った日時。送っていなければ null */
   offeredAt: string | null;
   tables: (SeatingTable & { id: string })[];
+  /** この配置を使っている席次。使われていなければ null */
+  usage: SeatingLayoutUsage | null;
+}
+
+export interface SeatingLayoutUsage {
+  status: SeatingChartStatus;
+  /** 配置済みの人数 */
+  placed: number;
+  /** 卓ごとの配置済みの人数 */
+  placedByTable: Record<string, number>;
 }
 
 export const SEATING_CHART_STATUSES = ['draft', 'submitted', 'approved', 'returned'] as const;
@@ -177,11 +187,36 @@ export async function loadSeatingLayouts(
   const byLayout = new Map<string, TableRow[]>();
   for (const t of tables.results)
     byLayout.set(t.layout_id, [...(byLayout.get(t.layout_id) ?? []), t]);
+  const [chart, assigned] = await db.batch([
+    db.prepare('SELECT status, layout_id FROM seating_charts WHERE case_id=?').bind(caseId),
+    db
+      .prepare(
+        'SELECT table_id, count(*) AS n FROM seating_assignments WHERE case_id=? GROUP BY table_id',
+      )
+      .bind(caseId),
+  ]);
+  const used = (
+    chart.results as unknown as { status: SeatingChartStatus; layout_id: string | null }[]
+  )[0];
+  const placedByTable: Record<string, number> = {};
+  for (const r of assigned.results as { table_id: string; n: number }[])
+    placedByTable[r.table_id] = r.n;
   return layouts.results.map((row) => ({
     id: row.id,
     name: row.name,
     hallShape: row.hall_shape,
     offeredAt: row.offered_at,
+    usage:
+      used?.layout_id === row.id
+        ? {
+            status: used.status,
+            placed: (byLayout.get(row.id) ?? []).reduce(
+              (n, t) => n + (placedByTable[t.id] ?? 0),
+              0,
+            ),
+            placedByTable,
+          }
+        : null,
     tables: (byLayout.get(row.id) ?? []).map((t) => ({
       id: t.id,
       name: t.name,
@@ -197,6 +232,18 @@ export async function loadSeatingLayouts(
 
 // ------------------------------------------------------------ 配置パターンの保存・送付・削除
 type LayoutInput = z.infer<typeof seatingLayoutSchema>;
+
+/** 提出済み・確定済みの席次が使っている配置は、差し戻されるまで変えられない（席次が壊れるため）。 */
+async function assertLayoutUnlocked(db: D1Database, layoutId: string, what: string) {
+  const row = await db
+    .prepare(
+      `SELECT 1 AS ok FROM seating_charts WHERE layout_id=? AND status IN ('submitted','approved')`,
+    )
+    .bind(layoutId)
+    .first();
+  if (row)
+    throw conflict(`提出済み・確定済みの席次が使っている配置は、差し戻されるまで${what}できません`);
+}
 
 const dedupeTags = (tags: string[]) => [...new Set(tags)];
 
@@ -243,6 +290,7 @@ export async function saveSeatingLayout(
       .bind(id, caseId)
       .first();
     if (!existing) throw notFound('配置パターンが見つかりません');
+    await assertLayoutUnlocked(db, id, '変更');
   } else {
     const count = await db
       .prepare('SELECT count(*) AS n FROM seating_layouts WHERE case_id=?')
@@ -349,6 +397,7 @@ export async function setSeatingLayoutOffered(
 ) {
   const caseId = await layoutCase(db, layoutId);
   await assertStaffEditable(db, user, caseId, '卓の配置');
+  if (!offered) await assertLayoutUnlocked(db, layoutId, '送付を取り下げ');
   const now = new Date().toISOString();
   const { changes } = (
     await db
@@ -366,6 +415,7 @@ export async function setSeatingLayoutOffered(
 export async function deleteSeatingLayout(db: D1Database, user: Actor, layoutId: string) {
   const caseId = await layoutCase(db, layoutId);
   await assertStaffEditable(db, user, caseId, '卓の配置');
+  await assertLayoutUnlocked(db, layoutId, '削除');
   const { changes } = (
     await db.prepare('DELETE FROM seating_layouts WHERE id=?').bind(layoutId).run()
   ).meta;
@@ -651,6 +701,13 @@ export async function submitSeatingChart(
 }
 
 // ------------------------------------------------------------ 席次の承認・差し戻し（#182）
+const REVIEW_CONFLICT_MESSAGE =
+  'もう一人が先に席次を更新しました。最新の内容を読み込み直してから、もう一度操作してください';
+
+/** 直前の更新が1行も変えなければ、わざと失敗させて batch 全体を取り消す（stage.ts と同じ）。 */
+const ABORT_UNLESS_CHANGED =
+  "SELECT json(CASE WHEN changes() > 0 THEN '1' ELSE 'seating-conflict' END)";
+
 type ChartReviewInput = z.infer<typeof seatingChartReviewSchema>;
 
 /**
@@ -666,6 +723,8 @@ export async function reviewSeatingChart(
   await assertStaffEditable(db, user, caseId, '席次');
   const chart = await chartRow(db, caseId);
   if (!chart || chart.status !== 'submitted') throw unprocessable('提出済みの席次だけ確認できます');
+  // 確認した画面の版と違えば、見ていない内容を確定しないよう断る
+  if (chart.version !== input.version) throw conflict(REVIEW_CONFLICT_MESSAGE);
   const now = new Date().toISOString();
   const nextVersion = chart.version + 1;
   const feedback = input.feedback?.trim() ? input.feedback.trim() : null;
@@ -674,34 +733,40 @@ export async function reviewSeatingChart(
     .prepare('SELECT user_id FROM couple_profiles WHERE case_id=? AND user_id IS NOT NULL')
     .bind(caseId)
     .all<{ user_id: string }>();
-  await db.batch([
-    db
-      .prepare(
-        'UPDATE seating_charts SET status=?, feedback=?, version=?, updated_by_user_id=?, updated_at=? WHERE case_id=?',
-      )
-      .bind(input.decision, feedback, nextVersion, user.id, now, caseId),
-    ...couples.results.map((c) =>
+  try {
+    await db.batch([
       db
         .prepare(
-          `INSERT INTO notifications (id, case_id, recipient_user_id, channel, notification_type, title, body, link_path, status, sent_at, created_at)
-           VALUES (?,?,?,'in_app',?,?,?,'/mypage/seating','sent',?,?)`,
+          "UPDATE seating_charts SET status=?, feedback=?, version=?, updated_by_user_id=?, updated_at=? WHERE case_id=? AND version=? AND status='submitted'",
         )
-        .bind(
-          randomUUID(),
-          caseId,
-          c.user_id,
-          approved ? 'info' : 'needs_fix',
-          approved ? '席次が確定しました' : '席次の修正のお願い',
-          approved
-            ? feedback
-              ? `席次が確定しました。プランナーから: ${feedback}`
-              : '席次が確定しました。内容はマイページの席次でご確認ください。'
-            : `席次の修正をお願いします。${feedback ?? ''}`,
-          now,
-          now,
-        ),
-    ),
-  ]);
+        .bind(input.decision, feedback, nextVersion, user.id, now, caseId, chart.version),
+      db.prepare(ABORT_UNLESS_CHANGED),
+      ...couples.results.map((c) =>
+        db
+          .prepare(
+            `INSERT INTO notifications (id, case_id, recipient_user_id, channel, notification_type, title, body, link_path, status, sent_at, created_at)
+           VALUES (?,?,?,'in_app',?,?,?,'/mypage/seating','sent',?,?)`,
+          )
+          .bind(
+            randomUUID(),
+            caseId,
+            c.user_id,
+            approved ? 'info' : 'needs_fix',
+            approved ? '席次が確定しました' : '席次の修正のお願い',
+            approved
+              ? feedback
+                ? `席次が確定しました。プランナーから: ${feedback}`
+                : '席次が確定しました。内容はマイページの席次でご確認ください。'
+              : `席次の修正をお願いします。${feedback ?? ''}`,
+            now,
+            now,
+          ),
+      ),
+    ]);
+  } catch (error) {
+    if (String(error).includes('malformed JSON')) throw conflict(REVIEW_CONFLICT_MESSAGE);
+    throw error;
+  }
   await announceSystemMessage(
     db,
     caseId,
