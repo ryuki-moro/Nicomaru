@@ -125,8 +125,8 @@ export default async function TimelinePage({
           aria-current={view === 'timeline' ? 'page' : undefined}
           className={
             view === 'timeline'
-              ? 'rounded-lg bg-surface px-3 py-2 text-center text-body font-bold text-primary shadow-sm'
-              : 'rounded-lg px-3 py-2 text-center text-body text-text-secondary'
+              ? 'flex min-h-[44px] items-center justify-center rounded-lg bg-surface px-3 py-2 text-center text-body font-bold text-primary shadow-sm'
+              : 'flex min-h-[44px] items-center justify-center rounded-lg px-3 py-2 text-center text-body text-text-secondary'
           }
         >
           一覧
@@ -136,8 +136,8 @@ export default async function TimelinePage({
           aria-current={view === 'calendar' ? 'page' : undefined}
           className={
             view === 'calendar'
-              ? 'rounded-lg bg-surface px-3 py-2 text-center text-body font-bold text-primary shadow-sm'
-              : 'rounded-lg px-3 py-2 text-center text-body text-text-secondary'
+              ? 'flex min-h-[44px] items-center justify-center rounded-lg bg-surface px-3 py-2 text-center text-body font-bold text-primary shadow-sm'
+              : 'flex min-h-[44px] items-center justify-center rounded-lg px-3 py-2 text-center text-body text-text-secondary'
           }
         >
           カレンダー

@@ -194,7 +194,7 @@ export function TaskSection({ caseId, tasks, hasPlanType, readOnly }: Props) {
         {!readOnly && (
           <button
             type="button"
-            className="btn-secondary w-auto px-4 py-2"
+            className="btn-secondary min-h-[44px] w-auto px-4 py-2"
             onClick={() => setAdding((prev) => !prev)}
             disabled={busy}
           >
