@@ -8,7 +8,10 @@ import { encryptPii } from '../../src/lib/crypto.ts';
 import {
   createStaff,
   updateStaff,
+  expiredInviteIds,
+  hasPasswordSet,
   deleteStaff,
+  handoverOptions,
   listStaff,
   managedStaff,
   passwordResettable,
@@ -16,6 +19,7 @@ import {
 } from '../../src/lib/d1/staff.ts';
 import { createD1Auth } from '../../src/lib/d1/auth.ts';
 import { readMailbox } from '../../src/lib/d1/mailbox.ts';
+import { updateVenueD1, venueSuspendImpactD1 } from '../../src/lib/d1/admin.ts';
 
 let platform, db, auth, seeded;
 const actor = (id, role, venueId) => ({
@@ -173,6 +177,57 @@ test('停止すると発行済みセッションが消え、ログインでき�
   assert.ok(await tokenFor(invitedEmail));
 });
 
+test('設定リンクの期限切れが分かり、利用中の人は初回設定待ちに戻せない', async () => {
+  const { user } = await newPlanner();
+  assert.equal((await expiredInviteIds(db, [user.id])).size, 0, '発行直後は期限内');
+  await db
+    .prepare(
+      "UPDATE verification SET expiresAt=? WHERE value=? AND identifier LIKE 'reset-password:%'",
+    )
+    .bind(new Date(Date.now() - 1000).toISOString(), user.id)
+    .run();
+  assert.deepEqual([...(await expiredInviteIds(db, [user.id]))], [user.id], '過ぎたら期限切れ');
+  await updateStaff(db, adminA, user.id, { resendInviteLink: true });
+  assert.equal((await expiredInviteIds(db, [user.id])).size, 0, '再送で期限内に戻る');
+  await db.prepare('DELETE FROM verification WHERE value=?').bind(user.id).run();
+  assert.equal((await expiredInviteIds(db, [user.id])).size, 1, 'リンクが無い人も期限切れ');
+  assert.equal((await expiredInviteIds(db, [])).size, 0);
+  await assert.rejects(updateStaff(db, adminA, ids.plannerA, { status: 'invited' }), (e) =>
+    status(e, 'UNPROCESSABLE'),
+  );
+  const { user: pending } = await newPlanner();
+  await assert.rejects(updateStaff(db, adminA, pending.id, { status: 'active' }), (e) =>
+    status(e, 'UNPROCESSABLE'),
+  );
+  assert.equal((await managedStaff(db, adminA, pending.id)).status, 'invited');
+  assert.equal(
+    (await updateStaff(db, adminA, pending.id, { status: 'suspended' })).status,
+    'suspended',
+  );
+  // パスワードのある停止中の人は、初回設定待ちに変えられない
+  await updateStaff(db, adminA, ids.plannerA2, { status: 'suspended' });
+  try {
+    await assert.rejects(updateStaff(db, adminA, ids.plannerA2, { status: 'invited' }), (e) =>
+      status(e, 'UNPROCESSABLE'),
+    );
+  } finally {
+    await updateStaff(db, adminA, ids.plannerA2, { status: 'active' });
+  }
+  assert.equal((await managedStaff(db, adminA, ids.plannerA2)).status, 'active');
+});
+
+test('パスワードを一度も設定していない停止中の人は、停止を解くと初回設定待ちに戻る', async () => {
+  const { user } = await newPlanner();
+  assert.equal(await hasPasswordSet(db, user.id), false);
+  assert.equal(await hasPasswordSet(db, ids.plannerA2), true);
+  await updateStaff(db, adminA, user.id, { status: 'suspended' });
+  const back = await updateStaff(db, adminA, user.id, { status: 'active' });
+  assert.equal(back.status, 'invited');
+  assert.equal((await managedStaff(db, adminA, user.id)).status, 'invited');
+  await updateStaff(db, adminA, user.id, { status: 'suspended' });
+  assert.equal((await updateStaff(db, adminA, user.id, { status: 'invited' })).status, 'invited');
+});
+
 test('メール変更は重複を拒否し、変更後は未確認に戻る', async () => {
   const { user } = await newPlanner();
   await assert.rejects(updateStaff(db, adminA, user.id, { email: 'plannera@example.test' }), (e) =>
@@ -271,6 +326,38 @@ test('担当案件のある planner は引き継ぎ先なしでは削除でき�
   );
 });
 
+test('アーカイブ済み案件だけの職員は引き継ぎなしで削除でき、式場管理者も担当・引き継ぎ先になれる', async () => {
+  const solo = await newPlanner();
+  await db
+    .prepare(
+      "INSERT INTO wedding_cases(id,venue_id,primary_planner_id,plan_type_id,case_code,wedding_date,guest_count,archived_at) VALUES ('case-archived',?,?,?,'A-ARC','2027-06-20',50,CURRENT_TIMESTAMP)",
+    )
+    .bind(ids.venueA, solo.user.id, ids.planA)
+    .run();
+  const archivedOnly = await managedStaff(db, adminA, solo.user.id);
+  assert.equal((await handoverOptions(db, archivedOnly)).assignedCaseCount, 0);
+  await deleteStaff(db, adminA, solo.user.id);
+
+  const boss = await newPlanner();
+  await db.prepare("UPDATE user_profiles SET role='admin' WHERE id=?").bind(boss.user.id).run();
+  await db
+    .prepare(
+      "INSERT INTO wedding_cases(id,venue_id,primary_planner_id,plan_type_id,case_code,wedding_date,guest_count) VALUES ('case-boss',?,?,?,'A-BOSS','2027-06-20',50)",
+    )
+    .bind(ids.venueA, boss.user.id, ids.planA)
+    .run();
+  const target = await managedStaff(db, system, boss.user.id);
+  const options = await handoverOptions(db, target);
+  assert.equal(options.assignedCaseCount, 1);
+  assert.ok(options.successors.some((o) => o.id === ids.adminA));
+  await assert.rejects(deleteStaff(db, system, boss.user.id), (e) => status(e, 'UNPROCESSABLE'));
+  await deleteStaff(db, system, boss.user.id, ids.adminA);
+  const moved = await db
+    .prepare("SELECT primary_planner_id FROM wedding_cases WHERE id='case-boss'")
+    .first();
+  assert.equal(moved.primary_planner_id, ids.adminA);
+});
+
 test('パスワード再設定は職員だけが対象で、再設定後は旧パスワードと旧セッションが無効になる', async () => {
   assert.equal(await passwordResettable(db, 'couplea@example.test'), false);
   assert.equal(await passwordResettable(db, 'suspended@example.test'), false);
@@ -289,4 +376,40 @@ test('パスワード再設定は職員だけが対象で、再設定後は旧�
     .first();
   assert.equal(left.n, 0);
   assert.equal((await signIn('admina@example.test', 'new-admin-password')).status, 200);
+});
+
+test('式場を停止すると、その式場の職員の新規ログインと既存セッションが止まり、戻すと使える', async () => {
+  const impact = await venueSuspendImpactD1(db, system, ids.venueA);
+  assert.ok(impact.staffCount >= 2 && impact.coupleCount >= 1 && impact.caseCount >= 1);
+  await assert.rejects(venueSuspendImpactD1(db, adminA, ids.venueA), (e) => e.status === 403);
+  const { email, password } = seeded.users.plannerA2;
+  assert.equal((await signIn(email, password)).status, 200);
+  await db
+    .prepare(
+      "INSERT INTO session(id,expiresAt,token,createdAt,updatedAt,userId) VALUES ('s-venue',?,?,?,?,?)",
+    )
+    .bind(Date.now() + 3600e3, randomUUID(), Date.now(), Date.now(), ids.plannerA2)
+    .run();
+  await updateVenueD1(db, system, ids.venueA, { active: false });
+  const left = await db
+    .prepare(
+      'SELECT count(*) n FROM session WHERE userId IN (SELECT id FROM user_profiles WHERE venue_id=?)',
+    )
+    .bind(ids.venueA)
+    .first();
+  assert.equal(left.n, 0);
+  assert.notEqual((await signIn(email, password)).status, 200);
+  const other = seeded.users.plannerB;
+  assert.equal((await signIn(other.email, other.password)).status, 200);
+  await updateVenueD1(db, system, ids.venueA, { active: true });
+  assert.equal((await signIn(email, password)).status, 200);
+});
+
+test('削除済みの利用者のメールアドレスで登録すると、別のメールアドレスを使うよう案内する', async () => {
+  const { user, email } = await newPlanner();
+  await deleteStaff(db, adminA, user.id);
+  await assert.rejects(
+    createStaff(db, adminA, { displayName: '再登録', email }),
+    (e) => status(e, 'CONFLICT') && e.message.includes('削除済み'),
+  );
 });
