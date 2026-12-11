@@ -172,7 +172,7 @@ export default async function TaskDetailPage({
       <header>
         <h1 className="page-title">{task.title}</h1>
         <div className="mt-2 flex items-center gap-2">
-          <TaskStatusBadge status={task.status} />
+          <TaskStatusBadge status={task.status} audience="couple" />
           <span className="text-body text-text-muted">
             {formatDateJp(task.due_date)}まで・{TASK_ANSWER_METHOD_LABEL[format]}
           </span>

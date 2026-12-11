@@ -133,16 +133,16 @@ describe('重ねるもの', () => {
     expect(routes[0].points.every((p) => p.pitch < 0)).toBe(true);
   });
 
-  it('つながる地点にだけ矢印を出し、名前は「地点N」', () => {
+  it('つながる地点にだけ矢印を出し、名前は「場所N」', () => {
     const links = labels.filter((l) => l.kind === 'link');
-    expect(links.map((l) => l.title)).toEqual(['地点2']);
+    expect(links.map((l) => l.title)).toEqual(['場所2']);
     expect(links[0]).toMatchObject({ targetId: 'b', pitch: VR_LINK_PITCH });
     expect(links[0].yaw).toBeCloseTo(wrapAngle(bearing(from, tour.panoramas[1], hall) + 0.7));
     expect(
       vrOverlay(tour, 'b', {})
         .labels.map((l) => l.title)
         .sort(),
-    ).toEqual(['地点1', '地点3']);
+    ).toEqual(['場所1', '場所3']);
   });
 
   it('渡さなかったものは出さない', () => {

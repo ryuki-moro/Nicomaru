@@ -172,14 +172,19 @@ export function SubmitForm({
   const backLinkRef = useRef<HTMLAnchorElement>(null);
   const keepEditingRef = useRef<HTMLButtonElement>(null);
 
+  // 入力し直した回答・補足。「未保存の変更があります」の案内に使う。
+  // ファイルは選んだだけでは案内を出さない（選んだ名前が欄に出ているため）。「戻る」の確認では未保存に数える
   // 確認のみの宿題のひとこと欄は一時保存できないので、未保存の変更としては扱わない。
-  // ファイルは選んだだけ（file）か、送ったが提出・一時保存が済んでいない（pendingFileName）ものを未保存とみなす。
-  const dirty =
+  const edited =
     submissionFormat !== 'none' &&
     ((submissionFormat === 'text' && text !== baseline.text) ||
       (submissionFormat === 'select' && selected !== baseline.selected) ||
-      (submissionFormat === 'file' && (file !== null || pendingFileName !== null)) ||
       comment !== baseline.comment);
+
+  // ファイルは選んだだけ（file）か、送ったが提出・一時保存が済んでいない（pendingFileName）ものを未保存とみなす。
+  const dirty =
+    submissionFormat !== 'none' &&
+    (edited || (submissionFormat === 'file' && (file !== null || pendingFileName !== null)));
 
   function goBack() {
     router.push(backHref);
@@ -355,10 +360,10 @@ export function SubmitForm({
       )}
       {/* 保存した後に入力し直したら「保存しました」を残さず、未保存であることに切り替える（#407）。
           同じ role="status" の領域で文言を差し替え、変わったことを読み上げで伝える。 */}
-      {(dirty || notice) && (
-        <div role="status" className={dirty ? 'banner-warning' : 'banner-info'}>
+      {(edited || notice) && (
+        <div role="status" className={edited ? 'banner-warning' : 'banner-info'}>
           <span>
-            {dirty
+            {edited
               ? `未保存の変更があります。${
                   canSaveDraft ? '「一時保存」' : `「${submitLabel}」`
                 }を押すまで保存されません。`
@@ -456,6 +461,7 @@ export function SubmitForm({
               onChange={(event) => {
                 const chosen = event.target.files?.[0] ?? null;
                 setFile(chosen);
+                setNotice(null);
                 // 選び直した時点で、ファイルについての指摘と上部のサマリを消す。
                 // 残したままだと「選んだのにまだ直っていない」ように見える。
                 if (!chosen) return;
