@@ -220,6 +220,20 @@ export async function listNotifications(db: D1Database, user: AppUser, offset: n
   return result.results;
 }
 
+/** 利用者本人宛てで未確認（read_at IS NULL）のお知らせ件数を返す。 */
+export async function countUnreadNotifications(db: D1Database, user: AppUser): Promise<number> {
+  const row = await db
+    .prepare(
+      `SELECT count(*) AS n
+    FROM notifications n JOIN wedding_cases c ON c.id=n.case_id
+    WHERE n.recipient_user_id=? AND n.read_at IS NULL
+    AND EXISTS (SELECT 1 FROM user_profiles a WHERE a.id=? AND a.status='active' AND a.role<>'system_admin')`,
+    )
+    .bind(user.id, user.id)
+    .first<{ n: number }>();
+  return Number(row?.n ?? 0);
+}
+
 // ---- 0013: 送信ログ・設定・上限カウンタ (6-9) ----
 
 export interface NotificationLogExportRowD1 {
