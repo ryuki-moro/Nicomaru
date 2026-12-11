@@ -6,33 +6,42 @@ import type { RiskReasonView } from '@/components/ui/RiskBadge';
 import { readPii } from '@/lib/crypto';
 import { forbidden } from '@/lib/errors';
 import { scope } from './cases';
+import { recalculateCaseRiskD1 } from './risk';
 
 export async function dashboard(db: D1Database, user: AppUser) {
   if (user.role === 'couple') throw forbidden();
-  const rows = await db
-    .prepare(
-      `SELECT c.id,c.case_code,c.wedding_date,c.primary_planner_id,
+  const loadRows = () =>
+    db
+      .prepare(
+        `SELECT c.id,c.case_code,c.wedding_date,c.primary_planner_id,
     (SELECT count(*) FROM case_tasks t WHERE t.case_id=c.id AND t.status IN ('not_started','needs_fix')) AS unsubmitted,
     (SELECT count(*) FROM task_submissions s JOIN case_tasks t ON t.id=s.case_task_id WHERE t.case_id=c.id AND s.review_status='submitted' AND s.is_latest=1 AND t.status<>'waived') AS pending_review,
     (SELECT json_group_array(cp.full_name) FROM (SELECT full_name FROM couple_profiles WHERE case_id=c.id ORDER BY is_primary_contact DESC) cp) AS names,
     r.score_value,r.score_level,r.reasons,r.calculated_at
     FROM wedding_cases c LEFT JOIN risk_score_snapshots r ON r.case_id=c.id AND r.is_current=1
     WHERE c.archived_at IS NULL AND ${scope}`,
-    )
-    .bind(user.id)
-    .all<{
-      id: string;
-      case_code: string;
-      wedding_date: string;
-      primary_planner_id: string;
-      unsubmitted: number;
-      pending_review: number;
-      names: string;
-      score_value: number | null;
-      score_level: RiskLevel | null;
-      reasons: string | null;
-      calculated_at: string | null;
-    }>();
+      )
+      .bind(user.id)
+      .all<{
+        id: string;
+        case_code: string;
+        wedding_date: string;
+        primary_planner_id: string;
+        unsubmitted: number;
+        pending_review: number;
+        names: string;
+        score_value: number | null;
+        score_level: RiskLevel | null;
+        reasons: string | null;
+        calculated_at: string | null;
+      }>();
+  let rows = await loadRows();
+  // 未算出の案件は表示のたびに算出し、遅れそうな案件から漏れないようにする
+  const missing = rows.results.filter((r) => !r.score_level);
+  if (missing.length > 0) {
+    await Promise.allSettled(missing.map((r) => recalculateCaseRiskD1(db, r.id)));
+    rows = await loadRows();
+  }
   const followUps = rows.results
     .filter((r) => r.score_level && r.score_level !== 'low')
     .map((r) => ({

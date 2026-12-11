@@ -18,6 +18,7 @@ import type { D1Database } from '@cloudflare/workers-types';
 import type { z } from 'zod';
 import { caseRow, scope } from './cases';
 import { captureOnly } from './mode';
+import { recalculateCaseRiskD1 } from './risk';
 
 const staffScope = `${scope} AND c.archived_at IS NULL AND EXISTS (SELECT 1 FROM user_profiles w WHERE w.id=? AND w.status='active' AND w.role IN ('planner','admin'))`;
 const existsCase = `EXISTS (SELECT 1 FROM wedding_cases c WHERE c.id=? AND ${staffScope})`;
@@ -149,6 +150,8 @@ export async function createCase(
   const results = await db.batch(statements);
   const created = results[1].results[0] as { case_code: string } | undefined;
   if (!created) throw conflict();
+  // 登録直後から遅れの度合いが出るようにする。失敗しても招待URLを返すため登録は止めない
+  await recalculateCaseRiskD1(db, id).catch(() => null);
   return {
     caseId: id,
     caseCode: created.case_code,
@@ -206,7 +209,9 @@ export async function assignTasks(db: D1Database, user: AppUser, id: string) {
         );
     }),
   );
-  return { added: results.reduce((n, r) => n + r.results.length, 0) };
+  const added = results.reduce((n, r) => n + r.results.length, 0);
+  if (added > 0) await recalculateCaseRiskD1(db, id).catch(() => null);
+  return { added };
 }
 
 interface Invitation {
@@ -565,6 +570,36 @@ export async function invitationRecipientHint(
     maskedEmail:
       stored && emailHash(stored) === row.recipient_email_hash ? maskEmail(stored) : null,
   };
+}
+
+/**
+ * P02 の表示時に招待URLの状態を読むだけで判定する（消費・試行回数・ログは触らない）。
+ * 登録完了済みは 'registered'、失効・期限切れ・アーカイブ済み・不明は 'unavailable'。
+ */
+export async function invitationStatus(
+  db: D1Database,
+  token: string,
+): Promise<'valid' | 'registered' | 'unavailable'> {
+  const row = await db
+    .prepare(
+      `SELECT i.used_at,i.revoked_at,i.expires_at,i.use_count,i.max_uses,c.archived_at
+      FROM case_invitations i JOIN wedding_cases c ON c.id=i.case_id
+      WHERE i.token_hash=? AND i.purpose='initial_registration'`,
+    )
+    .bind(hashInvitationToken(token))
+    .first<{
+      used_at: string | null;
+      revoked_at: string | null;
+      expires_at: string;
+      use_count: number;
+      max_uses: number;
+      archived_at: string | null;
+    }>();
+  if (!row || row.archived_at) return 'unavailable';
+  if (row.used_at) return 'registered';
+  if (row.revoked_at || row.expires_at <= new Date().toISOString() || row.use_count >= row.max_uses)
+    return 'unavailable';
+  return 'valid';
 }
 
 export async function otpEligible(db: D1Database, email: string) {

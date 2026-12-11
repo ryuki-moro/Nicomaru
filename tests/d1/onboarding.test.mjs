@@ -13,6 +13,7 @@ import {
   registerCouple,
   otpEligible,
   invitationRecipientHint,
+  invitationStatus,
 } from '../../src/lib/d1/onboarding.ts';
 import { caseRow, patchCase } from '../../src/lib/d1/cases.ts';
 import { createD1Auth } from '../../src/lib/d1/auth.ts';
@@ -80,6 +81,7 @@ before(async () => {
     '0002_cases.sql',
     '0003_onboarding.sql',
     '0004_tasks.sql',
+    '0012_risk.sql',
     '0022_follow.sql',
   ]) {
     const sql = await readFile(`cloudflare/migrations/${file}`, 'utf8');
@@ -173,7 +175,14 @@ test('案件登録は自式場・自身担当で2招待を発行し、宿題割�
     .first();
   assert.notEqual(stored.token_hash, token(inv));
   assert.equal(stored.token_hash.length, 64);
+  const snapshots = () =>
+    db
+      .prepare('SELECT count(*) AS n FROM risk_score_snapshots WHERE case_id=? AND is_current=1')
+      .bind(created.caseId)
+      .first();
+  assert.equal((await snapshots()).n, 1, '登録直後に遅れの度合いが算出される');
   assert.equal((await assignTasks(db, planner, created.caseId)).added, 1);
+  assert.equal((await snapshots()).n, 1, '割当後に再算出しても現在値は1件');
   assert.equal((await assignTasks(db, planner, created.caseId)).added, 0);
   await assert.rejects(
     createCase(db, planner, { ...input('test@example.test'), planTypeId: ids.planB }),
@@ -308,6 +317,19 @@ test('宛先指定の招待だけ伏せ字の宛先を案内し、無効な招�
     .bind(inv.id)
     .run();
   assert.equal(await invitationRecipientHint(db, token(inv)), null);
+});
+test('招待URLの状態を読むだけで判定し、登録済みと無効を分ける (#464)', async () => {
+  const { inv } = await fresh();
+  const set = (sql) =>
+    db.prepare(`UPDATE case_invitations SET ${sql} WHERE id=?`).bind(inv.id).run();
+  assert.equal(await invitationStatus(db, token(inv)), 'valid');
+  assert.equal(await invitationStatus(db, randomBytes(32).toString('base64url')), 'unavailable');
+  await set("used_at='2030-01-01T00:00:00.000Z'");
+  assert.equal(await invitationStatus(db, token(inv)), 'registered');
+  await set("used_at=NULL,revoked_at='2030-01-01T00:00:00.000Z'");
+  assert.equal(await invitationStatus(db, token(inv)), 'unavailable');
+  await set("revoked_at=NULL,expires_at='2000-01-01T00:00:00.000Z'");
+  assert.equal(await invitationStatus(db, token(inv)), 'unavailable');
 });
 test('宛先不一致は入力の見直しを促すエラーで、期限切れの案内とは分ける (#406)', async () => {
   const { inv } = await fresh();
