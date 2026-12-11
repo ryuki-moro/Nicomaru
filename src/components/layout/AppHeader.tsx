@@ -11,14 +11,35 @@ import { LogoutButton } from '@/components/layout/LogoutButton';
 import { StaffNav } from '@/components/layout/StaffNav';
 import { TestRoleSwitcher } from '@/components/layout/TestRoleSwitcher';
 import { isStaff, ROLE_LABEL, type Role } from '@/lib/constants';
-import { demoMailbox } from '@/lib/d1/mode';
+import { demoMailbox, localD1 } from '@/lib/d1/mode';
 
-/** 立場ごとの帯。同じ画面構成でも、誰として操作しているかを色と文言で示す。白文字とのコントラスト比は4.5以上。 */
-const ROLE_BAND: Partial<Record<Role, { className: string; note: string }>> = {
-  system_admin: { className: 'bg-[#1f3a5f]', note: '式場管理者の登録・管理を行います' },
-  admin: { className: 'bg-[#2f6b4f]', note: '自式場のプランナーと案件を管理します' },
-  planner: { className: 'bg-[#a3385f]', note: '担当案件と提出物を確認します' },
+/**
+ * 立場ごとの色。同じ画面構成でも、誰として操作しているかを色と文言で示す。白文字とのコントラスト比は4.5以上。
+ *
+ * 以前はヘッダーの上に「〇〇として操作中」の帯を1段使っていたが、右上の「立場 / 氏名」と内容が重なり、
+ * スマホでは本文が始まるまでの高さを押し上げていた（docs/ui-review/info-load 中-1）。
+ * いまは右上の立場を色つきの札にし、ヘッダーの上端に同じ色の線を引いて、段を増やさずに立場を示す。
+ */
+const ROLE_BAND: Partial<Record<Role, { chip: string; edge: string; note: string }>> = {
+  system_admin: {
+    chip: 'bg-[#1f3a5f]',
+    edge: 'border-t-[#1f3a5f]',
+    note: '式場管理者の登録・管理を行います',
+  },
+  admin: {
+    chip: 'bg-[#2f6b4f]',
+    edge: 'border-t-[#2f6b4f]',
+    note: '自式場のプランナーと案件を管理します',
+  },
+  planner: {
+    chip: 'bg-[#a3385f]',
+    edge: 'border-t-[#a3385f]',
+    note: '担当案件と提出物を確認します',
+  },
 };
+
+/** ローカル検証の案内。以前は全画面の本文の上に青いバナーで出していた（中-1）。 */
+const LOCAL_NOTE = 'データはこのPCの中だけに保存し、外部への送信は行いません';
 
 interface Props {
   role: Role;
@@ -34,16 +55,11 @@ export function AppHeader({ role, displayName, minimal = false, unreadNotificati
   const unreadCount = unreadNotifications > 0 ? unreadNotifications : 0;
   const notificationLabel = unreadCount > 0 ? `お知らせ（未読${unreadCount}件）` : 'お知らせ';
   return (
-    <header className="no-print border-b border-border-light bg-surface">
+    <header
+      className={`no-print border-b border-border-light bg-surface ${band ? `border-t-4 ${band.edge}` : ''}`}
+    >
       <DemoRoleSwitcher role={role} minimal={minimal} />
       <TestRoleSwitcher minimal={minimal} />
-      {band && (
-        <p className={`${band.className} text-caption text-white`}>
-          <span className="mx-auto block w-full max-w-6xl px-4 py-1">
-            <strong>{ROLE_LABEL[role]}</strong>として操作中　{band.note}
-          </span>
-        </p>
-      )}
       <div
         className={
           minimal
@@ -53,20 +69,47 @@ export function AppHeader({ role, displayName, minimal = false, unreadNotificati
       >
         {/* スマートフォン幅で「Bellink」やログアウトが2行に割れないよう、ロゴとボタンは折り返さず、
             縮むのは利用者名だけにする（長い名前は省略し、全体は title で読める） */}
-        <Link
-          href="/"
-          prefetch={false}
-          className="relative shrink-0 whitespace-nowrap text-logo font-bold text-text-primary after:absolute after:inset-x-0 after:top-1/2 after:h-11 after:-translate-y-1/2 after:content-['']"
-        >
-          Bellink
-        </Link>
-        <div className="flex min-w-0 items-center gap-3">
-          <span
-            className="hidden min-w-0 truncate text-label text-text-secondary sm:inline"
-            title={`${ROLE_LABEL[role]} / ${displayName}`}
+        <div className="flex shrink-0 items-center gap-2">
+          <Link
+            href="/"
+            prefetch={false}
+            className="relative whitespace-nowrap text-logo font-bold text-text-primary after:absolute after:inset-x-0 after:top-1/2 after:h-11 after:-translate-y-1/2 after:content-['']"
           >
-            {ROLE_LABEL[role]} / {displayName}
-          </span>
+            Bellink
+          </Link>
+          {!minimal && localD1() && (
+            <span className="badge-neutral whitespace-nowrap" title={LOCAL_NOTE}>
+              検証環境
+              <span className="sr-only">（{LOCAL_NOTE}）</span>
+            </span>
+          )}
+        </div>
+        <div className={`flex min-w-0 items-center ${minimal ? 'gap-3' : 'gap-2'}`}>
+          {band ? (
+            <span
+              className="flex min-w-0 items-center gap-2"
+              title={`${ROLE_LABEL[role]}として操作中（${band.note}） / ${displayName}`}
+            >
+              <span
+                className={`${band.chip} shrink-0 whitespace-nowrap rounded-badge px-2 py-[2px] text-caption font-bold text-white`}
+              >
+                {ROLE_LABEL[role]}
+                <span className="sr-only">として操作中</span>
+              </span>
+              {/* スマホでは「式…」のように切れて読めないので、立場の札だけを見せる（氏名は読み上げと title に残す） */}
+              <span className="min-w-0 truncate text-caption text-text-muted max-sm:sr-only">
+                {displayName}
+              </span>
+            </span>
+          ) : (
+            // 新郎新婦側はスマホ幅で氏名を出さない既存の表示のまま（#351 の担当範囲なので変えない）
+            <span
+              className="hidden min-w-0 truncate text-label text-text-secondary sm:inline"
+              title={`${ROLE_LABEL[role]} / ${displayName}`}
+            >
+              {ROLE_LABEL[role]} / {displayName}
+            </span>
+          )}
           {role === 'system_admin' && demoMailbox() && (
             <Link href="/dev/mailbox" prefetch={false} className="btn-ghost">
               デモ受信箱
