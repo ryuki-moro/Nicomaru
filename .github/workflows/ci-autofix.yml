@@ -2,9 +2,9 @@
 #
 #   - 対象: このリポジトリ内のPRブランチ（フォーク・Dependabot は除外）、下書きでない、
 #           「自動修正しない」ラベルなし、失敗した実行がPRの最新コミットのもの
-#   - main・develop への push で落ちたときは、ci-autofix/<ブランチ>-<sha> へ修正を積み、PRを作るリンクを Issue に出す
-#     （リポジトリ設定で Actions はPRを作れないため。人が作ったPRは通常どおりCI・自動修正・自動マージの対象になる）。
-#     同じブランチの自動修正 Issue が開いている間は出さない
+#   - main・develop への push で落ちたときは、ci-autofix/<ブランチ>-<sha> へ修正を積み、そのブランチ宛てのPRを作る。
+#     PRは通常どおりCI・自動修正・自動マージの対象になる（このPRのCIが落ちれば、下の自動修正が動く。
+#     最初の修正コミットも3件に数える）。head が ci-autofix/<ブランチ>- で始まるPRが開いている間は新しく出さない
 #   - 自動修正のコミットは件名に [ci-autofix] を付ける。PR内に3件たまったら止めて人に返す
 #   - 直す箇所がない（一過性の失敗と判断した）ときは、初回だけ失敗ジョブを再実行する
 #   - security ジョブ（依存の脆弱性・秘密情報の検出）の失敗は直さない。鍵の取り替えなど人の判断が要るため、
@@ -81,8 +81,8 @@ jobs:
             main | develop)
               if [ "$EVENT" != "push" ]; then echo "$BRANCH の $EVENT 実行は対象外"; exit 0; fi
               if [ "$(gh api "repos/$GH_REPO/branches/$BRANCH" --jq .commit.sha)" != "$HEAD_SHA" ]; then echo "$BRANCH は新しいコミットがあるため見送り"; exit 0; fi
-              if [ -n "$(gh issue list --state open --search "in:title \"[ci-autofix] $BRANCH\"" --json number --jq '.[0].number // empty')" ]; then
-                echo "$BRANCH の自動修正 Issue が開いているため見送り"; exit 0
+              if gh pr list --state open --limit 200 --json headRefName | jq -e --arg p "ci-autofix/$BRANCH-" '[.[] | select(.headRefName | startswith($p))] | length > 0' >/dev/null; then
+                echo "$BRANCH の自動修正PRが開いているため見送り"; exit 0
               fi
               ;;
             *)
@@ -284,11 +284,10 @@ jobs:
             else
               fix_branch="ci-autofix/$BRANCH-${HEAD_SHA:0:7}"
               git push "$remote" "HEAD:refs/heads/$fix_branch"
-              compare="${GITHUB_SERVER_URL}/${GH_REPO}/compare/${BRANCH}...${fix_branch}?expand=1"
-              gh issue create --title "[ci-autofix] $BRANCH のCI失敗を自動修正しました" \
-                --body "$(printf '%s のCIが失敗したため、Claudeが %s に修正を積みました。内容を確認してPRを作ってください: %s\n\n%s\n\n失敗した実行: %s\n\nPRをマージするか不要と判断したら、この Issue を閉じてください（開いている間は次の自動修正を出しません）。' "$BRANCH" "$fix_branch" "$compare" "$summary" "$run_url")"
+              gh pr create --base "$BRANCH" --head "$fix_branch" --title "[ci-autofix] $BRANCH のCI失敗を自動修正する" \
+                --body "$(printf '%s のCIが失敗したため、Claudeが修正しました。\n\n%s\n\n失敗した実行: %s' "$BRANCH" "$summary" "$run_url")"
             fi
-            if [ -n "$PR" ]; then echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"; fi
+            echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           elif [ "$RAN_ATTEMPTS" = "1" ]; then
             gh run rerun "$RUN_ID" --failed
             notify "$(printf 'CIの失敗を調べましたが、コードに直す箇所はありませんでした。失敗したジョブを1回だけ再実行します。\n\n%s\n\n失敗した実行: %s' "$summary" "$run_url")"
