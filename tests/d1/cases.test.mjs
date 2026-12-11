@@ -192,6 +192,29 @@ test('挙式日を過ぎた案件を式後として数え、式後の一覧に�
   }
 });
 
+test('担当者が停止・削除済みの進行中の案件だけを絞り込み、担当者名を返す', async () => {
+  const admin = actor('admin', ids.adminA);
+  assert.deepEqual((await listCases(db, admin, { scope: 'orphan' })).items, []);
+  await db
+    .prepare("UPDATE user_profiles SET status='suspended' WHERE id=?")
+    .bind(ids.plannerA2)
+    .run();
+  try {
+    const { items } = await listCases(db, admin, { scope: 'orphan' });
+    assert.deepEqual(
+      items.map((i) => i.id),
+      [ids.caseA2],
+    );
+    assert.equal(typeof items[0].plannerName, 'string');
+    assert.equal((await listCases(db, admin, { scope: 'active' })).items.length, 2);
+  } finally {
+    await db
+      .prepare("UPDATE user_profiles SET status='active' WHERE id=?")
+      .bind(ids.plannerA2)
+      .run();
+  }
+});
+
 test('4ロールの参照範囲と他式場・同僚担当の拒否', async () => {
   // system_admin は式場と職員の管理が役目で、案件の中身は一件も見えない
   assert.equal((await listCases(db, actor('system_admin', ids.system, null))).items.length, 0);

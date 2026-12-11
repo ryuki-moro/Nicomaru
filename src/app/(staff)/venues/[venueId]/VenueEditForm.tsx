@@ -146,7 +146,7 @@ export function VenueEditForm({ venueId, code, initial, impact }: Props) {
         </div>
 
         <div>
-          <label htmlFor="venue-active" className="flex items-center gap-2 text-body">
+          <label htmlFor="venue-active" className="check-row">
             <input
               id="venue-active"
               type="checkbox"

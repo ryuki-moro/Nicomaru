@@ -66,6 +66,11 @@
            disabled:cursor-not-allowed disabled:opacity-50;
   }
 
+  /* チェックと文字を並べた行。ラベルごと押せるよう、押せる高さを44px以上にする */
+  .check-row {
+    @apply flex min-h-[44px] cursor-pointer items-center gap-2 text-body;
+  }
+
   /* ---- 入力欄 ---- */
   .field-label {
     @apply mb-1 block text-label font-medium text-text-secondary;
@@ -163,6 +168,11 @@
   /* 表は毎日長く読むので、本文（text-body 14px）を基準にする。見出し行だけ 13px */
   .table {
     @apply w-full min-w-[640px] border-collapse text-body;
+  }
+
+  /* プランナーの提出物確認一覧は毎日見るので、本文だけ他の表より1段大きくする（#569）。見出し行は .table th の text-label のまま。 */
+  .table.submissions-review-list {
+    @apply text-base;
   }
 
   .table th {

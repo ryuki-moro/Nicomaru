@@ -41,6 +41,8 @@ const response = (guests, attending = true) => ({
   attending,
   guestSide: 'bride',
   relationship: 'friend',
+  postalCode: '100-0005',
+  address: '東京都千代田区丸の内1-1-1',
   guests,
 });
 
@@ -102,6 +104,15 @@ test('回答URLの発行・切り替え・回答の登録と一覧（暗号化�
   );
   const stored = await db.prepare('SELECT * FROM case_guests WHERE is_companion=0').all();
   assert.ok(stored.results.every((row) => row.full_name !== '本人' && row.full_name !== '欠席者'));
+  // 送付先は暗号化して、ご出席の本人の行にだけ入る（ご欠席の回答では送られても保存しない）
+  const [present, absent] = [true, false].map((yes) =>
+    stored.results.filter((row) => (row.invitation_status === 'reply_yes') === yes),
+  );
+  assert.ok(present.length > 0 && absent.length > 0);
+  assert.ok(present.every((row) => row.address && !row.address.includes('丸の内')));
+  assert.ok(absent.every((row) => row.address === null && row.postal_code === null));
+  const companions = await db.prepare('SELECT * FROM case_guests WHERE is_companion=1').all();
+  assert.ok(companions.results.every((row) => row.address === null && row.postal_code === null));
 
   const book = await loadGuestBook(db, plannerA, ids.caseA);
   assert.equal(book.responses.length, 2);
@@ -112,6 +123,8 @@ test('回答URLの発行・切り替え・回答の登録と一覧（暗号化�
   );
   assert.equal(attending.people[0].allergyNote, 'えび');
   assert.deepEqual(attending.people[0].assistanceNeeds, ['mobility']);
+  assert.equal(attending.postalCode, '100-0005');
+  assert.equal(attending.address, '東京都千代田区丸の内1-1-1');
   const declined = book.responses.find((r) => !r.attending);
   // 欠席の回答ではアレルギーを保存しない
   assert.equal(declined.people[0].allergyNote, '');

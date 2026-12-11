@@ -73,6 +73,45 @@ describe('POST /api/auth/demo-login', () => {
     expect(signIn).not.toHaveBeenCalled();
   });
 
+  describe('npm run demo -- --lan', () => {
+    const lan = (host: string, headers: Record<string, string> = {}) =>
+      new Request(`http://${host}/api/auth/demo-login`, {
+        method: 'POST',
+        headers: {
+          host,
+          origin: `http://${host}`,
+          'content-type': 'application/json',
+          'x-forwarded-for': '192.168.1.20',
+          ...headers,
+        },
+        body: JSON.stringify({ role: 'couple' }),
+      });
+
+    it('起動時に決めたLANのOriginからは、スマホ（プライベートIP）でもログインできる', async () => {
+      vi.stubEnv('NICOMARU_DEMO_LAN_ORIGIN', 'http://192.168.1.5:3105');
+      expect((await POST(lan('192.168.1.5:3105'))).status).toBe(200);
+    });
+
+    it('LANモードでなければ、同じ要求は拒否する', async () => {
+      expect((await POST(lan('192.168.1.5:3105'))).status).toBe(403);
+    });
+
+    it.each([
+      ['決めたもの以外のHost', 'http://192.168.1.5:3105', lan('192.168.1.6:3105')],
+      ['グローバルIPのOrigin', 'http://8.8.8.8:3105', lan('8.8.8.8:3105')],
+      ['デモ以外のポート', 'http://192.168.1.5:3104', lan('192.168.1.5:3104')],
+      [
+        'プライベートIP以外の転送元',
+        'http://192.168.1.5:3105',
+        lan('192.168.1.5:3105', { 'x-forwarded-for': '203.0.113.9' }),
+      ],
+    ])('%s は拒否する', async (_label, origin, req) => {
+      vi.stubEnv('NICOMARU_DEMO_LAN_ORIGIN', origin);
+      expect((await POST(req)).status).toBe(403);
+      expect(signIn).not.toHaveBeenCalled();
+    });
+  });
+
   it('別オリジンからの要求と未知の役割は拒否する', async () => {
     expect((await POST(request('planner', { origin: 'https://evil.test' }))).status).toBe(403);
     expect((await POST(request('owner'))).status).toBe(400);

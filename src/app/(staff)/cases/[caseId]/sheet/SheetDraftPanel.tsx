@@ -66,6 +66,18 @@ export function SheetDraftPanel({ initialJob, aiAvailable, requestSlot }: Props)
   const idle =
     !job || job.status === 'failed' || job.status === 'discarded' || job.status === 'confirmed';
 
+  // AIが使えず、見せるジョブも無いときは、見出しのカードを出さず1行の案内だけにする
+  // （提出物確認の #217 と同じ。docs/ui-review/p2 低-5・#566）。
+  if (!aiAvailable && !job) {
+    return (
+      <AiUnavailable
+        summary="ただいまAI補助（要点の下書き）を利用できません（詳細）"
+        lastSeenAt={lastSeenAt}
+        fallback="下書きが無くても、シートの内容はそのまま印刷できます。"
+      />
+    );
+  }
+
   return (
     <section className="card">
       <AiHeading note="打ち合わせで触れる点の下書きです。内容を確かめてから、シートに載せてください。">

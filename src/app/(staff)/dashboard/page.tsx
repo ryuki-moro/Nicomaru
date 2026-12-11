@@ -40,7 +40,7 @@ export default async function PlannerDashboardPage() {
     caseCount,
     unsubmittedCount,
     pendingReviewCount,
-    highRiskCount,
+    followUpCount,
     pendingReviews,
     dueTasks,
     followUps: allFollowUps,
@@ -48,15 +48,13 @@ export default async function PlannerDashboardPage() {
   const followUps = allFollowUps.slice(0, 10);
 
   const caseCountLabel = user.role === 'planner' ? '担当案件数' : '式場の案件数';
+  const summaryIntro =
+    user.role === 'planner' ? `${user.displayName} さんの担当状況です。` : '式場全体の状況です。';
 
   return (
     <div>
       <h1 className="page-title">ダッシュボード</h1>
-      <p className="mt-1 text-body text-text-secondary">
-        {user.role === 'planner'
-          ? `${user.displayName} さんの担当状況です。`
-          : `${user.displayName} さん、式場全体の状況です。`}
-      </p>
+      <p className="mt-1 text-body text-text-secondary">{summaryIntro}</p>
 
       {user.role === 'admin' && <PostWeddingNotice user={user} />}
 
@@ -80,10 +78,10 @@ export default async function PlannerDashboardPage() {
         />
         <SummaryCard
           label="遅れそうな案件"
-          value={highRiskCount}
+          value={followUpCount}
           unit="件"
-          note="直近の算出結果です"
-          href="/cases?sort=risk"
+          note="「注意」以上で、挙式前の案件です"
+          href="/cases?scope=delayed&sort=risk"
           linkLabel="案件一覧で見る"
         />
       </div>
@@ -94,6 +92,7 @@ export default async function PlannerDashboardPage() {
         <h2 className="section-head">今日フォローすべきカップル</h2>
         <p className="mt-1 text-label text-text-muted">
           遅れそうな順に表示しています。判断の材料としてお使いください。
+          {followUpCount > followUps.length && `（${followUps.length}件まで表示）`}
         </p>
         {followUps.length === 0 ? (
           <p className="card mt-2 text-body text-text-muted">いま気にかけたい案件はありません。</p>

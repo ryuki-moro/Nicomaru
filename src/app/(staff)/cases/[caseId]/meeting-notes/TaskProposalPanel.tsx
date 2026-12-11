@@ -124,15 +124,23 @@ export function TaskProposalPanel({ caseId, initialJob, aiAvailable }: Props) {
     }
   }
 
+  // AIが使えず、見せるジョブも無いときは、見出しのカードを出さず1行の案内だけにする
+  // （提出物確認の #217 と同じ。docs/ui-review/p2 低-5・#566）。
+  if (!aiAvailable && !job) {
+    return (
+      <AiUnavailable
+        summary="ただいまAI補助（起票案）を利用できません（詳細）"
+        lastSeenAt={lastSeenAt}
+        fallback="起票案は出せませんが、やることは案件詳細から手で追加できます。"
+      />
+    );
+  }
+
   return (
     <section className="card">
       <AiHeading note="打ち合わせメモから起こした案です。登録するかどうかはプランナーが決めてください。">
         AIによる起票案（要確認）
       </AiHeading>
-
-      {!aiAvailable && !job && (
-        <AiUnavailable fallback="起票案は出せませんが、やることは案件詳細から手で追加できます。" />
-      )}
 
       {!job && aiAvailable && (
         <p className="text-body text-text-muted">
