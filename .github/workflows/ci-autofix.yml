@@ -7,6 +7,8 @@
 #     最初の修正コミットも3件に数える）。head が ci-autofix/<ブランチ>- で始まるPRが開いている間は新しく出さない
 #   - 自動修正のコミットは件名に [ci-autofix] を付ける。PR内に3件たまったら止めて人に返す
 #   - 直す箇所がない（一過性の失敗と判断した）ときは、初回だけ失敗ジョブを再実行する
+#   - e2e だけが待ち時間切れ（Timeout）で落ちた初回は、Claude を呼ばずに e2e を1回だけ再実行する（retry ジョブ）。
+#     e2e の開発用サーバーは画面を初めて開くときに組み立てるため、混み具合でコードと関係なく時間切れになることがある
 #   - security ジョブ（依存の脆弱性・秘密情報の検出）の失敗は直さない。鍵の取り替えなど人の判断が要るため、
 #     それだけが落ちたときはPRにコメントして止める
 #   - 認証: リポジトリ secret の CLAUDE_CODE_OAUTH_TOKEN（`claude setup-token` で発行）か ANTHROPIC_API_KEY。
@@ -56,6 +58,7 @@ jobs:
       branch: ${{ steps.target.outputs.branch }}
       head_sha: ${{ steps.target.outputs.head_sha }}
       ran_attempts: ${{ steps.target.outputs.ran_attempts }}
+      retry: ${{ steps.target.outputs.retry }}
     steps:
       - name: Check target
         id: target
@@ -98,6 +101,14 @@ jobs:
           esac
           failed=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/jobs?filter=latest&per_page=100" --jq '[.jobs[] | select(.conclusion == "failure") | .name] | join(" ")')
           echo "失敗したジョブ: $failed"
+          if [ "$failed" = "e2e" ] && [ "$RAN_ATTEMPTS" = "1" ]; then
+            e2e_job=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/jobs?filter=latest&per_page=100" --jq '[.jobs[] | select(.name == "e2e")][0].id')
+            if gh api "repos/$GH_REPO/actions/jobs/$e2e_job/logs" | grep -qE 'TimeoutError|testTimeoutFailure|Timeout [0-9]+ms exceeded'; then
+              echo "e2e の待ち時間切れのため、Claude を呼ばずに1回だけ再実行する"
+              { echo "retry=true"; echo "pr=$num"; } >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
           if [ "$failed" = "security" ]; then
             msg="security ジョブ（依存の脆弱性・秘密情報の検出）だけが失敗しました。鍵の取り替えや依存の更新は人の判断が要るため、自動修正しません。失敗した実行: $run_url"
             if [ -n "$num" ]; then gh pr comment "$num" --body "$msg"; else echo "::warning::$msg"; fi
@@ -126,6 +137,47 @@ jobs:
             exit 0
           fi
           { echo "go=true"; echo "pr=$num"; } >> "$GITHUB_OUTPUT"
+
+  retry:
+    needs: check
+    if: needs.check.outputs.retry
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      actions: write
+      contents: read
+      pull-requests: read
+    env:
+      PR: ${{ needs.check.outputs.pr }}
+    steps:
+      - name: Rerun e2e
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run rerun "$RUN_ID" --failed
+          if [ -z "$PR" ]; then
+            # bot の再実行は workflow_run を起こさず、push の実行は follow-ci も拾わないため、ここで見届ける
+            sleep 10
+            gh run watch "$RUN_ID" --interval 20 >/dev/null || true
+            if [ "$(gh run view "$RUN_ID" --json conclusion --jq .conclusion)" != "success" ]; then
+              gh workflow run ci-autofix.yml -f run_id="$RUN_ID"
+            fi
+          fi
+
+      # PRのCIは follow-ci が見届け、成功なら自動マージ、また落ちれば（2回目なので）Claude の自動修正へ渡す
+      - uses: actions/checkout@v7
+        if: env.PR
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: .github/actions
+          persist-credentials: false
+
+      - uses: ./.github/actions/follow-ci
+        if: env.PR
+        with:
+          sha: ${{ needs.check.outputs.head_sha }}
 
   fix:
     needs: check
