@@ -507,7 +507,9 @@ export function SubmitForm({
             </p>
           )}
           {allowedFileTypes.includes('csv') && (
-            <p className="mt-1 text-label text-text-muted">CSVは UTF-8 で保存してください。</p>
+            <p className="mt-1 text-label text-text-muted">
+              Excelなどで作る場合は「CSV UTF-8」形式で保存してください。
+            </p>
           )}
           <FieldError id="answer-file-error" message={fieldErrors.file ?? fieldErrors.fileId} />
         </div>
