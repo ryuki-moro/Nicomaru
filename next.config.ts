@@ -26,6 +26,10 @@ const nextConfig: NextConfig = {
   // middlewareの転送先127.0.0.1をNext.jsがlocalhostへ書き換えないようにする。
   // ログインCookieと更新APIの同一Origin検証を、設定したURLで一致させる。
   skipMiddlewareUrlNormalize: true,
+  // npm run demo -- --lan ではスマホからLANのIPで開くため、開発サーバーの資源をそのIPにも返す。
+  ...(process.env.NICOMARU_DEMO_LAN_ORIGIN && {
+    allowedDevOrigins: [new URL(process.env.NICOMARU_DEMO_LAN_ORIGIN).hostname],
+  }),
   // npm run demo は発表で投影するため、開発中の目印（左下の N）を出さない
   ...(process.env.NICOMARU_DEMO_LOGIN === 'true' && { devIndicators: false as const }),
   webpack: (config, { dev, isServer, nextRuntime }) => {

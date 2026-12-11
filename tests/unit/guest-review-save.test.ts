@@ -34,6 +34,15 @@ describe('buildGuestReview', () => {
     expect(guestReviewSchema.safeParse(review).success).toBe(true);
   });
 
+  it('お名前・ふりがなの直しは変わったときだけ送り、空のふりがなは null にする', () => {
+    const named = { ...saved, fullName: '佐藤 花子様', kana: 'さとう はなこ' };
+    const input = { ...unchanged, fullName: '佐藤 花子様', kana: 'さとう はなこ' };
+    expect(buildGuestReview(named, input)).toEqual({});
+    const review = buildGuestReview(named, { ...input, fullName: ' 佐藤 花子 ', kana: ' ' }, true);
+    expect(review).toEqual({ fullName: '佐藤 花子', kana: null, checked: true });
+    expect(guestReviewSchema.safeParse(review).success).toBe(true);
+  });
+
   it('肩書きを空にすると自動の候補に戻す（null）', () => {
     expect(buildGuestReview({ ...saved, customSeatTitle: '友人代表' }, unchanged, true)).toEqual({
       seatTitle: null,

@@ -90,6 +90,8 @@ export function GuestResponseForm({
   const [attending, setAttending] = useState<boolean | null>(null);
   const [guestSide, setGuestSide] = useState<PartnerRole | ''>('');
   const [relationship, setRelationship] = useState<GuestRelationship | ''>('');
+  const [postalCode, setPostalCode] = useState('');
+  const [address, setAddress] = useState('');
   // key はサーバー描画と一致させるため、モジュール変数ではなくフォームごとに数える
   const nextKey = useRef(1);
   const [people, setPeople] = useState<PersonDraft[]>(() => [emptyPerson(0)]);
@@ -131,6 +133,8 @@ export function GuestResponseForm({
   const chooseAttendance = (value: boolean) => {
     setAttending(value);
     clearErrors((field) => field === 'attending' || field === 'guests');
+    // 送付先はご出席のときだけ伺う。欠席に切り替えたら住所欄のエラーも消す
+    if (!value) clearErrors((field) => field === 'postalCode' || field === 'address');
     if (!value) setPeople((list) => list.slice(0, 1));
   };
 
@@ -164,6 +168,9 @@ export function GuestResponseForm({
         attending,
         guestSide: guestSide || undefined,
         relationship: relationship || undefined,
+        // ご欠席の回答では送付先を送らない（サーバーも保存しない）
+        postalCode: attending ? postalCode : undefined,
+        address: attending ? address : undefined,
         guests: people.map((p) => ({
           fullName: p.fullName,
           kana: p.kana || null,
@@ -208,6 +215,8 @@ export function GuestResponseForm({
             setAttending(null);
             setGuestSide('');
             setRelationship('');
+            setPostalCode('');
+            setAddress('');
             setPeople([emptyPerson(nextKey.current++)]);
           }}
         >
@@ -289,6 +298,55 @@ export function GuestResponseForm({
         </select>
         <FieldError message={fieldErrors.relationship} />
       </div>
+
+      {/* 送付先。回答に1つ（ご家族で回答する場合も代表の方の宛先）。ご出席のときだけ伺う */}
+      {attending && (
+        <fieldset className="flex flex-col gap-3">
+          <legend className="field-label">ご住所</legend>
+          <p className="-mt-1 text-label text-text-secondary">
+            引出物やお礼状などをお送りする際に使います。ご家族でまとめて回答される場合は、代表の方のご住所をご記入ください。
+          </p>
+          <div>
+            <label className="field-label" htmlFor="rsvp-postal-code">
+              郵便番号
+            </label>
+            <input
+              id="rsvp-postal-code"
+              className="field max-w-40"
+              inputMode="numeric"
+              autoComplete="postal-code"
+              maxLength={8}
+              placeholder="123-4567"
+              value={postalCode}
+              aria-invalid={fieldErrors.postalCode ? true : undefined}
+              onChange={(e) => {
+                setPostalCode(e.target.value);
+                clearErrors((field) => field === 'postalCode');
+              }}
+            />
+            <FieldError message={fieldErrors.postalCode} />
+          </div>
+          <div>
+            <label className="field-label" htmlFor="rsvp-address">
+              ご住所（都道府県から建物名・部屋番号まで）
+            </label>
+            <input
+              id="rsvp-address"
+              className="field"
+              autoComplete="street-address"
+              maxLength={INPUT_LIMITS.guestAddress}
+              placeholder="東京都千代田区丸の内1-2-3 ○○マンション101"
+              value={address}
+              aria-invalid={fieldErrors.address ? true : undefined}
+              onChange={(e) => {
+                setAddress(e.target.value);
+                clearErrors((field) => field === 'address');
+              }}
+            />
+            <FieldError message={fieldErrors.address} />
+          </div>
+        </fieldset>
+      )}
 
       {people.map((person, index) => {
         const prefix = `guests.${index}`;

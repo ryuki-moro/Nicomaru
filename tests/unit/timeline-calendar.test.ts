@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it, vi } from 'vitest';
 
+import { dayMark } from '@/app/(couple)/mypage/timeline/TimelineCalendar';
 import TimelinePage from '@/app/(couple)/mypage/timeline/page';
 import { LIST_PAGE_SIZE } from '@/lib/constants';
 
@@ -59,13 +60,26 @@ it('選択日には一覧の最初の50件より後のやることもすべて�
   expect(html).not.toContain('宿題');
 });
 
-it('対応不要は月表示から外し、修正のお願いは件数を読み上げ名と点の色で示す', async () => {
+it('対応不要は月表示から外し、不備ありは件数を読み上げ名と「要修正」の札で示す', async () => {
   const html = await renderCalendar('2028-03-10');
   expect(html).toContain('不備のある項目');
   expect(html).not.toContain('対応不要の項目');
   expect(html).toContain('やること 1件');
-  expect(html).toContain('やること1件、うち修正のお願い1件');
-  expect(html).toContain('bg-danger');
+  expect(html).toContain('未提出1件（うち不備あり1件）');
+  expect(html).toMatch(/bg-danger text-white[^"]*">要修正</);
+});
+
+it('未提出の日は件数の札を、すべて提出済みの日は「済」の札を出す', async () => {
+  const html = await renderCalendar('2028-02-29');
+  expect(html).toMatch(/ring-primary[^"]*">2件</);
+  expect(html).toContain('未提出2件');
+  expect(dayMark(['submitted', 'confirmed'])).toEqual({
+    kind: 'done',
+    text: '済',
+    label: 'やること2件はすべて提出済み',
+  });
+  expect(dayMark(['not_started', 'submitted'])?.text).toBe('1件');
+  expect(dayMark([])).toBeNull();
 });
 
 it('一覧は各カードに状態を出し、カード全体を詳細へのリンクにして、見出しに済んだ件数を添える（#345）', async () => {
@@ -103,8 +117,8 @@ it('挙式日を選ぶと「挙式当日です」を出す（#447）', async () 
   expect(html).not.toContain('この日が期限のやることはありません。');
 });
 
-it('点と「!」の印は日付の数字の下に置く（#447）', async () => {
+it('件数・要修正・済の札は日付の数字の下に置く（#447）', async () => {
   const html = await renderCalendar('2028-03-10');
-  expect(html).toMatch(/>10<\/span><span aria-hidden="true" class="flex h-4/);
+  expect(html).toMatch(/>10<\/span><span aria-hidden="true" class="whitespace-nowrap rounded-full/);
   expect(html).toContain('min-w-11');
 });
