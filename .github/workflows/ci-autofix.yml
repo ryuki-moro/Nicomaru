@@ -44,7 +44,7 @@ jobs:
   check:
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'failure'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
       actions: read
       contents: read
@@ -68,6 +68,8 @@ jobs:
           HAS_CREDENTIAL: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' || secrets.ANTHROPIC_API_KEY != '' }}
         run: |
           set -euo pipefail
+          # CI の hand-off ジョブから起動されたときは、その実行がまだ完了していないため待つ
+          gh run watch "$RUN_ID" --interval 5 >/dev/null || true
           read -r conclusion repo BRANCH HEAD_SHA RUN_ATTEMPT EVENT < <(gh api "repos/$GH_REPO/actions/runs/$RUN_ID" --jq '"\(.conclusion) \(.head_repository.full_name) \(.head_branch) \(.head_sha) \(.run_attempt) \(.event)"')
           if [ "$conclusion" != "failure" ] || [ "$repo" != "$GH_REPO" ]; then echo "対象外の実行（$conclusion / $repo）"; exit 0; fi
           case "$BRANCH" in dependabot/*) echo "$BRANCH は対象外"; exit 0 ;; esac

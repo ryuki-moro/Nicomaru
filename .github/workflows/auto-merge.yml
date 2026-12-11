@@ -8,7 +8,9 @@
 #   - main と衝突したPRは conflict-fix.yml を起動し、Claude が衝突を解いて push する
 #     （「自動修正しない」ラベル付きは人の対応待ちとして起動しない）
 #   - bot の更新後のCIは承認待ちになるため承認する。完了は待たない（待つと同時実行枠をふさぎ、マージが止まるため）
-#   - CI完了時に加え、5分ごとにも見回る（bot が承認したCIの完了は workflow_run を起こさないため）
+#   - CI完了時に加え、CI の最後の hand-off ジョブからも起動される（bot が起動・承認したCIの完了は
+#     workflow_run を起こさず、5分ごとの定期実行は GitHub 側でほとんど動かないため）。
+#     hand-off からの起動は after_run にそのCIの実行IDを渡すので、その実行の完了を待ってから見回る
 #   - マージしたPRが `Closes #番号` でリンクしている Issue は、ここで閉じる
 #     （GITHUB_TOKEN でのマージでは、GitHub の自動クローズが働かないため）
 name: 自動マージ
@@ -20,6 +22,10 @@ on:
   schedule:
     - cron: '*/5 * * * *'
   workflow_dispatch:
+    inputs:
+      after_run:
+        description: 完了を待ってから見回るCIの実行ID（CI の hand-off ジョブが渡す）
+        required: false
 
 permissions:
   contents: write
@@ -42,6 +48,13 @@ jobs:
     steps:
       # main（このワークフローの既定ブランチ）を取り出す。PRのコードは取り出さない
       - uses: actions/checkout@v7
+
+      # main のCIが完了する前に見回ると、落ちていても気づけない（完了済みの実行だけを見るため）
+      - name: Wait for the CI that started this run
+        if: inputs.after_run
+        env:
+          AFTER_RUN: ${{ inputs.after_run }}
+        run: gh run watch "$AFTER_RUN" --interval 5 >/dev/null || true
 
       - name: Merge passing PRs
         run: bash .github/scripts/auto-merge.sh
