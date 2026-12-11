@@ -30,6 +30,11 @@
     overscroll-behavior: contain;
   }
 
+  /* 全画面の <dialog>（3Dで歩く）を開いている間は、背面の縦スクロールバーを隠す */
+  html:has(dialog[data-fullscreen]:modal) {
+    overflow: hidden;
+  }
+
   dialog::backdrop {
     overflow: hidden;
     overscroll-behavior: contain;
@@ -288,6 +293,17 @@
 /* 会場の360度ビュー（#414）。ミニ会場図は会場全体が収まるので、拡大・縮小の帯は出さない（現在地を隠すため） */
 .venue-tour .psv-map__toolbar {
   display: none;
+}
+/* 折りたたんだミニ会場図の開閉ボタン（#451）。スマホで視界を塞がず 44px のタップ領域を確保する */
+.venue-tour .psv-map--collapsed {
+  width: 44px !important;
+  height: 44px !important;
+}
+.venue-tour .psv-map--collapsed .psv-map__button-close {
+  width: 44px;
+  height: 44px;
+  background: rgb(0 0 0 / 0.65);
+  color: #fff;
 }
 
 /* 写真に重ねる卓（#415）。マーカーは PSV が置くので、Tailwind ではなくここで形を決める */

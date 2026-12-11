@@ -92,7 +92,14 @@ test('回答URLの発行・切り替え・回答の登録と一覧（暗号化�
     true,
   );
   assert.equal(
-    await submitGuestResponse(db, hash, response([person('欠席者', { allergyNote: '卵' })], false)),
+    await submitGuestResponse(
+      db,
+      hash,
+      response(
+        [person('欠席者', { allergyNote: '卵', ageCategory: undefined, gender: undefined })],
+        false,
+      ),
+    ),
     true,
   );
   const stored = await db.prepare('SELECT * FROM case_guests WHERE is_companion=0').all();
@@ -116,6 +123,9 @@ test('回答URLの発行・切り替え・回答の登録と一覧（暗号化�
   const declined = book.responses.find((r) => !r.attending);
   // 欠席の回答ではアレルギーを保存しない
   assert.equal(declined.people[0].allergyNote, '');
+  // 欠席の回答は年齢区分・性別を持たなくても一覧に載る
+  assert.equal(declined.people[0].ageCategory, null);
+  assert.equal(declined.people[0].gender, null);
 });
 
 test('ゲストの確認・修正は送った項目だけを変え、回答は残る（#179）', async () => {

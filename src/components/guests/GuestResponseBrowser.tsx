@@ -238,21 +238,25 @@ export function GuestResponseBrowser({ caseId, responses, tags, editable }: Prop
                         tags={tags}
                         pending={pending}
                         onCancel={() => setEditingGuest(null)}
+                        canCheck={editable && response.attending && !person.checked}
                         onSave={async (review, tagIds) => {
-                          // 確認・修正とタグは別のAPI。変わったほうだけ送る
+                          // 確認・修正とタグは別のAPI。変わったほうだけ送る。
+                          // 確認済みにするときは、タグを先に保存してから修正と確認を1回で送る
+                          // （途中で失敗しても、確認済みだけが先に付くことはない）
                           const tagsChanged =
                             tagIds.length !== person.tagIds.length ||
                             tagIds.some((id) => !person.tagIds.includes(id));
                           const saved = await mutate(async () => {
-                            if (Object.keys(review).length > 0) {
-                              await api.patch(`/api/cases/${caseId}/guests/${person.id}`, review);
-                            }
                             if (tagsChanged) {
                               await api.put(`/api/cases/${caseId}/guests/${person.id}/tags`, {
                                 tagIds,
                               });
                             }
+                            if (Object.keys(review).length > 0) {
+                              await api.patch(`/api/cases/${caseId}/guests/${person.id}`, review);
+                            }
                           });
+                          // 失敗したときは編集欄と入力値を残し、その場で再試行できるようにする
                           if (saved) setEditingGuest(null);
                         }}
                       />
@@ -333,7 +337,9 @@ function PersonRow({
         </div>
         {editable && (
           <div className="flex shrink-0 flex-col items-end gap-1">
-            {attending && (
+            {/* 編集中の確認待ちの人は、編集欄の「保存して確認済みにする」で確定する（#405）。
+                ここで先に確認済みにすると、未保存の修正が捨てられて一覧からも消えてしまう */}
+            {attending && !(editing && !person.checked) && (
               <button
                 type="button"
                 className={`btn-ghost min-h-[36px] px-3 py-1 text-caption ${
@@ -401,7 +407,8 @@ function PersonRow({
  * 1人分の確認・修正（ご関係・役割・肩書き）と自由タグの付け外し。
  * 自動タグは回答と上の項目から決まるので、ここでは選ばせない。
  */
-interface ReviewPatch {
+export interface ReviewPatch {
+  checked?: boolean;
   fullName?: string;
   kana?: string | null;
   relationship?: GuestRelationship;
@@ -409,16 +416,53 @@ interface ReviewPatch {
   seatTitle?: string | null;
 }
 
+/**
+ * 編集欄の入力から、保存済みの値と違う項目だけを送る内容にする。
+ * check が true なら、修正と一緒に確認済みにする（#405）。
+ */
+export function buildGuestReview(
+  person: Pick<GuestPerson, 'relationship' | 'seatRole' | 'customSeatTitle'> &
+    Partial<Pick<GuestPerson, 'fullName' | 'kana'>>,
+  input: {
+    /** 表記の直し（敬称を外す・誤字を直す）。省略した項目は送らない */
+    fullName?: string;
+    kana?: string;
+    relationship: GuestRelationship | '';
+    seatRole: GuestSeatRole | '';
+    seatTitle: string;
+  },
+  check = false,
+): ReviewPatch {
+  const review: ReviewPatch = {};
+  const fullName = input.fullName?.trim();
+  if (fullName && fullName !== person.fullName) review.fullName = fullName;
+  if (input.kana !== undefined && input.kana.trim() !== person.kana) {
+    review.kana = input.kana.trim() || null;
+  }
+  if (input.relationship && input.relationship !== person.relationship) {
+    review.relationship = input.relationship;
+  }
+  if ((input.seatRole || null) !== person.seatRole) review.seatRole = input.seatRole || null;
+  if ((input.seatTitle.trim() || null) !== person.customSeatTitle) {
+    review.seatTitle = input.seatTitle.trim() || null;
+  }
+  if (check) review.checked = true;
+  return review;
+}
+
 function GuestEditor({
   person,
   tags,
   pending,
+  canCheck,
   onSave,
   onCancel,
 }: {
   person: GuestPerson;
   tags: GuestCustomTag[];
   pending: boolean;
+  /** 出席・確認待ちの人なら、修正と一緒に確認済みにするボタンを出す */
+  canCheck: boolean;
   onSave: (review: ReviewPatch, tagIds: string[]) => void;
   onCancel: () => void;
 }) {
@@ -432,18 +476,12 @@ function GuestEditor({
   const [chosen, setChosen] = useState(person.tagIds);
   const id = (field: string) => `guest-${person.id}-${field}`;
 
-  const save = () => {
-    // 変わった項目だけを送る（送らない項目は保存済みの値のまま）
-    const review: ReviewPatch = {};
-    if (fullName.trim() && fullName.trim() !== person.fullName) review.fullName = fullName.trim();
-    if (kana.trim() !== person.kana) review.kana = kana.trim() || null;
-    if (relationship && relationship !== person.relationship) review.relationship = relationship;
-    if ((seatRole || null) !== person.seatRole) review.seatRole = seatRole || null;
-    if ((seatTitle.trim() || null) !== person.customSeatTitle) {
-      review.seatTitle = seatTitle.trim() || null;
-    }
-    onSave(review, chosen);
-  };
+  // 変わった項目だけを送る（送らない項目は保存済みの値のまま）
+  const save = (check = false) =>
+    onSave(
+      buildGuestReview(person, { fullName, kana, relationship, seatRole, seatTitle }, check),
+      chosen,
+    );
 
   return (
     <div className="flex flex-col gap-3 rounded-card border border-border-mid p-3">
@@ -550,8 +588,18 @@ function GuestEditor({
           </div>
         )}
       </fieldset>
-      <div className="flex gap-2">
-        <button type="button" className="btn-ghost" disabled={pending} onClick={save}>
+      <div className="flex flex-wrap gap-2">
+        {canCheck && (
+          <button
+            type="button"
+            className="btn-ghost border-primary font-bold text-primary-dark"
+            disabled={pending}
+            onClick={() => save(true)}
+          >
+            保存して確認済みにする
+          </button>
+        )}
+        <button type="button" className="btn-ghost" disabled={pending} onClick={() => save()}>
           保存
         </button>
         <button type="button" className="btn-ghost" disabled={pending} onClick={onCancel}>

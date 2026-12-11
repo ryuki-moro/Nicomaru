@@ -310,6 +310,8 @@ export const submitTaskSchema = z.object({
   comment: optionalTextArea,
   /** true なら一時保存（review_status='draft'）、false なら提出（'submitted'） */
   draft: z.boolean().default(false),
+  /** 開いたときの最新提出の submitted_at（無ければ null）。省略すると競合を確認しない */
+  baseSubmittedAt: z.string().nullable().optional(),
 });
 
 /** D02 提出物確認（表4-15）。不備あり時はコメント必須。 */
@@ -329,8 +331,9 @@ const guestPersonSchema = z
   .object({
     fullName: shortText,
     kana: z.string().trim().max(INPUT_LIMITS.shortText).optional().nullable(),
-    ageCategory: z.enum(GUEST_AGE_CATEGORIES, { message: '年齢区分を選択してください' }),
-    gender: z.enum(GUEST_GENDERS, { message: '性別を選択してください' }),
+    /** 出席のときだけ必須（guestResponseSchema で確認する） */
+    ageCategory: z.enum(GUEST_AGE_CATEGORIES, { message: '年齢区分を選択してください' }).optional(),
+    gender: z.enum(GUEST_GENDERS, { message: '性別を選択してください' }).optional(),
     /** 空欄は「アレルギーなし」。欠席の回答では保存しない */
     allergyNote: z.string().trim().max(INPUT_LIMITS.guestAllergyNote).optional().nullable(),
     /** 身体的なご事情の区分（足腰・車いすなど）。空配列は「特になし」。欠席の回答では保存しない */
@@ -379,6 +382,25 @@ export const guestResponseSchema = z
   .refine((v) => v.attending || v.guests.length === 1, {
     path: ['guests'],
     message: 'ご欠席の場合、同伴者は登録できません',
+  })
+  .superRefine((v, ctx) => {
+    if (!v.attending) return;
+    v.guests.forEach((guest, index) => {
+      if (!guest.ageCategory) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['guests', index, 'ageCategory'],
+          message: '年齢区分を選択してください',
+        });
+      }
+      if (!guest.gender) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['guests', index, 'gender'],
+          message: '性別を選択してください',
+        });
+      }
+    });
   });
 
 /** ゲストの自由タグ（作成・名前変更）。 */
@@ -547,6 +569,7 @@ export const seatingChartReviewSchema = z
   .object({
     decision: z.enum(['approved', 'returned']),
     feedback: z.string().trim().max(1000).optional().nullable(),
+    version: z.number().int().min(0),
   })
   .strict()
   .refine((v) => v.decision !== 'returned' || Boolean(v.feedback), {

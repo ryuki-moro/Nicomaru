@@ -124,8 +124,8 @@ export async function submitGuestResponse(
           group,
           index > 0 ? 1 : 0,
           input.guestSide,
-          guest.ageCategory,
-          guest.gender,
+          input.attending ? (guest.ageCategory ?? null) : null,
+          input.attending ? (guest.gender ?? null) : null,
           JSON.stringify(input.attending ? [...new Set(guest.assistanceNeeds)] : []),
           input.attending ? encryptPii(guest.assistanceNote) : null,
           // 送付先は回答に1つ。本人の行にだけ入れる

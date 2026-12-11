@@ -171,8 +171,8 @@ export function GuestResponseForm({
         guests: people.map((p) => ({
           fullName: p.fullName,
           kana: p.kana || null,
-          ageCategory: p.ageCategory || undefined,
-          gender: p.gender || undefined,
+          ageCategory: attending ? p.ageCategory || undefined : undefined,
+          gender: attending ? p.gender || undefined : undefined,
           allergyNote: attending && p.hasAllergy ? p.allergyNote : null,
           assistanceNeeds: attending && p.hasAssistance ? p.assistanceNeeds : [],
           assistanceNote: attending && p.hasAssistance ? p.assistanceNote : null,
@@ -395,50 +395,53 @@ export function GuestResponseForm({
               <FieldError message={fieldErrors[`${prefix}.kana`]} />
             </div>
 
-            <div className="flex flex-col gap-4 sm:flex-row">
-              <div className="flex-1">
-                <label className="field-label" htmlFor={id('age')}>
-                  年齢区分
-                </label>
-                <select
-                  id={id('age')}
-                  className="field"
-                  value={person.ageCategory}
-                  aria-invalid={fieldErrors[`${prefix}.ageCategory`] ? true : undefined}
-                  onChange={(e) =>
-                    update(index, { ageCategory: e.target.value as GuestAgeCategory | '' })
-                  }
-                >
-                  <option value="">選択してください</option>
-                  {GUEST_AGE_CATEGORIES.map((value) => (
-                    <option key={value} value={value}>
-                      {GUEST_AGE_CATEGORY_LABEL[value]}
-                    </option>
-                  ))}
-                </select>
-                <FieldError message={fieldErrors[`${prefix}.ageCategory`]} />
+            {/* 年齢区分・性別は席次や料理の手配に使うため、出席のときだけ伺う */}
+            {attending && (
+              <div className="flex flex-col gap-4 sm:flex-row">
+                <div className="flex-1">
+                  <label className="field-label" htmlFor={id('age')}>
+                    年齢区分
+                  </label>
+                  <select
+                    id={id('age')}
+                    className="field"
+                    value={person.ageCategory}
+                    aria-invalid={fieldErrors[`${prefix}.ageCategory`] ? true : undefined}
+                    onChange={(e) =>
+                      update(index, { ageCategory: e.target.value as GuestAgeCategory | '' })
+                    }
+                  >
+                    <option value="">選択してください</option>
+                    {GUEST_AGE_CATEGORIES.map((value) => (
+                      <option key={value} value={value}>
+                        {GUEST_AGE_CATEGORY_LABEL[value]}
+                      </option>
+                    ))}
+                  </select>
+                  <FieldError message={fieldErrors[`${prefix}.ageCategory`]} />
+                </div>
+                <div className="flex-1">
+                  <label className="field-label" htmlFor={id('gender')}>
+                    性別
+                  </label>
+                  <select
+                    id={id('gender')}
+                    className="field"
+                    value={person.gender}
+                    aria-invalid={fieldErrors[`${prefix}.gender`] ? true : undefined}
+                    onChange={(e) => update(index, { gender: e.target.value as GuestGender | '' })}
+                  >
+                    <option value="">選択してください</option>
+                    {GUEST_GENDERS.map((value) => (
+                      <option key={value} value={value}>
+                        {GUEST_GENDER_LABEL[value]}
+                      </option>
+                    ))}
+                  </select>
+                  <FieldError message={fieldErrors[`${prefix}.gender`]} />
+                </div>
               </div>
-              <div className="flex-1">
-                <label className="field-label" htmlFor={id('gender')}>
-                  性別
-                </label>
-                <select
-                  id={id('gender')}
-                  className="field"
-                  value={person.gender}
-                  aria-invalid={fieldErrors[`${prefix}.gender`] ? true : undefined}
-                  onChange={(e) => update(index, { gender: e.target.value as GuestGender | '' })}
-                >
-                  <option value="">選択してください</option>
-                  {GUEST_GENDERS.map((value) => (
-                    <option key={value} value={value}>
-                      {GUEST_GENDER_LABEL[value]}
-                    </option>
-                  ))}
-                </select>
-                <FieldError message={fieldErrors[`${prefix}.gender`]} />
-              </div>
-            </div>
+            )}
 
             {/*
               特記事項。食事と当日の席・動線の手配に使うため、出席のときだけ伺う。
@@ -468,6 +471,7 @@ export function GuestResponseForm({
                         maxLength={INPUT_LIMITS.guestAllergyNote}
                         placeholder="例：えび・かに（少量でも不可）"
                         value={person.allergyNote}
+                        aria-invalid={fieldErrors[`${prefix}.allergyNote`] ? true : undefined}
                         onChange={(e) => update(index, { allergyNote: e.target.value })}
                       />
                       <FieldError message={fieldErrors[`${prefix}.allergyNote`]} />

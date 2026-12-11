@@ -1,4 +1,5 @@
 import { taskDetailHref } from '@/app/(couple)/mypage/tasks/taskLinks';
+import { SelectedDaySection } from '@/app/(couple)/mypage/timeline/SelectedDaySection';
 import { TaskStatusBadge } from '@/components/ui/StatusBadge';
 import { formatDateJp } from '@/lib/format';
 import { UNSUBMITTED_TASK_STATUSES, type TaskStatus } from '@/lib/constants';
@@ -90,11 +91,15 @@ export function TimelineCalendar({
 
   return (
     <section aria-label="月間カレンダー" className="flex flex-col gap-4">
+      {/* スマホで日付を押したときの一覧が画面に入るよう、挙式日は1行にまとめて縦幅を抑える */}
       {weddingDate && (
-        <div className="rounded-2xl bg-hero-bg px-4 py-3">
-          <p className="text-label text-primary-dark">挙式日</p>
-          <p className="mt-1 text-base font-bold text-primary-dark">{formatDateJp(weddingDate)}</p>
-        </div>
+        <p className="flex flex-wrap items-baseline gap-x-2 rounded-xl bg-hero-bg px-4 py-2 text-body text-primary-dark">
+          <span className="text-label">挙式日</span>
+          <span className="font-bold">{formatDateJp(weddingDate)}</span>
+          {weddingDate >= today && (
+            <span className="text-label">あと{daysUntilWedding(weddingDate, today)}日</span>
+          )}
+        </p>
       )}
 
       <div className="card">
@@ -245,7 +250,7 @@ export function TimelineCalendar({
         </ul>
       </div>
 
-      <div>
+      <SelectedDaySection selectedDate={selectedDate}>
         <div className="mb-2 flex items-baseline justify-between gap-2">
           <h2 className="text-body font-bold text-text-primary">
             {formatDateJp(selectedDate)}（{weekday(selectedDate)}）
@@ -278,7 +283,7 @@ export function TimelineCalendar({
             この日が期限のやることはありません。
           </div>
         )}
-      </div>
+      </SelectedDaySection>
 
       {!selectedTasks.length && nextTask && (
         <Link
@@ -303,12 +308,6 @@ export function TimelineCalendar({
             ›
           </span>
         </Link>
-      )}
-
-      {weddingDate && weddingDate >= today && (
-        <p className="text-label text-text-muted">
-          挙式まであと{daysUntilWedding(weddingDate, today)}日
-        </p>
       )}
     </section>
   );

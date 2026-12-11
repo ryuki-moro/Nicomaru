@@ -52,22 +52,26 @@ export const TASK_STATUS_LABEL: Record<TaskStatus, string> = {
   waived: '対応不要',
 };
 
-/** M02 の状態フィルタタブ。既定タブ「すべて」では waived を除外する（4-3 M02）。 */
+/**
+ * M02 の状態フィルタタブ（4-3 M02）。新郎新婦が知りたいのは「次に何を出すか」なので、
+ * 「これから」（未完了）と「済んだもの」（確認済・対応不要）の2つに絞り、
+ * 出し直しが要る「不備あり」だけは件数があるときに別に出す（#346）。
+ */
 export const TASK_FILTER_TABS = [
-  { key: 'all', label: 'すべて', statuses: null },
-  { key: 'not_started', label: '未着手', statuses: ['not_started'] },
-  { key: 'submitted', label: '提出済', statuses: ['submitted'] },
+  { key: 'upcoming', label: 'これから', statuses: ['not_started', 'submitted', 'needs_fix'] },
   { key: 'needs_fix', label: '不備あり', statuses: ['needs_fix'] },
-  { key: 'confirmed', label: '確認済', statuses: ['confirmed'] },
-  { key: 'waived', label: '対応不要', statuses: ['waived'] },
+  { key: 'done', label: '済んだもの', statuses: ['confirmed', 'waived'] },
 ] as const satisfies readonly {
   key: string;
   label: string;
-  statuses: readonly TaskStatus[] | null;
+  statuses: readonly TaskStatus[];
 }[];
 
-/** 「すべて」タブで除外する状態。 */
+/** 準備の流れの月表示などで、残っているやることから外す状態（対応不要）。 */
 export const TASK_STATUSES_EXCLUDED_FROM_ALL: readonly TaskStatus[] = ['waived'];
+
+/** 件数が0件でも出す絞り込み（既定の「これから」）。ほかは0件なら出さない（#346）。 */
+export const TASK_FILTER_TAB_ALWAYS_SHOWN = TASK_FILTER_TABS[0].key;
 
 /** 6-8 のリスク算出で「未提出」とみなす状態（6-6-2 の期限再計算の母集合と同一）。 */
 export const UNSUBMITTED_TASK_STATUSES: readonly TaskStatus[] = ['not_started', 'needs_fix'];

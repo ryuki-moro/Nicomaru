@@ -53,6 +53,8 @@ interface SubmissionRow {
   comment: string | null;
   review_status: ReviewStatus;
   planner_feedback: string | null;
+  submitted_by: string;
+  submitted_at: string;
 }
 /**
  * task_submissions.text_value はアプリ側 AES-256-GCM の暗号化対象（5-3／13-1）。
@@ -179,6 +181,7 @@ export default async function TaskDetailPage({
       submitLabel={submitButtonLabel(format, latest?.review_status)}
       resubmission={isResubmission(latest?.review_status)}
       canSaveDraft={latest?.review_status !== 'submitted'}
+      baseSubmittedAt={latest?.submitted_at ?? null}
       backHref={backHref}
     />
   );
@@ -220,7 +223,11 @@ export default async function TaskDetailPage({
 
       {latest?.review_status === 'draft' && (
         <div className="banner-info">
-          <span>保存した内容を読み込みました。続きから入力できます。</span>
+          <span>
+            {latest.submitted_by === user.id
+              ? '保存した内容を読み込みました。続きから入力できます。'
+              : 'パートナーが一時保存した内容を読み込みました。続きから入力して、保存や提出ができます。'}
+          </span>
         </div>
       )}
 

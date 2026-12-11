@@ -10,6 +10,7 @@ import {
   invitationExpiresAt,
   invitationMaxUses,
   invitationState,
+  maskEmail,
 } from '@/lib/services/invitations';
 import { phaseNameFor, planTasks, type TemplateForAssign } from '@/lib/services/schedule';
 import type { caseCreateSchema, initialRegisterSchema } from '@/lib/validation';
@@ -23,6 +24,11 @@ const existsCase = `EXISTS (SELECT 1 FROM wedding_cases c WHERE c.id=? AND ${sta
 const invitationError = () =>
   unprocessable(
     'この招待URLは使用済みか、有効期限が切れています。プランナーへ再発行をご依頼ください',
+  );
+const recipientMismatch = () =>
+  unprocessable(
+    '入力したメールアドレスが招待先と一致しません。招待メールを受け取ったアドレスかをご確認ください。お心当たりがない場合はプランナーへ再発行をご依頼ください',
+    [{ field: 'email', reason: '招待メールを受け取ったアドレスをご入力ください' }],
   );
 const tokenResult = (
   id: string,
@@ -436,11 +442,10 @@ export async function registerCouple(
     )
     .bind(hashInvitationToken(input.token), now)
     .first<Invitation & { venue_id: string }>();
-  if (
-    !invitation ||
-    (invitation.recipient_email_hash && invitation.recipient_email_hash !== emailHash(email))
-  )
-    throw invitationError();
+  if (!invitation) throw invitationError();
+  // 宛先指定の招待は一致を必須とする（#6）。不一致は再発行より先に入力の見直しを促す（#406）。
+  if (invitation.recipient_email_hash && invitation.recipient_email_hash !== emailHash(email))
+    throw recipientMismatch();
   const partner = await db
     .prepare('SELECT user_id FROM couple_profiles WHERE case_id=? AND partner_role=?')
     .bind(invitation.case_id, invitation.target_partner_role)
@@ -534,6 +539,62 @@ export async function registerCouple(
   ]);
   if (!results[0].results.length) throw invitationError();
   return { status: 'registered' as const, sessionEstablished: true, redirectTo: '/mypage' };
+}
+
+/**
+ * P02 の案内用（#406）。有効な招待について、宛先指定の有無と伏せ字の宛先を返す。
+ * 照合そのものは registerCouple が行い、ここでは判定を緩めない。無効な招待は null。
+ */
+export async function invitationRecipientHint(
+  db: D1Database,
+  token: string,
+): Promise<{ recipientBound: boolean; maskedEmail: string | null } | null> {
+  const row = await db
+    .prepare(
+      `SELECT i.recipient_email_hash,cp.email FROM case_invitations i JOIN wedding_cases c ON c.id=i.case_id
+      LEFT JOIN couple_profiles cp ON cp.case_id=i.case_id AND cp.partner_role=i.target_partner_role
+      WHERE i.token_hash=? AND ${validInvitation}`,
+    )
+    .bind(hashInvitationToken(token), new Date().toISOString())
+    .first<{ recipient_email_hash: string | null; email: string | null }>();
+  if (!row) return null;
+  if (!row.recipient_email_hash) return { recipientBound: false, maskedEmail: null };
+  const stored = row.email ? normalizeEmail(readPii(row.email)) : null;
+  return {
+    recipientBound: true,
+    maskedEmail:
+      stored && emailHash(stored) === row.recipient_email_hash ? maskEmail(stored) : null,
+  };
+}
+
+/**
+ * P02 の表示時に招待URLの状態を読むだけで判定する（消費・試行回数・ログは触らない）。
+ * 登録完了済みは 'registered'、失効・期限切れ・アーカイブ済み・不明は 'unavailable'。
+ */
+export async function invitationStatus(
+  db: D1Database,
+  token: string,
+): Promise<'valid' | 'registered' | 'unavailable'> {
+  const row = await db
+    .prepare(
+      `SELECT i.used_at,i.revoked_at,i.expires_at,i.use_count,i.max_uses,c.archived_at
+      FROM case_invitations i JOIN wedding_cases c ON c.id=i.case_id
+      WHERE i.token_hash=? AND i.purpose='initial_registration'`,
+    )
+    .bind(hashInvitationToken(token))
+    .first<{
+      used_at: string | null;
+      revoked_at: string | null;
+      expires_at: string;
+      use_count: number;
+      max_uses: number;
+      archived_at: string | null;
+    }>();
+  if (!row || row.archived_at) return 'unavailable';
+  if (row.used_at) return 'registered';
+  if (row.revoked_at || row.expires_at <= new Date().toISOString() || row.use_count >= row.max_uses)
+    return 'unavailable';
+  return 'valid';
 }
 
 export async function otpEligible(db: D1Database, email: string) {
