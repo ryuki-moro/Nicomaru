@@ -152,6 +152,16 @@ function nextFieldErrors(current: Record<string, string>) {
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
+describe('確認のみのやることのひとこと欄', () => {
+  it('確認のみでも任意のひとこと欄を出し、一時保存と未保存の案内は出さない', () => {
+    const markup = html('none', { submitLabel: '確認しました' });
+    expect(markup).toContain('ご質問・ひとこと（任意）');
+    expect(markup).toContain('<textarea id="answer-comment"');
+    expect(markup).not.toContain('一時保存');
+    expect(markup).not.toContain('未保存の変更があります');
+  });
+});
+
 describe('項目エラーと入力欄の関連付け', () => {
   it('エラーが無いときは aria-invalid／aria-describedby を付けない', () => {
     const markup = html('text');

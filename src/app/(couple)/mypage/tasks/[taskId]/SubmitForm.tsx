@@ -172,7 +172,7 @@ export function SubmitForm({
   const backLinkRef = useRef<HTMLAnchorElement>(null);
   const keepEditingRef = useRef<HTMLButtonElement>(null);
 
-  // 確認のみの宿題には入力が無いので、未保存の変更は生じない。
+  // 確認のみの宿題のひとこと欄は一時保存できないので、未保存の変更としては扱わない。
   // ファイルは選んだだけ（file）か、送ったが提出・一時保存が済んでいない（pendingFileName）ものを未保存とみなす。
   const dirty =
     submissionFormat !== 'none' &&
@@ -517,25 +517,24 @@ export function SubmitForm({
         </div>
       )}
 
-      {submissionFormat !== 'none' && (
-        <div>
-          <label className="field-label" htmlFor="answer-comment">
-            補足（任意）
-          </label>
-          <textarea
-            id="answer-comment"
-            className="field min-h-20"
-            maxLength={INPUT_LIMITS.textArea}
-            value={comment}
-            onChange={(event) => {
-              setComment(event.target.value);
-              clearFieldErrors('comment');
-            }}
-            {...errorProps('comment')}
-          />
-          <FieldError id="answer-comment-error" message={fieldErrors.comment} />
-        </div>
-      )}
+      {/* 確認のみの宿題にも、質問や気づきを添える任意の欄を出す。「確認しました」と一緒にプランナーへ届く */}
+      <div>
+        <label className="field-label" htmlFor="answer-comment">
+          {submissionFormat === 'none' ? 'ご質問・ひとこと（任意）' : '補足（任意）'}
+        </label>
+        <textarea
+          id="answer-comment"
+          className="field min-h-20"
+          maxLength={INPUT_LIMITS.textArea}
+          value={comment}
+          onChange={(event) => {
+            setComment(event.target.value);
+            clearFieldErrors('comment');
+          }}
+          {...errorProps('comment')}
+        />
+        <FieldError id="answer-comment-error" message={fieldErrors.comment} />
+      </div>
 
       <div className="mt-1 flex flex-col gap-[10px]">
         <button type="submit" className="btn-primary" disabled={busy}>
