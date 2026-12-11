@@ -14,6 +14,8 @@ const response: GuestResponse = {
   guestSide: 'bride',
   relationship: 'friend',
   respondedAt: '2026-12-01T00:00:00.000Z',
+  postalCode: '',
+  address: '',
   people: [
     {
       id: 'p1',
