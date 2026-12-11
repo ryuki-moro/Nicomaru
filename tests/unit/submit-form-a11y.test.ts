@@ -31,6 +31,7 @@ const STATE = {
   notice: 8,
   error: 9,
   fieldErrors: 10,
+  bgmAnswer: 11,
 } as const;
 
 let overrides: Partial<Record<number, unknown>> = {};
@@ -44,7 +45,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   let index = 0;
   vi.mocked(React.useState).mockImplementation(((initial: unknown) => {
-    const i = index++ % 11;
+    const i = index++ % 12;
     const value =
       i in overrides ? overrides[i] : typeof initial === 'function' ? initial() : initial;
     const set = vi.fn();

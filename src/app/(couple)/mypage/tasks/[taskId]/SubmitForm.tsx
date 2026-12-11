@@ -20,9 +20,18 @@ import { flushSync } from 'react-dom';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
+import { BgmSheetField } from '@/app/(couple)/mypage/tasks/[taskId]/BgmSheetField';
 import { submittedListHref } from '@/app/(couple)/mypage/tasks/taskLinks';
 import { ErrorSummary, FieldError } from '@/components/ui/ErrorSummary';
 import { api, ApiCallError, handleApiError, type ApiErrorBody } from '@/lib/api/client';
+import {
+  bgmAnswerProblem,
+  emptyBgmAnswer,
+  formatBgmAnswer,
+  parseBgmAnswer,
+  type BgmAnswer,
+  type BgmSheetConfig,
+} from '@/lib/bgm-sheet';
 import {
   FILE_TYPE_MIME,
   INPUT_LIMITS,
@@ -35,6 +44,8 @@ interface Props {
   submissionFormat: SubmissionFormat;
   /** case_tasks.options.choices（select のみ） */
   choices: string[];
+  /** case_tasks.options.bgmSheet（text のみ）。あればシーンごとの割り振り表で入力する */
+  bgmSheet?: BgmSheetConfig | null;
   /** case_tasks.allowed_file_types（file のみ） */
   allowedFileTypes: AllowedFileType[];
   defaultText: string;
@@ -133,6 +144,7 @@ export function SubmitForm({
   taskId,
   submissionFormat,
   choices,
+  bgmSheet = null,
   allowedFileTypes,
   defaultText,
   defaultSelected,
@@ -156,6 +168,13 @@ export function SubmitForm({
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  // BGMシートの回答。保存済みの文字を読み戻せなければ空の表から始め、元の文章は参考として見せる
+  const sheet = submissionFormat === 'text' ? bgmSheet : null;
+  const parsedDefault = sheet ? parseBgmAnswer(defaultText, sheet) : null;
+  const [bgmAnswer, setBgmAnswer] = useState<BgmAnswer | null>(
+    sheet ? (parsedDefault ?? emptyBgmAnswer(sheet)) : null,
+  );
+  const legacyText = sheet && !parsedDefault && defaultText.trim() ? defaultText : null;
 
   async function send(draft: boolean) {
     if (busy) return;
@@ -165,6 +184,17 @@ export function SubmitForm({
     setFieldErrors({});
 
     try {
+      if (sheet && bgmAnswer && !draft) {
+        const problem = bgmAnswerProblem(bgmAnswer, sheet);
+        if (problem) {
+          flushSync(() => {
+            setError('BGMの内容を確認してください。');
+            setFieldErrors({ textValue: problem });
+          });
+          focusErrorSummary();
+          return;
+        }
+      }
       let attachedId = fileId;
       let attachedName = pendingFileName ?? savedFileName;
       if (submissionFormat === 'file' && file) {
@@ -189,7 +219,12 @@ export function SubmitForm({
 
       await api.post(`/api/tasks/${taskId}/submit`, {
         submissionType: submissionFormat,
-        textValue: submissionFormat === 'text' ? text : null,
+        textValue:
+          submissionFormat === 'text'
+            ? sheet && bgmAnswer
+              ? formatBgmAnswer(bgmAnswer, sheet)
+              : text
+            : null,
         selectedValue: submissionFormat === 'select' ? selected : null,
         fileId: submissionFormat === 'file' ? attachedId : null,
         comment: comment.trim() || null,
@@ -313,7 +348,24 @@ export function SubmitForm({
         </div>
       )}
 
-      {submissionFormat === 'text' && (
+      {sheet && bgmAnswer && (
+        <div>
+          <BgmSheetField
+            config={sheet}
+            value={bgmAnswer}
+            onChange={(next) => {
+              setBgmAnswer(next);
+              clearFieldErrors('textValue');
+            }}
+            legacyText={legacyText}
+            invalid={!!fieldErrors.textValue}
+            errorId="answer-text-error"
+          />
+          <FieldError id="answer-text-error" message={fieldErrors.textValue} />
+        </div>
+      )}
+
+      {submissionFormat === 'text' && !sheet && (
         <div>
           <label className="field-label" htmlFor="answer-text">
             回答
