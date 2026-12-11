@@ -5,6 +5,7 @@ import { RISK_LEVEL_RANK } from '@/lib/constants';
 import type { RiskReasonView } from '@/components/ui/RiskBadge';
 import { readPii } from '@/lib/crypto';
 import { forbidden } from '@/lib/errors';
+import { todayInJst } from '@/lib/format';
 import { scope } from './cases';
 
 /** ダッシュボードの「今日の作業」に出す件数（それ以上は各画面へ） */
@@ -80,10 +81,10 @@ export async function dashboard(db: D1Database, user: AppUser) {
       .prepare(
         `SELECT t.id AS task_id,t.title,t.due_date,t.status,c.id AS case_id,c.case_code,${names} AS names
     FROM case_tasks t JOIN wedding_cases c ON c.id=t.case_id
-    WHERE t.status IN ('not_started','needs_fix') AND c.archived_at IS NULL AND ${scope}
+    WHERE t.status IN ('not_started','needs_fix') AND c.archived_at IS NULL AND c.wedding_date>=? AND ${scope}
     ORDER BY t.due_date,t.display_order,t.id LIMIT ?`,
       )
-      .bind(user.id, TODAY_WORK_LIMIT)
+      .bind(todayInJst(), user.id, TODAY_WORK_LIMIT)
       .all<TodayWorkRow & { task_id: string; status: TaskStatus }>(),
   ]);
   const toWork = (r: TodayWorkRow) => ({

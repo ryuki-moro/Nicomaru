@@ -338,6 +338,22 @@ test('D1 dashboard/通知履歴: 集計・リスク根拠・送信履歴は担�
     summary.dueTasks.map((t) => t.dueDate),
     summary.dueTasks.map((t) => t.dueDate).sort(),
   );
+  // 挙式日を過ぎた案件の未提出は「期限が近いやること」に出さない
+  const [{ wedding_date: weddingDate }] = (
+    await db.prepare('SELECT wedding_date FROM wedding_cases WHERE id=?').bind(ids.caseA).all()
+  ).results;
+  await db
+    .prepare('UPDATE wedding_cases SET wedding_date=? WHERE id=?')
+    .bind('2000-01-01', ids.caseA)
+    .run();
+  try {
+    assert.deepEqual((await dashboard(db, planner)).dueTasks, []);
+  } finally {
+    await db
+      .prepare('UPDATE wedding_cases SET wedding_date=? WHERE id=?')
+      .bind(weddingDate, ids.caseA)
+      .run();
+  }
   assert.deepEqual(summary.pendingReviews, []);
   await db
     .prepare(
