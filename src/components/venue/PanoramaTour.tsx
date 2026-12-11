@@ -28,7 +28,7 @@ import '@photo-sphere-viewer/markers-plugin/index.css';
 import '@photo-sphere-viewer/virtual-tour-plugin/index.css';
 import type { MarkerConfig, MarkersPlugin as Markers } from '@photo-sphere-viewer/markers-plugin';
 import type { Viewer as PsvViewer } from '@photo-sphere-viewer/core';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 
 import { VrTourButton, type VrStart } from '@/components/venue/vr/VrTour';
 import { WalkTourButton } from '@/components/venue/walk/WalkTour';
@@ -41,11 +41,29 @@ import {
   type PanoramaVariant,
 } from '@/lib/panorama';
 import type { VrItems } from '@/lib/vrTour';
+import { isWalkEnabled } from '@/lib/walkTour';
 
 export const SEAT_MARKER_PREFIX = 'seat-';
 
 /** ミニ会場図の枠の大きさ（px）。会場全体を収め、拡大・縮小の帯は globals.css で消す */
 const MAP_SIZE = 128;
+/** ビューアがこの幅（px）未満のときは、ミニ会場図が視界を塞がないよう初期折りたたみする（#451） */
+export const COMPACT_MAP_WIDTH = 520;
+
+/** MapPlugin の設定。スマホなど狭いビューアでは初期折りたたみにして視界を塞がない（#451） */
+export function mapPluginConfig(map: { w: number; h: number }, viewerWidth: number) {
+  return {
+    static: true,
+    // 会場全体を出したまま、現在地の印だけを動かす（virtual-tour の recenter: false と組）
+    center: { x: map.w / 2, y: map.h / 2 },
+    shape: 'square' as const,
+    size: `${MAP_SIZE}px`,
+    position: 'top right',
+    visibleOnLoad: !(viewerWidth > 0 && viewerWidth < COMPACT_MAP_WIDTH),
+    spotStyle: { size: 12, color: '#8a6f73', hoverColor: '#b25a6e' },
+    buttons: { maximize: true, close: true, reset: false, north: false },
+  };
+}
 
 /** 会場の枠と高砂だけを描いたミニ会場図（SVG。map プラグインは SVG の文字列をそのまま受け取る） */
 function hallMapImage({ hall }: PanoramaTourData) {
@@ -61,6 +79,9 @@ function hallMapImage({ hall }: PanoramaTourData) {
 const variantsOf = (p: HallPanorama) => p.photos.map((f) => f.variant);
 const photoUrl = (p: HallPanorama, variant: PanoramaVariant) =>
   p.photos.find((f) => f.variant === variant)!.imageUrl;
+
+/** URL のクエリは画面の中では変わらないので、購読はしない */
+const noSubscribe = () => () => {};
 
 export function PanoramaTour({
   tour,
@@ -84,7 +105,14 @@ export function PanoramaTour({
   vr?: VrItems;
 }) {
   const container = useRef<HTMLDivElement>(null);
+  const lightingLabelId = useId();
   const [failed, setFailed] = useState(false);
+  // 「3Dで歩く（試験）」は ?experimental=1 のときだけ出す。URL はブラウザでしか読めないので、サーバーの描画では出さない
+  const walkEnabled = useSyncExternalStore(
+    noSubscribe,
+    () => isWalkEnabled(window.location.search),
+    () => false,
+  );
   // ビューアを作り直さずに差し替えられるよう、最新の関数を ref に置く
   const markersRef = useRef(markers);
   const onPickRef = useRef(onPick);
@@ -160,20 +188,15 @@ export function PanoramaTour({
           moveLeft: '左',
           moveRight: '右',
           fullscreen: '全画面',
+          map: '会場図',
+          close: '閉じる',
+          mapMaximize: '会場図を拡大',
+          mapMinimize: '会場図を元に戻す',
           loadError: '写真を読み込めませんでした',
         },
         plugins: [
           MarkersPlugin,
-          MapPlugin.withConfig({
-            static: true,
-            // 会場全体を出したまま、現在地の印だけを動かす（virtual-tour の recenter: false と組）
-            center: { x: map.w / 2, y: map.h / 2 },
-            shape: 'square',
-            size: `${MAP_SIZE}px`,
-            position: 'top right',
-            spotStyle: { size: 12, color: '#8a6f73', hoverColor: '#b25a6e' },
-            buttons: { maximize: true, close: false, reset: false, north: false },
-          }),
+          MapPlugin.withConfig(mapPluginConfig(map, container.current.clientWidth)),
           VirtualTourPlugin.withConfig({
             positionMode: 'manual',
             renderMode: '3d',
@@ -286,19 +309,28 @@ export function PanoramaTour({
       {vr && (
         <div className="flex flex-wrap gap-2 empty:hidden">
           <VrTourButton tour={tour} items={vr} start={() => vrStart.current()} />
-          <WalkTourButton
-            hall={tour.hall}
-            items={vr}
-            from={() => {
-              const at = vrStart.current();
-              const p = at && tour.panoramas.find((q) => q.id === at.panoramaId);
-              return p ? { x: p.x, y: p.y, heading: at.yaw } : null;
-            }}
-          />
+          {walkEnabled && (
+            <WalkTourButton
+              hall={tour.hall}
+              items={vr}
+              from={() => {
+                const at = vrStart.current();
+                const p = at && tour.panoramas.find((q) => q.id === at.panoramaId);
+                return p ? { x: p.x, y: p.y, heading: at.yaw } : null;
+              }}
+            />
+          )}
         </div>
       )}
       {tourVariants.length > 1 && (
-        <div role="group" aria-label="照明" className="flex flex-wrap gap-2">
+        <div
+          role="group"
+          aria-labelledby={lightingLabelId}
+          className="flex flex-wrap items-center gap-2"
+        >
+          <span id={lightingLabelId} className="text-label font-medium text-text-secondary">
+            照明
+          </span>
           {tourVariants.map((v) => (
             <button
               key={v.id}
