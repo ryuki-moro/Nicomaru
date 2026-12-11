@@ -3,9 +3,12 @@
 Cloudflare Cron Triggers はUTCで実行される。入口は `cloudflare/app-worker.mjs` の
 `scheduled` handler、時刻と内部APIの対応は `cloudflare/scheduled-jobs.ts` に定義する。
 
-| UTC        | 日本時間   | 内部API                         | 用途               |
-| ---------- | ---------- | ------------------------------- | ------------------ |
-| 毎日 19:00 | 毎日 04:00 | `POST /api/internal/monitoring` | 監視処理の定期実行 |
+| UTC        | 日本時間   | 内部API                                 | 用途                          |
+| ---------- | ---------- | --------------------------------------- | ----------------------------- |
+| 毎日 17:00 | 毎日 02:00 | `POST /api/internal/rate-limit-cleanup` | 古いレート制限記録の掃除      |
+| 毎日 17:10 | 毎日 02:10 | `POST /api/internal/case-purge`         | 案件終了180日後の削除・匿名化 |
+| 毎日 17:20 | 毎日 02:20 | `POST /api/internal/audit-log-purge`    | 2年を過ぎた監査ログの削除     |
+| 毎日 19:00 | 毎日 04:00 | `POST /api/internal/monitoring`         | 監視処理の定期実行            |
 
 内部APIには `INTERNAL_CRON_SECRET` を `x-internal-cron-secret` ヘッダーで渡す。
 既存の `route(..., { source: 'internal-cron' })` が値を検証する。失敗時は例外にして
