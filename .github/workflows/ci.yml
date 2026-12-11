@@ -168,4 +168,5 @@ jobs:
           if [ "$FAILED" = "true" ] && [ "$BY_BOT" = "true" ]; then
             gh workflow run ci-autofix.yml -f run_id="$RUN_ID"
           fi
-          gh workflow run auto-merge.yml -f after_run="$RUN_ID"
+          # main の auto-merge.yml が after_run を受け付けない（このPRのマージ前）ときは入力なしで起動する
+          gh workflow run auto-merge.yml -f after_run="$RUN_ID" || gh workflow run auto-merge.yml
