@@ -80,13 +80,12 @@ async function addTextTask(planner, suffix) {
 }
 
 async function latestSubmissionId(taskId) {
-  const row = await withDb(async (db) =>
-    (
+  const row = await withDb(
+    async (db) =>
       await db
         .prepare('SELECT id FROM task_submissions WHERE case_task_id=? AND is_latest=1')
         .bind(taskId)
-        .first()
-    ),
+        .first(),
   );
   assert.ok(row, 'latest submission exists');
   return row.id;
@@ -132,10 +131,7 @@ test(
       // プランナーは提出物確認の一覧から詳細へ進み、確認済にする
       await staff.goto(`${origin}/submissions`);
       await staff.locator(`a[href="/submissions/${submissionId}"]`).click();
-      await staff
-        .getByRole('paragraph')
-        .filter({ hasText: answer })
-        .waitFor();
+      await staff.getByRole('paragraph').filter({ hasText: answer }).waitFor();
       await staff.getByRole('radio', { name: '確認済', exact: true }).check();
       await staff.getByRole('button', { name: '確定する', exact: true }).click();
       await staff.waitForURL(/\/submissions\?reviewed=[^&]+$/);
@@ -189,10 +185,7 @@ test(
 
       // プランナーは詳細で「不備あり」を選び、指摘を書いて確定する
       await staff.goto(`${origin}/submissions/${submissionId}`);
-      await staff
-        .getByRole('paragraph')
-        .filter({ hasText: answer })
-        .waitFor();
+      await staff.getByRole('paragraph').filter({ hasText: answer }).waitFor();
       await staff.getByRole('radio', { name: '不備あり', exact: true }).check();
       await staff.getByLabel('コメント', { exact: false }).fill(defect);
       await staff.getByRole('button', { name: '確定する', exact: true }).click();
