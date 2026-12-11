@@ -287,14 +287,20 @@ test('提出は全員の席が決まってから。提出後は変更できず�
 test('承認で確定し、差し戻すと再び編集でき、どちらも新郎新婦へ通知が届く（#182）', async () => {
   // 新郎新婦は確認できない
   await assert.rejects(
-    reviewSeatingChart(db, coupleA, ids.caseA, { decision: 'approved' }),
+    reviewSeatingChart(db, coupleA, ids.caseA, { decision: 'approved', version: 3 }),
     (e) => e.code === 'FORBIDDEN',
   );
   const returned = await reviewSeatingChart(db, plannerA, ids.caseA, {
     decision: 'returned',
     feedback: '主賓の席を高砂に近い卓へ移してください',
+    version: 3,
   });
   assert.equal(returned.status, 'returned');
+  // 差し戻されると、同じ版での確認は競合になる
+  await assert.rejects(
+    reviewSeatingChart(db, plannerA, ids.caseA, { decision: 'approved', version: 3 }),
+    (e) => e.code === 'UNPROCESSABLE',
+  );
   let chart = await loadSeatingChart(db, coupleA, ids.caseA);
   assert.equal(chart.feedback, '主賓の席を高砂に近い卓へ移してください');
   const fixNotices = await db
@@ -316,8 +322,38 @@ test('承認で確定し、差し戻すと再び編集でき、どちらも新�
       { guestId: groom1.id, tableId: tableAny },
     ],
   });
-  await submitSeatingChart(db, coupleA, ids.caseA, v);
-  const approved = await reviewSeatingChart(db, plannerA, ids.caseA, { decision: 'approved' });
+  const submittedVersion = await submitSeatingChart(db, coupleA, ids.caseA, v);
+
+  // 提出済みの席次が使っている配置は、撤回・削除・変更できない（409）
+  const used = (await loadSeatingLayouts(db, plannerA, ids.caseA)).find((l) => l.id === layoutId);
+  assert.equal(used.usage.status, 'submitted');
+  assert.equal(used.usage.placed, 3);
+  await assert.rejects(
+    setSeatingLayoutOffered(db, plannerA, layoutId, false),
+    (e) => e.code === 'CONFLICT',
+  );
+  await assert.rejects(deleteSeatingLayout(db, plannerA, layoutId), (e) => e.code === 'CONFLICT');
+  await assert.rejects(
+    saveSeatingLayout(db, plannerA, ids.caseA, layoutId, {
+      name: used.name,
+      hallShape: used.hallShape,
+      tables: used.tables.slice(1),
+    }),
+    (e) => e.code === 'CONFLICT',
+  );
+
+  // 古い版を見たまま確認すると 409
+  await assert.rejects(
+    reviewSeatingChart(db, plannerA, ids.caseA, {
+      decision: 'approved',
+      version: submittedVersion - 1,
+    }),
+    (e) => e.code === 'CONFLICT',
+  );
+  const approved = await reviewSeatingChart(db, plannerA, ids.caseA, {
+    decision: 'approved',
+    version: submittedVersion,
+  });
   assert.equal(approved.status, 'approved');
   chart = await loadSeatingChart(db, coupleA, ids.caseA);
   assert.equal(chart.status, 'approved');
