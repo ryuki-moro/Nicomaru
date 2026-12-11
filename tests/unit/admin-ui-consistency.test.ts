@@ -75,6 +75,9 @@ describe('管理者画面の見出し・文言・式場一覧（#455）', () => 
       unsubmittedCount: 1,
       pendingReviewCount: 2,
       highRiskCount: 0,
+      followUpCount: 0,
+      pendingReviews: [],
+      dueTasks: [],
       followUps: [],
     });
 

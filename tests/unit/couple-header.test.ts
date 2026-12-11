@@ -21,6 +21,8 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/lib/auth/session', () => ({ getAppUser }));
 vi.mock('@/lib/d1/runtime', () => ({ localDB }));
 vi.mock('@/lib/d1/notifications', () => ({ countUnreadNotifications }));
+// async のサーバーコンポーネントは renderToStaticMarkup で描画できない。ここで確かめる対象ではないので何も描画しない
+vi.mock('@/components/layout/TestRoleSwitcher', () => ({ TestRoleSwitcher: () => null }));
 
 import CoupleLayout from '@/app/(couple)/layout';
 import { AppHeader } from '@/components/layout/AppHeader';
