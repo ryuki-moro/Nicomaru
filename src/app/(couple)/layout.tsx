@@ -3,6 +3,7 @@ import { redirectToLogin } from '@/lib/auth/login-redirect';
 
 import { CoupleNav } from '@/components/couple/CoupleNav';
 import { AppHeader } from '@/components/layout/AppHeader';
+import { MAIN_CONTENT_ID, SkipLink } from '@/components/layout/SkipLink';
 import { getAppUser } from '@/lib/auth/session';
 
 export const dynamic = 'force-dynamic';
@@ -25,10 +26,22 @@ export default async function CoupleLayout({ children }: { children: React.React
   if (!user) return redirectToLogin();
   if (user.role !== 'couple') redirect('/dashboard');
 
+  const { localDB } = await import('@/lib/d1/runtime');
+  const { countUnreadNotifications } = await import('@/lib/d1/notifications');
+  const unreadNotifications = await countUnreadNotifications(await localDB(), user);
+
   return (
     <div className="min-h-dvh bg-bg pb-20 sm:has-[[data-wide-form]]:[--screen-width:560px] lg:has-[[data-wide-seating]]:[--screen-width:1120px]">
-      <AppHeader role={user.role} displayName={user.displayName} minimal />
-      <main className="screen py-5">{children}</main>
+      <SkipLink />
+      <AppHeader
+        role={user.role}
+        displayName={user.displayName}
+        minimal
+        unreadNotifications={unreadNotifications}
+      />
+      <main id={MAIN_CONTENT_ID} className="screen py-5">
+        {children}
+      </main>
       <CoupleNav />
     </div>
   );

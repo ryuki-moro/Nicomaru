@@ -12,8 +12,12 @@ import { ConfirmedAnswer } from '@/app/(couple)/mypage/tasks/[taskId]/ConfirmedA
 import { TranslatableText } from '@/app/(couple)/mypage/tasks/[taskId]/TranslatableText';
 import { SubmitForm } from '@/app/(couple)/mypage/tasks/[taskId]/SubmitForm';
 import { taskBackHref, type TaskBackQuery } from '@/app/(couple)/mypage/tasks/taskLinks';
+import { ChoiceDetailView } from '@/components/tasks/ChoiceDetailView';
 import { TaskStatusBadge } from '@/components/ui/StatusBadge';
 import { requireRole } from '@/lib/auth/session';
+import { bgmSheetOf } from '@/lib/bgm-sheet';
+import { choiceDetailsOf } from '@/lib/choice-details';
+import { linkAnswerOf } from '@/lib/link-answer';
 import {
   ALLOWED_FILE_TYPES,
   type AllowedFileType,
@@ -142,8 +146,20 @@ export default async function TaskDetailPage({
   const defaultText = initialText(latest?.text_value ?? null);
   const defaultComment = latest?.comment ?? '';
   // 確認済の宿題で読み取り表示する回答。空の項目は出さない。
+  const choices = choicesOf(task.options);
+  const choiceDetails = format === 'select' ? choiceDetailsOf(task.options, choices) : {};
+  const selectedDetail = latest?.selected_value ? choiceDetails[latest.selected_value] : undefined;
   const answerItems = [
-    { label: '回答', value: format === 'text' ? defaultText : (latest?.selected_value ?? '') },
+    {
+      label: '回答',
+      value: format === 'text' ? defaultText : (latest?.selected_value ?? ''),
+      // 選んだコース・引出物の中身も、確認済みの画面で見返せるようにする
+      detail: selectedDetail ? (
+        <div className="mt-1 whitespace-normal">
+          <ChoiceDetailView detail={selectedDetail} />
+        </div>
+      ) : undefined,
+    },
     { label: '添付ファイル', value: attachedFileName ?? '' },
     { label: '補足', value: defaultComment },
   ].filter((item) => item.value !== '');
@@ -151,7 +167,10 @@ export default async function TaskDetailPage({
     <SubmitForm
       taskId={task.id}
       submissionFormat={format}
-      choices={choicesOf(task.options)}
+      choices={choices}
+      choiceDetails={choiceDetails}
+      bgmSheet={format === 'text' ? bgmSheetOf(task.options) : null}
+      linkAnswer={format === 'text' ? linkAnswerOf(task.options) : null}
       allowedFileTypes={allowedTypesOf(task.allowed_file_types)}
       defaultText={defaultText}
       defaultSelected={latest?.selected_value ?? ''}

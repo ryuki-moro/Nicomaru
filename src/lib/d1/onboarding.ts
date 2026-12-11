@@ -432,7 +432,7 @@ export async function issueInvitation(
       ...tokenResult(invitation, role, channel, expiresAt, token),
       sentAt: send && captureOnly() ? now : null,
       delivered: false,
-      skippedReason: send ? '外部送信なし。ローカル受信箱に保存した。' : null,
+      skippedReason: send ? 'デモのため送らずに受信箱に保存しました。' : null,
     };
   // 発行は確定済み。送信に失敗しても平文URLを応答で返し、発行を巻き戻さない（6-3-6）。
   const sent = await sendInvitation(
