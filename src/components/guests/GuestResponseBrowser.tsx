@@ -131,7 +131,7 @@ export function GuestResponseBrowser({ caseId, responses, tags, editable }: Prop
         </p>
         <button
           type="button"
-          className="btn-ghost min-h-[36px] px-3 py-1 text-caption"
+          className="btn-ghost min-h-[44px] px-3 py-1 text-caption"
           aria-pressed={pendingOnly}
           onClick={() => setPendingOnly((v) => !v)}
         >
@@ -143,7 +143,7 @@ export function GuestResponseBrowser({ caseId, responses, tags, editable }: Prop
         <legend className="mb-1 text-caption text-text-muted">
           タグで絞り込む（すべてに当てはまる方）
         </legend>
-        <div className="flex flex-wrap gap-[6px]">
+        <div className="flex flex-wrap gap-2">
           {filterTags.map((tag) => {
             const on = activeSelected.includes(tag.key);
             return (
@@ -156,7 +156,7 @@ export function GuestResponseBrowser({ caseId, responses, tags, editable }: Prop
                     on ? keys.filter((key) => key !== tag.key) : [...keys, tag.key],
                   )
                 }
-                className={`rounded-full border px-3 py-1 text-caption ${
+                className={`min-h-[44px] rounded-full border px-4 py-1 text-caption ${
                   on
                     ? 'border-primary bg-primary font-bold text-white'
                     : tag.kind === 'custom'
