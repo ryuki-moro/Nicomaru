@@ -7,8 +7,8 @@
 #   - main のCI（push）が落ちている間は、ci-autofix が作る修正PR（ci-autofix/〜）だけをマージする
 #   - main と衝突したPRは conflict-fix.yml を起動し、Claude が衝突を解いて push する
 #     （「自動修正しない」ラベル付きは人の対応待ちとして起動しない）
-#   - bot の更新後のCIは承認待ちになるため承認する。1本目は follow-ci が見届け、終わったらこのワークフローを起動し直す
-#   - CI完了時に加え、10分ごとにも見回る（bot が承認したCIの完了は workflow_run を起こさないため）
+#   - bot の更新後のCIは承認待ちになるため承認する。完了は待たない（待つと同時実行枠をふさぎ、マージが止まるため）
+#   - CI完了時に加え、5分ごとにも見回る（bot が承認したCIの完了は workflow_run を起こさないため）
 #   - マージしたPRが `Closes #番号` でリンクしている Issue は、ここで閉じる
 #     （GITHUB_TOKEN でのマージでは、GitHub の自動クローズが働かないため）
 name: 自動マージ
@@ -18,7 +18,7 @@ on:
     workflows: [CI]
     types: [completed]
   schedule:
-    - cron: '*/10 * * * *'
+    - cron: '*/5 * * * *'
   workflow_dispatch:
 
 permissions:
@@ -35,7 +35,7 @@ jobs:
   merge:
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 15
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -44,10 +44,4 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Merge passing PRs
-        id: sweep
         run: bash .github/scripts/auto-merge.sh
-
-      - uses: ./.github/actions/follow-ci
-        if: steps.sweep.outputs.sha
-        with:
-          sha: ${{ steps.sweep.outputs.sha }}

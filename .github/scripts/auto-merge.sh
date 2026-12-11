@@ -1,18 +1,14 @@
 #!/usr/bin/env bash
 # 自動マージの本体。.github/workflows/auto-merge.yml から呼ばれる（main のチェックアウト上で動く）。
 #
-#   1. 承認待ち（action_required）の bot 更新後CIを承認する。1本目は follow-ci で見届ける
+#   1. 承認待ち（action_required）の bot 更新後CIを承認する（完了は待たない。次の見回りで拾う）
 #   2. 必須チェック（verify・e2e・security）が通ったPRを、古い順にすべてマージする
 #      - main の ruleset は strict（最新の main の取り込み）を求めないため、main の取り込みはしない
 #      - main のCI（push）が落ちている間は、修正PR（ブランチが ci-autofix/ で始まる）だけをマージする
 #   3. main と衝突したPR（DIRTY）は、conflict-fix.yml を起動して Claude に解かせる
 #   4. main のCIを見張る。bot（GITHUB_TOKEN）のマージは push のCIを起こさないため、マージしたら
 #      main のCIを workflow_dispatch で起動する。落ちていれば ci-autofix.yml を起動して修正PRを作らせる
-#
-# 出力: 見届けるコミットがあれば $GITHUB_OUTPUT に sha= を書く（follow-ci が承認・待機・再起動する）
 set -euo pipefail
-
-OUT="${GITHUB_OUTPUT:-/dev/null}"
 
 # PR が `Closes #番号` でリンクしている Issue を閉じる（GITHUB_TOKEN のマージでは自動で閉じないため）
 close_linked_issues() {
@@ -76,7 +72,6 @@ if [ "$last_conclusion" = "failure" ]; then
 fi
 merged_any=false
 
-followed=""
 while read -r num state branch sha no_autofix; do
   [ -n "${num:-}" ] || continue
 
@@ -90,13 +85,9 @@ while read -r num state branch sha no_autofix; do
   # 承認されないまま残った bot 更新後のCIは承認する（必須チェックが未報告のまま止まるため）
   run=$(gh api "repos/$GH_REPO/actions/runs?head_sha=$sha&event=pull_request" \
     --jq '[.workflow_runs[] | select(.name == "CI")][0] | "\(.id) \(.conclusion)"' 2>/dev/null || echo "")
+  # 完了を待つとこのワークフローの同時実行枠をふさぐため、承認だけして次へ進む
   if [ "${run#* }" = "action_required" ]; then
-    if [ -z "$followed" ]; then
-      # 1本目は follow-ci が承認して見届け、終わったらこのワークフローを起動し直す
-      followed="$sha"
-      echo "sha=$sha" >> "$OUT"
-      echo "#$num の承認待ちCIを見届けます"
-    elif gh api -X POST "repos/$GH_REPO/actions/runs/${run%% *}/approve" >/dev/null 2>&1; then
+    if gh api -X POST "repos/$GH_REPO/actions/runs/${run%% *}/approve" >/dev/null 2>&1; then
       echo "#$num の承認待ちCIを承認しました"
     fi
     continue
