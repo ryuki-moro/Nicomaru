@@ -347,9 +347,12 @@ test('期限切れ・失効・宛先不一致の招待ではユーザーも作�
   assert.equal((await db.prepare('SELECT count(*) AS n FROM "user"').first()).n, count.n);
   const next = await issueInvitation(db, planner, created.caseId, 'bride', 'email', inv.id);
   assert.equal(next.delivered, false);
-  assert.equal(next.sentAt, null);
+  // 受信箱へ保存した送信も、招待状況の最終送信日時に残す
+  assert.ok(next.sentAt);
   assert.notEqual(next.url, inv.url);
-  assert.equal((await listInvitations(db, planner, created.caseId)).invitations.length, 2);
+  const listed = (await listInvitations(db, planner, created.caseId)).invitations;
+  assert.equal(listed.length, 2);
+  assert.equal(listed.find((i) => i.id === next.id).lastSentAt, next.sentAt);
   await assert.rejects(registerCouple(db, registration(inv, email), null), {
     code: 'UNPROCESSABLE',
   });

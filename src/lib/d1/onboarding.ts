@@ -402,8 +402,10 @@ export async function issueInvitation(
         )
         .bind(encryptPii(recipient), id, role, invitation),
     );
+  // 受信箱への保存も「送った」記録として送信日時を残す（招待状況の最終送信日時）
   if (send && captureOnly())
     statements.push(
+      db.prepare('UPDATE case_invitations SET sent_at=? WHERE id=?').bind(now, invitation),
       db
         .prepare(
           `INSERT INTO local_mailbox(id,payload,created_at) SELECT ?,?,? WHERE EXISTS (SELECT 1 FROM case_invitations WHERE id=?)`,
@@ -428,7 +430,7 @@ export async function issueInvitation(
   if (!send || captureOnly())
     return {
       ...tokenResult(invitation, role, channel, expiresAt, token),
-      sentAt: null,
+      sentAt: send && captureOnly() ? now : null,
       delivered: false,
       skippedReason: send ? '外部送信なし。ローカル受信箱に保存した。' : null,
     };
