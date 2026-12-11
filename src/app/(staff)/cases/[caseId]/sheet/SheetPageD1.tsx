@@ -19,7 +19,13 @@ import { listCommunications, listFollowLogs } from '@/lib/d1/follow';
 import { localDB } from '@/lib/d1/runtime';
 import { sheetData, sheetDraftState } from '@/lib/d1/sheet';
 import { ApiError } from '@/lib/errors';
-import { formatDate, formatDateJp, formatDateTime, todayInJst } from '@/lib/format';
+import {
+  formatCoupleNames,
+  formatDate,
+  formatDateJp,
+  formatDateTime,
+  todayInJst,
+} from '@/lib/format';
 import { weddingDaysLabel } from '@/lib/case-display';
 import { daysBetween } from '@/lib/services/schedule';
 import { PrintButton } from './PrintButton';
@@ -82,12 +88,9 @@ export async function MeetingSheetPageD1({
       }),
   ]);
 
-  const coupleName = target.couple_profiles
-    .slice()
-    .sort((a, b) => Number(b.is_primary_contact) - Number(a.is_primary_contact))
-    .map((p) => p.full_name)
-    .filter(Boolean)
-    .join('・');
+  const coupleName = formatCoupleNames(
+    target.couple_profiles.map((p) => ({ partnerRole: p.partner_role, fullName: p.full_name })),
+  );
   const taskRows = target.case_tasks;
   const done = taskRows.filter((t) => !INCOMPLETE_TASK_STATUSES.includes(t.status));
   // 新郎新婦に渡す紙なので、これから出すもの（未着手・不備あり）だけを並べる。提出済み・確認済みは載せない
