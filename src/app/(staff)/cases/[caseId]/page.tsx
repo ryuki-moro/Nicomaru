@@ -10,6 +10,7 @@
  * リスクスコアは Phase 2 のため表示しない。
  * couple 向けの K02 は (couple) 側の画面として別に用意する（本画面は (staff) レイアウト配下）。
  */
+import Link from 'next/link';
 import { CaseAiPanels } from './CaseAiPanels';
 import { GuestResponseList } from '@/components/guests/GuestResponseList';
 import { Breadcrumbs, DASHBOARD_CRUMB } from '@/components/layout/Breadcrumbs';
@@ -32,6 +33,7 @@ import {
   type SubmissionFormat,
   type TaskStatus,
 } from '@/lib/constants';
+import { isPostWedding } from '@/lib/case-display';
 import { readPii } from '@/lib/crypto';
 import { demoLogin } from '@/lib/d1/mode';
 import { formatDate } from '@/lib/format';
@@ -414,6 +416,9 @@ export default async function CaseDetailPage({
               .filter(Boolean)
               .join('・') || '案件詳細'}
           </h1>
+          {!archived && isPostWedding(row.wedding_date) && (
+            <span className="badge-neutral">式後</span>
+          )}
         </div>
         {/* 案件変更で保存して戻った直後だけ、見出しの下に「案件情報を更新しました」を出す（#395）。
             知らせの枠は空でも置くので、見出しと同じ囲みに入れて余白を増やさない。
@@ -440,6 +445,18 @@ export default async function CaseDetailPage({
       {archived && (
         <div className="banner-info">
           <span>この案件はアーカイブ済みです。内容の変更はできません。</span>
+        </div>
+      )}
+
+      {!archived && isAdmin && isPostWedding(row.wedding_date) && (
+        <div className="banner-info">
+          <span>
+            挙式日を過ぎました。やり取りが済んだら
+            <Link href={`/cases/${row.id}/archive`} className="underline">
+              アーカイブ
+            </Link>
+            してください。
+          </span>
         </div>
       )}
 
