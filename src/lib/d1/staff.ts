@@ -252,6 +252,9 @@ export async function updateStaff(
   // 設定済みのパスワードと状態が食い違うため、初回設定待ち以外の人を「初回設定待ち」に変えない。
   if (status === 'invited' && target.status !== 'invited')
     throw unprocessable('初回設定待ち以外の利用者を、初回設定待ちに変えることはできません');
+  // 利用中になるのは、本人がパスワードを設定したときだけ。管理側からは変えられない。
+  if (status === 'active' && target.status === 'invited')
+    throw unprocessable('初回設定待ちの人は、本人がパスワードを設定するまで利用中にできません');
   // 書き込み前に判定し、途中まで反映してから422を返さない。
   if (input.resendInviteLink && status !== 'invited')
     throw unprocessable(

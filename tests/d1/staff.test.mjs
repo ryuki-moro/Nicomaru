@@ -192,6 +192,15 @@ test('設定リンクの期限切れが分かり、利用中の人は初回設�
   await assert.rejects(updateStaff(db, adminA, ids.plannerA, { status: 'invited' }), (e) =>
     status(e, 'UNPROCESSABLE'),
   );
+  const { user: pending } = await newPlanner();
+  await assert.rejects(updateStaff(db, adminA, pending.id, { status: 'active' }), (e) =>
+    status(e, 'UNPROCESSABLE'),
+  );
+  assert.equal((await managedStaff(db, adminA, pending.id)).status, 'invited');
+  assert.equal(
+    (await updateStaff(db, adminA, pending.id, { status: 'suspended' })).status,
+    'suspended',
+  );
   const { user: other } = await newPlanner();
   await updateStaff(db, adminA, other.id, { status: 'suspended' });
   await assert.rejects(updateStaff(db, adminA, other.id, { status: 'invited' }), (e) =>
