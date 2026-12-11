@@ -64,9 +64,9 @@ if [ "$last_conclusion" = "failure" ]; then
   if [ "$last_sha" != "$main_head" ]; then
     # 落ちた実行より main が進んでいる。最新の main で確かめ直す（ci-autofix は最新でない実行を直さない）
     [ "$main_busy" = true ] || dispatch_main_ci
-  elif [ -z "$(gh pr list --state open --limit 200 --json headRefName --jq '[.[] | select(.headRefName | startswith("ci-autofix/main-"))][0].headRefName // empty')" ] &&
-    [ "$(gh run list --workflow ci-autofix.yml --limit 10 --json status --jq 'any(.[]; .status != "completed")')" != true ]; then
-    # 修正PRも修正中の実行も無ければ、Claude に修正PRを作らせる
+  elif [ -z "$(gh pr list --state open --limit 200 --json headRefName --jq '[.[] | select(.headRefName | startswith("ci-autofix/main-"))][0].headRefName // empty')" ]; then
+    # 修正PRが無ければ、Claude に修正PRを作らせる。同じ run_id の起動は ci-autofix 側で順番待ちになり、
+    # 先の実行が修正PRを作った後は、PRがあるため見送られる
     gh workflow run ci-autofix.yml -f run_id="$last_id" >/dev/null 2>&1       && echo "main のCI失敗（$last_id）の自動修正を起動しました"       || echo "::warning::ci-autofix を起動できませんでした"
   fi
 fi

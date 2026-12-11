@@ -31,7 +31,8 @@ permissions: {}
 
 concurrency:
   group: ci-autofix-${{ github.event.workflow_run.head_branch || inputs.run_id }}
-  cancel-in-progress: true
+  # true だと、main の失敗で自動マージが同じ run_id を起動し直すたびに修正中の実行が取り消される
+  cancel-in-progress: false
 
 env:
   GH_REPO: ${{ github.repository }}
