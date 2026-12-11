@@ -1,7 +1,7 @@
 // 会場を3Dで歩く試験表示（#440）。npm run dev:d1（:3104）を起動してから実行する。
 // デモ会場の splat（demo/venue-360/venue.spz）を R2 に置き、会場に object_key を入れて確かめる:
 //   - 配信 API は写真と同じ権限（式場のスタッフ／会場の案件の新郎新婦）で、ほかの式場・splat の無い会場は 404
-//   - splat のある会場だけ「3Dで歩く（試験）」が出て、卓名・高砂・演出ピンが会場図の位置に重なる（HTML に入れない）
+//   - splat のある会場で、?experimental=1 のときだけ「3Dで歩く（試験）」が出て、卓名・高砂・演出ピンが会場図の位置に重なる（HTML に入れない）
 //   - キー・二本指で歩ける。通常の画面では fps の確認UIを出さず、?debug=1 のときだけ切り替えられる（会場の外へ出ないことは単体テスト）
 // SCREENSHOT_DIR を指定すると、開いた画面をそこへ保存する。
 import { after, before, test } from 'node:test';
@@ -199,8 +199,13 @@ test(
           });
           return context.newPage();
         };
-        const venueUrl = `/cases/${ids.caseA}/venue?layout=${layoutId}`;
+        // 3Dで歩くは試験表示なので、?experimental=1 のときだけ入口を出す
+        const plainUrl = `/cases/${ids.caseA}/venue?layout=${layoutId}`;
+        const venueUrl = `${plainUrl}&experimental=1`;
         const page = await newPage(plannerApi);
+        await page.goto(plainUrl);
+        await viewerReady(page);
+        assert.equal(await page.getByRole('button', { name: '3Dで歩く（試験）' }).count(), 0);
         await page.goto(venueUrl);
         await viewerReady(page);
         const open = page.getByRole('button', { name: '3Dで歩く（試験）' });
@@ -306,7 +311,7 @@ test(
           ...devices['Pixel 7'],
           viewport: { width: 360, height: 480 },
         });
-        await phone.goto('/mypage/stage');
+        await phone.goto('/mypage/stage?experimental=1');
         await viewerReady(phone);
         await phone.getByRole('button', { name: '3Dで歩く（試験）' }).click();
         await phone.waitForFunction(
