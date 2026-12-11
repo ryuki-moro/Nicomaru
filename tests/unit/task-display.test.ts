@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { SUBMISSION_FORMATS, TASK_STATUSES } from '@/lib/constants';
 import { todayInJst } from '@/lib/format';
 import {
+  isConfirmOnlyDone,
   isResubmission,
   MISSING_ANSWER_REASON,
   relativeTaskDeadline,
@@ -79,5 +80,23 @@ describe('M03 の主ボタン（#300）', () => {
   it('確認のみの宿題は提出の有無にかかわらず「確認しました」', () => {
     expect(submitButtonLabel('none', null)).toBe('確認しました');
     expect(submitButtonLabel('none', 'submitted')).toBe('確認しました');
+  });
+});
+
+describe('確認のみのやることを送り済みか（isConfirmOnlyDone）', () => {
+  it('確認待ち・確認済みなら送り済み（ボタンとひとこと欄は出さない）', () => {
+    expect(isConfirmOnlyDone('none', 'submitted', 'submitted')).toBe(true);
+    expect(isConfirmOnlyDone('none', 'confirmed', 'confirmed')).toBe(true);
+  });
+
+  it('未送信・一時保存・修正依頼・対応不要は送り済みにしない', () => {
+    expect(isConfirmOnlyDone('none', 'not_started', null)).toBe(false);
+    expect(isConfirmOnlyDone('none', 'not_started', 'draft')).toBe(false);
+    expect(isConfirmOnlyDone('none', 'needs_fix', 'needs_fix')).toBe(false);
+    expect(isConfirmOnlyDone('none', 'waived', 'submitted')).toBe(false);
+  });
+
+  it('入力のあるやることには使わない', () => {
+    expect(isConfirmOnlyDone('text', 'submitted', 'submitted')).toBe(false);
   });
 });
