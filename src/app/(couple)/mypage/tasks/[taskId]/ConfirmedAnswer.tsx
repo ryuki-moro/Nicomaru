@@ -24,7 +24,16 @@ interface Props {
 
 export function ConfirmedAnswer({ items, backHref, canChange, children }: Props) {
   const [editing, setEditing] = useState(false);
-  if (editing) return <>{children}</>;
+  if (editing) {
+    return (
+      <div className="flex flex-col gap-3">
+        {children}
+        <button type="button" className="btn-secondary" onClick={() => setEditing(false)}>
+          変更をやめる
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-3">

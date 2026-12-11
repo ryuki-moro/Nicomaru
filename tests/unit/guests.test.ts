@@ -30,20 +30,29 @@ describe('guestResponseSchema', () => {
     expect(parsed.data?.guests[0].allergyNote).toBe('えび');
   });
 
-  it('出欠・新郎新婦側・関係・年齢区分・性別は必須', () => {
+  it('出欠・新郎新婦側・関係・氏名は必須', () => {
     const parsed = guestResponseSchema.safeParse({ guests: [{ fullName: '' }] });
     expect(parsed.success).toBe(false);
     const fields = parsed.error!.issues.map((issue) => issue.path.join('.'));
     expect(fields).toEqual(
-      expect.arrayContaining([
-        'attending',
-        'guestSide',
-        'relationship',
-        'guests.0.fullName',
-        'guests.0.ageCategory',
-        'guests.0.gender',
-      ]),
+      expect.arrayContaining(['attending', 'guestSide', 'relationship', 'guests.0.fullName']),
     );
+  });
+
+  it('欠席なら年齢区分・性別は未指定でよい。出席では同伴者ごとに必須', () => {
+    const noProfile = { fullName: '山田 花子' };
+    expect(
+      guestResponseSchema.safeParse({ ...base, attending: false, guests: [noProfile] }).success,
+    ).toBe(true);
+    const parsed = guestResponseSchema.safeParse({
+      ...base,
+      guests: [guest(), noProfile],
+    });
+    expect(parsed.success).toBe(false);
+    expect(parsed.error!.issues.map((issue) => issue.path.join('.'))).toEqual([
+      'guests.1.ageCategory',
+      'guests.1.gender',
+    ]);
   });
 
   it('欠席の回答に同伴者は付けられない', () => {
@@ -110,6 +119,16 @@ const row = (overrides: Partial<GuestRow>): GuestRow => ({
 });
 
 describe('groupGuestResponses／summarizeGuestResponses', () => {
+  it('年齢区分・性別が未指定（欠席）の回答も一覧と集計に載る', () => {
+    const declined = [
+      row({ id: 'n1', invitation_status: 'reply_no', age_category: null, gender: null }),
+    ];
+    const [response] = groupGuestResponses(declined);
+    expect(response.people[0].ageCategory).toBeNull();
+    expect(response.people[0].gender).toBeNull();
+    expect(summarizeGuestResponses([response]).declinedPeople).toBe(1);
+  });
+
   const rows: GuestRow[] = [
     row({ id: 'g2', full_name: '同伴', is_companion: true, age_category: 'child' }),
     row({

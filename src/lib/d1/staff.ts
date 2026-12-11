@@ -13,7 +13,7 @@ import type { userCreateSchema, userUpdateWithActionSchema } from '@/lib/validat
 import type { D1Database } from '@cloudflare/workers-types';
 import type { z } from 'zod';
 import { createD1Auth, passwordLink } from './auth';
-import { deliverMail } from './mailbox';
+import { deliverMail, LOCAL_CAPTURED } from './mailbox';
 
 // 操作者の役割・所属・停止状態は毎回DBの現在値で判定する。t は対象の user_profiles。
 const visible = `EXISTS (SELECT 1 FROM user_profiles a WHERE a.id=? AND a.status='active'
@@ -172,7 +172,8 @@ async function sendSetupLink(
     isResend,
   });
   const sent = await deliverMail(db, { kind: 'password', email: target.email, url, ...message });
-  return sent.delivered;
+  // ローカル検証・デモでは受信箱への保存を送れたものとして扱う（/dev/mailbox で読める）。
+  return sent.delivered || sent.skippedReason === LOCAL_CAPTURED;
 }
 
 export async function createStaff(
