@@ -29,7 +29,7 @@ function RoleSelect({ role, minimal }: { role: Role; minimal: boolean }) {
   return (
     <div className="no-print border-b border-border-light bg-field-filled-bg">
       <div
-        className={`mx-auto flex items-center gap-2 py-1 text-caption text-text-secondary ${
+        className={`mx-auto flex items-center gap-2 text-caption text-text-secondary ${
           minimal ? 'max-w-phone px-screen' : 'w-full max-w-6xl px-4'
         }`}
       >
@@ -38,7 +38,7 @@ function RoleSelect({ role, minimal }: { role: Role; minimal: boolean }) {
         </label>
         <select
           id="demo-role-switcher"
-          className="min-h-[32px] min-w-0 rounded-field border border-border-mid bg-surface px-2 text-caption text-text-primary disabled:opacity-50"
+          className="min-h-[44px] min-w-0 rounded-field border border-border-mid bg-surface px-2 text-caption text-text-primary disabled:opacity-50"
           value={role}
           disabled={pending}
           onChange={(event) => void change(event.target.value as Role)}

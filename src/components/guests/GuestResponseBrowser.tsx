@@ -332,7 +332,7 @@ function PersonRow({
             {attending && !(editing && !person.checked) && (
               <button
                 type="button"
-                className={`btn-ghost min-h-[36px] px-3 py-1 text-caption ${
+                className={`btn-ghost px-3 py-1 text-caption ${
                   person.checked ? '' : 'border-primary font-bold text-primary-dark'
                 }`}
                 disabled={pending}
@@ -343,7 +343,7 @@ function PersonRow({
             )}
             <button
               type="button"
-              className="btn-ghost min-h-[36px] px-3 py-1 text-caption"
+              className="btn-ghost px-3 py-1 text-caption"
               aria-expanded={editing}
               onClick={onEdit}
             >
@@ -574,7 +574,7 @@ function TagManager({
     <div className="rounded-card border border-border-light p-3">
       <button
         type="button"
-        className="text-body font-bold text-text-primary"
+        className="inline-flex min-h-[44px] items-center text-body font-bold text-text-primary"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
       >
