@@ -532,3 +532,18 @@ test('再送60秒・1時間5回・検証20回の制限をD1で保持', async () 
   // 他の接続元からの誤入力では本人の検証を締め出さない。
   await authLimit(db, 'otp_verify', email, '198.51.100.7');
 });
+test('60秒以内の再送の連打では1時間5回の枠を減らさない', async (t) => {
+  const email = `resend-${randomUUID()}@example.test`;
+  let now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  await authLimit(db, 'otp_request', email);
+  for (let i = 0; i < 4; i++)
+    await assert.rejects(authLimit(db, 'otp_request', email), { code: 'RATE_LIMITED' });
+  // 連打は送られていないので、60秒後からあと4回発行でき、6回目で1時間の上限に当たる。
+  for (let i = 0; i < 4; i++) {
+    now += 61_000;
+    await authLimit(db, 'otp_request', email);
+  }
+  now += 61_000;
+  await assert.rejects(authLimit(db, 'otp_request', email), { code: 'RATE_LIMITED' });
+});
