@@ -63,6 +63,7 @@ export interface D1Case {
   guest_count: number | null;
   venue_room: string | null;
   hall_id: string | null;
+  hall_name: string | null;
   notes: string | null;
   archived_at: string | null;
   version: number;
@@ -79,11 +80,16 @@ export async function caseRow(db: D1Database, user: AppUser, id: string): Promis
     .first<
       Omit<
         D1Case,
-        'plan_types' | 'user_profiles' | 'couple_profiles' | 'case_tasks' | 'risk_score_snapshots'
+        | 'plan_types'
+        | 'user_profiles'
+        | 'couple_profiles'
+        | 'case_tasks'
+        | 'risk_score_snapshots'
+        | 'hall_name'
       >
     >();
   if (!row) throw notFound();
-  const [profiles, tasks, plan, planner] = await Promise.all([
+  const [profiles, tasks, plan, planner, hall] = await Promise.all([
     db
       .prepare(
         `SELECT partner_role,full_name,email,is_primary_contact FROM couple_profiles WHERE case_id=? AND EXISTS (SELECT 1 FROM wedding_cases c WHERE c.id=case_id AND ${scope})`,
@@ -104,6 +110,12 @@ export async function caseRow(db: D1Database, user: AppUser, id: string): Promis
       .prepare('SELECT u.id,u.name AS display_name FROM "user" u WHERE id=?')
       .bind(row.primary_planner_id)
       .first<{ id: string; display_name: string }>(),
+    row.hall_id
+      ? db
+          .prepare('SELECT name FROM venue_halls WHERE id=? AND venue_id=?')
+          .bind(row.hall_id, row.venue_id)
+          .first<{ name: string }>()
+      : null,
   ]);
   return {
     ...row,
@@ -117,6 +129,7 @@ export async function caseRow(db: D1Database, user: AppUser, id: string): Promis
     case_tasks: tasks.results,
     plan_types: plan,
     user_profiles: planner,
+    hall_name: hall?.name ?? null,
     // couple にはリスクを見せない (6-3)。staff のみに現在値を返す。
     risk_score_snapshots:
       user.role === 'couple' ? [] : await getCurrentRiskD1(db, id).then((r) => (r ? [r] : [])),

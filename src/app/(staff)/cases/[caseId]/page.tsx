@@ -71,7 +71,7 @@ interface CaseRow {
   contact_channel: ContactChannel;
   status: CaseStatus;
   guest_count: number | null;
-  venue_room: string | null;
+  hall_name: string | null;
   plan_type_id: string | null;
   archived_at: string | null;
   plan_types: {
@@ -488,6 +488,7 @@ export default async function CaseDetailPage({
                 value: partner.fullName || '（未登録）',
                 note: partner.email || undefined,
               })),
+              { label: '会場', value: row.hall_name ?? '未設定' },
               {
                 label: '人数',
                 value: row.guest_count == null ? '未定' : `${row.guest_count}名`,

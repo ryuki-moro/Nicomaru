@@ -15,6 +15,7 @@ import { localDB } from '@/lib/d1/runtime';
 import { sheetData, sheetDraftState } from '@/lib/d1/sheet';
 import { ApiError } from '@/lib/errors';
 import { formatDate, formatDateJp, formatDateTime, todayInJst } from '@/lib/format';
+import { weddingDaysLabel } from '@/lib/case-display';
 import { daysBetween } from '@/lib/services/schedule';
 import { PrintButton } from './PrintButton';
 import { recordSheetAction, requestSheetDraftAction } from './actions';
@@ -143,11 +144,11 @@ export async function MeetingSheetPageD1({
             <Item label="案件番号" value={target.case_code} />
             <Item
               label="挙式日"
-              value={`${formatDateJp(target.wedding_date.slice(0, 10))}（あと${daysBetween(target.wedding_date.slice(0, 10), today)}日）`}
+              value={`${formatDateJp(target.wedding_date.slice(0, 10))}（${weddingDaysLabel(daysBetween(target.wedding_date.slice(0, 10), today))}）`}
             />
             <Item label="プラン" value={target.plan_types?.name ?? '未設定'} />
             <Item label="担当" value={target.user_profiles?.display_name ?? '—'} />
-            <Item label="会場" value={target.venue_room ?? '—'} />
+            <Item label="会場" value={target.hall_name ?? '未設定'} />
             <Item
               label="人数"
               value={target.guest_count == null ? '未定' : `${target.guest_count}名`}
