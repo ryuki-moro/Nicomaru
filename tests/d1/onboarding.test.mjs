@@ -80,6 +80,7 @@ before(async () => {
     '0002_cases.sql',
     '0003_onboarding.sql',
     '0004_tasks.sql',
+    '0012_risk.sql',
     '0022_follow.sql',
   ]) {
     const sql = await readFile(`cloudflare/migrations/${file}`, 'utf8');
@@ -173,7 +174,14 @@ test('案件登録は自式場・自身担当で2招待を発行し、宿題割�
     .first();
   assert.notEqual(stored.token_hash, token(inv));
   assert.equal(stored.token_hash.length, 64);
+  const snapshots = () =>
+    db
+      .prepare('SELECT count(*) AS n FROM risk_score_snapshots WHERE case_id=? AND is_current=1')
+      .bind(created.caseId)
+      .first();
+  assert.equal((await snapshots()).n, 1, '登録直後に遅れの度合いが算出される');
   assert.equal((await assignTasks(db, planner, created.caseId)).added, 1);
+  assert.equal((await snapshots()).n, 1, '割当後に再算出しても現在値は1件');
   assert.equal((await assignTasks(db, planner, created.caseId)).added, 0);
   await assert.rejects(
     createCase(db, planner, { ...input('test@example.test'), planTypeId: ids.planB }),
