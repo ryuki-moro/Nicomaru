@@ -41,6 +41,11 @@ interface PhaseGroup {
 
 /** 済んだもの（確認済・対応不要）。やること一覧の「済んだもの」と同じ範囲 */
 const isFinished = (row: TimelineRow) => row.status === 'confirmed' || row.status === 'waived';
+/** 「3件中1件済」に、確認待ちの提出済みも添える（提出済みの隣で「0件済」だけだと食い違って見えるため）。 */
+const progressLabel = (items: TimelineRow[]) => {
+  const submitted = items.filter((row) => row.status === 'submitted').length;
+  return `${items.length}件中${items.filter(isFinished).length}件済${submitted ? `・${submitted}件は確認待ち` : ''}`;
+};
 
 /**
  * due_date 昇順で並んだ行を phase_name ごとにまとめる。
@@ -175,7 +180,7 @@ export default async function TimelinePage({
                   <h2 className="mb-2 flex flex-wrap items-baseline gap-x-2 text-body font-bold text-primary-dark">
                     {group.phase}
                     <span className="text-label font-normal text-text-secondary">
-                      {group.items.length}件中{group.items.filter(isFinished).length}件済
+                      {progressLabel(group.items)}
                     </span>
                   </h2>
                   {/* 縦線で時系列であることを示す */}
@@ -192,7 +197,7 @@ export default async function TimelinePage({
                                 {item.title}
                               </span>
                               <span className="shrink-0">
-                                <TaskStatusBadge status={item.status} />
+                                <TaskStatusBadge status={item.status} audience="couple" />
                               </span>
                             </span>
                             <span className="mt-1 block text-label text-text-muted">

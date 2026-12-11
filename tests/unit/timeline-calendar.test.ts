@@ -27,6 +27,13 @@ vi.mock('@/lib/d1/cases', () => ({
         phase_name: '準備中',
       },
       {
+        id: 'task-submitted',
+        title: '確認待ちの項目',
+        due_date: '2028-04-01',
+        status: 'submitted',
+        phase_name: '準備中',
+      },
+      {
         id: 'task-waived',
         title: '対応不要の項目',
         due_date: '2028-03-10',
@@ -53,12 +60,12 @@ it('選択日には一覧の最初の50件より後のやることもすべて�
   expect(html).not.toContain('宿題');
 });
 
-it('対応不要は月表示から外し、不備ありは件数を読み上げ名と「要修正」の札で示す', async () => {
+it('対応不要は月表示から外し、修正のお願いは件数を読み上げ名と「要修正」の札で示す', async () => {
   const html = await renderCalendar('2028-03-10');
   expect(html).toContain('不備のある項目');
   expect(html).not.toContain('対応不要の項目');
   expect(html).toContain('やること 1件');
-  expect(html).toContain('未提出1件（うち不備あり1件）');
+  expect(html).toContain('未提出1件（うち修正のお願い1件）');
   expect(html).toMatch(/bg-danger text-white[^"]*">要修正</);
 });
 
@@ -79,14 +86,14 @@ it('一覧は各カードに状態を出し、カード全体を詳細へのリ�
   const html = renderToStaticMarkup(
     await TimelinePage({ searchParams: Promise.resolve({ page: '2' }) }),
   );
-  expect(html).toContain('4件中1件済');
+  expect(html).toContain('5件中1件済・1件は確認待ち');
   expect(html).toContain('未着手');
-  expect(html).toContain('不備あり');
+  expect(html).toContain('修正のお願い');
   expect(html).toContain('対応不要');
   expect(html).not.toContain('関連するやること');
   // 詳細へのリンクの中に、題名と状態が入っている
   expect(html).toMatch(
-    /<a [^>]*href="\/mypage\/tasks\/task-fix[^>]*>[^]*?不備のある項目[^]*?不備あり/,
+    /<a [^>]*href="\/mypage\/tasks\/task-fix[^>]*>[^]*?不備のある項目[^]*?修正のお願い/,
   );
 });
 

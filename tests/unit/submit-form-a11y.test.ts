@@ -430,12 +430,19 @@ describe('一時保存の後に入力し直したとき（#407）', () => {
     );
   });
 
-  it('補足を変えたとき、ファイルを選んだときも未保存とみなす', () => {
+  it('補足を変えたときは未保存とみなす。ファイルを選んだだけでは案内を出さない', () => {
     overrides[STATE.comment] = '補足を追加';
     expect(html('text')).toContain('未保存の変更があります');
     overrides[STATE.comment] = '';
     overrides[STATE.file] = new File(['a'], 'list.csv');
-    expect(html('file')).toContain('未保存の変更があります');
+    const markup = html('file');
+    expect(markup).not.toContain('未保存の変更があります');
+    expect(markup).toContain('list.csv');
+  });
+
+  it('ファイルを選んだだけでも、「戻る」では保存するか確認する', () => {
+    overrides[STATE.file] = new File(['a'], 'list.csv');
+    expect(handlers('file').back()).toBe(true);
   });
 
   it('変更が無ければ「戻る」はそのまま移動する', () => {
