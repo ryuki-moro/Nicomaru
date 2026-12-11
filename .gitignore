@@ -40,3 +40,7 @@ tsconfig.tsbuildinfo
 .open-next/
 .dev.vars
 .ai-lab-connection
+
+# Claude Code の個人用（共有の設定は .claude/settings.json と CLAUDE.md）
+.claude/worktrees/
+CLAUDE.local.md

@@ -358,6 +358,28 @@ test('D1 dashboard: 挙式日を過ぎた案件は今日フォローすべき案
   }
 });
 
+test('D1 案件一覧: 遅れそうな案件の一覧はダッシュボードのカードと同じ件数になる', async () => {
+  const planner = actor('planner', ids.plannerA2);
+  const { wedding_date: original } = await db
+    .prepare('SELECT wedding_date FROM wedding_cases WHERE id=?')
+    .bind(ids.caseA2)
+    .first();
+  const setDate = (date) =>
+    db.prepare('UPDATE wedding_cases SET wedding_date=? WHERE id=?').bind(date, ids.caseA2).run();
+  try {
+    const card = await dashboard(db, planner);
+    const list = await listCases(db, planner, { scope: 'delayed', sort: 'risk' });
+    assert.equal(list.items.length, card.followUpCount);
+    assert.ok(list.items.every((r) => r.risk && r.risk.score_level !== 'low'));
+    await setDate('2020-01-01');
+    const past = await listCases(db, planner, { scope: 'delayed', sort: 'risk' });
+    assert.ok(!past.items.some((r) => r.id === ids.caseA2));
+    assert.equal(past.items.length, (await dashboard(db, planner)).followUpCount);
+  } finally {
+    await setDate(original);
+  }
+});
+
 test('D1 dashboard/通知履歴: 集計・リスク根拠・送信履歴は担当と所属の範囲だけ', async () => {
   const planner = actor('planner', ids.plannerA);
   const summary = await dashboard(db, planner);

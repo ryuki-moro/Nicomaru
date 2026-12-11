@@ -90,10 +90,9 @@ export default async function VenueListPage({ searchParams }: Props) {
 
       {visible.length > 0 && (
         <div className="table-wrap">
-          <table className="table">
+          <table className="table table-stack">
             <thead>
               <tr>
-                <th scope="col">式場コード</th>
                 <th scope="col">式場名</th>
                 <th scope="col">管理者</th>
                 <th scope="col">登録日</th>
@@ -110,13 +109,23 @@ export default async function VenueListPage({ searchParams }: Props) {
                   <tr key={row.id}>
                     <td>
                       <Link href={`/venues/${row.id}`} className="table-link">
-                        {row.code}
+                        {row.name}
                       </Link>
+                      <span className="ml-2 text-caption font-normal text-text-muted">
+                        {row.code}
+                      </span>
                     </td>
-                    <td>{row.name}</td>
-                    <td>{admins.length > 0 ? admins.join('・') : '（未登録）'}</td>
-                    <td>{formatDate(row.created_at.slice(0, 10))}</td>
-                    <td>{row.active ? '利用中' : '停止中'}</td>
+                    <td data-label="管理者" className="stack-full order-1">
+                      {admins.length > 0 ? admins.join('・') : '（未登録）'}
+                    </td>
+                    <td data-label="登録日" className="stack-full order-1">
+                      {formatDate(row.created_at.slice(0, 10))}
+                    </td>
+                    <td className="stack-end">
+                      <span className={row.active ? 'badge-success' : 'badge-neutral'}>
+                        {row.active ? '利用中' : '停止中'}
+                      </span>
+                    </td>
                   </tr>
                 );
               })}

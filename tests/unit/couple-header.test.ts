@@ -21,8 +21,8 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/lib/auth/session', () => ({ getAppUser }));
 vi.mock('@/lib/d1/runtime', () => ({ localDB }));
 vi.mock('@/lib/d1/notifications', () => ({ countUnreadNotifications }));
-// TestRoleSwitcher は async のサーバーコンポーネントで、renderToStaticMarkup（同期描画）では suspend する。
-// 本テストの対象外なので何も描画しない版に差し替える。
+// TestRoleSwitcher は async サーバーコンポーネントで、同期の renderToStaticMarkup では描画できない。
+// このテストの対象（ベルの未読表示と SkipLink）ではないので何も描画しない。
 vi.mock('@/components/layout/TestRoleSwitcher', () => ({ TestRoleSwitcher: () => null }));
 
 import CoupleLayout from '@/app/(couple)/layout';

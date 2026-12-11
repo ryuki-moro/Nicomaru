@@ -38,7 +38,7 @@ import {
 import { isPostWedding } from '@/lib/case-display';
 import { readPii } from '@/lib/crypto';
 import { demoLogin } from '@/lib/d1/mode';
-import { formatDate, todayInJst } from '@/lib/format';
+import { formatCoupleNames, formatDate, sortPartnersByRole, todayInJst } from '@/lib/format';
 import { AUTO_GUEST_TAGS, customTagKey } from '@/lib/guest-tags';
 import { seatGuestsFromBook } from '@/lib/seating/guests';
 import { needsFrom } from '@/lib/seating/layout';
@@ -232,16 +232,16 @@ export default async function CaseDetailPage({
         calculatedAt: snapshot.calculated_at,
       }
     : null;
-  const partners = row.couple_profiles
-    .map((profile) => ({
+  const partners = sortPartnersByRole(
+    row.couple_profiles.map((profile) => ({
       partnerRole: profile.partner_role,
       // 氏名・メールは暗号化列。表示時に復号する（13-1）。
       // 復号できない値で画面ごと 500 にしないよう readPii を使う（読めない値はそのまま出す）
       fullName: readPii(profile.full_name),
       email: readPii(profile.email),
       isPrimaryContact: profile.is_primary_contact,
-    }))
-    .sort((a, b) => a.partnerRole.localeCompare(b.partnerRole));
+    })),
+  );
   // 9-1 の分類（7-2「画面: D02, K02」）。
   // 一覧の補助表示なので、取得に失敗しても案件詳細は出す。
   const classifications = new Map<string, string[]>();
@@ -443,12 +443,7 @@ export default async function CaseDetailPage({
 
       <div>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="page-title">
-            {partners
-              .map((partner) => partner.fullName)
-              .filter(Boolean)
-              .join('・') || '案件詳細'}
-          </h1>
+          <h1 className="page-title">{formatCoupleNames(partners) || '案件詳細'}</h1>
           {!archived && isPostWedding(row.wedding_date) && (
             <span className="badge-neutral">式後</span>
           )}

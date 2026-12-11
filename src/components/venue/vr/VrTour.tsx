@@ -176,8 +176,8 @@ function VrTourView({
             {
               {
                 starting: 'ゴーグルでの表示を始めています…',
-                xr: 'ゴーグルで表示しています。矢印を選ぶと地点を移れます。',
-                flat: 'ゴーグルで表示を始められませんでした。この画面ではドラッグで見回し、矢印を押すと地点を移れます。',
+                xr: 'ゴーグルで表示しています。矢印を選ぶと場所を移れます。',
+                flat: 'ゴーグルで表示を始められませんでした。この画面ではドラッグで見回し、矢印を押すと場所を移れます。',
                 failed: 'VRの画面を開けませんでした。時間をおいて開き直してください。',
               }[status]
             }
@@ -194,7 +194,7 @@ function VrTourView({
         <div
           ref={host}
           role="application"
-          aria-label="VRの360度ビュー。ドラッグで見回し、矢印で地点を移動します"
+          aria-label="VRの360度ビュー。ドラッグで見回し、矢印で場所を移動します"
           className="min-h-0 flex-1 overflow-hidden rounded-card"
         />
       </div>

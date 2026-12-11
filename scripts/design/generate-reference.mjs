@@ -1,50 +1,14 @@
 import { readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { format, resolveConfig } from 'prettier';
 
 const root = process.cwd();
 const target = join(root, 'docs/詳細設計');
-// 本番D1と同じ cloudflare/migrations を空のSQLiteへ順に適用し、その結果の表・列を読む。
+// 表・列・キー・索引は schema.json（scripts/design/export-d1-schema.mjs が
+// cloudflare/migrations を空のローカルD1へ適用して採取）を正本にする。ER図と同じ元データ。
+const schema = JSON.parse(readFileSync(join(target, 'schema.json'), 'utf8'));
 const migrationsDir = 'cloudflare/migrations';
-const migrations = readdirSync(migrationsDir)
-  .filter((file) => file.endsWith('.sql'))
-  .sort();
-const d1 = new DatabaseSync(':memory:');
-for (const file of migrations) d1.exec(readFileSync(join(migrationsDir, file), 'utf8'));
-const checksOf = (sql) => {
-  const checks = [];
-  for (const match of sql.matchAll(/\bCHECK\s*\(/gi)) {
-    let depth = 0;
-    let end = match.index + match[0].length - 1;
-    for (; end < sql.length; end++) {
-      if (sql[end] === '(') depth++;
-      if (sql[end] === ')' && --depth === 0) break;
-    }
-    checks.push(sql.slice(match.index, end + 1).replace(/\s+/g, ' '));
-  }
-  return checks;
-};
-const schema = {
-  tables: d1
-    .prepare(
-      "SELECT name, sql FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name <> 'd1_migrations' ORDER BY name",
-    )
-    .all()
-    .map(({ name, sql }) => {
-      const pragma = (kind, arg = name) => d1.prepare(`PRAGMA ${kind}("${arg}")`).all();
-      return {
-        name,
-        columns: pragma('table_info'),
-        foreignKeys: pragma('foreign_key_list'),
-        indexes: pragma('index_list').map((index) => ({
-          ...index,
-          columns: pragma('index_info', index.name).map((column) => column.name),
-        })),
-        checks: checksOf(sql),
-      };
-    }),
-};
+const migrations = schema.migrations;
 const columnCount = schema.tables.reduce((sum, tableInfo) => sum + tableInfo.columns.length, 0);
 const progress = JSON.parse(
   readFileSync('docs/archive/implementation-progress-20261127.json', 'utf8'),
@@ -250,11 +214,11 @@ save(
       migrations[0] +
       ' 〜 ' +
       migrations.at(-1) +
-      '）を空のSQLiteへ適用して採取した。実利用者データ・秘密値を含まない。表は' +
+      '）を空のローカルD1へ適用して採取した（[schema.json](schema.json)）。実利用者データ・秘密値を含まない。表は' +
       schema.tables.length +
       '件、列' +
       columnCount +
-      '件（d1_migrations・Cloudflare内部表を除く）。再生成は `node scripts/design/generate-reference.mjs`。',
+      '件（d1_migrations・Cloudflare内部表を除く）。再生成は `node scripts/design/export-d1-schema.mjs` の後に `node scripts/design/generate-reference.mjs`。',
     '',
     'D1にはRLS・DBロール・RPCがない。権限はすべてアプリ層（API/Server Action）で判定する。',
     '',
@@ -297,12 +261,12 @@ save(
           column.name,
           column.type || '—',
           column.notnull || column.pk ? 'NO' : 'YES',
-          column.dflt_value ?? '—',
+          column.default ?? '—',
           [
             column.pk ? 'PK' : '',
             ...tableInfo.foreignKeys
-              .filter((key) => key.from === column.name)
-              .map((key) => 'FK → ' + key.table + '.' + (key.to ?? 'id')),
+              .filter((key) => key.from.includes(column.name))
+              .map((key) => 'FK → ' + key.table + '.' + key.to[key.from.indexOf(column.name)]),
           ]
             .filter(Boolean)
             .join(' / ') || '—',
@@ -311,7 +275,7 @@ save(
       '',
       ...tableInfo.foreignKeys
         .filter((key) => key.on_delete !== 'NO ACTION')
-        .map((key) => '- FK ' + key.from + ': ON DELETE ' + key.on_delete),
+        .map((key) => '- FK ' + key.from.join(', ') + ': ON DELETE ' + key.on_delete),
       ...tableInfo.indexes
         .filter((index) => index.origin !== 'pk')
         .map(

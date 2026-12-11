@@ -204,7 +204,8 @@ async function sendSetupLink(
   });
   const sent = await deliverMail(db, { kind: 'password', email: target.email, url, ...message });
   // ローカル検証・デモでは受信箱への保存を送れたものとして扱う（/dev/mailbox で読める）。
-  return sent.delivered || sent.skippedReason === LOCAL_CAPTURED;
+  const captured = !sent.delivered && sent.skippedReason === LOCAL_CAPTURED;
+  return { delivered: sent.delivered || captured, captured };
 }
 
 export async function createStaff(
@@ -258,14 +259,15 @@ export async function createStaff(
     await duplicated();
     throw forbidden();
   }
-  const mailDelivered = await sendSetupLink(
+  const sent = await sendSetupLink(
     db,
     { id, email, displayName: input.displayName, role, venueId },
     false,
   );
   return {
     user: { id, displayName: input.displayName, email, role, status: 'invited' as const },
-    mailDelivered,
+    mailDelivered: sent.delivered,
+    mailCaptured: sent.captured,
   };
 }
 
@@ -353,11 +355,13 @@ export async function updateStaff(
   }
   if (!results.at(-1)!.results.length) throw conflict();
   const mailDelivered = input.resendInviteLink
-    ? await sendSetupLink(
-        db,
-        { id, email, displayName, role: target.role, venueId: target.venue_id },
-        true,
-      )
+    ? (
+        await sendSetupLink(
+          db,
+          { id, email, displayName, role: target.role, venueId: target.venue_id },
+          true,
+        )
+      ).delivered
     : null;
   return { id, status, mailDelivered };
 }
