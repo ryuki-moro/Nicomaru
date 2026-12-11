@@ -169,7 +169,7 @@ test('停止すると発行済みセッションが消え、ログインでき�
   assert.equal((await signIn(email, password)).status, 200);
   const { user, email: invitedEmail } = await newPlanner();
   const resent = await updateStaff(db, adminA, user.id, { resendInviteLink: true });
-  assert.equal(resent.mailDelivered, false, 'ローカル検証は受信箱に保存する');
+  assert.equal(resent.mailDelivered, true, 'ローカル検証は受信箱への保存を送れたものとして扱う');
   assert.ok(await tokenFor(invitedEmail));
 });
 
