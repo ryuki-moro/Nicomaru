@@ -269,7 +269,7 @@ export function TemplateForm({ mode, initial, save }: Props) {
         <FieldError message={fieldErrors.importance} />
       </div>
 
-      <label className="flex items-center gap-2 text-body">
+      <label className="check-row">
         <input
           type="checkbox"
           checked={isRequired}

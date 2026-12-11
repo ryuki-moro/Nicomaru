@@ -83,7 +83,7 @@ export default async function PlannerDashboardPage() {
           value={followUpCount}
           unit="件"
           note="「注意」以上で、挙式前の案件です"
-          href="/cases?sort=risk"
+          href="/cases?scope=delayed&sort=risk"
           linkLabel="案件一覧で見る"
         />
       </div>

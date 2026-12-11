@@ -168,6 +168,10 @@ export default async function CaseListPage({ searchParams }: Props) {
           />
         </div>
 
+        {!canSeeArchived && scope === 'delayed' && (
+          <input type="hidden" name="scope" value="delayed" />
+        )}
+
         {canSeeArchived && (
           <div className="min-w-[160px]">
             <label htmlFor="scope" className="field-label">
@@ -175,6 +179,7 @@ export default async function CaseListPage({ searchParams }: Props) {
             </label>
             <select id="scope" name="scope" defaultValue={scope} className="field">
               <option value="active">進行中</option>
+              <option value="delayed">遅れそう（挙式前）</option>
               <option value="after">式後（アーカイブ前）</option>
               <option value="orphan">担当者が停止・削除済み</option>
               <option value="archived">アーカイブ済み</option>
@@ -218,11 +223,13 @@ export default async function CaseListPage({ searchParams }: Props) {
                   ? 'アーカイブ済みの案件はありません。'
                   : scope === 'after'
                     ? '挙式日を過ぎて、アーカイブしていない案件はありません。'
-                    : scope === 'orphan'
-                      ? '担当者が停止・削除済みの案件はありません。'
-                      : canCreate
-                        ? 'まだ案件がありません。上の「新規案件登録」から登録できます。'
-                        : 'まだ案件がありません。案件は各式場のプランナーまたは式場管理者が登録します。'
+                    : scope === 'delayed'
+                      ? '遅れそうな案件はありません。'
+                      : scope === 'orphan'
+                        ? '担当者が停止・削除済みの案件はありません。'
+                        : canCreate
+                          ? 'まだ案件がありません。上の「新規案件登録」から登録できます。'
+                          : 'まだ案件がありません。案件は各式場のプランナーまたは式場管理者が登録します。'
             }
           />
           {keyword && (
