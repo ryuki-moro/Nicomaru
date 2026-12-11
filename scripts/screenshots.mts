@@ -47,8 +47,7 @@ async function landOn(page: Page, path: RegExp, fallback: string) {
 }
 
 async function loginAsPlanner(page: Page) {
-  await page.goto(`${BASE}/login`);
-  await page.getByRole('button', { name: 'パスワードでログイン（プランナー・管理者）' }).click();
+  await page.goto(`${BASE}/login/staff`);
   const response = page.waitForResponse((r) => r.url().endsWith('/api/auth/demo-login'));
   await page.getByRole('button', { name: 'パスワードでログイン', exact: true }).click();
   if (!(await response).ok()) throw new Error('プランナーとしてログインできませんでした');
@@ -59,7 +58,7 @@ async function loginAsAdmin(
   page: Page,
   label: '式場管理者としてログイン' | 'システム管理者としてログイン',
 ) {
-  await page.goto(`${BASE}/login`);
+  await page.goto(`${BASE}/login/staff`);
   const response = page.waitForResponse((r) => r.url().endsWith('/api/auth/demo-login'));
   await page.getByRole('button', { name: label, exact: true }).click();
   if (!(await response).ok()) throw new Error(`${label}でログインできませんでした`);
@@ -162,7 +161,7 @@ async function main() {
     const staffPc = await browser.newContext({ ...PC, ...COMMON });
     const staffPcPage = await staffPc.newPage();
 
-    await staffPcPage.goto(`${BASE}/login`);
+    await staffPcPage.goto(`${BASE}/login/staff`);
     await shot(staffPcPage, '01-login', { device: 'pc' });
 
     await loginAsPlanner(staffPcPage);
