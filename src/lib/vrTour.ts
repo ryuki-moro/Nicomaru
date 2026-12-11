@@ -51,9 +51,9 @@ export const VR_PICK_ANGLE = 0.12;
 /** ルートの線を床に沿わせるため、点の間をこの長さ（m）ごとに区切る（StagePanorama と同じ） */
 const ROUTE_STEP_M = 0.5;
 
-/** 地点の名前。360度ビューと同じく並び順で「地点N」 */
+/** 場所の名前。360度ビューと同じく並び順で「場所N」 */
 export const pointName = (tour: PanoramaTourData, id: string) =>
-  `地点${tour.panoramas.findIndex((p) => p.id === id) + 1}`;
+  `場所${tour.panoramas.findIndex((p) => p.id === id) + 1}`;
 
 /**
  * 写真上の向きを、内側から見る球の方向（単位ベクトル）にする。

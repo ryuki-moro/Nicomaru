@@ -124,7 +124,34 @@ interface Props<T extends HallMapTable> {
   underlay?: ReactNode;
 }
 
-export function HallMap<T extends HallMapTable>({
+/** 会場図の縦横比（幅 / 高さ）。実寸があればそれ、無ければ横型 3:2・縦型 3:4 */
+const hallAspect = (hall: HallShape, hallSize?: HallSize | null) =>
+  hallSize ? hallSize.widthM / hallSize.depthM : hall === 'wide' ? 3 / 2 : 3 / 4;
+
+/** 縦長の会場図は幅を抑え、高さが画面に収まるようにする */
+const hallMaxWidth = (hall: HallShape, hallSize: HallSize | null | undefined, compact: boolean) =>
+  compact
+    ? 220
+    : Math.round(Math.min(760, Math.max(440, 440 * hallAspect(hall, hallSize) * (4 / 3))));
+
+/**
+ * 新郎側・新婦側の表示は会場図の上に置く。図の中に重ねると、隅に置いた卓や目印と文字が重なる。
+ * 小さな見本（compact）には出さない。
+ */
+export function HallMap<T extends HallMapTable>(props: Props<T>) {
+  if (props.compact) return <HallMapBody {...props} />;
+  return (
+    <div className="w-full" style={{ maxWidth: hallMaxWidth(props.hall, props.hallSize, false) }}>
+      <p className="mb-1 flex justify-between text-caption text-text-secondary">
+        <span>◀ 新郎側</span>
+        <span>新婦側 ▶</span>
+      </p>
+      <HallMapBody {...props} />
+    </div>
+  );
+}
+
+function HallMapBody<T extends HallMapTable>({
   hall,
   hallSize,
   tables,
@@ -149,9 +176,8 @@ export function HallMap<T extends HallMapTable>({
     moved: boolean;
   } | null>(null);
   const canMove = editable && !!onMove;
-  // 縦長の会場図は幅を抑え、高さが画面に収まるようにする
-  const aspect = hallSize ? hallSize.widthM / hallSize.depthM : hall === 'wide' ? 3 / 2 : 3 / 4;
-  const maxWidth = compact ? 220 : Math.round(Math.min(760, Math.max(440, 440 * aspect * (4 / 3))));
+  const aspect = hallAspect(hall, hallSize);
+  const maxWidth = hallMaxWidth(hall, hallSize, compact);
 
   return (
     <div
@@ -185,17 +211,6 @@ export function HallMap<T extends HallMapTable>({
       >
         高砂
       </div>
-      {!compact && (
-        <>
-          <span className="pointer-events-none absolute left-2 top-2 text-caption text-text-secondary">
-            ◀ 新郎側
-          </span>
-          <span className="pointer-events-none absolute right-2 top-2 text-caption text-text-secondary">
-            新婦側 ▶
-          </span>
-        </>
-      )}
-
       {tables.map((table) => {
         const on = table.key === selectedKey;
         const t = tone?.(table);

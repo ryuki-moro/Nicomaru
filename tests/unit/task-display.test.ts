@@ -17,7 +17,7 @@ describe('回答が空のときの理由', () => {
 
   it('テキスト・選択式の文言は変えない', () => {
     expect(MISSING_ANSWER_REASON.text).toBe('回答を入力してください');
-    expect(MISSING_ANSWER_REASON.select).toBe('回答を入力してください');
+    expect(MISSING_ANSWER_REASON.select).toBe('選んでください');
   });
 });
 

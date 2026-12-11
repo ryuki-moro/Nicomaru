@@ -2,7 +2,11 @@ import { taskDetailHref } from '@/app/(couple)/mypage/tasks/taskLinks';
 import { SelectedDaySection } from '@/app/(couple)/mypage/timeline/SelectedDaySection';
 import { TaskStatusBadge } from '@/components/ui/StatusBadge';
 import { formatDateJp } from '@/lib/format';
-import { TASK_STATUS_LABEL, UNSUBMITTED_TASK_STATUSES, type TaskStatus } from '@/lib/constants';
+import {
+  COUPLE_TASK_STATUS_LABEL,
+  UNSUBMITTED_TASK_STATUSES,
+  type TaskStatus,
+} from '@/lib/constants';
 import { daysUntilWedding, type IsoDate } from '@/lib/services/schedule';
 import Link from 'next/link';
 
@@ -21,7 +25,7 @@ const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'];
  * 日付の点の色。やること一覧（M02）の状態バッジ（StatusBadge の TASK_TONE）と同じ意味の色にそろえる。
  * 未着手のバッジは白地で点にすると見えないため、点だけ primary にする。
  * 期限を過ぎても色は変えない（4-3 M01: 遅れを責める配色にしない）。
- * 不備ありは点にしない。赤系の primary（未着手）と小さな点では見分けられないため、
+ * 修正のお願い（差し戻し）は点にしない。赤系の primary（未着手）と小さな点では見分けられないため、
  * 「!」の印で形から区別する（NEEDS_FIX_MARK）。
  */
 const DOT_TONE: Record<Exclude<TaskStatus, 'needs_fix'>, string> = {
@@ -31,7 +35,7 @@ const DOT_TONE: Record<Exclude<TaskStatus, 'needs_fix'>, string> = {
   waived: 'bg-border-mid',
 };
 
-/** 点は最大3つ（不備ありの印があるときは2つ）。多いときは、手を動かす必要があるものから先に出す。 */
+/** 点は最大3つ（修正のお願いの印があるときは2つ）。多いときは、手を動かす必要があるものから先に出す。 */
 const DOT_ORDER: readonly Exclude<TaskStatus, 'needs_fix'>[] = [
   'not_started',
   'submitted',
@@ -188,7 +192,7 @@ export function TimelineCalendar({
                 const label = [
                   `${formatDateJp(dateKey)}（${weekday(dateKey)}）`,
                   statuses.length ? `やること${statuses.length}件` : '',
-                  needsFix ? `うち不備あり${needsFix}件` : '',
+                  needsFix ? `うち修正のお願い${needsFix}件` : '',
                   isWedding ? '挙式日' : '',
                   isSelected ? '選択中' : '',
                 ]
@@ -245,12 +249,12 @@ export function TimelineCalendar({
         >
           <li className="flex items-center gap-1">
             <span className={NEEDS_FIX_MARK}>!</span>
-            {TASK_STATUS_LABEL.needs_fix}
+            {COUPLE_TASK_STATUS_LABEL.needs_fix}
           </li>
           {LEGEND.map((tone) => (
             <li key={tone} className="flex items-center gap-1">
               <span className={`size-2 rounded-full ${DOT_TONE[tone]}`} />
-              {TASK_STATUS_LABEL[tone]}
+              {COUPLE_TASK_STATUS_LABEL[tone]}
             </li>
           ))}
         </ul>
@@ -272,7 +276,7 @@ export function TimelineCalendar({
               <li key={task.id} className="card">
                 <div className="flex items-start justify-between gap-2">
                   <p className="text-base text-text-primary">{task.title}</p>
-                  <TaskStatusBadge status={task.status} />
+                  <TaskStatusBadge status={task.status} audience="couple" />
                 </div>
                 <p className="mt-1 text-label text-text-muted">
                   期限 {formatDateJp(task.due_date)}

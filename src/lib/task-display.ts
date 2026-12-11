@@ -15,7 +15,7 @@ export const TASK_ANSWER_METHOD_LABEL: Record<SubmissionFormat, string> = {
  */
 export const MISSING_ANSWER_REASON: Record<Exclude<SubmissionFormat, 'none'>, string> = {
   text: '回答を入力してください',
-  select: '回答を入力してください',
+  select: '選んでください',
   file: 'ファイルを選んでください',
 };
 

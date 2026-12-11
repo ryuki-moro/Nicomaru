@@ -163,7 +163,7 @@ export function PanoramaTour({
         ]);
       if (cancelled || !container.current) return;
       const map = hallMapImage(tour);
-      const names = new Map(tour.panoramas.map((p, i) => [p.id, `地点${i + 1}`]));
+      const names = new Map(tour.panoramas.map((p, i) => [p.id, `場所${i + 1}`]));
       const byId = new Map(tour.panoramas.map((p) => [p.id, p]));
       const nodes = tour.panoramas.map((p) => {
         nodeVariant.set(p.id, pickVariant(variantsOf(p), wanted));
@@ -316,7 +316,7 @@ export function PanoramaTour({
       <div
         ref={container}
         role="application"
-        aria-label="会場の360度ビュー。ドラッグで見回し、矢印で地点を移動します"
+        aria-label="会場の360度ビュー。ドラッグで見回し、矢印で場所を移動します"
         className="venue-tour h-[70dvh] max-h-[640px] min-h-[320px] w-full overflow-hidden rounded-card bg-black"
       />
       <p className="hidden text-label text-text-muted pointer-coarse:block">

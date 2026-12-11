@@ -181,7 +181,7 @@ export default async function MyPage() {
                       {/* 差し戻しはいちばん急ぐので、色だけに頼らず文字つきのバッジで示す */}
                       {task.status === 'needs_fix' && (
                         <span className="mb-1 block">
-                          <TaskStatusBadge status={task.status} />
+                          <TaskStatusBadge status={task.status} audience="couple" />
                         </span>
                       )}
                       <span className="block text-body text-text-muted">
