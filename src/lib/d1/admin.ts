@@ -657,7 +657,10 @@ export async function adminSetupD1(db: D1Database, actor: Actor) {
           AND NOT EXISTS (SELECT 1 FROM plan_task_templates x JOIN task_templates t ON t.id=x.task_template_id
             WHERE x.plan_type_id=pt.id AND t.active=1)) AS emptyPlanCount,
         (SELECT count(*) FROM user_profiles p WHERE p.venue_id=?1 AND p.role='planner' AND p.status='active') AS plannerCount,
-        (SELECT count(*) FROM user_profiles p WHERE p.venue_id=?1 AND p.role='planner' AND p.status='invited') AS invitedCount`,
+        (SELECT count(*) FROM user_profiles p WHERE p.venue_id=?1 AND p.role='planner' AND p.status='invited') AS invitedCount,
+        (SELECT count(*) FROM venue_halls h WHERE h.venue_id=?1 AND h.active=1) AS hallCount,
+        (SELECT count(*) FROM wedding_cases c JOIN user_profiles p ON p.id=c.primary_planner_id
+          WHERE c.venue_id=?1 AND c.archived_at IS NULL AND p.status IN ('suspended','deleted')) AS orphanCaseCount`,
     )
     .bind(venueId)
     .first<{
@@ -666,8 +669,18 @@ export async function adminSetupD1(db: D1Database, actor: Actor) {
       emptyPlanCount: number;
       plannerCount: number;
       invitedCount: number;
+      hallCount: number;
+      orphanCaseCount: number;
     }>();
   return (
-    row ?? { templateCount: 0, planCount: 0, emptyPlanCount: 0, plannerCount: 0, invitedCount: 0 }
+    row ?? {
+      templateCount: 0,
+      planCount: 0,
+      emptyPlanCount: 0,
+      plannerCount: 0,
+      invitedCount: 0,
+      hallCount: 0,
+      orphanCaseCount: 0,
+    }
   );
 }
