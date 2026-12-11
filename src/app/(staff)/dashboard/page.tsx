@@ -48,7 +48,11 @@ export default async function PlannerDashboardPage() {
   return (
     <div>
       <h1 className="page-title">ダッシュボード</h1>
-      <p className="mt-1 text-body text-text-secondary">{user.displayName} さんの担当状況です。</p>
+      <p className="mt-1 text-body text-text-secondary">
+        {user.role === 'planner'
+          ? `${user.displayName} さんの担当状況です。`
+          : `${user.displayName} さん、式場全体の状況です。`}
+      </p>
 
       {/* 4枚を 2列（スマートフォン）／4列（PC）で並べ、1枚だけ次の段に残らないようにする */}
       <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">

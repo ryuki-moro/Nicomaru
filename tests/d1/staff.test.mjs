@@ -290,3 +290,12 @@ test('パスワード再設定は職員だけが対象で、再設定後は旧�
   assert.equal(left.n, 0);
   assert.equal((await signIn('admina@example.test', 'new-admin-password')).status, 200);
 });
+
+test('削除済みの利用者のメールアドレスで登録すると、別のメールアドレスを使うよう案内する', async () => {
+  const { user, email } = await newPlanner();
+  await deleteStaff(db, adminA, user.id);
+  await assert.rejects(
+    createStaff(db, adminA, { displayName: '再登録', email }),
+    (e) => status(e, 'CONFLICT') && e.message.includes('削除済み'),
+  );
+});

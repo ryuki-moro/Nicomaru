@@ -229,7 +229,7 @@ export function UserEditForm({
           </div>
         </div>
         <p className="text-label text-text-muted">
-          利用者種別と所属式場は変更できません。変更が必要な場合は、削除してから登録し直してください。
+          利用者種別と所属式場は変更できません。変更が必要な場合は、削除して別のメールアドレスで登録し直してください。削除したメールアドレスは再利用できません。
         </p>
 
         <div className="flex gap-3 pt-2">

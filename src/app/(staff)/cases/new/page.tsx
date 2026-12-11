@@ -7,9 +7,9 @@
  * Server Component で読み込み（6-5 の直アクセス原則）、入力と送信だけをクライアントへ渡す。
  */
 import { Breadcrumbs, DASHBOARD_CRUMB } from '@/components/layout/Breadcrumbs';
+import Link from 'next/link';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { requirePageUser } from '@/lib/auth/session';
-import type { Role } from '@/lib/constants';
 import { todayInJst } from '@/lib/format';
 import { CaseForm, type PlanOption } from './CaseForm';
 export const dynamic = 'force-dynamic';
@@ -27,14 +27,6 @@ interface PlanTypeRow {
       active: boolean;
     } | null;
   }[];
-}
-/**
- * プラン種別が無いときの案内。登録できる人と画面を、閲覧者と実行モードに合わせて示す。
- * D1 ではプラン種別画面（/plan-types）が移行対象外で開けないため、画面への誘導はしない。
- */
-function noPlanMessage(role: Role): string {
-  const lead = '利用できるプラン種別がありません。';
-  return `${lead}この環境ではプラン種別を画面から登録できないため、システムの担当者にご連絡ください。`;
 }
 export default async function CaseCreatePage() {
   // K03 は planner の画面（4-1 表4-10）。API は admin も許可するため admin の直接遷移は通す。
@@ -85,7 +77,17 @@ export default async function CaseCreatePage() {
       )}
 
       {!error && plans.length === 0 ? (
-        <EmptyState message={noPlanMessage(user.role)} />
+        user.role === 'admin' ? (
+          <p className="card text-center text-body text-text-muted">
+            利用できるプランがありません。
+            <Link href="/plan-types" className="underline">
+              プランとやること
+            </Link>
+            から登録してください。
+          </p>
+        ) : (
+          <EmptyState message="利用できるプランがありません。式場管理者にプランの登録を依頼してください。" />
+        )
       ) : (
         <CaseForm plans={plans} today={today} />
       )}
