@@ -1,6 +1,7 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { encryptPii } from '../src/lib/crypto.ts';
 import { randomBytes, hkdfSync } from 'node:crypto';
+import { networkInterfaces } from 'node:os';
 import { resolve } from 'node:path';
 import { readFile, writeFile, mkdir, rm } from 'node:fs/promises';
 import { getPlatformProxy } from 'wrangler';
@@ -13,7 +14,33 @@ const demo = process.argv.includes('--demo');
 const dir = demo ? '.wrangler/demo' : '.wrangler/app-local';
 // dev:d1 と同時に起動できるよう、デモは別のポートで待ち受ける（src/lib/d1/mode.ts の isLocalD1Origin）。
 const port = demo ? '3105' : '3104';
-const origin = `http://127.0.0.1:${port}`;
+// --lan: スマホから開けるよう、デモだけをLANのプライベートIPで待ち受ける（--lan=192.168.x.x で指定も可）。
+// ログイン不要のデモなので、同じネットワークの誰でも開ける。発表・確認の間だけ使う。
+const lanArg = process.argv.find((a) => a === '--lan' || a.startsWith('--lan='));
+if (lanArg && !demo) {
+  console.error('--lan は npm run demo -- --lan でだけ使えます');
+  process.exit(1);
+}
+const lanHost = lanArg ? (lanArg.split('=')[1] ?? findLanAddress()) : null;
+if (lanArg && !lanHost) {
+  console.error(
+    'LANのIPアドレスが見つかりません。npm run demo -- --lan=192.168.x.x のように指定してください',
+  );
+  process.exit(1);
+}
+const host = lanHost ?? '127.0.0.1';
+const origin = `http://${host}:${port}`;
+if (lanHost) process.env.NICOMARU_DEMO_LAN_ORIGIN = origin;
+function findLanAddress() {
+  const virtual = /vEthernet|WSL|Hyper-V|VirtualBox|VMware|Loopback|docker/i;
+  const candidates = Object.entries(networkInterfaces())
+    .filter(([name]) => !virtual.test(name))
+    .flatMap(([, list]) => list ?? [])
+    .filter((a) => a.family === 'IPv4' && !a.internal)
+    .map((a) => a.address)
+    .filter((ip) => /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip));
+  return candidates[0] ?? null;
+}
 process.env.WRANGLER_SEND_METRICS = 'false';
 // 複数のworktreeで同時起動しても、service binding(nicomaru-chat)が他の起動のWorkerへ向かないよう、registryを起動ごとに分ける
 process.env.WRANGLER_REGISTRY_PATH = resolve(dir, 'registry');
@@ -52,6 +79,9 @@ const chatSecret = Buffer.from(
 ).toString('base64url');
 const chatPort = demo ? '8795' : '8794';
 const setupOnly = process.argv.includes('--setup-only');
+// --workers-ai: 本番と同じく、AI補助をアプリ内で Cloudflare Workers AI に処理させる（ワーカー不要）。
+// Workers AI にはローカルの代替が無いため、wrangler login 済みのアカウントへ実際に問い合わせ、課金される。
+const workersAi = process.argv.includes('--workers-ai');
 // Windows では child.kill() が孫プロセス(workerd)を残すため、プロセスツリーごと止める
 const killTree = (c) => {
   if (!c || c.exitCode !== null) return;
@@ -74,7 +104,7 @@ const chat = setupOnly
         '--port',
         chatPort,
         '--ip',
-        '127.0.0.1',
+        host,
         '--inspector-port',
         demo ? '9395' : '9394',
         '--persist-to',
@@ -140,11 +170,15 @@ if (demoLogin && !(demoLogin.admin && demoLogin.systemAdmin)) {
   );
   process.exit(1);
 }
+if (workersAi)
+  console.log(
+    'AI補助は Cloudflare Workers AI で処理します（wrangler login 済みのアカウントに課金されます）。',
+  );
 if (!demo) console.log('D1ローカル準備完了。検証アカウント: .wrangler/app-local/credentials.json');
 if (setupOnly) process.exit(0);
 const child = spawn(
   process.execPath,
-  ['node_modules/next/dist/bin/next', 'dev', '--hostname', '127.0.0.1', '--port', port],
+  ['node_modules/next/dist/bin/next', 'dev', '--hostname', host, '--port', port],
   {
     stdio: 'inherit',
     env: {
@@ -152,9 +186,13 @@ const child = spawn(
       NICOMARU_DB: 'd1-local',
       NEXT_PUBLIC_NICOMARU_DB: 'd1-local',
       APP_BASE_URL: origin,
-      CHAT_WS_URL: `ws://127.0.0.1:${chatPort}/ws`,
+      CHAT_WS_URL: `ws://${host}:${chatPort}/ws`,
       CHAT_TICKET_SECRET: chatSecret,
       NICOMARU_D1_DIR: dir,
+      ...(workersAi && {
+        NICOMARU_WORKERS_AI: 'on',
+        NICOMARU_WRANGLER_CONFIG: 'cloudflare/wrangler.workers-ai.jsonc',
+      }),
       BETTER_AUTH_SECRET: secret,
       ...(demoLogin && {
         NICOMARU_DEMO_LOGIN: 'true',
@@ -176,6 +214,11 @@ child.on('exit', (code) => process.exit(code ?? 1));
 process.on('SIGINT', () => child.kill('SIGINT'));
 process.on('SIGTERM', () => child.kill('SIGTERM'));
 if (demo) await warmDemo();
+if (lanHost)
+  console.log(
+    `\nスマホと同じWi-Fiにつなぎ、${origin}/login を開いてください（PCでもこのURLで開きます。127.0.0.1 では開けません）。\n` +
+      'つながらないときは、Windowsのファイアウォールで Node.js のプライベートネットワークへの受信を許可してください。\n',
+  );
 
 // next dev は画面を初めて開いたときにコンパイルする（1画面20秒前後）。
 // 発表中に待たないよう、ログインと主な画面を先に一度開いておく。

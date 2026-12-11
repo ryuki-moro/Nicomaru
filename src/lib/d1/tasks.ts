@@ -1,4 +1,6 @@
 import type { AppUser } from '@/lib/auth/session';
+import { bgmAnswerProblem, bgmSheetOf, parseBgmAnswer } from '@/lib/bgm-sheet';
+import { linkAnswerOf, linkAnswerProblem } from '@/lib/link-answer';
 import type { AllowedFileType, ReviewStatus, SubmissionFormat, TaskStatus } from '@/lib/constants';
 import { LIST_PAGE_SIZE } from '@/lib/constants';
 import { encryptPii, readPii } from '@/lib/crypto';
@@ -205,6 +207,20 @@ export async function submitTask(
         reason: MISSING_ANSWER_REASON[task.submission_format],
       },
     ]);
+  // BGMシート（options.bgmSheet）付きのやることは、プランの曲数上限などをサーバーでも確かめる
+  const bgmSheet = text && !body.draft ? bgmSheetOf(task.options) : null;
+  if (bgmSheet) {
+    const answer = parseBgmAnswer(text, bgmSheet);
+    const problem = answer
+      ? bgmAnswerProblem(answer, bgmSheet)
+      : 'シーンごとの曲を選び直してください';
+    if (problem) throw badRequest([{ field: 'textValue', reason: problem }]);
+  }
+  // 共有リンクで受け取るやること（options.linkAnswer）は、URLの形かをサーバーでも確かめる
+  if (text && !body.draft && linkAnswerOf(task.options)) {
+    const problem = linkAnswerProblem(text);
+    if (problem) throw badRequest([{ field: 'textValue', reason: problem }]);
+  }
   if (
     selected &&
     (!Array.isArray(task.options?.choices) || !task.options.choices.includes(selected))
@@ -341,6 +357,13 @@ export async function reviewSubmission(
     throw conflict('この提出は確認できる状態ではありません');
   if (task.status === 'waived') throw unprocessable('このやることは対応不要です');
   const g = guard(task, user, false);
+  const now = new Date().toISOString();
+  const approved = input.decision === 'confirmed';
+  const comment = input.comment?.trim();
+  const couples = await db
+    .prepare('SELECT user_id FROM couple_profiles WHERE case_id=? AND user_id IS NOT NULL')
+    .bind(task.case_id)
+    .all<{ user_id: string }>();
   await commit(
     db,
     user,
@@ -351,14 +374,30 @@ export async function reviewSubmission(
         .prepare(
           `UPDATE task_submissions SET review_status=?,planner_feedback=?,reviewed_by=?,reviewed_at=? WHERE id=? AND is_latest=1 AND review_status='submitted' AND ${g.sql}`,
         )
-        .bind(
-          input.decision,
-          encryptPii(input.comment ?? null),
-          user.id,
-          new Date().toISOString(),
-          id,
-          ...g.args,
-        ),
+        .bind(input.decision, encryptPii(input.comment ?? null), user.id, now, id, ...g.args),
+      ...couples.results.map((c) =>
+        db
+          .prepare(
+            `INSERT INTO notifications (id, case_id, recipient_user_id, channel, notification_type, title, body, link_path, status, sent_at, created_at)
+             SELECT ?,?,?,'in_app',?,?,?,?,'sent',?,? WHERE ${g.sql}`,
+          )
+          .bind(
+            randomUUID(),
+            task.case_id,
+            c.user_id,
+            approved ? 'info' : 'needs_fix',
+            approved ? `「${task.title}」を確認しました` : `「${task.title}」の修正のお願い`,
+            approved
+              ? comment
+                ? `「${task.title}」を確認しました。プランナーから: ${comment}`
+                : `「${task.title}」を確認しました。ありがとうございます。`
+              : `「${task.title}」の修正をお願いします。${comment ?? ''}`,
+            `/mypage/tasks/${task.id}`,
+            now,
+            now,
+            ...g.args,
+          ),
+      ),
       db
         .prepare(`INSERT INTO case_audit(case_id,actor_id,action) SELECT ?,?,? WHERE ${g.sql}`)
         .bind(task.case_id, user.id, 'task_' + input.decision, ...g.args),
@@ -380,21 +419,27 @@ export async function reviewSubmission(
   return { id, caseId: task.case_id, caseTaskId: task.id, reviewStatus: input.decision };
 }
 /** D02 確認待ち一覧。急ぐものから確認できるよう、宿題の期限が近い順（同じ期限は提出の早い順）に返す。 */
-export async function pendingSubmissions(db: D1Database, user: Actor, offset: number) {
+export async function pendingSubmissions(
+  db: D1Database,
+  user: Actor,
+  offset: number,
+  caseId?: string,
+) {
   await taskRole(db, user, false);
-  const where = `s.review_status='submitted' AND s.is_latest=1 AND t.status<>'waived' AND ${access}`;
+  const where = `s.review_status='submitted' AND s.is_latest=1 AND t.status<>'waived' AND ${access}${caseId ? ' AND t.case_id=?' : ''}`;
+  const args = caseId ? [user.id, caseId] : [user.id];
   const total = await db
     .prepare(
       `SELECT COUNT(*) n FROM task_submissions s JOIN case_tasks t ON t.id=s.case_task_id WHERE ${where}`,
     )
-    .bind(user.id)
+    .bind(...args)
     .first<{ n: number }>();
   // resubmitted: 同じやることに「不備あり」で差し戻した前回の提出がある（＝再提出）。一覧で例外として示す（#344）
   const ids = await db
     .prepare(
       `SELECT s.id,EXISTS(SELECT 1 FROM task_submissions p WHERE p.case_task_id=s.case_task_id AND p.id<>s.id AND p.review_status='needs_fix') AS resubmitted FROM task_submissions s JOIN case_tasks t ON t.id=s.case_task_id WHERE ${where} ORDER BY t.due_date,s.submitted_at,s.id LIMIT ? OFFSET ?`,
     )
-    .bind(user.id, LIST_PAGE_SIZE, offset)
+    .bind(...args, LIST_PAGE_SIZE, offset)
     .all<{ id: string; resubmitted: number }>();
   return {
     data: await Promise.all(

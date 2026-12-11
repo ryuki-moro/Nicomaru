@@ -9,6 +9,7 @@ import Link from 'next/link';
 import { DemoRoleSwitcher } from '@/components/layout/DemoRoleSwitcher';
 import { LogoutButton } from '@/components/layout/LogoutButton';
 import { StaffNav } from '@/components/layout/StaffNav';
+import { TestRoleSwitcher } from '@/components/layout/TestRoleSwitcher';
 import { isStaff, ROLE_LABEL, type Role } from '@/lib/constants';
 import { demoMailbox, localD1 } from '@/lib/d1/mode';
 
@@ -45,15 +46,20 @@ interface Props {
   displayName: string;
   /** couple 側はヘッダーを最小構成にする */
   minimal?: boolean;
+  /** couple 側の未確認お知らせ件数。1件以上のときベルアイコンに未読の目印を出す */
+  unreadNotifications?: number;
 }
 
-export function AppHeader({ role, displayName, minimal = false }: Props) {
+export function AppHeader({ role, displayName, minimal = false, unreadNotifications = 0 }: Props) {
   const band = minimal ? undefined : ROLE_BAND[role];
+  const unreadCount = unreadNotifications > 0 ? unreadNotifications : 0;
+  const notificationLabel = unreadCount > 0 ? `お知らせ（未読${unreadCount}件）` : 'お知らせ';
   return (
     <header
       className={`no-print border-b border-border-light bg-surface ${band ? `border-t-4 ${band.edge}` : ''}`}
     >
       <DemoRoleSwitcher role={role} minimal={minimal} />
+      <TestRoleSwitcher minimal={minimal} />
       <div
         className={
           minimal
@@ -117,9 +123,8 @@ export function AppHeader({ role, displayName, minimal = false }: Props) {
             <Link
               href="/mypage/notifications"
               prefetch={false}
-              aria-label="お知らせ"
-              title="お知らせ"
-              className="-my-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-button text-text-secondary"
+              title={notificationLabel}
+              className="relative -my-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-button text-text-secondary"
             >
               <svg
                 aria-hidden
@@ -135,6 +140,13 @@ export function AppHeader({ role, displayName, minimal = false }: Props) {
                 <path d="M10 5a2 2 0 1 1 4 0a7 7 0 0 1 4 6v3a4 4 0 0 0 2 3h-16a4 4 0 0 0 2 -3v-3a7 7 0 0 1 4 -6" />
                 <path d="M9 17v1a3 3 0 0 0 6 0v-1" />
               </svg>
+              {unreadCount > 0 && (
+                <span
+                  aria-hidden="true"
+                  className="absolute right-2 top-2 inline-block size-2 rounded-full bg-danger ring-2 ring-surface"
+                />
+              )}
+              <span className="sr-only">{notificationLabel}</span>
             </Link>
           )}
           <LogoutButton />

@@ -86,11 +86,20 @@ export function InvitationResultModal({
     };
   }, [caseId]);
   const [busyId, setBusyId] = useState<string | null>(null);
+  /** URLをコピーした・メールで送った相手。閉じる前に、まだの相手がいれば確かめる */
+  const [handled, setHandled] = useState<PartnerRole[]>([]);
+  const [closeAsked, setCloseAsked] = useState(false);
+  const unhandled = items.filter((item) => !handled.includes(item.targetPartnerRole));
+  const confirmingClose = closeAsked && unhandled.length > 0;
+  const markHandled = (role: PartnerRole) =>
+    setHandled((prev) => (prev.includes(role) ? prev : [...prev, role]));
 
   async function copy(id: string, url: string) {
     try {
       await navigator.clipboard.writeText(url);
       setNote(id, 'コピーしました。');
+      const role = items.find((i) => i.id === id)?.targetPartnerRole;
+      if (role) markHandled(role);
     } catch {
       // クリップボードが使えない環境（権限拒否・非セキュアコンテキスト）でも操作を止めない
       setNote(id, 'コピーできませんでした。URLを選択して手動でコピーしてください。');
@@ -123,6 +132,14 @@ export function InvitationResultModal({
         ...(needsEmail ? { recipientEmail } : {}),
       });
       if (needsEmail) setHasEmails((v) => ({ ...v, [item.targetPartnerRole]: true }));
+      // 再発行で表示中のURLが替わるので、コピー済みの印は付け直す
+      // ローカル・デモは受信箱へ保存しただけで delivered が偽になるが、送信済み（sentAt あり）として扱う
+      const sent = result.delivered || result.sentAt !== null;
+      setHandled((prev) =>
+        sent
+          ? [...new Set([...prev, item.targetPartnerRole])]
+          : prev.filter((role) => role !== item.targetPartnerRole),
+      );
       setItems((prev) =>
         prev.map((item) =>
           item.id === id
@@ -135,8 +152,10 @@ export function InvitationResultModal({
                 channel,
                 note: result.delivered
                   ? `${CONTACT_CHANNEL_LABEL[channel]}で送信しました。`
-                  : (result.skippedReason ?? '送信は行われませんでした。') +
-                    ' 新しいURLを発行しましたので、表示中のURLをお使いください。',
+                  : sent
+                    ? (result.skippedReason ?? `${CONTACT_CHANNEL_LABEL[channel]}で送信しました。`)
+                    : (result.skippedReason ?? '送信は行われませんでした。') +
+                      ' 新しいURLを発行しましたので、表示中のURLをお使いください。',
               }
             : item,
         ),
@@ -266,9 +285,38 @@ export function InvitationResultModal({
           ))}
         </ul>
 
-        <button type="button" className="btn-primary" onClick={() => router.push('/cases')}>
-          閉じて案件一覧へ
-        </button>
+        {/* 画面が縦に長くても閉じるボタンが隠れないよう、下端に固定する */}
+        <div className="sticky bottom-0 -mx-5 -mb-4 space-y-2 rounded-b-card border-t border-border-light bg-surface px-5 py-3">
+          {confirmingClose && (
+            <div role="alert" className="banner-error">
+              <span>
+                {unhandled.map((item) => PARTNER_ROLE_LABEL[item.targetPartnerRole]).join('・')}
+                の招待URLをまだコピーも送信もしていません。閉じると二度と表示できません。
+              </span>
+            </div>
+          )}
+          <button
+            type="button"
+            className="btn-primary"
+            onClick={() =>
+              unhandled.length === 0 || confirmingClose
+                ? router.push('/cases')
+                : setCloseAsked(true)
+            }
+          >
+            {confirmingClose ? 'URLを控えずに閉じて案件一覧へ' : '閉じて案件一覧へ'}
+          </button>
+          {confirmingClose && (
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => setCloseAsked(false)}
+              autoFocus
+            >
+              戻ってURLを確認する
+            </button>
+          )}
+        </div>
       </>
     </Modal>
   );

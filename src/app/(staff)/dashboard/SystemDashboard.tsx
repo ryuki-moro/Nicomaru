@@ -26,17 +26,22 @@ function todosFor(
 ): Todo[] {
   const todos: Todo[] = [];
   for (const v of venues.filter((venue) => venue.active)) {
+    const adminWaiting = v.adminCount === 0 && v.invitedAdminCount > 0;
     if (v.adminCount === 0)
       todos.push({
         key: `${v.id}-admin`,
         href: `/venues/${v.id}`,
-        text: `${v.name}：利用中の式場管理者がいません`,
+        text: adminWaiting
+          ? `${v.name}：式場管理者が初回設定待ちです（再送はこちら）`
+          : `${v.name}：利用中の式場管理者がいません`,
       });
-    if (v.invitedCount > 0)
+    // 式場管理者の初回設定待ちは上で案内済みなので、重ねて数えない
+    const waiting = adminWaiting ? v.invitedCount - v.invitedAdminCount : v.invitedCount;
+    if (waiting > 0)
       todos.push({
         key: `${v.id}-invited`,
         href: `/venues/${v.id}`,
-        text: `${v.name}：初回設定を待っている職員が${v.invitedCount}人います`,
+        text: `${v.name}：初回設定を待っている職員が${waiting}人います`,
       });
   }
   if (openAlertCount > 0)

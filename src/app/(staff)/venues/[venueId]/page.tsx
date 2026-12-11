@@ -41,18 +41,21 @@ export default async function VenueEditPage({
   let overview: VenueOverviewRow | undefined;
   let staff: UserListRow[] = [];
   let hasNext = false;
+  let impact = { staffCount: 0, coupleCount: 0, caseCount: 0 };
   // 職員一覧のページ（50人ごと）
   const page = resolvePage((await searchParams).page);
   let loadFailed = false;
   try {
     const db = await (await import('@/lib/d1/runtime')).localDB();
-    const { getVenueD1, venueOverviewD1 } = await import('@/lib/d1/admin');
-    const { listStaff } = await import('@/lib/d1/staff');
-    const [found, overviews, staffList] = await Promise.all([
+    const { getVenueD1, venueOverviewD1, venueSuspendImpactD1 } = await import('@/lib/d1/admin');
+    const { expiredInviteIds, listStaff } = await import('@/lib/d1/staff');
+    const [found, overviews, staffList, suspendImpact] = await Promise.all([
       getVenueD1(db, user, venueId),
       venueOverviewD1(db, user),
       listStaff(db, user, { venueId, page }),
+      venueSuspendImpactD1(db, user, venueId),
     ]);
+    impact = suspendImpact;
     venue = found
       ? {
           id: found.id,
@@ -64,6 +67,8 @@ export default async function VenueEditPage({
       : null;
     overview = overviews.find((row) => row.id === venueId);
     hasNext = staffList.hasNext;
+    const invitedIds = staffList.rows.filter((r) => r.status === 'invited').map((r) => r.id);
+    const expired = await expiredInviteIds(db, invitedIds);
     staff = staffList.rows.map((row) => ({
       id: row.id,
       displayName: row.display_name,
@@ -71,6 +76,7 @@ export default async function VenueEditPage({
       role: row.role,
       status: row.status,
       venueName: row.venue_name,
+      inviteExpired: row.status === 'invited' ? expired.has(row.id) : undefined,
     }));
   } catch {
     loadFailed = true;
@@ -162,6 +168,7 @@ export default async function VenueEditPage({
               <VenueEditForm
                 venueId={venue.id}
                 code={venue.code}
+                impact={impact}
                 initial={{
                   name: venue.name,
                   contactEmail: venue.contact_email,
@@ -185,7 +192,9 @@ function VenueSummary({ overview }: { overview: VenueOverviewRow }) {
   ];
   const notes = [
     overview.adminCount === 0 &&
-      '利用中の式場管理者がいません。「式場管理者を追加」から登録してください。',
+      (overview.invitedAdminCount > 0
+        ? '式場管理者は初回設定待ちです。職員の一覧から設定リンクを再送できます。'
+        : '利用中の式場管理者がいません。「式場管理者を追加」から登録してください。'),
     overview.planCount === 0 &&
       'プランがまだありません。式場管理者が「プランとやること」で登録します。',
     overview.emptyPlanCount > 0 &&
