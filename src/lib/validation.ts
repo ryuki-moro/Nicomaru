@@ -26,9 +26,11 @@ import {
   SENDABLE_CHANNELS,
   SUBMISSION_FORMATS,
 } from '@/lib/constants';
+import { CHOICE_DETAIL_MAX_LENGTH } from '@/lib/choice-details';
 import { type ErrorDetail } from '@/lib/errors';
 import { todayInJst } from '@/lib/format';
 import { GUEST_TAG_MAX_PER_CASE, GUEST_TAG_NAME_MAX } from '@/lib/guest-tags';
+import { linkAnswerProblem } from '@/lib/link-answer';
 import { NOTIFICATION_TYPES } from '@/lib/notify/templates';
 import { PANORAMA_HEIGHT_MAX, PANORAMA_HEIGHT_MIN } from '@/lib/panorama';
 import {
@@ -185,6 +187,29 @@ export const caseUpdateSchema = caseCreateSchema.partial().extend({
 const optionsSchema = z
   .object({
     choices: z.array(z.string().trim().min(1).max(INPUT_LIMITS.shortText)).optional(),
+    /** 選択肢ごとの内容とカタログなどのリンク（src/lib/choice-details.ts） */
+    choiceDetails: z
+      .record(
+        z.string(),
+        z.object({
+          description: z
+            .string()
+            .trim()
+            .max(
+              CHOICE_DETAIL_MAX_LENGTH,
+              `説明は${CHOICE_DETAIL_MAX_LENGTH}文字以内で入力してください`,
+            )
+            .optional(),
+          url: z
+            .string()
+            .trim()
+            .refine((value) => value === '' || linkAnswerProblem(value) === null, {
+              message: 'リンクは「https://」から始まるURLを入力してください',
+            })
+            .optional(),
+        }),
+      )
+      .optional(),
   })
   .passthrough();
 

@@ -22,6 +22,7 @@ import { useRouter } from 'next/navigation';
 
 import { BgmSheetField } from '@/app/(couple)/mypage/tasks/[taskId]/BgmSheetField';
 import { submittedListHref } from '@/app/(couple)/mypage/tasks/taskLinks';
+import { ChoiceDetailView } from '@/components/tasks/ChoiceDetailView';
 import { ErrorSummary, FieldError } from '@/components/ui/ErrorSummary';
 import { api, ApiCallError, handleApiError, type ApiErrorBody } from '@/lib/api/client';
 import {
@@ -32,6 +33,7 @@ import {
   type BgmAnswer,
   type BgmSheetConfig,
 } from '@/lib/bgm-sheet';
+import type { ChoiceDetail } from '@/lib/choice-details';
 import {
   LINK_ANSWER_MAX_LENGTH,
   linkAnswerProblem,
@@ -49,6 +51,8 @@ interface Props {
   submissionFormat: SubmissionFormat;
   /** case_tasks.options.choices（select のみ） */
   choices: string[];
+  /** case_tasks.options.choiceDetails（select のみ）。選択肢ごとの内容とカタログなどのリンク */
+  choiceDetails?: Record<string, ChoiceDetail>;
   /** case_tasks.options.bgmSheet（text のみ）。あればシーンごとの割り振り表で入力する */
   bgmSheet?: BgmSheetConfig | null;
   /** case_tasks.options.linkAnswer（text のみ）。あれば共有リンクを1行で受け取る */
@@ -151,6 +155,7 @@ export function SubmitForm({
   taskId,
   submissionFormat,
   choices,
+  choiceDetails = {},
   bgmSheet = null,
   linkAnswer = null,
   allowedFileTypes,
@@ -445,30 +450,41 @@ export function SubmitForm({
           <div className="flex flex-col gap-2">
             {choices.map((choice, index) => {
               const checked = selected === choice;
+              const detail = choiceDetails[choice];
+              const detailId = `answer-choice-${index}-detail`;
               // 選択中は枠を太く・色を変えるうえで「選択中」の文字も出す（色だけに頼らない）。
               // native radio はそのまま残し、キーボード操作とフォーカス表示を保つ。
+              // 内容の説明は label の外に置き（リンクを label に入れない）、aria-describedby で結ぶ。
               return (
-                <label
+                <div
                   key={choice}
-                  className={`card flex cursor-pointer items-center gap-3 text-base ${
+                  className={`card text-base ${
                     checked ? 'border-primary bg-info-bg ring-1 ring-primary' : ''
                   }`}
                 >
-                  <input
-                    id={`answer-choice-${index}`}
-                    type="radio"
-                    name="answer-choice"
-                    value={choice}
-                    checked={checked}
-                    onChange={() => {
-                      setSelected(choice);
-                      clearFieldErrors('selectedValue');
-                    }}
-                    className="accent-primary"
-                  />
-                  <span className={`flex-1 ${checked ? 'font-bold' : ''}`}>{choice}</span>
-                  {checked && <span className="badge bg-primary text-white">選択中</span>}
-                </label>
+                  <label className="flex cursor-pointer items-center gap-3">
+                    <input
+                      id={`answer-choice-${index}`}
+                      type="radio"
+                      name="answer-choice"
+                      value={choice}
+                      checked={checked}
+                      aria-describedby={detail ? detailId : undefined}
+                      onChange={() => {
+                        setSelected(choice);
+                        clearFieldErrors('selectedValue');
+                      }}
+                      className="accent-primary"
+                    />
+                    <span className={`flex-1 ${checked ? 'font-bold' : ''}`}>{choice}</span>
+                    {checked && <span className="badge bg-primary text-white">選択中</span>}
+                  </label>
+                  {detail && (
+                    <div className="mt-2 pl-7">
+                      <ChoiceDetailView detail={detail} id={detailId} />
+                    </div>
+                  )}
+                </div>
               );
             })}
           </div>

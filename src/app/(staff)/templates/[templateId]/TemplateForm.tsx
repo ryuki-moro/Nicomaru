@@ -28,7 +28,27 @@ import {
   type Importance,
   type SubmissionFormat,
 } from '@/lib/constants';
+import { CHOICE_DETAIL_MAX_LENGTH, compactChoiceDetails } from '@/lib/choice-details';
 import type { ErrorCode, ErrorDetail } from '@/lib/errors';
+import { linkAnswerProblem } from '@/lib/link-answer';
+
+type ChoiceDetailDrafts = Record<string, { description: string; url: string }>;
+
+/** 保存済みの choiceDetails を、編集用の文字列の組に戻す（壊れた値は空欄にする） */
+function choiceDetailDraftsOf(options: Record<string, unknown> | undefined): ChoiceDetailDrafts {
+  const raw = options?.choiceDetails;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const drafts: ChoiceDetailDrafts = {};
+  for (const [choice, entry] of Object.entries(raw as Record<string, unknown>)) {
+    if (!entry || typeof entry !== 'object') continue;
+    const { description, url } = entry as { description?: unknown; url?: unknown };
+    drafts[choice] = {
+      description: typeof description === 'string' ? description : '',
+      url: typeof url === 'string' ? url : '',
+    };
+  }
+  return drafts;
+}
 
 /**
  * Server Action の戻り値。6-5-1 のエラーコードと details[] をそのまま運び、
@@ -89,6 +109,22 @@ export function TemplateForm({ mode, initial, save }: Props) {
     .split('\n')
     .map((line) => line.trim())
     .filter(Boolean);
+  // 選択肢ごとの内容（料理コースの品目、引出物のカタログなど）。選択肢の名前をキーに持つ
+  const [choiceDetails, setChoiceDetails] = useState<ChoiceDetailDrafts>(
+    choiceDetailDraftsOf(initial.defaultOptions),
+  );
+  const setChoiceDetail = (choice: string, key: 'description' | 'url', value: string) =>
+    setChoiceDetails((current) => ({
+      ...current,
+      [choice]: {
+        description: current[choice]?.description ?? '',
+        url: current[choice]?.url ?? '',
+        [key]: value,
+      },
+    }));
+  const choiceDetailsError =
+    fieldErrors.choiceDetails ??
+    Object.entries(fieldErrors).find(([key]) => key.includes('choiceDetails'))?.[1];
 
   const toggleFileType = (type: AllowedFileType) => {
     setAllowedFileTypes((current) =>
@@ -114,16 +150,28 @@ export function TemplateForm({ mode, initial, save }: Props) {
       setFieldErrors({ bgmSheet: 'シーンを1行以上入力してください' });
       return;
     }
+    const details =
+      submissionFormat === 'select' ? compactChoiceDetails(choiceDetails, choices) : {};
+    const badLink = Object.entries(details).find(
+      ([, detail]) => detail.url && linkAnswerProblem(detail.url) !== null,
+    );
+    if (badLink) {
+      setFieldErrors({
+        choiceDetails: `「${badLink[0]}」のリンクは「https://」から始まるURLを入力してください`,
+      });
+      return;
+    }
     // 提出フォーマットに関係ない値を送ると DB のスナップショット（6-6-2）が汚れるため、
-    // この画面で編集する choices・bgmSheet は形式に合うときだけ入れ、それ以外の値はそのまま引き継ぐ
+    // この画面で編集する choices・choiceDetails・bgmSheet は形式に合うときだけ入れ、それ以外の値はそのまま引き継ぐ
     const keptOptions = Object.fromEntries(
       Object.entries(initial.defaultOptions ?? {}).filter(
-        ([key]) => key !== 'choices' && key !== 'bgmSheet',
+        ([key]) => key !== 'choices' && key !== 'choiceDetails' && key !== 'bgmSheet',
       ),
     );
     const defaultOptions = {
       ...keptOptions,
       ...(submissionFormat === 'select' ? { choices } : {}),
+      ...(Object.keys(details).length > 0 ? { choiceDetails: details } : {}),
       ...(bgmSheet ? { bgmSheet } : {}),
     };
 
@@ -259,6 +307,48 @@ export function TemplateForm({ mode, initial, save }: Props) {
               </ol>
             )}
           </div>
+
+          {choices.length > 0 && (
+            <details className="mt-3" open={Object.keys(choiceDetails).length > 0}>
+              <summary className="cursor-pointer text-body font-medium text-text-primary">
+                選択肢ごとの内容（任意）
+              </summary>
+              <p className="mt-1 text-caption text-text-muted">
+                料理コースの品目や価格、引出物の内容などを書くと、新郎新婦が選ぶ画面に表示されます。
+                カタログなどのページがあればリンクも添えられます。選択肢の名前を変えたら、内容も入れ直してください。
+              </p>
+              <div className="mt-2 space-y-3">
+                {choices.map((choice, index) => (
+                  <fieldset key={choice} className="rounded-card border border-border-light p-3">
+                    <legend className="px-1 text-body font-bold text-text-primary">{choice}</legend>
+                    <label className="field-label" htmlFor={`choice-detail-${index}`}>
+                      内容（品目・価格など）
+                    </label>
+                    <textarea
+                      id={`choice-detail-${index}`}
+                      className="field"
+                      rows={3}
+                      maxLength={CHOICE_DETAIL_MAX_LENGTH}
+                      value={choiceDetails[choice]?.description ?? ''}
+                      onChange={(e) => setChoiceDetail(choice, 'description', e.target.value)}
+                    />
+                    <label className="field-label mt-2" htmlFor={`choice-url-${index}`}>
+                      詳しい内容のリンク（https://…）
+                    </label>
+                    <input
+                      id={`choice-url-${index}`}
+                      type="url"
+                      inputMode="url"
+                      className="field"
+                      value={choiceDetails[choice]?.url ?? ''}
+                      onChange={(e) => setChoiceDetail(choice, 'url', e.target.value)}
+                    />
+                  </fieldset>
+                ))}
+              </div>
+              <FieldError message={choiceDetailsError} />
+            </details>
+          )}
         </div>
       )}
 
