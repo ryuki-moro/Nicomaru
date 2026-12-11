@@ -26,6 +26,8 @@ export interface CaseListItem {
   weddingDate: string;
   status: CaseStatus;
   planTypeName: string;
+  /** 担当プランナーの表示名。担当が決まっていない案件は null */
+  plannerName: string | null;
   /** 新郎新婦の氏名を「・」で連結したもの（復号済み） */
   coupleName: string;
   partners: { partnerRole: PartnerRole; fullName: string }[];
@@ -34,7 +36,7 @@ export interface CaseListItem {
   risk: { score_value: number; score_level: RiskLevel; reasons: RiskReasonView[] | null } | null;
 }
 
-export type CaseListScope = 'active' | 'archived';
+export type CaseListScope = 'active' | 'archived' | 'after' | 'orphan';
 export type CaseListSort = 'wedding_date' | 'risk';
 
 export interface CaseListResult {

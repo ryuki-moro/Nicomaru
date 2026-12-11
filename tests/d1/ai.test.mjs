@@ -17,6 +17,7 @@ import {
   workerComplete,
   workerPing,
 } from '../../src/lib/d1/ai.ts';
+import { runAiJobs, WORKERS_AI_STALE_MS } from '../../src/lib/d1/aiRunner.ts';
 
 let platform, db;
 const planner = { id: ids.plannerA },
@@ -145,4 +146,55 @@ test('ワーカーの共有トークンは一致し32文字以上のときだけ
   assert.throws(() => requireAiWorkerCall(call()), { status: 401 });
   assert.throws(() => requireAiWorkerCall(call(`Bearer ${'b'.repeat(32)}`)), { status: 401 });
   assert.doesNotThrow(() => requireAiWorkerCall(call(`Bearer ${'a'.repeat(32)}`)));
+});
+
+test('Workers AI でアプリ内処理する。形式違いは作り直し、応答なしは短時間で回収する', async () => {
+  await db
+    .prepare("UPDATE ai_jobs SET status='discarded' WHERE status IN ('queued','processing')")
+    .run();
+  const id = await enqueueJob(db, planner, {
+    caseId: ids.caseA,
+    jobType: 'draft',
+    relatedTaskId: task,
+    input: { text: 'お礼の下書き', params: {} },
+  });
+  const calls = [];
+  const replies = [{ response: { wrong: true } }, { response: { text: 'ありがとうございました' } }];
+  const ai = {
+    run: async (model, input) => {
+      calls.push({ model, input });
+      return replies.shift();
+    },
+  };
+  assert.equal(await runAiJobs(db, ai), 1);
+  assert.equal(calls.length, 2);
+  // テンプレートの Ollama 用モデル名ではなく Workers AI のモデルを使う
+  assert.match(calls[0].model, /^@cf\//);
+  assert.equal(calls[0].input.messages[1].content, 'お礼の下書き');
+  const done = await jobRow(db, planner, id);
+  assert.equal(done.status, 'done');
+  assert.equal(done.output.text, 'ありがとうございました');
+  assert.equal(await runAiJobs(db, ai), 0);
+
+  // 応答後の処理が途中で打ち切られたジョブは、30分を待たずに取り直す
+  const stuck = await enqueueJob(db, planner, {
+    caseId: ids.caseA,
+    jobType: 'draft',
+    relatedTaskId: task,
+    input: { text: '途中で止まる', params: {} },
+  });
+  await workerClaim(db, 'workers-ai', ['draft']);
+  await db
+    .prepare('UPDATE ai_jobs SET locked_at=? WHERE id=?')
+    .bind(new Date(Date.now() - WORKERS_AI_STALE_MS - 1000).toISOString(), stuck)
+    .run();
+  // 他のワーカーが掴んでいるジョブは短時間では回収しない
+  assert.equal(await workerClaim(db, 'gpu-1', ['draft']), null);
+  const fail = { run: async () => ({ response: 'not json' }) };
+  assert.equal(await runAiJobs(db, fail, 1), 1);
+  const retried = await db
+    .prepare('SELECT status,attempts FROM ai_jobs WHERE id=?')
+    .bind(stuck)
+    .first();
+  assert.deepEqual({ ...retried }, { status: 'processing', attempts: 2 });
 });

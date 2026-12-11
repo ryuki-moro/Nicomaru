@@ -46,6 +46,10 @@ describe('案件一覧 ⇄ 案件詳細・案件変更の検索条件の引き�
   it('アーカイブ済みの表示範囲は admin 系だけに引き継ぐ', () => {
     expect(resolveCaseListState({ scope: 'archived' }, admin).scope).toBe('archived');
     expect(resolveCaseListState({ scope: 'archived' }, planner).scope).toBe('active');
+    expect(resolveCaseListState({ scope: 'after' }, admin).scope).toBe('after');
+    expect(resolveCaseListState({ scope: 'after' }, planner).scope).toBe('active');
+    expect(resolveCaseListState({ scope: 'orphan' }, admin).scope).toBe('orphan');
+    expect(resolveCaseListState({ scope: 'orphan' }, planner).scope).toBe('active');
   });
 
   it.each([

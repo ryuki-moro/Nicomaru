@@ -97,6 +97,9 @@ test(
         .fill(`${code.toLowerCase()}-new@example.test`);
       await form.getByRole('checkbox', { name: '利用中' }).uncheck();
       await form.getByRole('button', { name: '変更を保存', exact: true }).click();
+      // 停止して保存する前に、影響する人数と案件数を示す確認が出る
+      await form.getByRole('alert').filter({ hasText: '職員0人と新郎新婦0人' }).waitFor();
+      await form.getByRole('button', { name: '停止して保存', exact: true }).click();
       await form.getByRole('status').filter({ hasText: '変更を保存しました。' }).waitFor();
 
       // 再読み込みしても変更が残る

@@ -29,6 +29,8 @@ const response = (id: string, overrides: Partial<GuestResponse> = {}): GuestResp
   guestSide: 'groom',
   relationship: 'colleague',
   respondedAt: '2026-11-01T00:00:00Z',
+  postalCode: '',
+  address: '',
   people: [person(`${id}-1`)],
   ...overrides,
 });

@@ -5,7 +5,13 @@ import { encryptPii } from '../../src/lib/crypto.ts';
 import { readFile } from 'node:fs/promises';
 import { getPlatformProxy } from 'wrangler';
 import { seedAppFixtures, ids } from '../../scripts/d1-fixtures.mjs';
-import { caseRow, hasArchivedCase, listCases, patchCase } from '../../src/lib/d1/cases.ts';
+import {
+  caseRow,
+  hasArchivedCase,
+  listCases,
+  patchCase,
+  postWeddingCaseCount,
+} from '../../src/lib/d1/cases.ts';
 import { readMailbox } from '../../src/lib/d1/mailbox.ts';
 import {
   createNotification,
@@ -159,6 +165,56 @@ test('受信箱への保存が失敗した場合は通知も保存しない', as
   }
 });
 
+test('挙式日を過ぎた案件を式後として数え、式後の一覧に出す', async () => {
+  const admin = actor('admin', ids.adminA);
+  assert.equal(await postWeddingCaseCount(db, admin), 0);
+  await db
+    .prepare('UPDATE wedding_cases SET wedding_date=? WHERE id=?')
+    .bind('2020-01-01', ids.caseA)
+    .run();
+  try {
+    assert.equal(await postWeddingCaseCount(db, admin), 1);
+    assert.deepEqual(
+      (await listCases(db, admin, { scope: 'after' })).items.map((i) => i.id),
+      [ids.caseA],
+    );
+    assert.equal((await listCases(db, admin, { scope: 'active' })).items.length, 2);
+    await db
+      .prepare('UPDATE wedding_cases SET archived_at=? WHERE id=?')
+      .bind('2026-12-01T00:00:00.000Z', ids.caseA)
+      .run();
+    assert.equal(await postWeddingCaseCount(db, admin), 0);
+  } finally {
+    await db
+      .prepare('UPDATE wedding_cases SET wedding_date=?,archived_at=NULL WHERE id=?')
+      .bind('2027-06-20', ids.caseA)
+      .run();
+  }
+});
+
+test('担当者が停止・削除済みの進行中の案件だけを絞り込み、担当者名を返す', async () => {
+  const admin = actor('admin', ids.adminA);
+  assert.deepEqual((await listCases(db, admin, { scope: 'orphan' })).items, []);
+  await db
+    .prepare("UPDATE user_profiles SET status='suspended' WHERE id=?")
+    .bind(ids.plannerA2)
+    .run();
+  try {
+    const { items } = await listCases(db, admin, { scope: 'orphan' });
+    assert.deepEqual(
+      items.map((i) => i.id),
+      [ids.caseA2],
+    );
+    assert.equal(typeof items[0].plannerName, 'string');
+    assert.equal((await listCases(db, admin, { scope: 'active' })).items.length, 2);
+  } finally {
+    await db
+      .prepare("UPDATE user_profiles SET status='active' WHERE id=?")
+      .bind(ids.plannerA2)
+      .run();
+  }
+});
+
 test('4ロールの参照範囲と他式場・同僚担当の拒否', async () => {
   // system_admin は式場と職員の管理が役目で、案件の中身は一件も見えない
   assert.equal((await listCases(db, actor('system_admin', ids.system, null))).items.length, 0);
@@ -241,6 +297,11 @@ test('氏名・メールを暗号化し、一覧では復号して検索でき�
   assert.match(stored.full_name, /^v1:/);
   assert.match(stored.email, /^v1:/);
   assert.equal((await listCases(db, user, { keyword: '更新 太郎' })).items.length, 1);
+  // 空白の有無・全角空白・姓名の順が違っても見つかる (#498)
+  for (const keyword of ['更新太郎', '更新　太郎', '太郎 更新', '太郎更新']) {
+    assert.equal((await listCases(db, user, { keyword })).items.length, 1, keyword);
+  }
+  assert.equal((await listCases(db, user, { keyword: '存在しない 太郎' })).items.length, 0);
   assert.equal(
     (await caseRow(db, user, ids.caseA)).couple_profiles.find((p) => p.is_primary_contact).email,
     'updated@example.test',
