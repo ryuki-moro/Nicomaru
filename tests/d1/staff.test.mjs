@@ -435,9 +435,22 @@ test('式場を停止すると、その式場の職員の新規ログインと�
 });
 
 test('削除した利用者のメールアドレスは、行が残っていても空き、同じアドレスで登録し直せる', async () => {
-  const { email } = seeded.users.plannerA;
-  await deleteStaff(db, adminA, ids.plannerA, ids.plannerA2);
+  // 前のテストで plannerA は削除済みのため、発言を残した職員をここで作って確かめる。
+  const { user, email } = await newPlanner();
+  await db
+    .prepare(
+      'INSERT INTO case_messages(id,case_id,sender_user_id,body_enc,created_at) VALUES (?,?,?,?,?)',
+    )
+    .bind(randomUUID(), ids.caseA, user.id, encryptPii('削除前の発言'), '2026-11-01T00:00:00.000Z')
+    .run();
+  await deleteStaff(db, adminA, user.id);
+  const kept = await db
+    .prepare('SELECT p.status,u.email FROM user_profiles p JOIN "user" u ON u.id=p.id WHERE p.id=?')
+    .bind(user.id)
+    .first();
+  assert.equal(kept.status, 'deleted', '発言が指しているので行は残る');
+  assert.notEqual(kept.email, email);
   const created = await createStaff(db, adminA, { displayName: '再登録', email });
   assert.ok(created.user.id);
-  assert.notEqual(created.user.id, ids.plannerA);
+  assert.notEqual(created.user.id, user.id);
 });
