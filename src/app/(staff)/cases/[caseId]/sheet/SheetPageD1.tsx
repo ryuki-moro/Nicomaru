@@ -15,6 +15,7 @@ import { localDB } from '@/lib/d1/runtime';
 import { sheetData, sheetDraftState } from '@/lib/d1/sheet';
 import { ApiError } from '@/lib/errors';
 import { formatDate, formatDateJp, formatDateTime, todayInJst } from '@/lib/format';
+import { weddingDaysLabel } from '@/lib/case-display';
 import { daysBetween } from '@/lib/services/schedule';
 import { PrintButton } from './PrintButton';
 import { recordSheetAction, requestSheetDraftAction } from './actions';
@@ -143,11 +144,11 @@ export async function MeetingSheetPageD1({
             <Item label="案件番号" value={target.case_code} />
             <Item
               label="挙式日"
-              value={`${formatDateJp(target.wedding_date.slice(0, 10))}（あと${daysBetween(target.wedding_date.slice(0, 10), today)}日）`}
+              value={`${formatDateJp(target.wedding_date.slice(0, 10))}（${weddingDaysLabel(daysBetween(target.wedding_date.slice(0, 10), today))}）`}
             />
             <Item label="プラン" value={target.plan_types?.name ?? '未設定'} />
             <Item label="担当" value={target.user_profiles?.display_name ?? '—'} />
-            <Item label="会場" value={target.venue_room ?? '—'} />
+            <Item label="会場" value={target.hall_name ?? '未設定'} />
             <Item
               label="人数"
               value={target.guest_count == null ? '未定' : `${target.guest_count}名`}
@@ -168,34 +169,36 @@ export async function MeetingSheetPageD1({
               <h4 className="mt-3 text-body font-bold text-text-primary">
                 これからご提出いただくもの（{pending.length}件）
               </h4>
-              <table className="table mt-1">
-                <thead>
-                  <tr>
-                    <th scope="col">やること</th>
-                    <th scope="col">期限</th>
-                    <th scope="col">状態</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {pending.map((task) => {
-                    const remaining = daysBetween(task.due_date.slice(0, 10), today);
-                    return (
-                      <tr key={task.id}>
-                        <td>{task.title}</td>
-                        <td>
-                          {formatDate(task.due_date.slice(0, 10))}
-                          {remaining < 0 && (
-                            <span className="ml-1 text-caption text-warning-text">
-                              （{-remaining}日超過）
-                            </span>
-                          )}
-                        </td>
-                        <td>{TASK_STATUS_LABEL[task.status]}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+              <div className="mt-1 overflow-x-auto print:overflow-visible">
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th scope="col">やること</th>
+                      <th scope="col">期限</th>
+                      <th scope="col">状態</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {pending.map((task) => {
+                      const remaining = daysBetween(task.due_date.slice(0, 10), today);
+                      return (
+                        <tr key={task.id}>
+                          <td>{task.title}</td>
+                          <td>
+                            {formatDate(task.due_date.slice(0, 10))}
+                            {remaining < 0 && (
+                              <span className="ml-1 text-caption text-warning-text">
+                                （{-remaining}日超過）
+                              </span>
+                            )}
+                          </td>
+                          <td>{TASK_STATUS_LABEL[task.status]}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             </>
           )}
           {done.length > 0 && (
