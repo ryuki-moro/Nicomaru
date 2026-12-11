@@ -458,7 +458,11 @@ export function SubmitForm({
                 setFile(chosen);
                 // 選び直した時点で、ファイルについての指摘と上部のサマリを消す。
                 // 残したままだと「選んだのにまだ直っていない」ように見える。
-                if (chosen) clearFieldErrors('file', 'fileId');
+                if (!chosen) return;
+                clearFieldErrors('file', 'fileId');
+                // 形式や大きさの誤りは、提出を押す前にその欄へ出す（#534）
+                const problem = validateFile(chosen, allowedFileTypes);
+                if (problem) setFieldErrors((current) => ({ ...current, file: problem }));
               }}
               {...errorProps('file', 'fileId')}
             />

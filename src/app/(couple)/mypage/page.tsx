@@ -155,7 +155,16 @@ export default async function MyPage() {
       {/* 次にやること（最大3件） */}
       <section>
         <h2 className="section-head mb-2">次にやること</h2>
-        {actions.length === 0 ? (
+        {actions.length === 0 && weddingCase.case_tasks.length === 0 ? (
+          <div className="card flex flex-col gap-2 text-body text-text-primary">
+            <p>これからの流れです。</p>
+            <ol className="list-decimal pl-5">
+              <li>プランナーから「やること」が届きます</li>
+              <li>内容を入力して提出します</li>
+              <li>プランナーが確認します。直してほしいときはお知らせします</li>
+            </ol>
+          </div>
+        ) : actions.length === 0 ? (
           <EmptyState message="いまお願いしているやることはありません。ゆっくり準備を進めましょう。" />
         ) : (
           <ul className="flex flex-col gap-[10px]">
@@ -259,7 +268,7 @@ export default async function MyPage() {
 
       <InstallGuide />
 
-      {/* よくある質問は下部ナビ・ヘッダーに無いので、ここから開く */}
+      {/* よくある質問は下部ナビの「その他」にもある */}
       <nav aria-label="そのほかのメニュー" className="flex justify-center">
         <Link href="/mypage/faq" prefetch={false} className="btn-ghost">
           よくある質問

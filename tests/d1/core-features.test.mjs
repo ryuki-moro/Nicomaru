@@ -347,6 +347,43 @@ test('D1 dashboard/通知履歴: 集計・リスク根拠・送信履歴は担�
   assert.equal(typeof summary.pendingReviewCount, 'number');
   assert.ok(summary.followUps.every((r) => [ids.caseA, ids.caseA2].includes(r.caseId)));
   assert.ok(summary.followUps.every((r) => Array.isArray(r.reasons)));
+  // 今日の作業: 上位数件だけ、期限の近い順に。担当の案件のものだけ
+  assert.ok(summary.dueTasks.length > 0 && summary.dueTasks.length <= 5);
+  assert.ok(summary.dueTasks.every((t) => t.caseId === ids.caseA && t.taskId && t.title));
+  assert.deepEqual(
+    summary.dueTasks.map((t) => t.dueDate),
+    summary.dueTasks.map((t) => t.dueDate).sort(),
+  );
+  // 挙式日を過ぎた案件の未提出は「期限が近いやること」に出さない
+  const [{ wedding_date: weddingDate }] = (
+    await db.prepare('SELECT wedding_date FROM wedding_cases WHERE id=?').bind(ids.caseA).all()
+  ).results;
+  await db
+    .prepare('UPDATE wedding_cases SET wedding_date=? WHERE id=?')
+    .bind('2000-01-01', ids.caseA)
+    .run();
+  try {
+    assert.deepEqual((await dashboard(db, planner)).dueTasks, []);
+  } finally {
+    await db
+      .prepare('UPDATE wedding_cases SET wedding_date=? WHERE id=?')
+      .bind(weddingDate, ids.caseA)
+      .run();
+  }
+  assert.deepEqual(summary.pendingReviews, []);
+  await db
+    .prepare(
+      "INSERT INTO task_submissions(id,case_task_id,submitted_by,submission_type,review_status,submitted_at,is_latest) VALUES ('sub-dash','task-caseA',?,'none','submitted','2026-12-01',1)",
+    )
+    .bind(ids.coupleA)
+    .run();
+  const withReview = await dashboard(db, planner);
+  assert.deepEqual(
+    withReview.pendingReviews.map((r) => [r.submissionId, r.caseId]),
+    [['sub-dash', ids.caseA]],
+  );
+  assert.equal(withReview.pendingReviewCount, 1);
+  await db.prepare("DELETE FROM task_submissions WHERE id='sub-dash'").run();
   await assert.rejects(dashboard(db, actor('couple', ids.coupleA)));
   for (const [id, caseId, userId] of [
     ['round2-a', ids.caseA, ids.coupleA],
