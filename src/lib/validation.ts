@@ -285,6 +285,8 @@ export const submitTaskSchema = z.object({
   comment: optionalTextArea,
   /** true なら一時保存（review_status='draft'）、false なら提出（'submitted'） */
   draft: z.boolean().default(false),
+  /** 開いたときの最新提出の submitted_at（無ければ null）。省略すると競合を確認しない */
+  baseSubmittedAt: z.string().nullable().optional(),
 });
 
 /** D02 提出物確認（表4-15）。不備あり時はコメント必須。 */
