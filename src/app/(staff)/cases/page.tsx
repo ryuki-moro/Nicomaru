@@ -26,6 +26,7 @@ import { SEARCH_SCAN_LIMIT, type CaseListItem } from '@/lib/services/cases';
 import { revalidatePath } from 'next/cache';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import { CaseArchivedNotice } from './CaseArchivedNotice';
 import { caseDetailHref, caseListHref, resolveScope, type CaseListState } from './caseListLinks';
 export const dynamic = 'force-dynamic';
 /**
@@ -142,6 +143,8 @@ export default async function CaseListPage({ searchParams }: Props) {
           </Link>
         )}
       </div>
+
+      <CaseArchivedNotice />
 
       {params.error === 'restore' && (
         <div role="alert" className="banner-error">
