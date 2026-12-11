@@ -84,11 +84,11 @@ const numberParam = (params: Record<string, unknown>, key: string, fallback: num
  * risk_rules に本表へ無いキーが入っていても落ちないよう、呼び出し側で無視する（6-8）。
  */
 export const CONDITION_EVALUATORS: Record<string, (input: RiskInput, rule: RiskRule) => boolean> = {
-  /** 挙式日まで N 日以内、かつ重要宿題が未提出 */
+  /** 挙式日まで N 日以内（挙式後は対象外）、かつ重要宿題が未提出 */
   important_task_overdue: (input, rule) => {
     const withinDays = numberParam(rule.params, 'within_days', 30);
     const daysToWedding = daysBetween(input.weddingDate, input.today);
-    if (daysToWedding > withinDays) return false;
+    if (daysToWedding < 0 || daysToWedding > withinDays) return false;
     return input.tasks.some(
       (t) => IMPORTANT_TASK_LEVELS.includes(t.importance) && isUnsubmitted(t),
     );

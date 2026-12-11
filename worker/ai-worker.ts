@@ -24,27 +24,17 @@
  */
 import { hostname } from 'node:os';
 
-import { z } from 'zod';
-
 import { resolveMonitorUrl } from './monitor-url';
 import { callOllama } from './ollama';
 
+// 出力スキーマは Ollama の structured outputs に渡す（文法制約で enum・必須項目を守らせる）
+import { buildInput as buildPromptInput, outputFormat } from '../src/lib/ai/prompt';
 import {
   AI_JOB_TYPE_LABEL,
   AI_JOB_TYPES,
-  AI_OUTPUT_SCHEMAS,
   validateAiOutput,
   type AiJobType,
 } from '../src/lib/ai/schemas';
-
-/** 出力スキーマを Ollama の structured outputs に渡す形（文法制約で enum・必須項目を守らせる） */
-function outputFormat(jobType: AiJobType): Record<string, unknown> {
-  const schema: Record<string, unknown> = z.toJSONSchema(AI_OUTPUT_SCHEMAS[jobType], {
-    io: 'output',
-  });
-  delete schema.$schema;
-  return schema;
-}
 /** スキーマ不一致のとき、滞留回収（30分）を待たずにその場で生成し直す回数 */
 const VALIDATION_TRIES = 3;
 
@@ -145,19 +135,11 @@ function log(message: string, extra?: unknown) {
 }
 
 /**
- * LLM へ渡す入力を組み立てる。
- *
- * 7-4「LLMへの入力は処理に必要な最小限の項目に限定する」。
- * input_ref.text（マスク済み）だけを渡し、参照先の本文を勝手に読みにいかない。
+ * LLM へ渡す入力（7-4 最小限の項目だけ）。組み立ては Workers AI 実行と共用する。
  * 参照先を読む必要がある job_type は、投入側が必要な分を text に入れて渡す。
  */
 function buildInput(job: ClaimedJob): string {
-  const parts: string[] = [];
-  if (job.input_ref?.text) parts.push(job.input_ref.text);
-  if (job.input_ref?.params && Object.keys(job.input_ref.params).length > 0) {
-    parts.push(`パラメータ: ${JSON.stringify(job.input_ref.params)}`);
-  }
-  return parts.join('\n\n');
+  return buildPromptInput(job.input_ref);
 }
 
 async function processJob(queue: Queue, job: ClaimedJob): Promise<void> {

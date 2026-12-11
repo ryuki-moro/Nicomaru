@@ -18,15 +18,19 @@ interface Props {
   venueId: string;
   code: string;
   initial: VenueValues;
+  /** 停止すると使えなくなる人数と止まる案件数 */
+  impact: { staffCount: number; coupleCount: number; caseCount: number };
 }
 
 /** S02 式場の変更。管理者アカウントの操作は利用者管理で行う。 */
-export function VenueEditForm({ venueId, code, initial }: Props) {
+export function VenueEditForm({ venueId, code, initial, impact }: Props) {
   const router = useRouter();
   const [name, setName] = useState(initial.name);
   const [contactEmail, setContactEmail] = useState(initial.contactEmail ?? '');
   const [active, setActive] = useState(initial.active);
   const [pending, setPending] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [wasActive, setWasActive] = useState(initial.active);
   const [summary, setSummary] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -34,6 +38,11 @@ export function VenueEditForm({ venueId, code, initial }: Props) {
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) return;
+    if (wasActive && !active && !confirming) {
+      setConfirming(true);
+      return;
+    }
+    setConfirming(false);
     setPending(true);
     setSummary(null);
     setNotice(null);
@@ -48,6 +57,7 @@ export function VenueEditForm({ venueId, code, initial }: Props) {
       setName(saved.name);
       setContactEmail(saved.contactEmail ?? '');
       setActive(saved.active);
+      setWasActive(saved.active);
       setNotice('変更を保存しました。');
       router.refresh();
     } catch (error) {
@@ -136,7 +146,7 @@ export function VenueEditForm({ venueId, code, initial }: Props) {
         </div>
 
         <div>
-          <label htmlFor="venue-active" className="flex items-center gap-2 text-body">
+          <label htmlFor="venue-active" className="check-row">
             <input
               id="venue-active"
               type="checkbox"
@@ -153,7 +163,7 @@ export function VenueEditForm({ venueId, code, initial }: Props) {
             利用中
           </label>
           <p id="venue-active-hint" className="mt-1 text-label text-text-muted">
-            チェックを外すと、式場一覧では「停止中」と表示されます。
+            チェックを外すと、この式場の職員と新郎新婦はログインできなくなります。あとから戻せます。
           </p>
           {fieldErrors.active && (
             <div id="venue-active-error">
@@ -163,10 +173,29 @@ export function VenueEditForm({ venueId, code, initial }: Props) {
         </div>
       </fieldset>
 
+      {confirming && (
+        <p role="alert" className="banner-error">
+          停止すると、職員{impact.staffCount}人と新郎新婦{impact.coupleCount}
+          人がすぐに使えなくなります（進行中の案件{impact.caseCount}件）。よろしいですか。
+        </p>
+      )}
+
       <div className="flex flex-wrap gap-3">
         <button type="submit" className="btn-primary w-auto px-5" disabled={pending}>
-          {pending ? '保存中…' : '変更を保存'}
+          {pending ? '保存中…' : confirming ? '停止して保存' : '変更を保存'}
         </button>
+        {confirming && (
+          <button
+            type="button"
+            className="btn-secondary w-auto px-5"
+            onClick={() => {
+              setConfirming(false);
+              setActive(true);
+            }}
+          >
+            やめる
+          </button>
+        )}
         <Link href="/venues" className="btn-secondary w-auto px-5 text-center">
           式場一覧へ戻る
         </Link>

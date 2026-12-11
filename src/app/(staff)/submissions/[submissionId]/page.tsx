@@ -12,6 +12,11 @@
  *   9-4 不備チェック … ①ルールベースはここで毎回かけ、②LLM は画面から依頼（DefectPanel）
  * いずれも失敗しても確認作業は続けられる（7-1「他機能の利用に影響を与えない」）。
  */
+import { BgmAnswerTable } from '@/components/bgm/BgmAnswerTable';
+import { bgmSheetOf, parseBgmAnswer } from '@/lib/bgm-sheet';
+import { linkAnswerOf, safeLinkHref } from '@/lib/link-answer';
+import { choiceDetailsOf } from '@/lib/choice-details';
+import { ChoiceDetailView } from '@/components/tasks/ChoiceDetailView';
 import { AiAssistDetails } from '@/app/(staff)/submissions/[submissionId]/AiAssistDetails';
 import { ClassificationPanel } from '@/app/(staff)/submissions/[submissionId]/ClassificationPanel';
 import { DefectPanel } from '@/app/(staff)/submissions/[submissionId]/DefectPanel';
@@ -137,6 +142,15 @@ export default async function SubmissionReviewPage({
   // 一覧（/submissions）と同じ判定: 確認待ちのあいだ、期限日の翌日から期限切れとして示す。
   const isOverdue = isPending && task.due_date < todayInJst();
   const textValue = readPii(submission.text_value);
+  // BGMシート付きのやることは、読み戻せる回答だけ表で見せる（読めなければ元の文章のまま）
+  const bgmSheet = bgmSheetOf(task.options);
+  const bgmAnswer = bgmSheet ? parseBgmAnswer(textValue, bgmSheet) : null;
+  // 共有リンクで受け取るやることは、http(s) のURLだけリンクにする（それ以外は文字のまま）
+  const linkHref = linkAnswerOf(task.options) ? safeLinkHref(textValue) : null;
+  // 選んだ料理コース・引出物などの中身（options.choiceDetails）を、選択肢の名前の下に添える
+  const selectedDetail = submission.selected_value
+    ? choiceDetailsOf(task.options, [submission.selected_value])[submission.selected_value]
+    : undefined;
   // ---------------------------------------------------------------- AI補助（7-2）
   // ワーカーの死活と、この宿題に紐づく最新ジョブ。
   // どれも取得に失敗したら null（＝出さない）に倒れるので、ここで例外にはならない。
@@ -238,16 +252,39 @@ export default async function SubmissionReviewPage({
 
         {/* 確認の主役は回答そのもの。本文を最上部に大きく置き、提出形式・日時などは下に小さく添える */}
         <div className="mt-2">
-          {submission.submission_type === 'text' && (
-            <p className="whitespace-pre-wrap text-base text-text-primary">
-              {textValue || '（入力なし）'}
-            </p>
-          )}
+          {submission.submission_type === 'text' &&
+            (bgmAnswer && bgmSheet ? (
+              <BgmAnswerTable answer={bgmAnswer} config={bgmSheet} />
+            ) : linkHref ? (
+              // 共有リンクで受け取るやること。別タブで開き、遷移元を相手に渡さない
+              <p className="break-all text-base">
+                <a
+                  href={linkHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-primary underline"
+                >
+                  {linkHref}
+                </a>
+                <span className="mt-1 block text-label text-text-muted">
+                  共有サービスのリンクです。期限切れになる前に保存してください。
+                </span>
+              </p>
+            ) : (
+              <p className="whitespace-pre-wrap text-base text-text-primary">
+                {textValue || '（入力なし）'}
+              </p>
+            ))}
 
           {submission.submission_type === 'select' && (
             <p className="text-title font-bold text-text-primary">
               {submission.selected_value ?? '（未選択）'}
             </p>
+          )}
+          {submission.submission_type === 'select' && selectedDetail && (
+            <div className="mt-1">
+              <ChoiceDetailView detail={selectedDetail} />
+            </div>
           )}
 
           {submission.submission_type === 'file' &&

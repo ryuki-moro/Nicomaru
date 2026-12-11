@@ -31,7 +31,10 @@ export function Breadcrumbs({
           <li key={`${crumb.label}-${index}`} className="flex min-w-0 items-center gap-1">
             {index > 0 && <span aria-hidden>/</span>}
             {crumb.href ? (
-              <Link href={crumb.href} className="text-link hover:underline">
+              <Link
+                href={crumb.href}
+                className="relative text-link hover:underline after:absolute after:inset-x-0 after:-inset-y-3 after:content-['']"
+              >
                 {crumb.label}
               </Link>
             ) : (

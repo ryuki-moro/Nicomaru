@@ -11,6 +11,7 @@
  *
  * 状態の表示名は表6-9 を唯一の対応表とする。waived は「対応不要」と表示する。
  */
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
@@ -38,6 +39,10 @@ export interface CaseTaskRow {
   status: TaskStatus;
   importance: Importance;
   submissionFormat: SubmissionFormat;
+  /** 確認待ちの提出があるとき、その確認画面へ移るための id */
+  submissionId: string | null;
+  /** 期限を過ぎていて、まだ確認済み・対応不要になっていない */
+  overdue: boolean;
   /**
    * 9-1 の分類ラベル（7-2「画面: D02, K02」）。
    * 一覧では「どの話題の宿題か」を掴むための補助なので、
@@ -194,7 +199,7 @@ export function TaskSection({ caseId, tasks, hasPlanType, readOnly }: Props) {
         {!readOnly && (
           <button
             type="button"
-            className="btn-secondary w-auto px-4 py-2"
+            className="btn-secondary min-h-[44px] w-auto px-4 py-2"
             onClick={() => setAdding((prev) => !prev)}
             disabled={busy}
           >
@@ -280,11 +285,25 @@ export function TaskSection({ caseId, tasks, hasPlanType, readOnly }: Props) {
                         onChange={(e) => setEditingDate(e.target.value)}
                       />
                     ) : (
-                      formatDate(task.dueDate)
+                      <>
+                        <span className="block whitespace-nowrap">{formatDate(task.dueDate)}</span>
+                        {/* 色だけに頼らず文字でも期限切れを示す */}
+                        {task.overdue && (
+                          <span className="badge-danger mt-1 whitespace-nowrap">期限切れ</span>
+                        )}
+                      </>
                     )}
                   </td>
                   <td className="stack-end order-1">
                     <TaskStatusBadge status={task.status} />
+                    {task.submissionId && (
+                      <Link
+                        href={`/submissions/${task.submissionId}`}
+                        className="mt-1 flex min-h-[44px] items-center font-bold text-link underline"
+                      >
+                        提出物を確認
+                      </Link>
+                    )}
                   </td>
                   {!readOnly && (
                     <td className="stack-full order-3">
