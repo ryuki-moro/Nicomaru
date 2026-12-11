@@ -60,3 +60,44 @@ it('対応不要は月表示から外し、不備ありは件数を読み上げ�
   expect(html).toContain('やること1件、うち不備あり1件');
   expect(html).toContain('bg-danger');
 });
+
+it('一覧は各カードに状態を出し、カード全体を詳細へのリンクにして、見出しに済んだ件数を添える（#345）', async () => {
+  const html = renderToStaticMarkup(
+    await TimelinePage({ searchParams: Promise.resolve({ page: '2' }) }),
+  );
+  expect(html).toContain('4件中1件済');
+  expect(html).toContain('未着手');
+  expect(html).toContain('不備あり');
+  expect(html).toContain('対応不要');
+  expect(html).not.toContain('関連するやること');
+  // 詳細へのリンクの中に、題名と状態が入っている
+  expect(html).toMatch(
+    /<a [^>]*href="\/mypage\/tasks\/task-fix[^>]*>[^]*?不備のある項目[^]*?不備あり/,
+  );
+});
+
+it('月を送ると、その月の最初の期限日を選ぶ。期限が無い月は1日を選ぶ（#447）', async () => {
+  const html = await renderCalendar('2028-02-29');
+  const link = (label: string) => html.match(new RegExp(`<a [^>]*aria-label="${label}"[^>]*>`))![0];
+  expect(link('次の月')).toContain('date=2028-03-10');
+  expect(link('前の月')).toContain('date=2028-01-01');
+});
+
+it('期限が無い月では「この月が期限のやることはありません」を出す（#447）', async () => {
+  const html = await renderCalendar('2028-01-01');
+  expect(html).toContain('この月が期限のやることはありません。');
+  const same = await renderCalendar('2028-02-15');
+  expect(same).toContain('この日が期限のやることはありません。');
+});
+
+it('挙式日を選ぶと「挙式当日です」を出す（#447）', async () => {
+  const html = await renderCalendar('2028-06-10');
+  expect(html).toContain('挙式当日です');
+  expect(html).not.toContain('この日が期限のやることはありません。');
+});
+
+it('点と「!」の印は日付の数字の下に置く（#447）', async () => {
+  const html = await renderCalendar('2028-03-10');
+  expect(html).toMatch(/>10<\/span><span aria-hidden="true" class="flex h-4/);
+  expect(html).toContain('min-w-11');
+});
