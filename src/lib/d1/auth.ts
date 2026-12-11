@@ -122,10 +122,15 @@ ${passwordLink('reset', token)}
         create: {
           before: async (session, context) => {
             const profile = await db
-              .prepare('SELECT status,role FROM user_profiles WHERE id=?')
+              .prepare(
+                `SELECT p.status,p.role,v.active AS venue_active FROM user_profiles p
+                LEFT JOIN venues v ON v.id=p.venue_id WHERE p.id=?`,
+              )
               .bind(session.userId)
-              .first<{ status: string; role: string }>();
-            if (profile?.status !== 'active') throw new APIError('FORBIDDEN');
+              .first<{ status: string; role: string; venue_active: number | null }>();
+            // 停止中の式場に属する職員・新郎新婦も新規ログインさせない。
+            if (profile?.status !== 'active' || profile.venue_active === 0)
+              throw new APIError('FORBIDDEN');
             if (context?.path === '/sign-in/email-otp' && profile.role !== 'couple')
               throw new APIError('FORBIDDEN');
             return { data: session };
@@ -144,10 +149,19 @@ export async function resolveD1User(): Promise<ResolvedUser> {
   const row = await (
     await localDB()
   )
-    .prepare('SELECT role,venue_id,status FROM user_profiles WHERE id=?')
+    .prepare(
+      `SELECT p.role,p.venue_id,p.status,v.active AS venue_active FROM user_profiles p
+      LEFT JOIN venues v ON v.id=p.venue_id WHERE p.id=?`,
+    )
     .bind(session.user.id)
-    .first<{ role: AppUser['role']; venue_id: string | null; status: string }>();
-  if (!row || row.status !== 'active') return { state: 'inactive' };
+    .first<{
+      role: AppUser['role'];
+      venue_id: string | null;
+      status: string;
+      venue_active: number | null;
+    }>();
+  // 利用者の停止に加え、式場の停止でも既存セッションを使えなくする。
+  if (!row || row.status !== 'active' || row.venue_active === 0) return { state: 'inactive' };
   return {
     state: 'active',
     user: {

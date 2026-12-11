@@ -82,6 +82,7 @@ before(async () => {
     '0003_onboarding.sql',
     '0004_tasks.sql',
     '0012_risk.sql',
+    '0021_admin.sql',
     '0022_follow.sql',
   ]) {
     const sql = await readFile(`cloudflare/migrations/${file}`, 'utf8');
@@ -436,6 +437,15 @@ test('未登録メールでOTPアカウントを自動作成せず、停止済�
   } finally {
     await db.prepare("UPDATE user_profiles SET status='active' WHERE id=?").bind(ids.coupleA).run();
   }
+});
+test('停止中の式場の新郎新婦にはOTPを送らない', async () => {
+  await db.prepare('UPDATE venues SET active=0 WHERE id=?').bind(ids.venueA).run();
+  try {
+    assert.equal(await otpEligible(db, 'couplea@example.test'), false);
+  } finally {
+    await db.prepare('UPDATE venues SET active=1 WHERE id=?').bind(ids.venueA).run();
+  }
+  assert.equal(await otpEligible(db, 'couplea@example.test'), true);
 });
 test('OTP発行後にスタッフへ変更された利用者はOTPでセッションを作れない', async () => {
   const { email, inv } = await fresh();

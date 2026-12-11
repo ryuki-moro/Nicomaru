@@ -17,6 +17,7 @@ import {
 } from '../../src/lib/d1/staff.ts';
 import { createD1Auth } from '../../src/lib/d1/auth.ts';
 import { readMailbox } from '../../src/lib/d1/mailbox.ts';
+import { updateVenueD1, venueSuspendImpactD1 } from '../../src/lib/d1/admin.ts';
 
 let platform, db, auth, seeded;
 const actor = (id, role, venueId) => ({
@@ -322,4 +323,31 @@ test('パスワード再設定は職員だけが対象で、再設定後は旧�
     .first();
   assert.equal(left.n, 0);
   assert.equal((await signIn('admina@example.test', 'new-admin-password')).status, 200);
+});
+
+test('式場を停止すると、その式場の職員の新規ログインと既存セッションが止まり、戻すと使える', async () => {
+  const impact = await venueSuspendImpactD1(db, system, ids.venueA);
+  assert.ok(impact.staffCount >= 2 && impact.coupleCount >= 1 && impact.caseCount >= 1);
+  await assert.rejects(venueSuspendImpactD1(db, adminA, ids.venueA), (e) => e.status === 403);
+  const { email, password } = seeded.users.plannerA2;
+  assert.equal((await signIn(email, password)).status, 200);
+  await db
+    .prepare(
+      "INSERT INTO session(id,expiresAt,token,createdAt,updatedAt,userId) VALUES ('s-venue',?,?,?,?,?)",
+    )
+    .bind(Date.now() + 3600e3, randomUUID(), Date.now(), Date.now(), ids.plannerA2)
+    .run();
+  await updateVenueD1(db, system, ids.venueA, { active: false });
+  const left = await db
+    .prepare(
+      'SELECT count(*) n FROM session WHERE userId IN (SELECT id FROM user_profiles WHERE venue_id=?)',
+    )
+    .bind(ids.venueA)
+    .first();
+  assert.equal(left.n, 0);
+  assert.notEqual((await signIn(email, password)).status, 200);
+  const other = seeded.users.plannerB;
+  assert.equal((await signIn(other.email, other.password)).status, 200);
+  await updateVenueD1(db, system, ids.venueA, { active: true });
+  assert.equal((await signIn(email, password)).status, 200);
 });

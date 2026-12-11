@@ -169,6 +169,13 @@ export async function updateVenueD1(
       updated_at: string;
     }>();
   if (!r) throw notFound('式場が見つかりません');
+  if (patch.active === false)
+    await db
+      .prepare(
+        'DELETE FROM session WHERE userId IN (SELECT id FROM user_profiles WHERE venue_id=?)',
+      )
+      .bind(venueId)
+      .run();
   await audit(db, actor.id, 'venue.update', 'venues', venueId, {
     changed: Object.keys(patch),
   });
@@ -621,6 +628,21 @@ export async function venueOverviewD1(db: D1Database, actor: Actor): Promise<Ven
     )
     .all<Omit<VenueOverviewRow, 'active'> & { active: number }>();
   return results.map((r) => ({ ...r, active: Boolean(r.active) }));
+}
+
+/** 式場を停止したときに使えなくなる人数と、止まる案件数。 */
+export async function venueSuspendImpactD1(db: D1Database, actor: Actor, venueId: string) {
+  requireSystemAdmin(actor);
+  const row = await db
+    .prepare(
+      `SELECT
+        (SELECT count(*) FROM user_profiles p WHERE p.venue_id=?1 AND p.role IN ('planner','admin') AND p.status IN ('active','invited')) AS staffCount,
+        (SELECT count(*) FROM user_profiles p WHERE p.venue_id=?1 AND p.role='couple' AND p.status='active') AS coupleCount,
+        (SELECT count(*) FROM wedding_cases c WHERE c.venue_id=?1 AND c.archived_at IS NULL) AS caseCount`,
+    )
+    .bind(venueId)
+    .first<{ staffCount: number; coupleCount: number; caseCount: number }>();
+  return row ?? { staffCount: 0, coupleCount: 0, caseCount: 0 };
 }
 
 /** D01 式場管理者の「準備の残り」。自式場の設定の件数だけを返す。 */
