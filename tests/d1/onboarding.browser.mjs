@@ -140,7 +140,7 @@ test(
     staff.on('pageerror', (error) => errors.push(error.message));
     couple.on('pageerror', (error) => errors.push(error.message));
     try {
-      await staff.goto(origin + '/login?mode=password');
+      await staff.goto(origin + '/login/staff');
       await staff.getByLabel('メールアドレス', { exact: true }).fill(users.plannerA.email);
       await staff.getByLabel('パスワード', { exact: true }).fill(users.plannerA.password);
       await staff.getByRole('button', { name: 'パスワードでログイン', exact: true }).click();
