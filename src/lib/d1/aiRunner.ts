@@ -1,9 +1,8 @@
 /**
- * アプリ内で AI ジョブを処理する（Cloudflare Workers AI）。
+ * アプリ内で AI ジョブを処理する（Cloudflare Workers AI。7-6 の生成処理）。
  *
- * ローカルLLMワーカー（worker/ai-worker.ts）と同じ「取得→生成→検証→書込み」を、
- * 外部プロセスを介さずアプリ自身が行う。ジョブキュー（ai_jobs）・暗号化・式場境界・
- * プランナー確認（7-1）は従来の関数をそのまま通す。
+ * 「取得→生成→検証→書込み」を外部プロセスを介さずアプリ自身が行う。
+ * ジョブキュー（ai_jobs）・暗号化・式場境界・プランナー確認（7-1）は ai.ts の関数を通す。
  *
  * 起動のきっかけはジョブ投入と、画面からの状態確認（ポーリング）。応答を返したあとに
  * waitUntil で処理するため、1回に扱う件数を絞り、Workers の実行時間に収める。
@@ -11,32 +10,28 @@
 import { callWorkersAi, workersAiModel, type WorkersAiBinding } from '@/lib/ai/workersAi';
 import { validateAiOutput, AI_JOB_TYPES } from '@/lib/ai/schemas';
 import type { D1Database } from '@cloudflare/workers-types';
+import { randomUUID } from 'node:crypto';
 
-import { workerClaim, workerComplete, workerPing } from './ai';
+import { AI_JOB_STALE_MS, workerClaim, workerComplete } from './ai';
 import { localDB, runInBackground, workersAi } from './runtime';
 
-/** ai_jobs.locked_by／ai_worker_heartbeats に記録する名前 */
+/**
+ * ai_jobs.locked_by に記録する名前の頭。実行ごとに固有の値を付け、
+ * 3分で回収されて別の実行が取り直したジョブに、遅れて終わった古い実行が書き込めないようにする。
+ */
 export const WORKERS_AI_WORKER = 'workers-ai';
-/** スキーマ不一致のとき、その場で生成し直す回数（実行時間に収めるためワーカーより少なくする） */
+/** スキーマ不一致のとき、その場で生成し直す回数（応答後の実行時間に収める） */
 const VALIDATION_TRIES = 2;
 /** 1回の起動で処理する件数 */
 const JOBS_PER_RUN = 2;
-/**
- * アプリ内の処理は応答後の待ち時間（waitUntil）の中で終わるため、
- * 30分（7-3）も待たずに掴みっぱなしのジョブを回収する。
- */
-export const WORKERS_AI_STALE_MS = 3 * 60_000;
-
 /** 1件処理する。処理したら true、キューが空なら false。 */
-async function runOne(db: D1Database, ai: WorkersAiBinding): Promise<boolean> {
-  const job = await workerClaim(db, WORKERS_AI_WORKER, AI_JOB_TYPES, {
-    ownStaleMs: WORKERS_AI_STALE_MS,
-  });
+async function runOne(db: D1Database, ai: WorkersAiBinding, worker: string): Promise<boolean> {
+  const job = await workerClaim(db, worker, AI_JOB_TYPES);
   if (!job) return false;
   const model = workersAiModel(job.model_name);
   // プロンプトは ai_prompt_templates（DB管理）から来る。無ければ設定漏れとして失敗させる（7-6）。
   if (!job.prompt_text) {
-    await workerComplete(db, WORKERS_AI_WORKER, {
+    await workerComplete(db, worker, {
       id: job.id,
       error: `job_type=${job.job_type} の有効なプロンプトテンプレートがありません`,
       model,
@@ -49,7 +44,7 @@ async function runOne(db: D1Database, ai: WorkersAiBinding): Promise<boolean> {
       const raw = await callWorkersAi(ai, model, job.job_type, job.prompt_text, job.input_ref);
       const checked = validateAiOutput(job.job_type, raw);
       if (checked.ok) {
-        await workerComplete(db, WORKERS_AI_WORKER, { id: job.id, output: checked.value, model });
+        await workerComplete(db, worker, { id: job.id, output: checked.value, model });
         return true;
       }
       lastError = `出力が形式に合いませんでした: ${checked.error}`;
@@ -60,9 +55,9 @@ async function runOne(db: D1Database, ai: WorkersAiBinding): Promise<boolean> {
     console.warn('[workers-ai] 生成に失敗しました', { id: job.id, jobType: job.job_type, attempt });
   }
   // 試行上限なら失敗で確定させ、画面を手動運用へ倒す（7-1）。
-  // 上限未満なら processing のまま残し、回収（WORKERS_AI_STALE_MS）後に再試行させる。
+  // 上限未満なら processing のまま残し、回収（AI_JOB_STALE_MS）後に再試行させる。
   if (job.attempts >= 3) {
-    await workerComplete(db, WORKERS_AI_WORKER, { id: job.id, error: lastError, model });
+    await workerComplete(db, worker, { id: job.id, error: lastError, model });
   }
   return true;
 }
@@ -73,16 +68,15 @@ export async function runAiJobs(
   ai: WorkersAiBinding,
   limit = JOBS_PER_RUN,
 ): Promise<number> {
-  // 心拍は記録のため（どのエンジンが動いたか）。利用可否は束縛の有無で判断する。
-  await workerPing(db, WORKERS_AI_WORKER, null);
+  const worker = `${WORKERS_AI_WORKER}:${randomUUID()}`;
   let processed = 0;
-  while (processed < limit && (await runOne(db, ai))) processed++;
+  while (processed < limit && (await runOne(db, ai, worker))) processed++;
   return processed;
 }
 
 /**
  * Workers AI が使える環境なら、応答後にジョブ処理を走らせる。
- * 使えない環境（ローカルワーカー運用・テスト）では何もしない。投入側の処理は止めない。
+ * 使えない環境（束縛の無いローカル起動・テスト）では何もしない。投入側の処理は止めない。
  */
 export async function kickAiJobs(): Promise<void> {
   try {

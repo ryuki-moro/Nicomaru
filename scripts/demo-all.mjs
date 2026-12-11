@@ -1,7 +1,7 @@
 // npm run demo:all — AIデモの準備を1コマンドで終える（#238・#239）。
-//   1. デモのデータを初期化してアプリを起動（npm run demo -- --reset と同じ）
-//   2. AIワーカーを起動し、LLMとの疎通とモデルの読み込みまで済ませる（npm run demo:ai と同じ。引数はそのまま渡す）
-//   3. プランナーと新郎新婦を左右に並べる画面を http://demo.localhost:3106/ で開けるようにする
+//   1. デモのデータを初期化してアプリを起動（npm run demo -- --reset と同じ。引数はそのまま渡す）
+//      AI補助は本番と同じくアプリ内で Cloudflare Workers AI が処理する（wrangler login 済みのとき）
+//   2. プランナーと新郎新婦を左右に並べる画面を http://demo.localhost:3106/ で開けるようにする
 // 左右で別々にログインできるよう、ホスト名を分けた中継（p.demo.localhost / c.demo.localhost）を挟む。
 // Cookie はホスト名ごとに保持されるので、同じブラウザでも互いのログインを上書きしない。
 // 中継はこのPCのループバックだけで待ち受け、アプリ側（本番の画面・API）には手を入れない。
@@ -26,9 +26,9 @@ const ROLE_HOST = {
 
 const DOCS = 'docs/発表/AIデモ';
 const PID_FILE = '.wrangler/demo-all.pid';
-const MONITOR_URL = 'http://127.0.0.1:3107/';
 const OPEN = process.argv.includes('--open');
-const workerArgs = process.argv.slice(2).filter((arg) => arg !== '--open');
+// --no-ai など、npm run demo へそのまま渡す引数
+const appArgs = process.argv.slice(2).filter((arg) => arg !== '--open');
 const state = {
   phase: 'starting',
   ai: 'starting',
@@ -38,7 +38,6 @@ const state = {
   slides: (await readdir(`${DOCS}/画面`).catch(() => [])).filter((f) => f.endsWith('.png')),
 };
 let app;
-let worker;
 
 const log = (message) => console.log(`[demo:all] ${message}`);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -63,13 +62,11 @@ function killTree(child) {
 function startApp() {
   const child = spawn(
     process.execPath,
-    ['--import', 'tsx', 'scripts/d1-local.mjs', '--demo', '--reset'],
+    ['--import', 'tsx', 'scripts/d1-local.mjs', '--demo', '--reset', ...appArgs],
     { stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32' },
   );
-  // ワーカーの問い合わせ（0.3秒ごと）の記録で画面が流れないようにする
-  const quiet = (line) => !line.includes('"route":"/api/internal/ai-worker"');
-  pipeLines(child.stdout, '[アプリ]', quiet);
-  pipeLines(child.stderr, '[アプリ]', quiet);
+  pipeLines(child.stdout, '[アプリ]');
+  pipeLines(child.stderr, '[アプリ]');
   return child;
 }
 
@@ -190,29 +187,18 @@ async function bootApp() {
   await waitReady(app);
   log('画面を準備しています…');
   await warmUp();
+  await checkAi();
   state.coupleUrl = '/mypage/tasks';
   state.phase = 'ready';
 }
 
-function startWorker() {
-  const child = spawn(process.execPath, ['scripts/demo-ai.mjs', ...workerArgs], {
-    stdio: ['ignore', 'pipe', 'pipe'],
-    detached: process.platform !== 'win32',
-  });
-  // やり直しでアプリが止まっている間の接続エラーは表示しない（ワーカーは自動でつなぎ直す）
-  const quiet = (line) => !(state.phase === 'resetting' && line.includes('ループでエラー'));
-  pipeLines(child.stdout, '[AI]', quiet);
-  pipeLines(child.stderr, '[AI]', quiet);
-  return new Promise((resolve) => {
-    createInterface({ input: child.stdout }).on('line', (line) => {
-      if (line.includes('起動しました')) resolve(true);
-    });
-    child.on('exit', () => {
-      state.ai = 'stopped';
-      resolve(false);
-    });
-    worker = child;
-  });
+/** アプリが AI補助（Workers AI）を使える状態か。プランナーで /api/ai/status を見る */
+async function checkAi() {
+  const response = await fetch(`${APP}/api/ai/status`, {
+    headers: { cookie: cookieHeader(sessions.planner) },
+  }).catch(() => null);
+  const body = response?.ok ? await response.json().catch(() => null) : null;
+  state.ai = body?.available === true ? 'ready' : 'stopped';
 }
 
 // --- 中継（p./c. のホストをアプリへ渡す） ---
@@ -411,7 +397,7 @@ server.on('upgrade', (req, socket, head) => {
 let resetting = null;
 function reset() {
   resetting ??= (async () => {
-    log('データを初期状態に戻しています（AIワーカーはそのまま）…');
+    log('データを初期状態に戻しています…');
     try {
       await bootApp();
       log('やり直し完了。ブラウザは自動で開き直します。');
@@ -427,15 +413,12 @@ function reset() {
 
 function shutdown() {
   killTree(app);
-  killTree(worker);
   rm(PID_FILE, { force: true }).finally(() => process.exit(0));
 }
 
 /** 発表者の画面を、ふだんのブラウザと分けた Edge のアプリ表示で開く（ブックマークや拡張・ログインを映さない） */
 function openPresenter() {
   openEdgeApp(`http://${HOME}/`, ['--start-maximized']);
-  // LLMの動きを見る画面（scripts/ollama-monitor.mjs）。AIにつながったときだけ開く
-  if (state.ai === 'ready') openEdgeApp(MONITOR_URL, ['--window-size=1280,860']);
 }
 
 function openEdgeApp(url, flags) {
@@ -488,15 +471,9 @@ try {
   log('データを初期化してアプリを起動しています…');
   app = startApp();
   await waitReady(app);
-  log('AIワーカーを起動し、LLMにつないでいます…');
-  const [aiReady] = await Promise.all([
-    startWorker(),
-    (async () => {
-      log('画面を準備しています…');
-      await warmUp();
-    })(),
-  ]);
-  state.ai = aiReady ? 'ready' : 'stopped';
+  log('画面を準備しています…');
+  await warmUp();
+  await checkAi();
   state.phase = 'ready';
 } catch (error) {
   console.error(`[demo:all] ${error.message}`);
@@ -505,9 +482,8 @@ try {
 
 console.log(`
 ==================================================
- ${state.ai === 'ready' ? '準備完了' : '準備完了（ただしAIはつながっていません。上の [AI] の行を確認）'}
+ ${state.ai === 'ready' ? '準備完了（AI補助: Cloudflare Workers AI）' : '準備完了（ただしAI補助は使えません。npx wrangler login のあと起動し直してください）'}
  発表者の画面（Chrome か Edge）: http://${HOME}/
- LLMの動きを見る画面: ${MONITOR_URL}（生成中・所要時間・読み込み中のモデルが出る）
  ・「投影を開始」で投影用のウィンドウが開く。プロジェクター側へ移してダブルクリックで全画面
  ・投影にはデモの部分だけが映り、右の台本と上のボタンは映らない
  ・やり直し: 画面の「やり直す」か、ここで r と Enter

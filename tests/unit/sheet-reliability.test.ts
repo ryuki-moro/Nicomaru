@@ -95,7 +95,7 @@ beforeEach(() => {
   m.requirePageUser.mockResolvedValue({ id: 'couple-1', role: 'couple' });
   m.sheetData.mockResolvedValue({ target, lastSheet: null });
   m.sheetDraftState.mockResolvedValue({
-    status: { available: false, lastSeenAt: null },
+    status: { available: false },
     job: null,
   });
   m.hasArchivedCase.mockResolvedValue(false);

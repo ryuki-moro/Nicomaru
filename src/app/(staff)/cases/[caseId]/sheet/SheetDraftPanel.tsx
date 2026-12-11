@@ -34,12 +34,11 @@ import { ApiCallError, api } from '@/lib/api/client';
 interface Props {
   initialJob: AiJobView | null;
   aiAvailable: boolean;
-  lastSeenAt: string | null;
   /** 依頼ボタン（サーバーアクションの form）。押した結果はページの再描画で反映される */
   requestSlot: React.ReactNode;
 }
 
-export function SheetDraftPanel({ initialJob, aiAvailable, lastSeenAt, requestSlot }: Props) {
+export function SheetDraftPanel({ initialJob, aiAvailable, requestSlot }: Props) {
   const { job, setJob, timedOut, unavailable } = useAiJob(initialJob, aiAvailable);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -74,10 +73,7 @@ export function SheetDraftPanel({ initialJob, aiAvailable, lastSeenAt, requestSl
       </AiHeading>
 
       {!aiAvailable && idle && (
-        <AiUnavailable
-          lastSeenAt={lastSeenAt}
-          fallback="下書きが無くても、シートの内容はそのまま印刷できます。"
-        />
+        <AiUnavailable fallback="下書きが無くても、シートの内容はそのまま印刷できます。" />
       )}
 
       {job && (

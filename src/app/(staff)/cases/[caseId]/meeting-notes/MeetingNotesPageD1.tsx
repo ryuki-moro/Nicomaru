@@ -144,7 +144,6 @@ export async function MeetingNotesPageD1({
         caseId={caseId}
         initialJob={latestJob}
         aiAvailable={aiStatus.available}
-        lastSeenAt={aiStatus.lastSeenAt}
       />
 
       <section className="card">
