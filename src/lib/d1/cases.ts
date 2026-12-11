@@ -19,6 +19,7 @@ import {
   recalculateDueDates,
   type TemplateForAssign,
 } from '@/lib/services/schedule';
+import { caseMatchesKeyword } from '@/lib/case-search';
 import type { casePatchSchema } from '@/lib/validation';
 import type { D1Database } from '@cloudflare/workers-types';
 import type { z } from 'zod';
@@ -154,7 +155,6 @@ export async function listCases(
       task_total: number;
       task_done: number;
     }>();
-  const keyword = (options.keyword ?? '').toLowerCase();
   // 現在リスクを一括で引く。0012 未適用の DB ではリスク無しとして一覧自体は出す。
   const riskByCase = new Map<string, RiskSnapshotView>();
   if (user.role !== 'couple' && found.results.length) {
@@ -211,7 +211,13 @@ export async function listCases(
           : null,
       };
     })
-    .filter((r) => !keyword || `${r.caseCode} ${r.coupleName}`.toLowerCase().includes(keyword));
+    .filter((r) =>
+      caseMatchesKeyword(
+        options.keyword ?? '',
+        r.caseCode,
+        r.partners.map((p) => p.fullName),
+      ),
+    );
   if (options.sort === 'risk') {
     items.sort(
       (a, b) =>

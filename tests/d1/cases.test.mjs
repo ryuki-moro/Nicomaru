@@ -241,6 +241,11 @@ test('氏名・メールを暗号化し、一覧では復号して検索でき�
   assert.match(stored.full_name, /^v1:/);
   assert.match(stored.email, /^v1:/);
   assert.equal((await listCases(db, user, { keyword: '更新 太郎' })).items.length, 1);
+  // 空白の有無・全角空白・姓名の順が違っても見つかる (#498)
+  for (const keyword of ['更新太郎', '更新　太郎', '太郎 更新', '太郎更新']) {
+    assert.equal((await listCases(db, user, { keyword })).items.length, 1, keyword);
+  }
+  assert.equal((await listCases(db, user, { keyword: '存在しない 太郎' })).items.length, 0);
   assert.equal(
     (await caseRow(db, user, ids.caseA)).couple_profiles.find((p) => p.is_primary_contact).email,
     'updated@example.test',
