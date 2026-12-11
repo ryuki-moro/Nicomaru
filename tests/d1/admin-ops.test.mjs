@@ -252,6 +252,50 @@ test('case-purge: 180日超のアーカイブ案件の個人情報とファイ�
   assert.ok(kept);
 });
 
+test('case-purge: 保持期間内のアーカイブ案件と進行中の案件には触れず、再実行しても消し直すものは無い', async () => {
+  const recent = new Date(Date.now() - 100 * 86_400_000).toISOString();
+  await db
+    .prepare(
+      "INSERT INTO wedding_cases(id,venue_id,primary_planner_id,plan_type_id,case_code,wedding_date,archived_at) VALUES ('case-recent', ?, ?, ?, 'RECENT-001', '2026-08-01', ?)",
+    )
+    .bind(ids.venueA, ids.plannerA, ids.planA, recent)
+    .run();
+  await db
+    .prepare(
+      "INSERT INTO case_tasks(id,case_id,title,due_date,status,importance) VALUES ('task-recent','case-recent','保持中の宿題','2026-08-01','not_started','normal')",
+    )
+    .run();
+  await db
+    .prepare(
+      "INSERT INTO storage_files(id,case_id,task_id,uploaded_by,object_path,original_filename,mime_type,file_size_bytes) VALUES ('file-recent','case-recent','task-recent',?,'file-recent','recent.csv','text/csv',123)",
+    )
+    .bind(ids.plannerA)
+    .run();
+  const activeFilesBefore = await db
+    .prepare('SELECT count(*) AS n FROM storage_files WHERE case_id=?')
+    .bind(ids.caseA)
+    .first();
+  const deleted = [];
+  const fakeBucket = {
+    delete: async (key) => {
+      deleted.push(key);
+    },
+    get: async () => null,
+    put: async () => {},
+  };
+  // 180日超の案件は前のテストで処理済み。案件行は残るので再び対象に数えるが、消すファイルはもう無い
+  const out = await purgeCasesD1(db, fakeBucket);
+  assert.equal(out.targetCount, 1);
+  assert.deepEqual(deleted, []);
+  const kept = await db.prepare("SELECT id FROM storage_files WHERE id='file-recent'").first();
+  assert.ok(kept);
+  const activeFilesAfter = await db
+    .prepare('SELECT count(*) AS n FROM storage_files WHERE case_id=?')
+    .bind(ids.caseA)
+    .first();
+  assert.equal(activeFilesAfter.n, activeFilesBefore.n);
+});
+
 test('venues CRUD: system_admin のみ作成・編集でき、コード重複は 409', async () => {
   await assert.rejects(createVenueD1(db, adminA(), { name: 'x', code: 'NEWV1', active: true }), {
     status: 403,
