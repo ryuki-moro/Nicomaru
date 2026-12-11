@@ -34,6 +34,7 @@ before(async () => {
     '0002_cases.sql',
     '0003_onboarding.sql',
     '0004_tasks.sql',
+    '0005_notifications.sql',
     '0022_follow.sql',
     '0028_case_messages.sql',
     '0029_chat_links.sql',
@@ -62,6 +63,14 @@ test('一時保存→提出→差し戻し→再提出→確認、暗号化と�
   assert.equal(pendingFirst.count, 1);
   // 初回の提出は再提出ではない（#344）
   assert.equal(pendingFirst.data[0].resubmitted, false);
+  // 案件で絞り込める。別の案件で絞れば出ない
+  assert.equal((await pendingSubmissions(db, planner, 0, ids.caseA)).count, 1);
+  assert.equal((await pendingSubmissions(db, planner, 0, 'case-none')).count, 0);
+  // 案件詳細のやること表は、確認待ちの提出の id を持つ
+  const submittedRow = (await caseRow(db, planner, ids.caseA)).case_tasks.find(
+    (t) => t.id === task,
+  );
+  assert.equal(submittedRow.submission_id, first.id);
   await assert.rejects(reviewSubmission(db, planner, first.id, { decision: 'needs_fix' }), {
     code: 'VALIDATION_ERROR',
   });
@@ -318,4 +327,29 @@ test('承認と差し戻しもシステムメッセージが1件ずつ流れ、�
     .map((m) => m.body);
   assert.equal(bodies[1], 'plannerAさんが『チャット連携の確認』の修正を依頼しました');
   assert.equal(bodies[3], 'plannerAさんが『チャット連携の確認』を承認しました');
+});
+
+test('不備ありと確認済みは新郎新婦のお知らせに届き、コメントも載る', async () => {
+  const id = await newTask();
+  const notices = async () =>
+    (
+      await db
+        .prepare(
+          'SELECT recipient_user_id,notification_type,title,body FROM notifications WHERE link_path=? ORDER BY rowid',
+        )
+        .bind(`/mypage/tasks/${id}`)
+        .all()
+    ).results;
+  const first = await submitTask(db, couple, id, answer('1回目'));
+  await reviewSubmission(db, planner, first.id, { decision: 'needs_fix', comment: '人数を追記' });
+  const [returned] = await notices();
+  assert.equal(returned.recipient_user_id, ids.coupleA);
+  assert.equal(returned.notification_type, 'needs_fix');
+  assert.equal(returned.title, '「チャット連携の確認」の修正のお願い');
+  assert.match(returned.body, /人数を追記/);
+  const second = await submitTask(db, couple, id, answer('2回目'));
+  await reviewSubmission(db, planner, second.id, { decision: 'confirmed' });
+  const confirmed = (await notices()).at(-1);
+  assert.equal(confirmed.notification_type, 'info');
+  assert.equal(confirmed.title, '「チャット連携の確認」を確認しました');
 });

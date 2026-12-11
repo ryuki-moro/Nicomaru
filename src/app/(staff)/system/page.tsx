@@ -18,6 +18,7 @@ import { formatDateTime } from '@/lib/format';
 import { NOTIFICATION_TYPE_LABEL, type NotificationType } from '@/lib/notify/templates';
 import { redirect } from 'next/navigation';
 import {
+  JOB_LABEL,
   MonitoringSummary,
   UsageSummary,
   type SystemAlert,
@@ -25,19 +26,6 @@ import {
 } from './MonitoringSummary';
 import { NotificationLogExportForm } from './NotificationLogExportForm';
 export const dynamic = 'force-dynamic';
-/** 6-12 表6-12 の処理名。batch_runs.job_type と対応する。 */
-const JOB_LABEL: Record<string, string> = {
-  risk_recalculate: '遅れの度合いの再計算',
-  notifications_dispatch: '通知の送信',
-  ai_job_reclaim: '止まったAI処理のやり直し',
-  case_purge: '案件終了後の自動削除',
-  health_check: 'サーバーの応答確認',
-  usage_rollup: '容量・利用状況の集計',
-  backup: 'バックアップ',
-  rate_limit_cleanup: 'ログイン試行回数の記録の整理',
-  audit_log_purge: '監査ログの保持期限処理',
-  monitoring: '障害条件の監視',
-};
 interface BatchRunRow {
   id: string;
   job_type: string;

@@ -210,10 +210,11 @@ async function main() {
     await couplePcPage.goto(`${BASE}/mypage/tasks`);
     await shot(couplePcPage, '09-couple-tasks', { device: 'pc' });
 
-    // 提出画面は形式ごとに撮る（select・text・file）
+    // 提出画面は形式ごとに撮る（select・text・共有リンク）。
+    // デモの初期データにファイル提出のやることは無くなった（ゲストリストCSV・席次表の画像を廃止）
     const selectHref = await hrefFor(couplePcPage, '/mypage/tasks/', '引き出物の選択');
     const textHref = await hrefFor(couplePcPage, '/mypage/tasks/', 'BGMリクエスト');
-    const fileHref = await hrefFor(couplePcPage, '/mypage/tasks/', 'ゲストリスト提出');
+    const fileHref = await hrefFor(couplePcPage, '/mypage/tasks/', 'プロフィールムービーの入稿');
 
     await couplePcPage.goto(`${BASE}${selectHref}`);
     await shot(couplePcPage, '10-couple-task-submit', { device: 'pc' });

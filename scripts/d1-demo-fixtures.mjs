@@ -11,6 +11,44 @@ import {
 } from './demo/scenario.ts';
 import { autoLinks } from '../src/lib/panorama.ts';
 
+/** BGMリクエストのシーン割り振り表（src/lib/bgm-sheet.ts の options.bgmSheet）。 */
+const DEMO_BGM_SHEET = {
+  scenes: [
+    { name: 'ゲスト入場', hint: '受付〜着席まで。明るく落ち着いた曲' },
+    { name: '新郎新婦入場', hint: '扉が開く瞬間に合わせます' },
+    { name: '乾杯', hint: null },
+    { name: 'ケーキ入刀', hint: '盛り上がる曲がおすすめ' },
+    { name: '歓談', hint: null },
+    { name: '中座', hint: null },
+    { name: 'お色直し入場', hint: null },
+    { name: '花嫁の手紙', hint: '歌詞のない曲だと声が届きやすいです' },
+    { name: '退場', hint: null },
+  ],
+  plans: [
+    {
+      name: 'おまかせプラン',
+      maxSongs: 0,
+      description: '会場の音響スタッフが雰囲気に合わせて選びます',
+    },
+    { name: 'セレクトプラン', maxSongs: 5, description: '大事な場面だけ指定し、ほかはおまかせ' },
+    {
+      name: 'フルセレクトプラン',
+      maxSongs: null,
+      description: 'すべての曲を自分たちで選べます（追加料金あり）',
+    },
+  ],
+  suggestions: [
+    { scene: 'ゲスト入場', title: 'カノン', artist: 'パッヘルベル' },
+    { scene: 'ゲスト入場', title: '愛のあいさつ', artist: 'エルガー' },
+    { scene: '新郎新婦入場', title: '結婚行進曲', artist: 'メンデルスゾーン' },
+    { scene: 'ケーキ入刀', title: '威風堂々 第1番', artist: 'エルガー' },
+    { scene: '花嫁の手紙', title: 'G線上のアリア', artist: 'バッハ' },
+    { scene: '退場', title: '喜びの歌', artist: 'ベートーヴェン' },
+    { scene: null, title: 'ジュ・トゥ・ヴ', artist: 'サティ' },
+  ],
+  tone: 'クラシカルなチャペルとバンケットのため、弦楽・ピアノの曲がよく映えます。',
+};
+
 const VENUE_ID = '11111111-1111-4111-8111-111111111111';
 const PLANNER_ID = '41111111-1111-4111-8111-111111111111';
 const ADMIN_ID = '42111111-1111-4111-8111-111111111111';
@@ -18,51 +56,19 @@ const SYSTEM_ADMIN_ID = '43111111-1111-4111-8111-111111111111';
 const DEMO_COUPLE_KEY = 'demo-02';
 
 const TEMPLATES = [
-  [
-    '101',
-    'ゲストリスト提出',
-    '招待するゲストのお名前・ご住所をCSVでご提出ください。',
-    'file',
-    ['csv'],
-    60,
-    'critical',
-    {
-      csvSchema: {
-        columns: [
-          { name: '氏名', required: true },
-          { name: 'ふりがな', required: true },
-          { name: '関係', required: true },
-          {
-            name: '郵便番号',
-            required: true,
-            pattern: '^\\d{3}-?\\d{4}$',
-            patternHint: '郵便番号は「123-4567」の形でご記入ください',
-          },
-          { name: '住所', required: true },
-        ],
-        uniqueBy: ['氏名'],
-      },
-    },
-  ],
-  [
-    '102',
-    '席次表の確認',
-    '席次表の最終確認をお願いします。',
-    'file',
-    ['jpg', 'png'],
-    21,
-    'critical',
-    {},
-  ],
+  // 101「ゲストリスト提出」（お名前・ご住所の CSV）は廃止。ゲストの回答フォーム（/rsvp）で
+  // 送付先まで伺い、ゲストの出欠・席決めの画面とつながっているため、CSV で出し直してもらう必要がない。
+  // 102「席次表の確認」（席次表の画像を提出）は廃止。席次は席決め画面（/mypage/seating）で
+  // 提出・確認・差し戻しまで行えるため、やることとしては二重になっていた。
   [
     '103',
     'BGMリクエスト',
-    '入場・歓談・退場で流したい曲をご記入ください。',
+    '進行に合わせて、シーンごとに流したい曲を選んでください。決めきれない場面は「おまかせ」や「未定」で大丈夫です。',
     'text',
     [],
     45,
     'normal',
-    {},
+    { bgmSheet: DEMO_BGM_SHEET },
   ],
   [
     '104',
@@ -72,7 +78,24 @@ const TEMPLATES = [
     [],
     40,
     'important',
-    { choices: ['スタンダード', 'グレードアップ', 'シェフのおまかせ'] },
+    {
+      choices: ['スタンダード', 'グレードアップ', 'シェフのおまかせ'],
+      // 選択肢ごとの中身（架空の献立・価格）。名前だけでは何が出るのか分からないため、選ぶ画面に出す
+      choiceDetails: {
+        スタンダード: {
+          description:
+            '1名 12,000円（税・サービス料別）\n前菜・スープ・魚料理・肉料理（牛ほほ肉の赤ワイン煮）・デザート',
+        },
+        グレードアップ: {
+          description:
+            '1名 15,000円（税・サービス料別）\n前菜2品・スープ・オマール海老・国産牛フィレのロースト・デザートビュッフェ',
+        },
+        シェフのおまかせ: {
+          description:
+            '1名 18,000円（税・サービス料別）\n季節の食材でシェフが組み立てるコース。試食会で内容をご相談いただけます',
+        },
+      },
+    },
   ],
   [
     '105',
@@ -82,17 +105,35 @@ const TEMPLATES = [
     [],
     35,
     'important',
-    { choices: ['カタログギフトA', 'カタログギフトB', '食器セット'] },
+    {
+      choices: ['カタログギフトA', 'カタログギフトB', '食器セット'],
+      choiceDetails: {
+        カタログギフトA: {
+          description: '1名 4,000円\n雑貨・グルメ・体験ギフトなど約500点から選べるカタログ',
+        },
+        カタログギフトB: {
+          description: '1名 6,000円\n上質なグルメと日用品を中心に約800点から選べるカタログ',
+        },
+        食器セット: {
+          description: '1名 5,000円\nペアのマグカップと取り皿のセット。おふたりの名入れもできます',
+        },
+      },
+    },
   ],
   [
     '106',
     'プロフィールムービーの入稿',
-    'プロフィールムービーで使用するお写真をご提出ください。',
-    'file',
-    ['jpg', 'png'],
+    'おふたりで作ったプロフィールムービーの動画を、ギガファイル便や Google ドライブなどにアップロードし、共有リンクを貼り付けてください。動画は大きいため、アプリには直接アップロードできません。',
+    'text',
+    [],
     30,
     'normal',
-    {},
+    {
+      linkAnswer: {
+        label: '動画の共有リンク（URL）',
+        hint: '保存期限のあるサービスは、期限を30日以上にしてください。期限が切れると担当者が受け取れません。',
+      },
+    },
   ],
   [
     '107',
@@ -148,6 +189,62 @@ const DEMO_SEATING = [
   { name: '新婦家族', side: 'bride', relationship: 'family', guests: ['森 浩二', '森 洋子'] },
   { name: '新婦親族', side: 'bride', relationship: 'relative', guests: ['森 直人', '加藤 美紀'] },
 ];
+
+/**
+ * demo-02 のゲストの回答（ふりがな・送付先）。AIデモ第2幕で「回答の一次チェック」にかける。
+ * わざと入れてある不備（docs/発表/AIデモ/台本.md と同じ）:
+ *   - 鈴木 一郎: ふりがなが空 …… ルール
+ *   - 田中 美穂: 同じお名前で2回回答（2回目は席に着いていない）…… ルール
+ *   - 佐藤 花子様: お名前に「様」 …… AI（敬称）
+ *   - 石井 和子: 石井 正樹と同じ住所を「一丁目」と書いている …… AI（表記ゆれ）
+ *   - 山本 翔: 住所の数字・記号が全角 …… AI（表記ゆれ）
+ * name は席次（DEMO_SEATING）と対応させるためのキー。fullName は回答されたお名前。
+ */
+const DEMO_GUEST_DETAILS = {
+  '鈴木 一郎': {
+    kana: '',
+    postal: '100-0005',
+    address: '東京都千代田区丸の内2-7-1 丸の内ハイツ305',
+  },
+  '高橋 健': { kana: 'たかはし けん', postal: '135-0091', address: '東京都港区台場1-4-2' },
+  '山本 翔': {
+    kana: 'やまもと しょう',
+    postal: '330-0063',
+    address: '埼玉県さいたま市浦和区高砂２丁目１−１',
+  },
+  '中村 大輔': {
+    kana: 'なかむら だいすけ',
+    postal: '220-0012',
+    address: '神奈川県横浜市西区みなとみらい3-6-1',
+  },
+  '田中 美穂': { kana: 'たなか みほ', postal: '231-0023', address: '神奈川県横浜市中区山下町10-5' },
+  '渡辺 由美': {
+    kana: 'わたなべ ゆみ',
+    postal: '260-0013',
+    address: '千葉県千葉市中央区中央3-10-8',
+  },
+  '佐藤 花子': {
+    fullName: '佐藤 花子様',
+    kana: 'さとう はなこ',
+    postal: '104-0061',
+    address: '東京都中央区銀座4-6-1',
+  },
+  '小林 さくら': { kana: 'こばやし さくら', postal: '160-0022', address: '東京都新宿区新宿3-1-1' },
+  '石井 隆': { kana: 'いしい たかし', postal: '371-0023', address: '群馬県前橋市本町2-12-1' },
+  '石井 恵子': { kana: 'いしい けいこ', postal: '371-0023', address: '群馬県前橋市本町2-12-1' },
+  '石井 正樹': { kana: 'いしい まさき', postal: '150-0001', address: '東京都渋谷区神宮前1-2-3' },
+  '石井 和子': {
+    kana: 'いしい かずこ',
+    postal: '150-0001',
+    address: '東京都渋谷区神宮前一丁目2-3',
+  },
+  '森 浩二': { kana: 'もり こうじ', postal: '420-0853', address: '静岡県静岡市葵区追手町9-6' },
+  '森 洋子': { kana: 'もり ようこ', postal: '420-0853', address: '静岡県静岡市葵区追手町9-6' },
+  '森 直人': { kana: 'もり なおと', postal: '422-8067', address: '静岡県静岡市駿河区南町11-1' },
+  '加藤 美紀': { kana: 'かとう みき', postal: '460-0008', address: '愛知県名古屋市中区栄3-5-1' },
+};
+/** 同じお名前でもう一度届いた回答（重複の指摘を見せる）。席には着いていない */
+const DEMO_DUPLICATE_GUEST = { name: '田中 美穂', side: 'bride', relationship: 'friend' };
 
 const uuid = (prefix, n) => `${prefix}-0000-4000-8000-${String(n).padStart(12, '0')}`;
 
@@ -627,18 +724,24 @@ export async function seedDemoFixtures(db, encode, password, files) {
       );
       for (const [seat, name] of table.guests.entries()) {
         const guestId = uuid('b3311111', ++guestNo);
+        const detail = DEMO_GUEST_DETAILS[name];
         run(
-          'INSERT INTO case_guests(id,case_id,full_name,relationship,invitation_status,response_group_id,is_companion,guest_side,age_category,responded_at,created_at,checked_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+          'INSERT INTO case_guests(id,case_id,full_name,kana,relationship,invitation_status,response_group_id,is_companion,guest_side,age_category,postal_code,address,responded_at,created_at,checked_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
           guestId,
           caseId,
-          encode(name),
+          encode(detail.fullName ?? name),
+          encode(detail.kana || null),
           table.relationship,
           'reply_yes',
           uuid('b3411111', guestNo),
           0,
           table.side,
           'adult',
-          at,
+          // 架空の送付先
+          encode(detail.postal),
+          encode(detail.address),
+          // 回答の並び（新しい順）を席の順と揃えるため、1分ずつずらす
+          new Date(Date.parse(at) - guestNo * 60_000).toISOString(),
           at,
           at,
         );
@@ -652,6 +755,30 @@ export async function seedDemoFixtures(db, encode, password, files) {
         );
       }
     }
+    // 同じお名前で後からもう一度届いた回答（確認待ち・席なし）。一覧の先頭に来る
+    {
+      const detail = DEMO_GUEST_DETAILS[DEMO_DUPLICATE_GUEST.name];
+      const guestId = uuid('b3311111', ++guestNo);
+      const respondedAt = new Date(now - 86_400_000).toISOString();
+      run(
+        'INSERT INTO case_guests(id,case_id,full_name,kana,relationship,invitation_status,response_group_id,is_companion,guest_side,age_category,postal_code,address,responded_at,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+        guestId,
+        caseId,
+        encode(DEMO_DUPLICATE_GUEST.name),
+        encode(detail.kana),
+        DEMO_DUPLICATE_GUEST.relationship,
+        'reply_yes',
+        uuid('b3411111', guestNo),
+        0,
+        DEMO_DUPLICATE_GUEST.side,
+        'adult',
+        encode(detail.postal),
+        encode(detail.address),
+        respondedAt,
+        respondedAt,
+      );
+    }
+    scenes.guests = `/cases/${caseId}#guests`;
   }
   for (const [year, value] of counters)
     run('INSERT INTO case_counters(venue_id,year,value) VALUES (?,?,?)', VENUE_ID, year, value);
@@ -665,8 +792,9 @@ export async function seedDemoFixtures(db, encode, password, files) {
     systemAdmin: DEMO_SYSTEM_ADMIN.email,
     scenes: {
       meeting: scenes.meeting,
-      guests: scenes['ゲストリスト提出'],
-      guestsCouple: scenes['ゲストリスト提出:couple'],
+      // 第2幕: 左は案件詳細の「ゲストの出欠」、右は新郎新婦のチャット（連絡が届く）
+      guests: scenes.guests,
+      guestsCouple: '/mypage/chat',
       bgm: scenes['BGMリクエスト'],
     },
   };

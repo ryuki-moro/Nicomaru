@@ -18,7 +18,13 @@ const guest = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
-const base = { attending: true, guestSide: 'bride', relationship: 'friend' };
+const base = {
+  attending: true,
+  guestSide: 'bride',
+  relationship: 'friend',
+  postalCode: '100-0005',
+  address: '東京都千代田区丸の内1-1-1',
+};
 
 describe('guestResponseSchema', () => {
   it('本人と同伴者をまとめて受け付ける', () => {
@@ -30,20 +36,29 @@ describe('guestResponseSchema', () => {
     expect(parsed.data?.guests[0].allergyNote).toBe('えび');
   });
 
-  it('出欠・新郎新婦側・関係・年齢区分・性別は必須', () => {
+  it('出欠・新郎新婦側・関係・氏名は必須', () => {
     const parsed = guestResponseSchema.safeParse({ guests: [{ fullName: '' }] });
     expect(parsed.success).toBe(false);
     const fields = parsed.error!.issues.map((issue) => issue.path.join('.'));
     expect(fields).toEqual(
-      expect.arrayContaining([
-        'attending',
-        'guestSide',
-        'relationship',
-        'guests.0.fullName',
-        'guests.0.ageCategory',
-        'guests.0.gender',
-      ]),
+      expect.arrayContaining(['attending', 'guestSide', 'relationship', 'guests.0.fullName']),
     );
+  });
+
+  it('欠席なら年齢区分・性別は未指定でよい。出席では同伴者ごとに必須', () => {
+    const noProfile = { fullName: '山田 花子' };
+    expect(
+      guestResponseSchema.safeParse({ ...base, attending: false, guests: [noProfile] }).success,
+    ).toBe(true);
+    const parsed = guestResponseSchema.safeParse({
+      ...base,
+      guests: [guest(), noProfile],
+    });
+    expect(parsed.success).toBe(false);
+    expect(parsed.error!.issues.map((issue) => issue.path.join('.'))).toEqual([
+      'guests.1.ageCategory',
+      'guests.1.gender',
+    ]);
   });
 
   it('欠席の回答に同伴者は付けられない', () => {
@@ -75,6 +90,49 @@ describe('guestResponseSchema', () => {
         guests: [guest({ assistanceNeeds: ['unknown'] })],
       }).success,
     ).toBe(false);
+  });
+
+  it('郵便番号は全角やハイフン無しでも「123-4567」の形にそろえ、桁違いは断る', () => {
+    for (const input of ['1000005', '１００－０００５', ' 100 - 0005 ', '100ー0005']) {
+      const parsed = guestResponseSchema.safeParse({
+        ...base,
+        postalCode: input,
+        guests: [guest()],
+      });
+      expect(parsed.data?.postalCode).toBe('100-0005');
+    }
+    const wrong = guestResponseSchema.safeParse({
+      ...base,
+      postalCode: '100-005',
+      guests: [guest()],
+    });
+    expect(wrong.error!.issues[0].message).toBe('郵便番号は「123-4567」の形でご記入ください');
+    const blank = guestResponseSchema.safeParse({ ...base, address: '  ', guests: [guest()] });
+    expect(blank.error!.issues[0].path).toEqual(['address']);
+  });
+
+  it('ご欠席の回答では送付先を伺わず、送られても保存しない', () => {
+    const declined = { ...base, attending: false, guests: [guest()] };
+    const withoutAddress = guestResponseSchema.safeParse({
+      ...declined,
+      postalCode: undefined,
+      address: undefined,
+    });
+    expect(withoutAddress.success).toBe(true);
+    expect(withoutAddress.data).toMatchObject({ postalCode: null, address: null });
+    // 欠席に切り替える前に入れた住所が届いても捨てる（形が崩れていても断らない）
+    const sent = guestResponseSchema.safeParse({ ...declined, postalCode: '12', address: '東京' });
+    expect(sent.data).toMatchObject({ postalCode: null, address: null });
+    // ご出席なら必須
+    const attending = guestResponseSchema.safeParse({
+      ...base,
+      postalCode: undefined,
+      address: undefined,
+      guests: [guest()],
+    });
+    expect(attending.error!.issues.map((issue) => issue.message)).toEqual(
+      expect.arrayContaining(['郵便番号をご記入ください', 'ご住所をご記入ください']),
+    );
   });
 
   it('1回の回答は10名まで', () => {
@@ -110,6 +168,16 @@ const row = (overrides: Partial<GuestRow>): GuestRow => ({
 });
 
 describe('groupGuestResponses／summarizeGuestResponses', () => {
+  it('年齢区分・性別が未指定（欠席）の回答も一覧と集計に載る', () => {
+    const declined = [
+      row({ id: 'n1', invitation_status: 'reply_no', age_category: null, gender: null }),
+    ];
+    const [response] = groupGuestResponses(declined);
+    expect(response.people[0].ageCategory).toBeNull();
+    expect(response.people[0].gender).toBeNull();
+    expect(summarizeGuestResponses([response]).declinedPeople).toBe(1);
+  });
+
   const rows: GuestRow[] = [
     row({ id: 'g2', full_name: '同伴', is_companion: true, age_category: 'child' }),
     row({
@@ -217,7 +285,12 @@ describe('guestReviewSchema', () => {
     expect(guestReviewSchema.safeParse({ checked: true }).success).toBe(true);
     expect(guestReviewSchema.safeParse({ seatRole: null, seatTitle: null }).success).toBe(true);
     expect(guestReviewSchema.safeParse({}).success).toBe(false);
-    expect(guestReviewSchema.safeParse({ fullName: '別人' }).success).toBe(false);
+    // 表記の直し（敬称を外す・ふりがなを足す）は受け付ける。空のお名前は断る
+    expect(guestReviewSchema.safeParse({ fullName: '佐藤 花子', kana: 'さとう' }).success).toBe(
+      true,
+    );
+    expect(guestReviewSchema.safeParse({ fullName: '  ' }).success).toBe(false);
+    expect(guestReviewSchema.safeParse({ unknown: '別人' }).success).toBe(false);
     expect(guestReviewSchema.safeParse({ seatRole: 'mc' }).success).toBe(false);
   });
 });

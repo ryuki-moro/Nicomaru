@@ -13,7 +13,11 @@ import { resolvePage } from '@/lib/pagination';
 /** 一覧の検索欄の maxLength と合わせる。これより長い値は手で作られた URL とみなして捨てる。 */
 export const CASE_KEYWORD_MAX = 100;
 
-export type CaseListScope = 'active' | 'archived';
+/**
+ * after: 挙式日を過ぎて、まだアーカイブしていない案件（式後）
+ * orphan: 担当のプランナーが停止・削除済みの進行中の案件
+ */
+export type CaseListScope = 'active' | 'archived' | 'after' | 'orphan';
 export type CaseListSort = 'wedding_date' | 'risk';
 
 /** 案件一覧のいまの表示。 */
@@ -36,6 +40,12 @@ export const DEFAULT_CASE_LIST_STATE: CaseListState = {
   page: 1,
 };
 
+export function resolveScope(raw: string | undefined, canSeeArchived: boolean): CaseListScope {
+  return canSeeArchived && (raw === 'archived' || raw === 'after' || raw === 'orphan')
+    ? raw
+    : 'active';
+}
+
 function single(raw: string | string[] | undefined): string | undefined {
   return typeof raw === 'string' ? raw : undefined;
 }
@@ -51,7 +61,7 @@ export function resolveCaseListState(
   const rawKeyword = (single(query.q) ?? '').trim();
   return {
     q: rawKeyword.length <= CASE_KEYWORD_MAX ? rawKeyword : '',
-    scope: single(query.scope) === 'archived' && options.canSeeArchived ? 'archived' : 'active',
+    scope: resolveScope(single(query.scope), options.canSeeArchived),
     sort: single(query.sort) === 'risk' ? 'risk' : 'wedding_date',
     page: resolvePage(query.page),
   };
@@ -61,7 +71,7 @@ export function resolveCaseListState(
 export function caseListQuery(state: CaseListState = DEFAULT_CASE_LIST_STATE): string {
   const search = new URLSearchParams();
   if (state.q) search.set('q', state.q);
-  if (state.scope === 'archived') search.set('scope', 'archived');
+  if (state.scope !== 'active') search.set('scope', state.scope);
   if (state.sort === 'risk') search.set('sort', 'risk');
   if (state.page > 1) search.set('page', String(state.page));
   return search.toString();
@@ -81,6 +91,9 @@ export function caseListHref(state?: CaseListState): string {
 export function caseDetailHref(caseId: string, state?: CaseListState): string {
   return withQuery(`${CASE_LIST}/${caseId}`, state);
 }
+
+/** アーカイブ後に一覧へ付ける印。一覧の CaseArchivedNotice が一度だけ「アーカイブしました」を出す。 */
+export const CASE_ARCHIVED_PARAM = 'archived';
 
 /** 保存後に詳細へ付ける印。詳細の CaseUpdatedNotice が一度だけ「更新しました」を出す（#395）。 */
 export const CASE_UPDATED_PARAM = 'updated';

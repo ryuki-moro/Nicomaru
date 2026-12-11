@@ -108,13 +108,18 @@ export function GuestFormLink({ caseId, url }: { caseId: string; url: string | n
               </div>
             </div>
           ) : (
-            <button
-              type="button"
-              className="btn-ghost self-start text-caption"
-              onClick={() => setConfirming(true)}
-            >
-              URLを切り替える
-            </button>
+            <div className="flex flex-col items-start gap-1">
+              <button
+                type="button"
+                className="btn-ghost self-start text-caption"
+                onClick={() => setConfirming(true)}
+              >
+                URLを切り替える
+              </button>
+              <p className="text-label text-text-muted">
+                切り替えると、お送りした古いURLからは回答できなくなります。
+              </p>
+            </div>
           )}
         </>
       ) : (

@@ -151,6 +151,9 @@ export const RISK_LEVEL_LABEL: Record<RiskLevel, string> = {
 export const RISK_LEVEL_RANK: Record<RiskLevel, number> = { low: 0, caution: 1, high: 2 };
 
 // ---------------------------------------------------------------- 案件・招待
+/** アーカイブから、新郎新婦の名前・提出物・やり取りを自動で消すまでの日数（case-purge と確認画面で共用） */
+export const CASE_RETENTION_DAYS = 180;
+
 export const CASE_STATUSES = ['draft', 'active', 'completed', 'archived'] as const;
 export type CaseStatus = (typeof CASE_STATUSES)[number];
 
@@ -309,6 +312,8 @@ export const INPUT_LIMITS = {
   templateDescription: 500,
   guestAllergyNote: 500,
   guestAssistanceNote: 500,
+  /** ゲストの送付先住所（都道府県から建物名・部屋番号まで） */
+  guestAddress: 200,
   fileBytes: 5 * 1024 * 1024,
   caseTotalFileBytes: 100 * 1024 * 1024,
 } as const;

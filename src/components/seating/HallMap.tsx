@@ -232,7 +232,7 @@ export function HallMap<T extends HallMapTable>({
                     canMove ? '。矢印キーで動かせます' : ''
                   }`
             }
-            className={`absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center border-2 px-1 text-center leading-tight ${shapeClass} ${colors} ${
+            className={`absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center border-2 px-1 text-center leading-tight before:absolute before:left-1/2 before:top-1/2 before:h-full before:min-h-11 before:w-full before:min-w-11 before:-translate-x-1/2 before:-translate-y-1/2 ${shapeClass} ${colors} ${
               t === 'dim' && !on ? 'opacity-40' : ''
             } ${canMove ? 'cursor-grab touch-none' : 'cursor-pointer'}`}
             style={position}

@@ -169,6 +169,13 @@ export async function updateVenueD1(
       updated_at: string;
     }>();
   if (!r) throw notFound('式場が見つかりません');
+  if (patch.active === false)
+    await db
+      .prepare(
+        'DELETE FROM session WHERE userId IN (SELECT id FROM user_profiles WHERE venue_id=?)',
+      )
+      .bind(venueId)
+      .run();
   await audit(db, actor.id, 'venue.update', 'venues', venueId, {
     changed: Object.keys(patch),
   });
@@ -596,6 +603,8 @@ export interface VenueOverviewRow {
   adminCount: number;
   plannerCount: number;
   invitedCount: number;
+  /** 初回設定待ちのうち式場管理者の数（invitedCount の内数） */
+  invitedAdminCount: number;
   planCount: number;
   /** 利用中のプランのうち、利用中のやることが1件も割り当てられていない数（割当先がすべて停止中も含む） */
   emptyPlanCount: number;
@@ -613,6 +622,7 @@ export async function venueOverviewD1(db: D1Database, actor: Actor): Promise<Ven
         ${staff("p.role='admin' AND p.status='active'")} AS adminCount,
         ${staff("p.role='planner' AND p.status='active'")} AS plannerCount,
         ${staff("p.role IN ('planner','admin') AND p.status='invited'")} AS invitedCount,
+        ${staff("p.role='admin' AND p.status='invited'")} AS invitedAdminCount,
         (SELECT count(*) FROM plan_types pt WHERE pt.venue_id=v.id AND pt.active=1) AS planCount,
         (SELECT count(*) FROM plan_types pt WHERE pt.venue_id=v.id AND pt.active=1
           AND NOT EXISTS (SELECT 1 FROM plan_task_templates x JOIN task_templates t ON t.id=x.task_template_id
@@ -621,6 +631,21 @@ export async function venueOverviewD1(db: D1Database, actor: Actor): Promise<Ven
     )
     .all<Omit<VenueOverviewRow, 'active'> & { active: number }>();
   return results.map((r) => ({ ...r, active: Boolean(r.active) }));
+}
+
+/** 式場を停止したときに使えなくなる人数と、止まる案件数。 */
+export async function venueSuspendImpactD1(db: D1Database, actor: Actor, venueId: string) {
+  requireSystemAdmin(actor);
+  const row = await db
+    .prepare(
+      `SELECT
+        (SELECT count(*) FROM user_profiles p WHERE p.venue_id=?1 AND p.role IN ('planner','admin') AND p.status IN ('active','invited')) AS staffCount,
+        (SELECT count(*) FROM user_profiles p WHERE p.venue_id=?1 AND p.role='couple' AND p.status='active') AS coupleCount,
+        (SELECT count(*) FROM wedding_cases c WHERE c.venue_id=?1 AND c.archived_at IS NULL) AS caseCount`,
+    )
+    .bind(venueId)
+    .first<{ staffCount: number; coupleCount: number; caseCount: number }>();
+  return row ?? { staffCount: 0, coupleCount: 0, caseCount: 0 };
 }
 
 /** D01 式場管理者の「準備の残り」。自式場の設定の件数だけを返す。 */
@@ -635,7 +660,10 @@ export async function adminSetupD1(db: D1Database, actor: Actor) {
           AND NOT EXISTS (SELECT 1 FROM plan_task_templates x JOIN task_templates t ON t.id=x.task_template_id
             WHERE x.plan_type_id=pt.id AND t.active=1)) AS emptyPlanCount,
         (SELECT count(*) FROM user_profiles p WHERE p.venue_id=?1 AND p.role='planner' AND p.status='active') AS plannerCount,
-        (SELECT count(*) FROM user_profiles p WHERE p.venue_id=?1 AND p.role='planner' AND p.status='invited') AS invitedCount`,
+        (SELECT count(*) FROM user_profiles p WHERE p.venue_id=?1 AND p.role='planner' AND p.status='invited') AS invitedCount,
+        (SELECT count(*) FROM venue_halls h WHERE h.venue_id=?1 AND h.active=1) AS hallCount,
+        (SELECT count(*) FROM wedding_cases c JOIN user_profiles p ON p.id=c.primary_planner_id
+          WHERE c.venue_id=?1 AND c.archived_at IS NULL AND p.status IN ('suspended','deleted')) AS orphanCaseCount`,
     )
     .bind(venueId)
     .first<{
@@ -644,8 +672,18 @@ export async function adminSetupD1(db: D1Database, actor: Actor) {
       emptyPlanCount: number;
       plannerCount: number;
       invitedCount: number;
+      hallCount: number;
+      orphanCaseCount: number;
     }>();
   return (
-    row ?? { templateCount: 0, planCount: 0, emptyPlanCount: 0, plannerCount: 0, invitedCount: 0 }
+    row ?? {
+      templateCount: 0,
+      planCount: 0,
+      emptyPlanCount: 0,
+      plannerCount: 0,
+      invitedCount: 0,
+      hallCount: 0,
+      orphanCaseCount: 0,
+    }
   );
 }

@@ -44,6 +44,7 @@ export function FollowForm({ caseId }: { caseId: string }) {
   const [method, setMethod] = useState<FollowMethodOption>('phone');
   const [note, setNote] = useState('');
   const [pending, setPending] = useState(false);
+  const [recorded, setRecorded] = useState(false);
   const [summaryError, setSummaryError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
@@ -51,6 +52,7 @@ export function FollowForm({ caseId }: { caseId: string }) {
     event.preventDefault();
     setSummaryError(null);
     setFieldErrors({});
+    setRecorded(false);
 
     const parsed = new Date(followedAt);
     if (followedAt === '' || Number.isNaN(parsed.getTime())) {
@@ -69,6 +71,7 @@ export function FollowForm({ caseId }: { caseId: string }) {
       });
       setNote('');
       setFollowedAt(toLocalInputValue(new Date()));
+      setRecorded(true);
       router.refresh();
     } catch (error) {
       // 4-3 エラー表示規約: 権限エラー・不存在は P04 へ遷移する
@@ -146,6 +149,13 @@ export function FollowForm({ caseId }: { caseId: string }) {
         <button type="submit" className="btn-primary sm:w-40" disabled={pending}>
           {pending ? '記録中…' : '記録する'}
         </button>
+        <div role="status">
+          {recorded && (
+            <p className="mt-2 text-body text-success-text">
+              記録しました。下の「これまでの記録」に追加されています。
+            </p>
+          )}
+        </div>
       </div>
     </form>
   );

@@ -90,6 +90,8 @@ export function GuestResponseForm({
   const [attending, setAttending] = useState<boolean | null>(null);
   const [guestSide, setGuestSide] = useState<PartnerRole | ''>('');
   const [relationship, setRelationship] = useState<GuestRelationship | ''>('');
+  const [postalCode, setPostalCode] = useState('');
+  const [address, setAddress] = useState('');
   // key はサーバー描画と一致させるため、モジュール変数ではなくフォームごとに数える
   const nextKey = useRef(1);
   const [people, setPeople] = useState<PersonDraft[]>(() => [emptyPerson(0)]);
@@ -131,6 +133,8 @@ export function GuestResponseForm({
   const chooseAttendance = (value: boolean) => {
     setAttending(value);
     clearErrors((field) => field === 'attending' || field === 'guests');
+    // 送付先はご出席のときだけ伺う。欠席に切り替えたら住所欄のエラーも消す
+    if (!value) clearErrors((field) => field === 'postalCode' || field === 'address');
     if (!value) setPeople((list) => list.slice(0, 1));
   };
 
@@ -164,11 +168,14 @@ export function GuestResponseForm({
         attending,
         guestSide: guestSide || undefined,
         relationship: relationship || undefined,
+        // ご欠席の回答では送付先を送らない（サーバーも保存しない）
+        postalCode: attending ? postalCode : undefined,
+        address: attending ? address : undefined,
         guests: people.map((p) => ({
           fullName: p.fullName,
           kana: p.kana || null,
-          ageCategory: p.ageCategory || undefined,
-          gender: p.gender || undefined,
+          ageCategory: attending ? p.ageCategory || undefined : undefined,
+          gender: attending ? p.gender || undefined : undefined,
           allergyNote: attending && p.hasAllergy ? p.allergyNote : null,
           assistanceNeeds: attending && p.hasAssistance ? p.assistanceNeeds : [],
           assistanceNote: attending && p.hasAssistance ? p.assistanceNote : null,
@@ -208,6 +215,8 @@ export function GuestResponseForm({
             setAttending(null);
             setGuestSide('');
             setRelationship('');
+            setPostalCode('');
+            setAddress('');
             setPeople([emptyPerson(nextKey.current++)]);
           }}
         >
@@ -290,6 +299,55 @@ export function GuestResponseForm({
         <FieldError message={fieldErrors.relationship} />
       </div>
 
+      {/* 送付先。回答に1つ（ご家族で回答する場合も代表の方の宛先）。ご出席のときだけ伺う */}
+      {attending && (
+        <fieldset className="flex flex-col gap-3">
+          <legend className="field-label">ご住所</legend>
+          <p className="-mt-1 text-label text-text-secondary">
+            引出物やお礼状などをお送りする際に使います。ご家族でまとめて回答される場合は、代表の方のご住所をご記入ください。
+          </p>
+          <div>
+            <label className="field-label" htmlFor="rsvp-postal-code">
+              郵便番号
+            </label>
+            <input
+              id="rsvp-postal-code"
+              className="field max-w-40"
+              inputMode="numeric"
+              autoComplete="postal-code"
+              maxLength={8}
+              placeholder="123-4567"
+              value={postalCode}
+              aria-invalid={fieldErrors.postalCode ? true : undefined}
+              onChange={(e) => {
+                setPostalCode(e.target.value);
+                clearErrors((field) => field === 'postalCode');
+              }}
+            />
+            <FieldError message={fieldErrors.postalCode} />
+          </div>
+          <div>
+            <label className="field-label" htmlFor="rsvp-address">
+              ご住所（都道府県から建物名・部屋番号まで）
+            </label>
+            <input
+              id="rsvp-address"
+              className="field"
+              autoComplete="street-address"
+              maxLength={INPUT_LIMITS.guestAddress}
+              placeholder="東京都千代田区丸の内1-2-3 ○○マンション101"
+              value={address}
+              aria-invalid={fieldErrors.address ? true : undefined}
+              onChange={(e) => {
+                setAddress(e.target.value);
+                clearErrors((field) => field === 'address');
+              }}
+            />
+            <FieldError message={fieldErrors.address} />
+          </div>
+        </fieldset>
+      )}
+
       {people.map((person, index) => {
         const prefix = `guests.${index}`;
         const id = (field: string) => `rsvp-${person.key}-${field}`;
@@ -342,50 +400,53 @@ export function GuestResponseForm({
               <FieldError message={fieldErrors[`${prefix}.kana`]} />
             </div>
 
-            <div className="flex flex-col gap-4 sm:flex-row">
-              <div className="flex-1">
-                <label className="field-label" htmlFor={id('age')}>
-                  年齢区分
-                </label>
-                <select
-                  id={id('age')}
-                  className="field"
-                  value={person.ageCategory}
-                  aria-invalid={fieldErrors[`${prefix}.ageCategory`] ? true : undefined}
-                  onChange={(e) =>
-                    update(index, { ageCategory: e.target.value as GuestAgeCategory | '' })
-                  }
-                >
-                  <option value="">選択してください</option>
-                  {GUEST_AGE_CATEGORIES.map((value) => (
-                    <option key={value} value={value}>
-                      {GUEST_AGE_CATEGORY_LABEL[value]}
-                    </option>
-                  ))}
-                </select>
-                <FieldError message={fieldErrors[`${prefix}.ageCategory`]} />
+            {/* 年齢区分・性別は席次や料理の手配に使うため、出席のときだけ伺う */}
+            {attending && (
+              <div className="flex flex-col gap-4 sm:flex-row">
+                <div className="flex-1">
+                  <label className="field-label" htmlFor={id('age')}>
+                    年齢区分
+                  </label>
+                  <select
+                    id={id('age')}
+                    className="field"
+                    value={person.ageCategory}
+                    aria-invalid={fieldErrors[`${prefix}.ageCategory`] ? true : undefined}
+                    onChange={(e) =>
+                      update(index, { ageCategory: e.target.value as GuestAgeCategory | '' })
+                    }
+                  >
+                    <option value="">選択してください</option>
+                    {GUEST_AGE_CATEGORIES.map((value) => (
+                      <option key={value} value={value}>
+                        {GUEST_AGE_CATEGORY_LABEL[value]}
+                      </option>
+                    ))}
+                  </select>
+                  <FieldError message={fieldErrors[`${prefix}.ageCategory`]} />
+                </div>
+                <div className="flex-1">
+                  <label className="field-label" htmlFor={id('gender')}>
+                    性別
+                  </label>
+                  <select
+                    id={id('gender')}
+                    className="field"
+                    value={person.gender}
+                    aria-invalid={fieldErrors[`${prefix}.gender`] ? true : undefined}
+                    onChange={(e) => update(index, { gender: e.target.value as GuestGender | '' })}
+                  >
+                    <option value="">選択してください</option>
+                    {GUEST_GENDERS.map((value) => (
+                      <option key={value} value={value}>
+                        {GUEST_GENDER_LABEL[value]}
+                      </option>
+                    ))}
+                  </select>
+                  <FieldError message={fieldErrors[`${prefix}.gender`]} />
+                </div>
               </div>
-              <div className="flex-1">
-                <label className="field-label" htmlFor={id('gender')}>
-                  性別
-                </label>
-                <select
-                  id={id('gender')}
-                  className="field"
-                  value={person.gender}
-                  aria-invalid={fieldErrors[`${prefix}.gender`] ? true : undefined}
-                  onChange={(e) => update(index, { gender: e.target.value as GuestGender | '' })}
-                >
-                  <option value="">選択してください</option>
-                  {GUEST_GENDERS.map((value) => (
-                    <option key={value} value={value}>
-                      {GUEST_GENDER_LABEL[value]}
-                    </option>
-                  ))}
-                </select>
-                <FieldError message={fieldErrors[`${prefix}.gender`]} />
-              </div>
-            </div>
+            )}
 
             {/*
               特記事項。食事と当日の席・動線の手配に使うため、出席のときだけ伺う。
@@ -415,6 +476,7 @@ export function GuestResponseForm({
                         maxLength={INPUT_LIMITS.guestAllergyNote}
                         placeholder="例：えび・かに（少量でも不可）"
                         value={person.allergyNote}
+                        aria-invalid={fieldErrors[`${prefix}.allergyNote`] ? true : undefined}
                         onChange={(e) => update(index, { allergyNote: e.target.value })}
                       />
                       <FieldError message={fieldErrors[`${prefix}.allergyNote`]} />

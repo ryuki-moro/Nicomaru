@@ -59,6 +59,7 @@ const MIGRATIONS = [
   '0028_case_messages.sql',
   '0029_chat_links.sql',
   '0030_notification_delivery.sql',
+  '0033_venue_halls.sql',
 ];
 
 before(async () => {
@@ -384,6 +385,20 @@ test('venue overview: 式場ごとの件数を返し、system_admin 以外は 40
   await assert.rejects(venueOverviewD1(db, adminA()), { status: 403 });
 });
 
+test('venue overview: 式場管理者が初回設定待ちだけのとき、その人数を別に返す', async () => {
+  const set = (status) =>
+    db.prepare('UPDATE user_profiles SET status=? WHERE id=?').bind(status, ids.adminB).run();
+  await set('invited');
+  try {
+    const b = (await venueOverviewD1(db, system())).find((r) => r.id === ids.venueB);
+    assert.equal(b.adminCount, 0);
+    assert.equal(b.invitedAdminCount, 1);
+    assert.ok(b.invitedCount >= b.invitedAdminCount);
+  } finally {
+    await set('active');
+  }
+});
+
 test('admin setup: 自式場の準備の件数を返し、admin 以外は 403', async () => {
   const s = await adminSetupD1(db, adminA());
   for (const key of [
@@ -392,6 +407,8 @@ test('admin setup: 自式場の準備の件数を返し、admin 以外は 403', 
     'emptyPlanCount',
     'plannerCount',
     'invitedCount',
+    'hallCount',
+    'orphanCaseCount',
   ])
     assert.equal(typeof s[key], 'number');
   assert.ok(s.plannerCount >= 1);
@@ -456,4 +473,27 @@ test('template-set suggestion: 自式場の利用中テンプレートだけを�
     before.n,
   );
   await assert.rejects(suggestTemplateSetD1(db, plannerA()));
+});
+
+test('admin setup: 会場の登録数と、停止・削除済みの担当者の案件数（アーカイブ済みは除く）を数える', async () => {
+  const before = await adminSetupD1(db, adminA());
+  assert.equal(before.hallCount, 0);
+  await db
+    .prepare(
+      "INSERT INTO venue_halls(id,venue_id,name,hall_shape,width_m,depth_m) VALUES ('hall-setup',?,'本館','wide',20,10)",
+    )
+    .bind(ids.venueA)
+    .run();
+  await db
+    .prepare("UPDATE user_profiles SET status='suspended' WHERE id=?")
+    .bind(ids.plannerA2)
+    .run();
+  const after = await adminSetupD1(db, adminA());
+  assert.equal(after.hallCount, 1);
+  assert.equal(after.orphanCaseCount, before.orphanCaseCount + 1);
+  await db
+    .prepare('UPDATE wedding_cases SET archived_at=CURRENT_TIMESTAMP WHERE id=?')
+    .bind(ids.caseA2)
+    .run();
+  assert.equal((await adminSetupD1(db, adminA())).orphanCaseCount, before.orphanCaseCount);
 });

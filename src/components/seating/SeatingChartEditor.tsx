@@ -684,7 +684,11 @@ export function SeatingChartEditor({
                   席がまだの方（{unplaced.length}名）
                 </h2>
                 {unplaced.length === 0 ? (
-                  <p className="text-label text-text-muted">全員の席が決まっています。</p>
+                  <p className="text-label text-text-muted">
+                    {guests.length === 0
+                      ? '席に入れる方がまだいません。'
+                      : '全員の席が決まっています。'}
+                  </p>
                 ) : (
                   <ul className="flex flex-col gap-2 lg:max-h-[min(70vh,40rem)] lg:overflow-y-auto lg:pr-1">
                     {unplaced.map((g) => {
