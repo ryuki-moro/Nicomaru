@@ -260,15 +260,44 @@ test('担当案件のある planner は引き継ぎ先なしでは削除でき�
     .bind(ids.caseA)
     .first();
   assert.equal(moved.primary_planner_id, ids.plannerA2);
+  // ほかの記録が指していれば行は残し、個人情報だけを消す。指していなければ行ごと消える。
   const profile = await db
-    .prepare('SELECT status FROM user_profiles WHERE id=?')
+    .prepare(
+      'SELECT p.status,p.phone,u.name,u.email FROM user_profiles p JOIN "user" u ON u.id=p.id WHERE p.id=?',
+    )
     .bind(ids.plannerA)
     .first();
-  assert.equal(profile.status, 'deleted');
-  await deleteStaff(db, adminA, ids.plannerA);
+  if (profile) {
+    assert.equal(profile.status, 'deleted');
+    assert.equal(profile.phone, null);
+    assert.equal(profile.name, '削除された利用者');
+    assert.match(profile.email, /@deleted\.invalid$/);
+  }
+  const account = await db
+    .prepare('SELECT count(*) n FROM account WHERE userId=?')
+    .bind(ids.plannerA)
+    .first();
+  assert.equal(account.n, 0);
   await assert.rejects(updateStaff(db, adminA, ids.plannerA, { displayName: 'x' }), (e) =>
     status(e, 'NOT_FOUND'),
   );
+  const listed = await listStaff(db, adminA, {});
+  assert.ok(!listed.rows.some((row) => row.id === ids.plannerA));
+});
+
+test('記録の無い職員は削除するとデータベースから消え、同じメールアドレスで登録し直せる', async () => {
+  const { user, email } = await newPlanner();
+  await deleteStaff(db, adminA, user.id);
+  for (const table of ['user_profiles', '"user"'])
+    assert.equal(
+      (await db.prepare(`SELECT count(*) n FROM ${table} WHERE id=?`).bind(user.id).first()).n,
+      0,
+    );
+  assert.equal(
+    (await db.prepare('SELECT count(*) n FROM account WHERE userId=?').bind(user.id).first()).n,
+    0,
+  );
+  await createStaff(db, adminA, { displayName: '再登録 三郎', email });
 });
 
 test('パスワード再設定は職員だけが対象で、再設定後は旧パスワードと旧セッションが無効になる', async () => {
