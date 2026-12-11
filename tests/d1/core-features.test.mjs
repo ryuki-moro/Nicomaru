@@ -25,6 +25,7 @@ import {
   getCurrentRiskD1,
   collectRiskInputD1,
 } from '../../src/lib/d1/risk.ts';
+import { calculateRisk } from '../../src/lib/services/risk.ts';
 import { caseRow, listCases, setCaseArchived } from '../../src/lib/d1/cases.ts';
 import {
   getNotificationSettingsD1,
@@ -159,6 +160,46 @@ test('risk: ルールが無い案件は low / 0 で根拠なし (未算出と区
   const current = await getCurrentRiskD1(db, ids.caseB);
   assert.ok(current);
   assert.equal(current.score_value, result.scoreValue);
+});
+
+test('risk: やり取りが無い案件は登録日を起点に数える (登録直後は遅れに出さない)', async () => {
+  const hasNoActivityReason = async (caseId) => {
+    const { input } = await collectRiskInputD1(db, caseId);
+    assert.equal(input.lastActivityAt, null);
+    const rule = {
+      id: 'r',
+      name: 'n',
+      conditionKey: 'no_activity_days',
+      level: 'caution',
+      scoreDelta: 10,
+      priority: 1,
+      params: { no_activity_days: 7 },
+      description: null,
+      active: true,
+    };
+    return calculateRisk(input, [rule]).reasons.length > 0;
+  };
+  const setCreated = (value) =>
+    db.batch([
+      db
+        .prepare("DELETE FROM case_audit WHERE case_id=? AND action='case.create'")
+        .bind(ids.caseA2),
+      db
+        .prepare(
+          "INSERT INTO case_audit(case_id,actor_id,action,created_at) VALUES (?,?,'case.create',?)",
+        )
+        .bind(ids.caseA2, ids.adminA, value),
+    ]);
+  await setCreated(new Date().toISOString());
+  assert.equal(await hasNoActivityReason(ids.caseA2), false);
+  await setCreated(
+    new Date(Date.now() - 10 * 86400000).toISOString().slice(0, 19).replace('T', ' '),
+  );
+  assert.equal(await hasNoActivityReason(ids.caseA2), true);
+  await db
+    .prepare("DELETE FROM case_audit WHERE case_id=? AND action='case.create'")
+    .bind(ids.caseA2)
+    .run();
 });
 
 test('risk: 最終ログイン (session作成時刻) は有効な新郎新婦のものだけが最終アクティビティになる', async () => {
