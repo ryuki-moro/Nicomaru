@@ -171,7 +171,7 @@ export function StagePlanReview({
               disabled={pending}
               onClick={() => review('approved')}
             >
-              承認して確定
+              確定する
             </button>
             <button
               type="button"

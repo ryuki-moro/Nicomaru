@@ -206,7 +206,7 @@ export default async function SubmissionsPage({
                       ) : (
                         <Link
                           href={`/submissions?case=${row.case_tasks.case_id}`}
-                          className="relative inline-block text-link underline after:absolute after:inset-x-0 after:-inset-y-[13px] after:content-['']"
+                          className="inline-flex min-h-[44px] items-center text-link underline"
                           aria-label={`${caseCode}の確認待ちだけを表示`}
                         >
                           {caseCode}

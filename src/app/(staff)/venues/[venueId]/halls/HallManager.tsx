@@ -318,7 +318,7 @@ function HallForm({
         {hall && (
           <label className="check-row">
             <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
-            利用中（外すと案件変更で選べなくなります）
+            利用中（外すと案件の「編集」で選べなくなります）
           </label>
         )}
       </fieldset>

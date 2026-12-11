@@ -199,6 +199,7 @@ export function CaseEditForm({
   return (
     <>
       <form
+        method="post"
         onSubmit={(event) => {
           event.preventDefault();
           void submit(false);

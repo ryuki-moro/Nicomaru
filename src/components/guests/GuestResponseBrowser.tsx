@@ -656,6 +656,7 @@ function TagManager({
               '新郎側・関係・年齢区分・アレルギーは回答から自動で付きます。'}
           </p>
           <form
+            method="post"
             className="flex gap-2"
             onSubmit={async (event) => {
               event.preventDefault();

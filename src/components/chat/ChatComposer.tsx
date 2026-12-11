@@ -188,6 +188,7 @@ export function ChatComposer({
 
   return (
     <form
+      method="post"
       className="mt-3"
       noValidate
       onSubmit={(event) => {

@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * 席次の確認（#182）。プランナーが提出された席次を見て、承認して確定するか、
+ * 席次の確認（#182）。プランナーが提出された席次を見て、確定するか、
  * コメント付きで修正をお願いする。結果はアプリ内通知で新郎新婦へ届く。
  */
 import Link from 'next/link';
@@ -179,7 +179,7 @@ export function SeatingChartReview({
               disabled={pending}
               onClick={() => review('approved')}
             >
-              承認して確定
+              確定する
             </button>
             <button
               type="button"

@@ -16,18 +16,18 @@ import { TranslationPanel } from '@/app/(staff)/submissions/[submissionId]/Trans
 import { AiUnavailable } from '@/components/ai/AiNotice';
 import { ErrorSummary, FieldError } from '@/components/ui/ErrorSummary';
 import { ApiCallError, api, handleApiError } from '@/lib/api/client';
-import {
-  INPUT_LIMITS,
-  REVIEW_DECISIONS,
-  REVIEW_STATUS_LABEL,
-  type ReviewDecision,
-} from '@/lib/constants';
+import { INPUT_LIMITS, REVIEW_DECISIONS, type ReviewDecision } from '@/lib/constants';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { flushSync } from 'react-dom';
 
 const REVIEW_DECISION_FIRST_ID = `review-decision-${REVIEW_DECISIONS[0]}`;
 const REVIEW_COMMENT_ID = 'review-comment';
+/** 選ぶ操作の名前。席次・演出の確認ボタン（修正をお願いする）とそろえる。一覧の状態ラベルは変えない */
+const REVIEW_CHOICE_LABEL: Record<ReviewDecision, string> = {
+  confirmed: '確認済み',
+  needs_fix: '修正をお願いする',
+};
 
 /** 検証エラー後に該当欄へフォーカスを移す。flushSync で aria-invalid／aria-describedby を反映してから呼ぶ。 */
 function focusElement(id: string) {
@@ -127,7 +127,7 @@ export function ReviewForm({
     }
   }
   return (
-    <form onSubmit={handleSubmit} noValidate>
+    <form method="post" onSubmit={handleSubmit} noValidate>
       <ErrorSummary message={summaryError} />
 
       <fieldset
@@ -160,8 +160,7 @@ export function ReviewForm({
                 }}
                 className="accent-primary"
               />
-              {/* 表示名は表6-9 に従う（画面で独自の文言を作らない） */}
-              {REVIEW_STATUS_LABEL[value]}
+              {REVIEW_CHOICE_LABEL[value]}
             </label>
           ))}
         </div>
