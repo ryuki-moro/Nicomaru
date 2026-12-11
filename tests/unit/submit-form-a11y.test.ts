@@ -14,6 +14,8 @@ import { ERROR_SUMMARY_ID, SubmitForm } from '@/app/(couple)/mypage/tasks/[taskI
 
 const { push, refresh } = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push, refresh }) }));
+// 読み込み完了の判定は描画の外では使えない。ここでは読み込み済みとして扱う
+vi.mock('@/lib/use-hydrated', () => ({ useHydrated: () => true }));
 vi.mock('react', async (original) => ({
   ...(await original<typeof import('react')>()),
   useState: vi.fn(),
