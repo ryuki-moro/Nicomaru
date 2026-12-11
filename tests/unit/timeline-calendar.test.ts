@@ -60,3 +60,18 @@ it('対応不要は月表示から外し、不備ありは件数を読み上げ�
   expect(html).toContain('やること1件、うち不備あり1件');
   expect(html).toContain('bg-danger');
 });
+
+it('一覧は各カードに状態を出し、カード全体を詳細へのリンクにして、見出しに済んだ件数を添える（#345）', async () => {
+  const html = renderToStaticMarkup(
+    await TimelinePage({ searchParams: Promise.resolve({ page: '2' }) }),
+  );
+  expect(html).toContain('4件中1件済');
+  expect(html).toContain('未着手');
+  expect(html).toContain('不備あり');
+  expect(html).toContain('対応不要');
+  expect(html).not.toContain('関連するやること');
+  // 詳細へのリンクの中に、題名と状態が入っている
+  expect(html).toMatch(
+    /<a [^>]*href="\/mypage\/tasks\/task-fix[^>]*>[^]*?不備のある項目[^]*?不備あり/,
+  );
+});
