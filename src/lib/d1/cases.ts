@@ -122,6 +122,22 @@ export async function caseRow(db: D1Database, user: AppUser, id: string): Promis
       user.role === 'couple' ? [] : await getCurrentRiskD1(db, id).then((r) => (r ? [r] : [])),
   };
 }
+/**
+ * 案件変更画面の担当プランナーの選択肢。有効なプランナーに加え、今の担当は管理者でも入れる。
+ * 入れないと選択欄の先頭のプランナーが選ばれた状態に見え、触らずに保存しても担当が付け替わる。
+ */
+export async function plannerChoices(db: D1Database, venueId: string, currentPlannerId: string) {
+  const { results } = await db
+    .prepare(
+      "SELECT p.id,u.name,p.role FROM user_profiles p JOIN user u ON u.id=p.id WHERE p.venue_id=? AND ((p.role='planner' AND p.status='active') OR p.id=?) ORDER BY u.name,p.id",
+    )
+    .bind(venueId, currentPlannerId)
+    .all<{ id: string; name: string; role: string }>();
+  return results.map((p) => ({
+    id: p.id,
+    displayName: p.role === 'planner' ? p.name : `${p.name}（管理者）`,
+  }));
+}
 export async function listCases(
   db: D1Database,
   user: AppUser,
