@@ -173,7 +173,7 @@ test(
       await planner
         .getByRole('button', { name: 'パスワードを設定してログインへ', exact: true })
         .click();
-      await planner.waitForURL('**/login?mode=password&reset=done');
+      await planner.waitForURL('**/login/staff?reset=done');
       await planner.getByLabel('メールアドレス', { exact: true }).fill(email);
       await planner.getByLabel('パスワード', { exact: true }).fill(password);
       await planner.getByRole('button', { name: 'パスワードでログイン', exact: true }).click();
