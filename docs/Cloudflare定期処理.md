@@ -3,15 +3,24 @@
 Cloudflare Cron Triggers はUTCで実行される。入口は `cloudflare/app-worker.mjs` の
 `scheduled` handler、時刻と内部APIの対応は `cloudflare/scheduled-jobs.ts` に定義する。
 
-| Cron           | UTC        | 日本時間   | 内部API                           | 用途                                       |
-| -------------- | ---------- | ---------- | --------------------------------- | ------------------------------------------ |
-| `0 18 * * *`   | 毎日 18:00 | 毎日 03:00 | `POST /api/internal/usage-rollup` | 容量・利用件数の日次集計（`usage_rollup`） |
-| `*/10 * * * *` | 10分ごと   | 10分ごと   | `POST /api/internal/monitoring`   | 障害条件の監視（`monitoring`）             |
+| Cron           | UTC        | 日本時間   | 内部API（上から順に呼ぶ）                   | 用途                                                         |
+| -------------- | ---------- | ---------- | ------------------------------------------- | ------------------------------------------------------------ |
+| `0 18 * * *`   | 毎日 18:00 | 毎日 03:00 | `POST /api/internal/usage-rollup`           | 容量・利用件数の日次集計（`usage_rollup`）                   |
+|                |            |            | `POST /api/internal/risk-recalculate`       | 案件の遅れの度合いの再計算（`risk_recalculate`）             |
+| `0 23 * * *`   | 毎日 23:00 | 毎日 08:00 | `POST /api/internal/notifications-dispatch` | 期限前・期限切れ通知の生成と送信（`notifications_dispatch`） |
+| `*/10 * * * *` | 10分ごと   | 10分ごと   | `POST /api/internal/monitoring`             | 障害条件の監視（`monitoring`）                               |
+
+Cron Triggers の数には上限があるため、同じ時刻に動かす処理は1つのCronにまとめる。
+1つの処理が失敗しても同じCronの残りの処理は続け、最後にまとめて失敗としてWorkerのログに残す
+（各処理の成否は `batch_runs` にも残る）。リスク再計算は深夜、通知は利用者が読む朝に送る。
+通知は同じ案件・宿題・宛先・種別で1日1通に制限されている（0030の一意制約）ため、
+同じ日に再実行しても二重には届かない。
 
 監視の間隔は `src/lib/monitoring/config.ts` の `BATCH_INTERVAL_SECONDS` に合わせる。
 監視は `MONITOR_ENABLED_JOBS`（未設定なら既定の処理一覧）の各処理が間隔の2倍を超えて
 動いていないと「未実行」として警告する。まだCronに載せていない処理があるうちは、
-本番のダッシュボードで `MONITOR_ENABLED_JOBS` をCronに載せた処理名（例: `usage_rollup`）に絞る。
+本番のダッシュボードで `MONITOR_ENABLED_JOBS` をCronに載せた処理名
+（例: `usage_rollup,risk_recalculate,notifications_dispatch`）に絞る。
 
 内部APIには `INTERNAL_CRON_SECRET` を `x-internal-cron-secret` ヘッダーで渡す。
 既存の `route(..., { source: 'internal-cron' })` が値を検証する。失敗時は例外にして
@@ -23,6 +32,7 @@ Worker の実行ログへ残し、応答本文やシークレットはログへ�
 2. `npx wrangler dev --config cloudflare/wrangler.jsonc --test-scheduled` でローカルWorkerを起動する。
 3. 別のターミナルから `curl "http://localhost:8787/cdn-cgi/local/scheduled?cron=*/10+*+*+*+*"`
    を実行し、内部APIのHTTP 200と `batch_runs` の `monitoring` 実行記録を確認する。
-   日次集計は `cron=0+18+*+*+*` で起こし、`usage_rollup` の記録と `usage_snapshots` の行を確認する。
+   日次集計とリスク再計算は `cron=0+18+*+*+*`、通知は `cron=0+23+*+*+*` で起こし、
+   `batch_runs` にそれぞれの処理名の記録が残ることを確認する。
 
 追加の定期処理は、個別Issueで頻度を確定してからCronとこの表へ追加する。
