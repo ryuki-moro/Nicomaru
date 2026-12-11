@@ -300,6 +300,17 @@
   }
 }
 
+/* 360度ビュー上部の操作ボタン（縮小・拡大・移動・全画面）。標準は40pxなので、押せる大きさを44pxにする */
+.venue-tour .psv-navbar {
+  height: 44px;
+  bottom: -44px;
+}
+.venue-tour .psv-navbar--open {
+  bottom: 0;
+}
+.venue-tour .psv-navbar .psv-button {
+  padding: 12px;
+}
 /* 会場の360度ビュー（#414）。ミニ会場図は会場全体が収まるので、拡大・縮小の帯は出さない（現在地を隠すため） */
 .venue-tour .psv-map__toolbar {
   display: none;

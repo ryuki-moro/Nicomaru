@@ -102,7 +102,11 @@ export function StagePlanEditor({ caseId, plan, hallSize, tour, initialPinId = n
   const addPin = () => {
     const id = `${NEW_PREFIX}${seq}`;
     setSeq((n) => n + 1);
-    const start = freePinSpot(pins, newKind === 'route' ? [0.5, 0.92] : [0.5, 0.5]);
+    const start = freePinSpot(
+      pins,
+      newKind === 'route' ? [0.5, 0.92] : [0.5, 0.5],
+      hallSize.widthM / hallSize.depthM,
+    );
     const pin: StagePin = {
       id,
       kind: newKind,

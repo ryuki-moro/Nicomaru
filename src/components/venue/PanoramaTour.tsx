@@ -202,6 +202,7 @@ export function PanoramaTour({
           moveLeft: '左',
           moveRight: '右',
           fullscreen: '全画面',
+          description: '説明',
           map: '会場図',
           close: '閉じる',
           mapMaximize: '会場図を拡大',
