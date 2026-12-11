@@ -233,6 +233,7 @@ function HallForm({
 
   return (
     <form
+      method="post"
       onSubmit={handleSubmit}
       className="space-y-4"
       aria-label={hall ? `${hall.name}の変更` : '会場の登録'}

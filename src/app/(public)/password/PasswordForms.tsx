@@ -160,6 +160,7 @@ export function PasswordForms({ mode }: { mode: Mode }) {
 
         {step === 'request' ? (
           <form
+            method="post"
             className="flex flex-col gap-4"
             onSubmit={(event) => {
               event.preventDefault();
@@ -192,6 +193,7 @@ export function PasswordForms({ mode }: { mode: Mode }) {
           </form>
         ) : (
           <form
+            method="post"
             className="flex flex-col gap-4"
             onSubmit={(event) => {
               event.preventDefault();
