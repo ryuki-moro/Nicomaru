@@ -91,6 +91,7 @@ function WalkTourView({
   const [fps, setFps] = useState<number | null>(null);
   const [dpr, setDpr] = useState<number | null>(null);
   const setButton = useRef<(forward: number) => void>(() => {});
+  const setTurn = useRef<(turn: number) => void>(() => {});
   // 開いた時点のものだけを使う（後から props が変わっても画面を作り直さない）
   const initial = useRef({ hall, splatUrl, items, from, debugFps });
 
@@ -126,6 +127,7 @@ function WalkTourView({
         ...(debugFps ? { onFps: (value: number) => alive && setFps(value) } : {}),
       });
       setButton.current = view.setButton;
+      setTurn.current = view.setTurn;
       dispose = view.dispose;
       if (debugFps) setDpr(view.pixelRatio);
     })().catch((error) => {
@@ -135,11 +137,13 @@ function WalkTourView({
     return () => {
       alive = false;
       setButton.current = () => {};
+      setTurn.current = () => {};
       dispose();
     };
   }, []);
 
   const press = (forward: number) => setButton.current(forward);
+  const turn = (direction: number) => setTurn.current(direction);
 
   return (
     <dialog
@@ -167,8 +171,17 @@ function WalkTourView({
                       ? `（約${Math.round(sizeBytes / 1_000_000)}MB）`
                       : ''
                 }`,
-                ready:
-                  'ドラッグで見回し、W・A・S・D か矢印キーで歩きます。スマホは片指で見回し、二本指を置くか「前へ」で進みます。',
+                ready: (
+                  <>
+                    {/* 指で操作する端末（スマホ・タブレット）では短い案内だけにする */}
+                    <span className="pointer-coarse:hidden">
+                      ドラッグで見回し、W・A・S・D か矢印キーで歩きます。
+                    </span>
+                    <span className="hidden pointer-coarse:inline">
+                      指でなぞって見回し、下のボタンで歩きます。
+                    </span>
+                  </>
+                ),
                 failed: '3Dの画面を開けませんでした。時間をおいて開き直してください。',
               }[status]
             }
@@ -209,12 +222,18 @@ function WalkTourView({
               {dpr !== null && `（DPR ${dpr}）`}
             </output>
           )}
-          <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 gap-3">
-            <HoldButton forward={1} onPress={press}>
+          <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 gap-2">
+            <HoldButton value={1} onPress={turn} label="左を向く">
+              ◀ 左
+            </HoldButton>
+            <HoldButton value={1} onPress={press}>
               前へ
             </HoldButton>
-            <HoldButton forward={-1} onPress={press}>
+            <HoldButton value={-1} onPress={press}>
               後ろへ
+            </HoldButton>
+            <HoldButton value={-1} onPress={turn} label="右を向く">
+              右 ▶
             </HoldButton>
           </div>
         </div>
@@ -223,24 +242,28 @@ function WalkTourView({
   );
 }
 
-/** 押している間だけ前（+1）・後ろ（−1）に進むボタン。離す・指が外れると止まる */
+/** 押している間だけ onPress(value) を保つボタン（歩く・向きを変える）。離す・指が外れると 0 に戻す */
 function HoldButton({
-  forward,
+  value,
   onPress,
+  label,
   children,
 }: {
-  forward: number;
-  onPress: (forward: number) => void;
+  value: number;
+  onPress: (value: number) => void;
+  /** 見た目の文字が短いときの読み上げ名 */
+  label?: string;
   children: React.ReactNode;
 }) {
   return (
     <button
       type="button"
-      className="min-h-[44px] select-none rounded-button bg-black/60 px-5 text-body"
+      aria-label={label}
+      className="min-h-[44px] select-none whitespace-nowrap rounded-button bg-black/60 px-4 text-body"
       style={{ touchAction: 'none' }}
       onPointerDown={(e) => {
         e.currentTarget.setPointerCapture?.(e.pointerId);
-        onPress(forward);
+        onPress(value);
       }}
       onPointerUp={() => onPress(0)}
       onPointerCancel={() => onPress(0)}
