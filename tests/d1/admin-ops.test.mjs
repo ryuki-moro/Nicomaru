@@ -311,6 +311,21 @@ test('templates/plans CRUD: 保存が templates_json へ同期され、利用状
     active: true,
     assignments: [{ taskTemplateId: t1.id, displayOrder: 0, dueOffsetDaysOverride: null }],
   });
+  // 想定人数を空で保存しても「0」にはならず、未設定のまま残る
+  const unsetPlan = await savePlanTypeD1(db, adminA(), 'new', {
+    name: '人数未設定プラン',
+    description: null,
+    defaultGuestCountMin: null,
+    defaultGuestCountMax: null,
+    displayOrder: 10,
+    active: true,
+    assignments: [],
+  });
+  const unsetRow = await db
+    .prepare('SELECT default_guest_count_min AS min FROM plan_types WHERE id=?')
+    .bind(unsetPlan.id)
+    .first();
+  assert.equal(unsetRow.min, null);
   const planRow = await db
     .prepare('SELECT templates_json FROM plan_types WHERE id=?')
     .bind(plan.id)
