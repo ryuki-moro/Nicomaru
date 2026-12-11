@@ -66,6 +66,30 @@ export async function createCase(
     .first();
   if (!plan)
     throw badRequest([{ field: 'planTypeId', reason: '所属式場のプランを指定してください' }]);
+  // 担当は登録した本人。式場管理者だけが、同じ式場の有効なプランナーを指定できる（#495）
+  let planner = user.id;
+  if (input.primaryPlannerId && input.primaryPlannerId !== user.id) {
+    if (user.role !== 'admin') throw forbidden();
+    const found = await db
+      .prepare(
+        "SELECT id FROM user_profiles WHERE id=? AND venue_id=? AND role='planner' AND status='active'",
+      )
+      .bind(input.primaryPlannerId, venue)
+      .first();
+    if (!found)
+      throw badRequest([
+        { field: 'primaryPlannerId', reason: '所属式場の有効なプランナーを指定してください' },
+      ]);
+    planner = input.primaryPlannerId;
+  }
+  if (input.hallId) {
+    const hall = await db
+      .prepare('SELECT id FROM venue_halls WHERE id=? AND venue_id=? AND active=1')
+      .bind(input.hallId, venue)
+      .first();
+    if (!hall)
+      throw badRequest([{ field: 'hallId', reason: '所属式場の利用中の会場を選んでください' }]);
+  }
   const permitted = `EXISTS (SELECT 1 FROM user_profiles a JOIN plan_types p ON p.venue_id=a.venue_id WHERE a.id=? AND a.venue_id=? AND a.status='active' AND a.role IN ('planner','admin') AND p.id=? AND p.active=1)`;
   const args = [user.id, venue, input.planTypeId];
   const id = crypto.randomUUID(),
@@ -86,14 +110,15 @@ export async function createCase(
       .bind(venue, year, ...args),
     db
       .prepare(
-        `INSERT INTO wedding_cases(id,venue_id,primary_planner_id,plan_type_id,case_code,wedding_date,wedding_time,contact_channel,guest_count,venue_room,notes)
-      SELECT ?,?,?,?,v.code||'-'||printf('%04d',?)||'-'||printf('%04d',n.value),?,?,?,?,?,? FROM venues v JOIN case_counters n ON n.venue_id=v.id
-      WHERE v.id=? AND n.year=? AND ${permitted} RETURNING case_code`,
+        `INSERT INTO wedding_cases(id,venue_id,primary_planner_id,plan_type_id,case_code,wedding_date,wedding_time,contact_channel,guest_count,venue_room,notes${input.hallId ? ',hall_id' : ''})
+      SELECT ?,?,?,?,v.code||'-'||printf('%04d',?)||'-'||printf('%04d',n.value),?,?,?,?,?,?${input.hallId ? ',?' : ''} FROM venues v JOIN case_counters n ON n.venue_id=v.id
+      WHERE v.id=? AND n.year=? AND ${permitted}
+      AND EXISTS (SELECT 1 FROM user_profiles WHERE id=? AND venue_id=? AND status='active' AND role IN ('planner','admin'))${input.hallId ? ' AND EXISTS (SELECT 1 FROM venue_halls WHERE id=? AND venue_id=? AND active=1)' : ''} RETURNING case_code`,
       )
       .bind(
         id,
         venue,
-        user.id,
+        planner,
         input.planTypeId,
         year,
         input.weddingDate,
@@ -102,9 +127,13 @@ export async function createCase(
         input.guestCount ?? null,
         input.venueRoom ?? null,
         input.notes ?? null,
+        ...(input.hallId ? [input.hallId] : []),
         venue,
         year,
         ...args,
+        planner,
+        venue,
+        ...(input.hallId ? [input.hallId, venue] : []),
       ),
   ];
   for (const partner of issued) {

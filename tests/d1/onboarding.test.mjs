@@ -15,7 +15,7 @@ import {
   invitationRecipientHint,
   invitationStatus,
 } from '../../src/lib/d1/onboarding.ts';
-import { caseRow, patchCase } from '../../src/lib/d1/cases.ts';
+import { caseRow, patchCase, plannerChoices } from '../../src/lib/d1/cases.ts';
 import { createD1Auth } from '../../src/lib/d1/auth.ts';
 import { readMailbox } from '../../src/lib/d1/mailbox.ts';
 import { authLimit } from '../../src/lib/d1/auth-limits.ts';
@@ -84,6 +84,7 @@ before(async () => {
     '0012_risk.sql',
     '0021_admin.sql',
     '0022_follow.sql',
+    '0033_venue_halls.sql',
   ]) {
     const sql = await readFile(`cloudflare/migrations/${file}`, 'utf8');
     await db.batch(
@@ -193,6 +194,64 @@ test('案件登録は自式場・自身担当で2招待を発行し、宿題割�
     code: 'FORBIDDEN',
   });
 });
+test('案件登録で担当プランナーと会場を選べ、権限と所属を検査する (#495)', async () => {
+  const admin = actor(ids.adminA, 'admin');
+  const hall = (id, venue, active = 1) =>
+    db
+      .prepare(
+        "INSERT INTO venue_halls(id,venue_id,name,hall_shape,width_m,depth_m,active) VALUES (?,?,?,'wide',20,12,?)",
+      )
+      .bind(id, venue, `会場${id}`, active)
+      .run();
+  await hall('hall-495-a', ids.venueA);
+  await hall('hall-495-off', ids.venueA, 0);
+  await hall('hall-495-b', ids.venueB);
+  const email = () => `${randomUUID()}@example.test`;
+  const planned = await createCase(db, admin, {
+    ...input(email()),
+    primaryPlannerId: ids.plannerA2,
+    hallId: 'hall-495-a',
+  });
+  const row = await caseRow(db, admin, planned.caseId);
+  assert.equal(row.primary_planner_id, ids.plannerA2);
+  assert.equal(row.hall_id, 'hall-495-a');
+  // 省略すれば登録した本人。会場は未設定
+  const own = await caseRow(db, admin, (await createCase(db, admin, input(email()))).caseId);
+  assert.equal(own.primary_planner_id, ids.adminA);
+  assert.equal(own.hall_id, null);
+  // プランナーは自分以外を担当にできない。自分の指定は通る
+  await assert.rejects(
+    createCase(db, planner, { ...input(email()), primaryPlannerId: ids.plannerA2 }),
+    { code: 'FORBIDDEN' },
+  );
+  await createCase(db, planner, { ...input(email()), primaryPlannerId: ids.plannerA });
+  // 他式場・管理者・停止中の担当、他式場・停止中の会場は指定できない
+  for (const bad of [
+    { primaryPlannerId: ids.plannerB },
+    { primaryPlannerId: ids.adminB },
+    { primaryPlannerId: ids.suspended },
+    { hallId: 'hall-495-b' },
+    { hallId: 'hall-495-off' },
+  ]) {
+    await assert.rejects(createCase(db, admin, { ...input(email()), ...bad }), {
+      code: 'VALIDATION_ERROR',
+    });
+  }
+});
+
+test('案件変更の担当の選択肢に、今の担当を管理者でも入れる (#495)', async () => {
+  const names = (list) => list.map((p) => p.id);
+  const plain = await plannerChoices(db, ids.venueA, ids.plannerA);
+  assert.ok(names(plain).includes(ids.plannerA) && names(plain).includes(ids.plannerA2));
+  assert.ok(!names(plain).includes(ids.adminA) && !names(plain).includes(ids.suspended));
+  const withAdmin = await plannerChoices(db, ids.venueA, ids.adminA);
+  assert.deepEqual(
+    withAdmin.find((p) => p.id === ids.adminA)?.displayName.endsWith('（管理者）'),
+    true,
+  );
+  assert.ok(names(withAdmin).includes(ids.plannerA));
+});
+
 test('人数は空欄ならnull、明示した0は0で保存し、編集で消すとnullに戻る (#392)', async () => {
   const unknown = await createCase(db, planner, {
     ...input(`${randomUUID()}@example.test`),
