@@ -20,10 +20,26 @@ import { flushSync } from 'react-dom';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
+import { BgmSheetField } from '@/app/(couple)/mypage/tasks/[taskId]/BgmSheetField';
 import { submittedListHref } from '@/app/(couple)/mypage/tasks/taskLinks';
+import { ChoiceDetailView } from '@/components/tasks/ChoiceDetailView';
 import { ErrorSummary, FieldError } from '@/components/ui/ErrorSummary';
 import { Modal } from '@/components/ui/Modal';
 import { api, ApiCallError, handleApiError, type ApiErrorBody } from '@/lib/api/client';
+import {
+  bgmAnswerProblem,
+  emptyBgmAnswer,
+  formatBgmAnswer,
+  parseBgmAnswer,
+  type BgmAnswer,
+  type BgmSheetConfig,
+} from '@/lib/bgm-sheet';
+import type { ChoiceDetail } from '@/lib/choice-details';
+import {
+  LINK_ANSWER_MAX_LENGTH,
+  linkAnswerProblem,
+  type LinkAnswerConfig,
+} from '@/lib/link-answer';
 import {
   FILE_TYPE_MIME,
   INPUT_LIMITS,
@@ -36,6 +52,12 @@ interface Props {
   submissionFormat: SubmissionFormat;
   /** case_tasks.options.choices（select のみ） */
   choices: string[];
+  /** case_tasks.options.choiceDetails（select のみ）。選択肢ごとの内容とカタログなどのリンク */
+  choiceDetails?: Record<string, ChoiceDetail>;
+  /** case_tasks.options.bgmSheet（text のみ）。あればシーンごとの割り振り表で入力する */
+  bgmSheet?: BgmSheetConfig | null;
+  /** case_tasks.options.linkAnswer（text のみ）。あれば共有リンクを1行で受け取る */
+  linkAnswer?: LinkAnswerConfig | null;
   /** case_tasks.allowed_file_types（file のみ） */
   allowedFileTypes: AllowedFileType[];
   defaultText: string;
@@ -136,6 +158,9 @@ export function SubmitForm({
   taskId,
   submissionFormat,
   choices,
+  choiceDetails = {},
+  bgmSheet = null,
+  linkAnswer = null,
   allowedFileTypes,
   defaultText,
   defaultSelected,
@@ -160,9 +185,19 @@ export function SubmitForm({
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  // BGMシートの回答。保存済みの文字を読み戻せなければ空の表から始め、元の文章は参考として見せる
+  const sheet = submissionFormat === 'text' ? bgmSheet : null;
+  const parsedDefault = sheet ? parseBgmAnswer(defaultText, sheet) : null;
+  const [bgmAnswer, setBgmAnswer] = useState<BgmAnswer | null>(
+    sheet ? (parsedDefault ?? emptyBgmAnswer(sheet)) : null,
+  );
+  const legacyText = sheet && !parsedDefault && defaultText.trim() ? defaultText : null;
+  // 今の回答の文字。BGMシートは表から組み立てる（未保存の判定と送信の両方でこれを使う）
+  const answerText = sheet && bgmAnswer ? formatBgmAnswer(bgmAnswer, sheet) : text;
   // 最後に保存された（または画面を開いたときの）回答。今の入力と比べて未保存の変更を判定する（#407）
   const [baseline, setBaseline] = useState({
-    text: defaultText,
+    // BGMシートは開いたときの表を文字にしたもの（書式の違いだけで未保存と出さない）
+    text: sheet && bgmAnswer ? formatBgmAnswer(bgmAnswer, sheet) : defaultText,
     selected: defaultSelected,
     comment: defaultComment,
   });
@@ -176,7 +211,7 @@ export function SubmitForm({
   // ファイルは選んだだけでは案内を出さない（選んだ名前が欄に出ているため）。「戻る」の確認では未保存に数える
   const edited =
     submissionFormat !== 'none' &&
-    ((submissionFormat === 'text' && text !== baseline.text) ||
+    ((submissionFormat === 'text' && answerText !== baseline.text) ||
       (submissionFormat === 'select' && selected !== baseline.selected) ||
       comment !== baseline.comment);
 
@@ -200,6 +235,28 @@ export function SubmitForm({
     setFieldErrors({});
 
     try {
+      if (submissionFormat === 'text' && !sheet && linkAnswer && !draft) {
+        const problem = linkAnswerProblem(text);
+        if (problem) {
+          flushSync(() => {
+            setError('共有リンクを確認してください。');
+            setFieldErrors({ textValue: problem });
+          });
+          focusErrorSummary();
+          return false;
+        }
+      }
+      if (sheet && bgmAnswer && !draft) {
+        const problem = bgmAnswerProblem(bgmAnswer, sheet);
+        if (problem) {
+          flushSync(() => {
+            setError('BGMの内容を確認してください。');
+            setFieldErrors({ textValue: problem });
+          });
+          focusErrorSummary();
+          return false;
+        }
+      }
       let attachedId = fileId;
       let attachedName = pendingFileName ?? savedFileName;
       if (submissionFormat === 'file' && file) {
@@ -223,7 +280,7 @@ export function SubmitForm({
       }
 
       // 送った内容。送信中に入力が続いても、保存できたのはこの値なので基準はこれにする
-      const sent = { text, selected, comment };
+      const sent = { text: answerText, selected, comment };
       const saved = await api.post<{ submittedAt: string }>(`/api/tasks/${taskId}/submit`, {
         submissionType: submissionFormat,
         textValue: submissionFormat === 'text' ? sent.text : null,
@@ -372,7 +429,48 @@ export function SubmitForm({
         </div>
       )}
 
-      {submissionFormat === 'text' && (
+      {sheet && bgmAnswer && (
+        <div>
+          <BgmSheetField
+            config={sheet}
+            value={bgmAnswer}
+            onChange={(next) => {
+              setBgmAnswer(next);
+              clearFieldErrors('textValue');
+            }}
+            legacyText={legacyText}
+            invalid={!!fieldErrors.textValue}
+            errorId="answer-text-error"
+          />
+          <FieldError id="answer-text-error" message={fieldErrors.textValue} />
+        </div>
+      )}
+
+      {submissionFormat === 'text' && !sheet && linkAnswer && (
+        <div>
+          <label className="field-label" htmlFor="answer-text">
+            {linkAnswer.label}
+          </label>
+          <input
+            id="answer-text"
+            type="url"
+            inputMode="url"
+            className="field"
+            maxLength={LINK_ANSWER_MAX_LENGTH}
+            placeholder="https://"
+            value={text}
+            onChange={(event) => {
+              setText(event.target.value);
+              clearFieldErrors('textValue');
+            }}
+            {...errorProps('textValue')}
+          />
+          {linkAnswer.hint && <p className="mt-1 text-label text-text-muted">{linkAnswer.hint}</p>}
+          <FieldError id="answer-text-error" message={fieldErrors.textValue} />
+        </div>
+      )}
+
+      {submissionFormat === 'text' && !sheet && !linkAnswer && (
         <div>
           <label className="field-label" htmlFor="answer-text">
             回答
@@ -409,30 +507,41 @@ export function SubmitForm({
           <div className="flex flex-col gap-2">
             {choices.map((choice, index) => {
               const checked = selected === choice;
+              const detail = choiceDetails[choice];
+              const detailId = `answer-choice-${index}-detail`;
               // 選択中は枠を太く・色を変えるうえで「選択中」の文字も出す（色だけに頼らない）。
               // native radio はそのまま残し、キーボード操作とフォーカス表示を保つ。
+              // 内容の説明は label の外に置き（リンクを label に入れない）、aria-describedby で結ぶ。
               return (
-                <label
+                <div
                   key={choice}
-                  className={`card flex cursor-pointer items-center gap-3 text-base ${
+                  className={`card text-base ${
                     checked ? 'border-primary bg-info-bg ring-1 ring-primary' : ''
                   }`}
                 >
-                  <input
-                    id={`answer-choice-${index}`}
-                    type="radio"
-                    name="answer-choice"
-                    value={choice}
-                    checked={checked}
-                    onChange={() => {
-                      setSelected(choice);
-                      clearFieldErrors('selectedValue');
-                    }}
-                    className="accent-primary"
-                  />
-                  <span className={`flex-1 ${checked ? 'font-bold' : ''}`}>{choice}</span>
-                  {checked && <span className="badge bg-primary text-white">選択中</span>}
-                </label>
+                  <label className="flex cursor-pointer items-center gap-3">
+                    <input
+                      id={`answer-choice-${index}`}
+                      type="radio"
+                      name="answer-choice"
+                      value={choice}
+                      checked={checked}
+                      aria-describedby={detail ? detailId : undefined}
+                      onChange={() => {
+                        setSelected(choice);
+                        clearFieldErrors('selectedValue');
+                      }}
+                      className="accent-primary"
+                    />
+                    <span className={`flex-1 ${checked ? 'font-bold' : ''}`}>{choice}</span>
+                    {checked && <span className="badge bg-primary text-white">選択中</span>}
+                  </label>
+                  {detail && (
+                    <div className="mt-2 pl-7">
+                      <ChoiceDetailView detail={detail} id={detailId} />
+                    </div>
+                  )}
+                </div>
               );
             })}
           </div>
@@ -517,7 +626,9 @@ export function SubmitForm({
             </p>
           )}
           {allowedFileTypes.includes('csv') && (
-            <p className="mt-1 text-label text-text-muted">CSVは UTF-8 で保存してください。</p>
+            <p className="mt-1 text-label text-text-muted">
+              Excelなどで作る場合は「CSV UTF-8」形式で保存してください。
+            </p>
           )}
           <FieldError id="answer-file-error" message={fieldErrors.file ?? fieldErrors.fileId} />
         </div>

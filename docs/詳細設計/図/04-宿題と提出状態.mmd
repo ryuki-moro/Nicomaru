@@ -5,7 +5,7 @@ flowchart TD
   f["needs_fix<br/>不備コメント → 再提出"]
   w["waived<br/>staffが対応不要にする"]
   draft["task_submissions: draft<br/>一時保存は本人単位。相手の提出を妨げない"]
-  versions["提出バージョンを追加<br/>draft / submitted / needs_fix / confirmed<br/>最新提出ポインタをRPCで競合制御"]
+  versions["提出バージョンを追加<br/>draft / submitted / needs_fix / confirmed<br/>最新提出(is_latest)を条件付きUPDATEで競合制御"]
   n -->|"提出"| s
   s -->|"確認"| c
   s -->|"不備"| f

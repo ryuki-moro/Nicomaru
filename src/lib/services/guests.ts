@@ -32,7 +32,8 @@ export function buildGuestFormUrl(baseUrl: string, token: string): string {
 export const GUEST_RESPONSE_COLUMNS =
   'id, full_name, kana, relationship, allergy_note, invitation_status, response_group_id, ' +
   'is_companion, guest_side, age_category, gender, responded_at, created_at, ' +
-  'assistance_needs, assistance_note, checked_at, relationship_override, seat_role, seat_title';
+  'assistance_needs, assistance_note, checked_at, relationship_override, seat_role, seat_title, ' +
+  'postal_code, address';
 
 export interface GuestRow {
   id: string;
@@ -54,6 +55,9 @@ export interface GuestRow {
   relationship_override: string | null;
   seat_role: GuestSeatRole | null;
   seat_title: string | null;
+  /** 送付先（暗号文）。回答者本人の行にだけ入る。住所欄を足す前の回答は無い */
+  postal_code?: string | null;
+  address?: string | null;
   /** 自由タグの対応（埋め込み select）。読まない場合は省略される */
   case_guest_tag_links?: { tag_id: string }[];
 }
@@ -92,6 +96,9 @@ export interface GuestResponse {
   guestSide: PartnerRole | null;
   relationship: GuestRelationship | null;
   respondedAt: string;
+  /** 回答者本人の送付先。住所欄を足す前の回答は空文字 */
+  postalCode: string;
+  address: string;
   people: GuestPerson[];
 }
 
@@ -144,6 +151,8 @@ export function groupGuestResponses(rows: GuestRow[]): GuestResponse[] {
         guestSide: head.guest_side,
         relationship: head.relationship as GuestRelationship | null,
         respondedAt: head.responded_at ?? head.created_at,
+        postalCode: readPii(head.postal_code),
+        address: readPii(head.address),
         // 氏名・ふりがな・アレルギー・ご事情の補足は暗号化列（13-1）。読めない値で画面を落とさない
         people: sorted.map((row) => ({
           id: row.id,

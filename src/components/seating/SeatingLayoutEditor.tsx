@@ -12,7 +12,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { HallMap } from '@/components/seating/HallMap';
 import { ErrorSummary } from '@/components/ui/ErrorSummary';
-import { ApiCallError, api } from '@/lib/api/client';
+import { api, handleApiError } from '@/lib/api/client';
 import type { SeatingChartStatus, SeatingLayout } from '@/lib/d1/seating';
 import {
   HALL_SHAPES,
@@ -41,6 +41,7 @@ import {
   type SeatingTable,
   type TableShape,
 } from '@/lib/seating/layout';
+import { useUnsavedGuard } from '@/lib/use-unsaved-guard';
 
 export interface SeatingTagOption {
   /** タグのキー（side:・relationship:・tag: など） */
@@ -92,7 +93,7 @@ function useMutation() {
       router.refresh();
       return result;
     } catch (cause) {
-      setError(cause instanceof ApiCallError ? cause.message : '保存できませんでした。');
+      handleApiError(cause, router, { onSummary: setError });
       return undefined;
     } finally {
       setPending(false);
@@ -113,6 +114,7 @@ export function SeatingLayoutEditor({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [dirty, setDirty] = useState(false);
+  useUnsavedGuard(dirty);
   const [notice, setNotice] = useState<string | null>(null);
 
   const current = selectedId

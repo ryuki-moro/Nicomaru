@@ -85,7 +85,7 @@ export async function MeetingNotesPageD1({
           <h2 className="text-body font-bold text-text-primary">打ち合わせの記録</h2>
           <p className="mb-3 mt-1 text-label text-text-muted">
             決まったこと・やることになりそうなことを書いてください。
-            保存すると、AIがやることの案を作ります。
+            {aiStatus.available && '保存すると、AIがやることの案を作ります。'}
           </p>
           <form action={saveMeetingNoteAction} className="space-y-3">
             <input type="hidden" name="caseId" value={caseId} />

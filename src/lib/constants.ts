@@ -318,6 +318,8 @@ export const INPUT_LIMITS = {
   templateDescription: 500,
   guestAllergyNote: 500,
   guestAssistanceNote: 500,
+  /** ゲストの送付先住所（都道府県から建物名・部屋番号まで） */
+  guestAddress: 200,
   fileBytes: 5 * 1024 * 1024,
   caseTotalFileBytes: 100 * 1024 * 1024,
 } as const;

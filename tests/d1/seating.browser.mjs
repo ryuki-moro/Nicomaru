@@ -94,6 +94,8 @@ async function prepareGuests(couple, suffix) {
         attending: true,
         guestSide: i === 0 ? 'bride' : 'groom',
         relationship: i === 2 ? 'colleague' : 'friend',
+        postalCode: '100-0005',
+        address: '東京都千代田区丸の内1-1-1',
         guests: [person(name)],
       },
     });

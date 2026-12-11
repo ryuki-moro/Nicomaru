@@ -24,22 +24,27 @@ async function D1CoupleGuests() {
   const { localDB } = await import('@/lib/d1/runtime');
   const { listCases } = await import('@/lib/d1/cases');
   const { activeGuestFormToken, loadGuestBook: load } = await import('@/lib/d1/guests');
+  const { hasOfferedSeatingLayout } = await import('@/lib/d1/seating');
   let caseId: string | undefined;
   let tokenEnc: string | null = null;
   let book: GuestBook | null = null;
+  let seatingReady = false;
   try {
     const db = await localDB();
     caseId = (await listCases(db, user)).items[0]?.id;
     if (caseId) {
       tokenEnc = await activeGuestFormToken(db, user, caseId);
       book = await load(db, user, caseId);
+      seatingReady = await hasOfferedSeatingLayout(db, user, caseId);
     }
   } catch (error) {
     console.error('[mypage/guests] D1の読み込みに失敗しました', error);
     return <LoadError />;
   }
   if (!caseId) return <NoCaseNotice user={user} />;
-  return <GuestsView caseId={caseId} url={formUrl(tokenEnc)} book={book} />;
+  return (
+    <GuestsView caseId={caseId} url={formUrl(tokenEnc)} book={book} seatingReady={seatingReady} />
+  );
 }
 function formUrl(tokenEnc: string | null | undefined) {
   try {
@@ -57,10 +62,12 @@ function GuestsView({
   caseId,
   url,
   book,
+  seatingReady,
 }: {
   caseId: string;
   url: string | null;
   book: GuestBook | null;
+  seatingReady: boolean;
 }) {
   return (
     <div className="flex flex-col gap-[14px]">
@@ -70,7 +77,7 @@ function GuestsView({
         <h2 className="text-body font-bold text-text-primary">回答URL</h2>
         <p className="text-label text-text-secondary">
           {'ゲストの皆さまにこのURLをお送りください。ゲストはログインせずに、ご出欠・年齢区分・性別・' +
-            'おふたりとのご関係・アレルギーや身体的なご事情を回答できます。ご家族などは同伴者としてまとめて回答できます。'}
+            'おふたりとのご関係・ご住所・アレルギーや身体的なご事情を回答できます。ご家族などは同伴者としてまとめて回答できます。'}
         </p>
         <GuestFormLink caseId={caseId} url={url} />
       </section>
@@ -89,9 +96,15 @@ function GuestsView({
         </p>
       </section>
 
-      <Link href="/mypage/seating" className="btn-secondary block text-center">
-        席次をつくる
-      </Link>
+      {seatingReady ? (
+        <Link href="/mypage/seating" className="btn-secondary block text-center">
+          席次をつくる
+        </Link>
+      ) : (
+        <p className="card text-label text-text-muted">
+          席次は、プランナーから卓の配置が届くと決められます。
+        </p>
+      )}
 
       <Link href="/mypage/case" className="btn-secondary block text-center">
         挙式情報へ戻る
