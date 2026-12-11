@@ -324,6 +324,22 @@ test('D1 archive: adminの所属範囲のみ更新・解除でき、plannerか�
   assert.equal((await caseRow(db, admin, ids.caseA)).archived_at, null);
 });
 
+test('D1 dashboard: 未算出の案件は表示時に算出し、遅れそうな案件に載せる (#494)', async () => {
+  const planner = actor('planner', ids.plannerA2);
+  await db.prepare('DELETE FROM risk_score_snapshots WHERE case_id=?').bind(ids.caseA2).run();
+  await db
+    .prepare(
+      "INSERT INTO case_tasks(id,case_id,title,due_date,status,importance) VALUES ('task-risk-uncalc',?,'期限超過','2020-01-01','not_started','important')",
+    )
+    .bind(ids.caseA2)
+    .run();
+  assert.equal(await getCurrentRiskD1(db, ids.caseA2), null);
+  const summary = await dashboard(db, planner);
+  assert.equal((await getCurrentRiskD1(db, ids.caseA2)).score_level, 'high');
+  assert.equal(summary.highRiskCount, 1);
+  assert.ok(summary.followUps.some((r) => r.caseId === ids.caseA2 && r.scoreLevel === 'high'));
+});
+
 test('D1 dashboard/通知履歴: 集計・リスク根拠・送信履歴は担当と所属の範囲だけ', async () => {
   const planner = actor('planner', ids.plannerA);
   const summary = await dashboard(db, planner);

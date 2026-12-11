@@ -18,6 +18,7 @@ import type { D1Database } from '@cloudflare/workers-types';
 import type { z } from 'zod';
 import { caseRow, scope } from './cases';
 import { captureOnly } from './mode';
+import { recalculateCaseRiskD1 } from './risk';
 
 const staffScope = `${scope} AND c.archived_at IS NULL AND EXISTS (SELECT 1 FROM user_profiles w WHERE w.id=? AND w.status='active' AND w.role IN ('planner','admin'))`;
 const existsCase = `EXISTS (SELECT 1 FROM wedding_cases c WHERE c.id=? AND ${staffScope})`;
@@ -149,6 +150,8 @@ export async function createCase(
   const results = await db.batch(statements);
   const created = results[1].results[0] as { case_code: string } | undefined;
   if (!created) throw conflict();
+  // 登録直後から遅れの度合いが出るようにする。失敗しても招待URLを返すため登録は止めない
+  await recalculateCaseRiskD1(db, id).catch(() => null);
   return {
     caseId: id,
     caseCode: created.case_code,
@@ -206,7 +209,9 @@ export async function assignTasks(db: D1Database, user: AppUser, id: string) {
         );
     }),
   );
-  return { added: results.reduce((n, r) => n + r.results.length, 0) };
+  const added = results.reduce((n, r) => n + r.results.length, 0);
+  if (added > 0) await recalculateCaseRiskD1(db, id).catch(() => null);
+  return { added };
 }
 
 interface Invitation {
