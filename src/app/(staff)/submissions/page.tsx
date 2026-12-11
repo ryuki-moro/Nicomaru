@@ -9,11 +9,13 @@
  * 免除された宿題は 6-8 の未提出判定から外れており確認する必要がないうえ、
  * ここで確認すると case_tasks.status が confirmed で上書きされ、免除が黙って外れるため。
  *
+ * 一覧は確認待ちだけなので、全行同じ「提出済」になる状態列は置かない。
+ * 行を見分ける例外（期限切れ・再提出）だけをバッジで出す（#344）。
+ *
  * 読み取りは 6-5 の原則どおり Server Component から RLS 適用クライアントで直接 select する。
  */
 import { Breadcrumbs, DASHBOARD_CRUMB } from '@/components/layout/Breadcrumbs';
 import { EmptyState } from '@/components/ui/EmptyState';
-import { ReviewStatusBadge } from '@/components/ui/StatusBadge';
 import { requireStaff } from '@/lib/auth/session';
 import {
   LIST_PAGE_SIZE,
@@ -32,6 +34,8 @@ import Link from 'next/link';
 interface SubmissionRow {
   id: string;
   submitted_at: string;
+  /** 不備ありで差し戻したあとの出し直し */
+  resubmitted: boolean;
   case_tasks: {
     id: string;
     title: string;
@@ -145,7 +149,7 @@ export default async function SubmissionsPage({
       ) : (
         <div className="table-wrap mt-4">
           {/*
-            スマートフォンでは横スクロールなしで宿題・期限・状態が見えるよう、案件番号・カップル・
+            スマートフォンでは横スクロールなしで宿題・期限が見えるよう、案件番号・カップル・
             提出日時の列を畳み、案件番号とカップル名は宿題名の下に出す。
             押す場所は宿題名の1か所にして、行き先（提出物確認）と表示をそろえる。
           */}
@@ -163,7 +167,6 @@ export default async function SubmissionsPage({
                 <th scope="col" className="hidden sm:table-cell">
                   提出日時
                 </th>
-                <th scope="col">状態</th>
               </tr>
             </thead>
             <tbody>
@@ -181,6 +184,9 @@ export default async function SubmissionsPage({
                       >
                         {row.case_tasks.title}
                       </Link>
+                      {row.resubmitted && (
+                        <span className="badge-warning ml-2 whitespace-nowrap">再提出</span>
+                      )}
                       <span className="block text-label text-text-secondary sm:hidden">
                         {caseCode}・{couple}
                       </span>
@@ -198,9 +204,6 @@ export default async function SubmissionsPage({
                     </td>
                     <td className="hidden whitespace-nowrap sm:table-cell">
                       {formatDateTime(row.submitted_at)}
-                    </td>
-                    <td className="whitespace-nowrap">
-                      <ReviewStatusBadge status="submitted" />
                     </td>
                   </tr>
                 );
