@@ -472,7 +472,18 @@ export default async function CaseDetailPage({
 
       {archived && (
         <div className="banner-info">
-          <span>この案件はアーカイブ済みです。内容の変更はできません。</span>
+          <span>
+            この案件はアーカイブ済みです。内容の変更はできません。
+            {user.role === 'admin' && (
+              <>
+                元に戻すときは、
+                <Link href="/cases?scope=archived" className="underline">
+                  アーカイブ済みの案件一覧
+                </Link>
+                で「復元する」を押してください。
+              </>
+            )}
+          </span>
         </div>
       )}
 
@@ -498,18 +509,19 @@ export default async function CaseDetailPage({
         className="no-print sticky top-0 z-10 -mx-4 border-b border-border-light bg-bg px-4"
       >
         <ul className="flex gap-1 overflow-x-auto">
-          {SECTION_LINKS.filter((link) => link.id !== 'stage' || stage !== undefined).map(
-            (link) => (
-              <li key={link.id} className="shrink-0">
-                <a
-                  href={`#${link.id}`}
-                  className="flex min-h-[44px] items-center px-3 text-body text-text-secondary underline-offset-4 hover:text-text-primary hover:underline"
-                >
-                  {link.label}
-                </a>
-              </li>
-            ),
-          )}
+          {SECTION_LINKS.filter(
+            (link) =>
+              (link.id !== 'stage' || stage !== undefined) && (link.id !== 'risk' || !archived),
+          ).map((link) => (
+            <li key={link.id} className="shrink-0">
+              <a
+                href={`#${link.id}`}
+                className="flex min-h-[44px] items-center px-3 text-body text-text-secondary underline-offset-4 hover:text-text-primary hover:underline"
+              >
+                {link.label}
+              </a>
+            </li>
+          ))}
         </ul>
       </nav>
 
@@ -554,9 +566,12 @@ export default async function CaseDetailPage({
         </section>
 
         {/* 4-3 K02: リスクは planner／admin のみ。couple 向けの案件詳細では表示しない（6-3） */}
-        <div id="risk" className="scroll-mt-14">
-          <RiskSection caseId={row.id} risk={currentRisk} />
-        </div>
+        {/* アーカイブ済みは算出の対象外（再計算も拒否される）なので出さない */}
+        {!archived && (
+          <div id="risk" className="scroll-mt-14">
+            <RiskSection caseId={row.id} risk={currentRisk} />
+          </div>
+        )}
       </div>
 
       {/* 宿題は毎日見るので、招待状況より先に置く */}

@@ -93,7 +93,10 @@ export default async function VenueEditPage({
         ]}
       />
 
-      <h1 className="page-title">{venue?.name ?? '式場の詳細'}</h1>
+      <div className="flex flex-wrap items-center gap-3">
+        <h1 className="page-title">{venue?.name ?? '式場の詳細'}</h1>
+        {venue && !venue.active && <span className="badge-neutral">停止中</span>}
+      </div>
 
       {loadFailed ? (
         <div className="card space-y-3">
