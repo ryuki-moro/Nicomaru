@@ -153,6 +153,7 @@ export function StagePlanEditor({ caseId, plan, hallSize, tour, initialPinId = n
       y: p.y,
       mark: STAGE_PIN_MARK[p.kind],
       describe: `${STAGE_PIN_KIND_LABEL[p.kind]}「${p.label}」`,
+      routePoint: false,
     }));
     // 選んだルートの途中・終点の点（始点はピン自身）
     if (selected?.path)
@@ -162,11 +163,12 @@ export function StagePlanEditor({ caseId, plan, hallSize, tour, initialPinId = n
           name: `${selected.label}の点${i + 2}`,
           capacity: 0,
           shape: 'round',
-          scale: 0.3,
+          scale: 0.32,
           x,
           y,
           mark: String(i + 2),
           describe: `${selected.label}の${i + 2}番目の点`,
+          routePoint: true,
         }),
       );
     return items;
@@ -260,8 +262,17 @@ export function StagePlanEditor({ caseId, plan, hallSize, tour, initialPinId = n
               setNote(null);
             }}
             onMove={onMove}
+            tone={(t) => (t.routePoint ? 'accent' : undefined)}
             describe={(t) => `${t.describe}${readOnly ? '' : '。矢印キーで動かせます'}`}
-            renderBody={(t) => <span className="text-[13px] font-bold">{t.mark}</span>}
+            renderBody={(t) => (
+              <span
+                className={
+                  t.routePoint ? 'text-[11px] font-bold leading-none' : 'text-[13px] font-bold'
+                }
+              >
+                {t.mark}
+              </span>
+            )}
             underlay={<StageRoutes pins={pins} selectedId={selectedId} />}
           />
           {tour && (
