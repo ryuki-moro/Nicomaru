@@ -8,7 +8,7 @@
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "workers_dev": true,
   "preview_urls": false,
-  // 日本時間03:00に日次集計とリスク再計算、08:00に通知、10分ごとに監視。対応表は docs/Cloudflare定期処理.md。
+  // 日本時間03:00に削除・掃除と日次集計・リスク再計算、08:00に通知、10分ごとに監視。対応表は docs/Cloudflare定期処理.md。
   "triggers": { "crons": ["0 18 * * *", "0 23 * * *", "*/10 * * * *"] },
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
   // CHAT はチャットWorker(cloudflare/chat)。CHAT_WS_URL・CHAT_TICKET_SECRET はダッシュボードで設定する。
