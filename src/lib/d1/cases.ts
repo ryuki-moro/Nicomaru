@@ -299,6 +299,7 @@ export async function listCases(
   return {
     items: items.slice(offset, offset + limit),
     hasNext: items.length > offset + limit,
+    total: items.length,
     truncated: found.results.length > 500,
   };
 }
