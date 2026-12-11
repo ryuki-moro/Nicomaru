@@ -21,6 +21,7 @@ import {
   hallToWorld,
   headingToYaw,
   isWalkDebug,
+  isWalkEnabled,
   walkFovDeg,
   walkLabelScale,
   walkOverlay,
@@ -255,5 +256,12 @@ describe('fps', () => {
     // 縦横比が不正なら既定値
     expect(walkFovDeg(0)).toBe(WALK_FOV_DEG);
     expect(walkFovDeg(Number.NaN)).toBe(WALK_FOV_DEG);
+  });
+  it('3Dで歩くの入口は ?experimental=1 のときだけ出す', () => {
+    expect(isWalkEnabled('')).toBe(false);
+    expect(isWalkEnabled('?debug=1')).toBe(false);
+    expect(isWalkEnabled('?experimental=0')).toBe(false);
+    expect(isWalkEnabled('?experimental=1')).toBe(true);
+    expect(isWalkEnabled('?layout=abc&experimental=1')).toBe(true);
   });
 });

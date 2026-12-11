@@ -196,6 +196,14 @@ export function walkFovDeg(aspect: number): number {
   return Math.min(WALK_MAX_FOV_DEG, Math.max(WALK_FOV_DEG, needed));
 }
 
+/**
+ * 「3Dで歩く（試験）」の入口を出すか。URL クエリに ?experimental=1 があるときだけ出す。
+ * 成約後の打合せで使う根拠が見つからず、実機のスマホで 20fps を確かめていない（#439 の見送り条件が未確認）ため、
+ * 普段の画面には出さず、発表・検証のときだけ開けるようにする。
+ */
+export const isWalkEnabled = (search: string): boolean =>
+  new URLSearchParams(search).get('experimental') === '1';
+
 /** URL クエリにデバッグ用パラメータ（?debug=1）があるときだけ、確認用の fps 表示を有効にする */
 export const isWalkDebug = (search: string): boolean =>
   new URLSearchParams(search).get('debug') === '1';
