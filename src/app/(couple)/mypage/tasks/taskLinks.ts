@@ -40,10 +40,13 @@ export interface TaskBackQuery {
 
 const TASK_LIST = '/mypage/tasks';
 
-/** 既定（すべて・1ページ目）の値は付けず、URL を短く保つ。 */
+/** 既定の絞り込み（これから）。URL に ?tab= が無いときはこれを開く。 */
+const DEFAULT_TAB = TASK_FILTER_TABS[0].key;
+
+/** 既定（これから・1ページ目）の値は付けず、URL を短く保つ。 */
 function listQuery(state: TaskListState | undefined): string {
   const query = new URLSearchParams();
-  if (state && state.tab !== 'all') query.set('tab', state.tab);
+  if (state && state.tab !== DEFAULT_TAB) query.set('tab', state.tab);
   if (state && state.page > 1) query.set('page', String(state.page));
   return query.toString();
 }
@@ -74,7 +77,7 @@ export function taskDetailHref(
 /** ?tab= のうち、一覧に実在するタブのキーだけを通す。 */
 function resolveListTab(raw: string | string[] | undefined): string {
   const key = typeof raw === 'string' ? raw : undefined;
-  return TASK_FILTER_TABS.find((tab) => tab.key === key)?.key ?? 'all';
+  return TASK_FILTER_TABS.find((tab) => tab.key === key)?.key ?? DEFAULT_TAB;
 }
 
 /**

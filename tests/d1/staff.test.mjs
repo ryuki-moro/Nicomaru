@@ -9,6 +9,7 @@ import {
   createStaff,
   updateStaff,
   deleteStaff,
+  handoverOptions,
   listStaff,
   managedStaff,
   passwordResettable,
@@ -169,7 +170,7 @@ test('停止すると発行済みセッションが消え、ログインでき�
   assert.equal((await signIn(email, password)).status, 200);
   const { user, email: invitedEmail } = await newPlanner();
   const resent = await updateStaff(db, adminA, user.id, { resendInviteLink: true });
-  assert.equal(resent.mailDelivered, false, 'ローカル検証は受信箱に保存する');
+  assert.equal(resent.mailDelivered, true, 'ローカル検証は受信箱への保存を送れたものとして扱う');
   assert.ok(await tokenFor(invitedEmail));
 });
 
@@ -269,6 +270,38 @@ test('担当案件のある planner は引き継ぎ先なしでは削除でき�
   await assert.rejects(updateStaff(db, adminA, ids.plannerA, { displayName: 'x' }), (e) =>
     status(e, 'NOT_FOUND'),
   );
+});
+
+test('アーカイブ済み案件だけの職員は引き継ぎなしで削除でき、式場管理者も担当・引き継ぎ先になれる', async () => {
+  const solo = await newPlanner();
+  await db
+    .prepare(
+      "INSERT INTO wedding_cases(id,venue_id,primary_planner_id,plan_type_id,case_code,wedding_date,guest_count,archived_at) VALUES ('case-archived',?,?,?,'A-ARC','2027-06-20',50,CURRENT_TIMESTAMP)",
+    )
+    .bind(ids.venueA, solo.user.id, ids.planA)
+    .run();
+  const archivedOnly = await managedStaff(db, adminA, solo.user.id);
+  assert.equal((await handoverOptions(db, archivedOnly)).assignedCaseCount, 0);
+  await deleteStaff(db, adminA, solo.user.id);
+
+  const boss = await newPlanner();
+  await db.prepare("UPDATE user_profiles SET role='admin' WHERE id=?").bind(boss.user.id).run();
+  await db
+    .prepare(
+      "INSERT INTO wedding_cases(id,venue_id,primary_planner_id,plan_type_id,case_code,wedding_date,guest_count) VALUES ('case-boss',?,?,?,'A-BOSS','2027-06-20',50)",
+    )
+    .bind(ids.venueA, boss.user.id, ids.planA)
+    .run();
+  const target = await managedStaff(db, system, boss.user.id);
+  const options = await handoverOptions(db, target);
+  assert.equal(options.assignedCaseCount, 1);
+  assert.ok(options.successors.some((o) => o.id === ids.adminA));
+  await assert.rejects(deleteStaff(db, system, boss.user.id), (e) => status(e, 'UNPROCESSABLE'));
+  await deleteStaff(db, system, boss.user.id, ids.adminA);
+  const moved = await db
+    .prepare("SELECT primary_planner_id FROM wedding_cases WHERE id='case-boss'")
+    .first();
+  assert.equal(moved.primary_planner_id, ids.adminA);
 });
 
 test('パスワード再設定は職員だけが対象で、再設定後は旧パスワードと旧セッションが無効になる', async () => {
