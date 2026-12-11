@@ -74,4 +74,28 @@ it('一覧は各カードに状態を出し、カード全体を詳細へのリ�
   expect(html).toMatch(
     /<a [^>]*href="\/mypage\/tasks\/task-fix[^>]*>[^]*?不備のある項目[^]*?不備あり/,
   );
+});\n\nit('月を送ると、その月の最初の期限日を選ぶ。期限が無い月は1日を選ぶ（#447）', async () => {
+  const html = await renderCalendar('2028-02-29');
+  const link = (label: string) => html.match(new RegExp(`<a [^>]*aria-label="${label}"[^>]*>`))![0];
+  expect(link('次の月')).toContain('date=2028-03-10');
+  expect(link('前の月')).toContain('date=2028-01-01');
+});
+
+it('期限が無い月では「この月が期限のやることはありません」を出す（#447）', async () => {
+  const html = await renderCalendar('2028-01-01');
+  expect(html).toContain('この月が期限のやることはありません。');
+  const same = await renderCalendar('2028-02-15');
+  expect(same).toContain('この日が期限のやることはありません。');
+});
+
+it('挙式日を選ぶと「挙式当日です」を出す（#447）', async () => {
+  const html = await renderCalendar('2028-06-10');
+  expect(html).toContain('挙式当日です');
+  expect(html).not.toContain('この日が期限のやることはありません。');
+});
+
+it('点と「!」の印は日付の数字の下に置く（#447）', async () => {
+  const html = await renderCalendar('2028-03-10');
+  expect(html).toMatch(/>10<\/span><span aria-hidden="true" class="flex h-4/);
+  expect(html).toContain('min-w-11');
 });
