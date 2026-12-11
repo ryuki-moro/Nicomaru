@@ -41,18 +41,21 @@ export default async function VenueEditPage({
   let overview: VenueOverviewRow | undefined;
   let staff: UserListRow[] = [];
   let hasNext = false;
+  let impact = { staffCount: 0, coupleCount: 0, caseCount: 0 };
   // 職員一覧のページ（50人ごと）
   const page = resolvePage((await searchParams).page);
   let loadFailed = false;
   try {
     const db = await (await import('@/lib/d1/runtime')).localDB();
-    const { getVenueD1, venueOverviewD1 } = await import('@/lib/d1/admin');
+    const { getVenueD1, venueOverviewD1, venueSuspendImpactD1 } = await import('@/lib/d1/admin');
     const { listStaff } = await import('@/lib/d1/staff');
-    const [found, overviews, staffList] = await Promise.all([
+    const [found, overviews, staffList, suspendImpact] = await Promise.all([
       getVenueD1(db, user, venueId),
       venueOverviewD1(db, user),
       listStaff(db, user, { venueId, page }),
+      venueSuspendImpactD1(db, user, venueId),
     ]);
+    impact = suspendImpact;
     venue = found
       ? {
           id: found.id,
@@ -162,6 +165,7 @@ export default async function VenueEditPage({
               <VenueEditForm
                 venueId={venue.id}
                 code={venue.code}
+                impact={impact}
                 initial={{
                   name: venue.name,
                   contactEmail: venue.contact_email,
