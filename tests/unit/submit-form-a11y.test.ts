@@ -510,3 +510,15 @@ describe('一時保存の後に入力し直したとき（#407）', () => {
     expect(push).toHaveBeenCalledWith('/mypage/tasks');
   });
 });
+
+describe('ファイル提出の案内文（#564）', () => {
+  it('CSVを受け付けるときはExcelでの保存形式を含めた平易な案内を出す', () => {
+    const markup = html('file', { allowedFileTypes: ['csv'] });
+    expect(markup).toContain('Excelなどで作る場合は「CSV UTF-8」形式で保存してください。');
+  });
+
+  it('CSVを含まないときはCSVの保存案内を出さない', () => {
+    const markup = html('file', { allowedFileTypes: ['png', 'jpg'] });
+    expect(markup).not.toContain('CSV UTF-8');
+  });
+});
