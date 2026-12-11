@@ -21,6 +21,9 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/lib/auth/session', () => ({ getAppUser }));
 vi.mock('@/lib/d1/runtime', () => ({ localDB }));
 vi.mock('@/lib/d1/notifications', () => ({ countUnreadNotifications }));
+// テスト用の役割切り替えは非同期のサーバー部品で、同期描画（renderToStaticMarkup）では描けない。
+// この試験の対象外なので空にする（切り替え自体は tests/d1/role-switch.test.mjs で検証）。
+vi.mock('@/components/layout/TestRoleSwitcher', () => ({ TestRoleSwitcher: () => null }));
 
 import CoupleLayout from '@/app/(couple)/layout';
 import { AppHeader } from '@/components/layout/AppHeader';
