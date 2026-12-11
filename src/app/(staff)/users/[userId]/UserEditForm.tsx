@@ -146,7 +146,7 @@ export function UserEditForm({
 
   return (
     <div className="space-y-4">
-      <form onSubmit={handleSubmit} noValidate className="card space-y-4">
+      <form method="post" onSubmit={handleSubmit} noValidate className="card space-y-4">
         <ErrorSummary message={summary} />
         {notice && <p className="banner-info">{notice}</p>}
 

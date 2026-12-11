@@ -71,7 +71,13 @@ export function VenueEditForm({ venueId, code, initial, impact }: Props) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="card space-y-4" aria-label="式場の変更" noValidate>
+    <form
+      method="post"
+      onSubmit={handleSubmit}
+      className="card space-y-4"
+      aria-label="式場の変更"
+      noValidate
+    >
       <ErrorSummary message={summary} />
       <fieldset disabled={pending} className="space-y-4">
         <legend className="sr-only">式場情報</legend>

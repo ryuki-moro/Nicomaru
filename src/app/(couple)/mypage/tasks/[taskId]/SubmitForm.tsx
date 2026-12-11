@@ -377,6 +377,7 @@ export function SubmitForm({
 
   return (
     <form
+      method="post"
       noValidate
       onSubmit={(event) => {
         event.preventDefault();

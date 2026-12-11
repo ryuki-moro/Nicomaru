@@ -177,6 +177,7 @@ export function RegisterForm({ token }: { token: string }) {
       )}
 
       <form
+        method="post"
         className="flex flex-col gap-4"
         onSubmit={(event) => {
           event.preventDefault();
