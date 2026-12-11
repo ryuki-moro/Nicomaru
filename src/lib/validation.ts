@@ -348,6 +348,8 @@ const guestPersonSchema = z
     message: '「その他」を選んだ場合は内容をご記入ください',
   });
 
+const POSTAL_CODE = /^\d{3}-?\d{4}$/;
+
 /** 先頭が回答者本人、2人目以降が同伴者。欠席の回答に同伴者は付けない。 */
 export const guestResponseSchema = z
   .object({
@@ -356,27 +358,24 @@ export const guestResponseSchema = z
     relationship: z.enum(GUEST_RELATIONSHIPS, { message: 'ご関係を選択してください' }),
     /**
      * 回答者本人の送付先（引出物・お礼状などの発送に使う）。1回の回答に1つ。
-     * 全角数字やハイフン違いでも受け付け、「123-4567」の形にそろえて保存する。
+     * ご出席のときだけ伺う（必須の確認は下の superRefine）。ご欠席の回答では送られても保存しない。
+     * 郵便番号は全角数字やハイフン違いでも受け付け、「123-4567」の形にそろえて保存する。
      */
     postalCode: z
-      .string({ message: '郵便番号をご記入ください' })
+      .string()
+      .max(20)
+      .nullish()
       .transform((value) =>
-        value
+        (value ?? '')
           .normalize('NFKC')
           .replace(/\s/g, '')
           .replace(/[‐‑–—―ー−]/g, '-'),
-      )
-      .pipe(
-        z
-          .string()
-          .regex(/^\d{3}-?\d{4}$/, { message: '郵便番号は「123-4567」の形でご記入ください' })
-          .transform((value) => `${value.replace('-', '').slice(0, 3)}-${value.slice(-4)}`),
       ),
     address: z
-      .string({ message: 'ご住所をご記入ください' })
-      .trim()
-      .min(1, { message: 'ご住所をご記入ください' })
-      .max(INPUT_LIMITS.guestAddress),
+      .string()
+      .max(INPUT_LIMITS.guestAddress)
+      .nullish()
+      .transform((value) => (value ?? '').trim()),
     guests: z.array(guestPersonSchema).min(1).max(GUEST_RESPONSE_MAX_PEOPLE),
   })
   .refine((v) => v.attending || v.guests.length === 1, {
@@ -385,6 +384,18 @@ export const guestResponseSchema = z
   })
   .superRefine((v, ctx) => {
     if (!v.attending) return;
+    if (!v.postalCode) {
+      ctx.addIssue({ code: 'custom', path: ['postalCode'], message: '郵便番号をご記入ください' });
+    } else if (!POSTAL_CODE.test(v.postalCode)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['postalCode'],
+        message: '郵便番号は「123-4567」の形でご記入ください',
+      });
+    }
+    if (!v.address) {
+      ctx.addIssue({ code: 'custom', path: ['address'], message: 'ご住所をご記入ください' });
+    }
     v.guests.forEach((guest, index) => {
       if (!guest.ageCategory) {
         ctx.addIssue({
@@ -401,7 +412,15 @@ export const guestResponseSchema = z
         });
       }
     });
-  });
+  })
+  // ご欠席の回答には送付先を持たせない。郵便番号は「123-4567」の形にそろえる
+  .transform((v) => ({
+    ...v,
+    postalCode: v.attending
+      ? `${v.postalCode.replace('-', '').slice(0, 3)}-${v.postalCode.slice(-4)}`
+      : null,
+    address: v.attending ? v.address : null,
+  }));
 
 /** ゲストの自由タグ（作成・名前変更）。 */
 export const guestTagSchema = z.object({

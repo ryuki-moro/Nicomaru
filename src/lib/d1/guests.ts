@@ -128,9 +128,9 @@ export async function submitGuestResponse(
           input.attending ? (guest.gender ?? null) : null,
           JSON.stringify(input.attending ? [...new Set(guest.assistanceNeeds)] : []),
           input.attending ? encryptPii(guest.assistanceNote) : null,
-          // 送付先は回答に1つ。本人の行にだけ入れる
-          index === 0 ? encryptPii(input.postalCode) : null,
-          index === 0 ? encryptPii(input.address) : null,
+          // 送付先は回答に1つ。ご出席の本人の行にだけ入れる（ご欠席の回答では伺わない）
+          input.attending && index === 0 ? encryptPii(input.postalCode) : null,
+          input.attending && index === 0 ? encryptPii(input.address) : null,
           now,
           // 同じ回答の中で本人→同伴者の順に並ぶよう、登録時刻を1msずつずらす
           new Date(Date.parse(now) + index).toISOString(),

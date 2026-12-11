@@ -26,9 +26,10 @@ const response = (
   id: string,
   people: GuestPerson[],
   address = '東京都千代田区丸の内1-1-1',
+  attending = true,
 ): GuestResponse => ({
   id,
-  attending: true,
+  attending,
   guestSide: 'bride',
   relationship: 'friend',
   respondedAt: '2026-11-01T00:00:00Z',
@@ -66,6 +67,11 @@ describe('checkGuestResponses', () => {
       '氏名,ふりがな,住所\n1,山田 花子,ふりがな,東京都千代田区丸の内1-1-1\n2,山田 太郎,ふりがな,',
     );
     expect(result.llmInput).not.toContain('100-0005');
+  });
+
+  it('ご欠席の回答には送付先を伺わないので、住所の未回答を挙げない', () => {
+    const result = checkGuestResponses([response('r1', [person('g1', '欠席 花子')], '', false)]);
+    expect(result.findings).toEqual([]);
   });
 
   it('回答が無ければ何も挙げない', () => {

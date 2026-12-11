@@ -206,15 +206,17 @@ export function GuestResponseBrowser({ caseId, responses, tags, editable }: Prop
                   {formatDateTime(response.respondedAt)}
                 </span>
               </div>
-              {/* 送付先は回答に1つ（本人宛て）。住所欄を足す前の回答には無い */}
-              <p className="mt-1 text-caption text-text-secondary">
-                <span className="text-text-muted">送付先 </span>
-                {response.address ? (
-                  `〒${response.postalCode} ${response.address}`
-                ) : (
-                  <span className="text-text-muted">未回答</span>
-                )}
-              </p>
+              {/* 送付先は回答に1つ（本人宛て）。ご出席の回答でだけ伺う。住所欄を足す前の回答には無い */}
+              {response.attending && (
+                <p className="mt-1 text-caption text-text-secondary">
+                  <span className="text-text-muted">送付先 </span>
+                  {response.address ? (
+                    `〒${response.postalCode} ${response.address}`
+                  ) : (
+                    <span className="text-text-muted">未回答</span>
+                  )}
+                </p>
+              )}
               <ul className="mt-2 flex flex-col gap-3">
                 {people.map(({ person, tags: personTags }) => (
                   <PersonRow

@@ -9,6 +9,7 @@
  * 行番号は一覧の並び（新しい回答が先、回答の中は本人→同伴者）と同じにして、
  * 画面では行番号の代わりにお名前で示す。
  *
+ * ご欠席の回答には送付先が無いので、未回答の指摘はご出席の回答だけにかける。
  * ②（LLM）へ渡すのは氏名・ふりがな・住所だけ（7-4 の入力最小化）。郵便番号・アレルギー・
  * ご事情などは渡さない。郵便番号は回答時に形をそろえているので、ここでは検査しない。
  */
@@ -58,8 +59,8 @@ export function checkGuestResponses(responses: GuestResponse[]): GuestCheckResul
       lines.push(
         [person.fullName, person.kana, companion ? '' : response.address].map(csvCell).join(','),
       );
-      // 送付先は回答に1つ。住所欄を足す前の回答には無い
-      if (!companion && !response.address) {
+      // 送付先は回答に1つで、ご出席の回答でだけ伺う。住所欄を足す前の回答には無い
+      if (!companion && response.attending && !response.address) {
         missingAddress.push({
           row,
           column: '住所',
