@@ -355,9 +355,11 @@ export function LoginForm({
           </div>
         )}
 
-        <Link href="/password" className="btn-ghost self-center">
-          パスワードをお忘れの方
-        </Link>
+        {mode === 'password' && (
+          <Link href="/password" className="btn-ghost self-center">
+            パスワードをお忘れの方
+          </Link>
+        )}
       </>
     </div>
   );

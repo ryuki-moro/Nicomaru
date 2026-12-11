@@ -28,7 +28,7 @@ import '@photo-sphere-viewer/markers-plugin/index.css';
 import '@photo-sphere-viewer/virtual-tour-plugin/index.css';
 import type { MarkerConfig, MarkersPlugin as Markers } from '@photo-sphere-viewer/markers-plugin';
 import type { Viewer as PsvViewer } from '@photo-sphere-viewer/core';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 
 import { VrTourButton, type VrStart } from '@/components/venue/vr/VrTour';
 import { WalkTourButton } from '@/components/venue/walk/WalkTour';
@@ -41,6 +41,7 @@ import {
   type PanoramaVariant,
 } from '@/lib/panorama';
 import type { VrItems } from '@/lib/vrTour';
+import { isWalkEnabled } from '@/lib/walkTour';
 
 export const SEAT_MARKER_PREFIX = 'seat-';
 
@@ -79,6 +80,9 @@ const variantsOf = (p: HallPanorama) => p.photos.map((f) => f.variant);
 const photoUrl = (p: HallPanorama, variant: PanoramaVariant) =>
   p.photos.find((f) => f.variant === variant)!.imageUrl;
 
+/** URL のクエリは画面の中では変わらないので、購読はしない */
+const noSubscribe = () => () => {};
+
 export function PanoramaTour({
   tour,
   markers,
@@ -103,6 +107,12 @@ export function PanoramaTour({
   const container = useRef<HTMLDivElement>(null);
   const lightingLabelId = useId();
   const [failed, setFailed] = useState(false);
+  // 「3Dで歩く（試験）」は ?experimental=1 のときだけ出す。URL はブラウザでしか読めないので、サーバーの描画では出さない
+  const walkEnabled = useSyncExternalStore(
+    noSubscribe,
+    () => isWalkEnabled(window.location.search),
+    () => false,
+  );
   // ビューアを作り直さずに差し替えられるよう、最新の関数を ref に置く
   const markersRef = useRef(markers);
   const onPickRef = useRef(onPick);
@@ -299,15 +309,17 @@ export function PanoramaTour({
       {vr && (
         <div className="flex flex-wrap gap-2 empty:hidden">
           <VrTourButton tour={tour} items={vr} start={() => vrStart.current()} />
-          <WalkTourButton
-            hall={tour.hall}
-            items={vr}
-            from={() => {
-              const at = vrStart.current();
-              const p = at && tour.panoramas.find((q) => q.id === at.panoramaId);
-              return p ? { x: p.x, y: p.y, heading: at.yaw } : null;
-            }}
-          />
+          {walkEnabled && (
+            <WalkTourButton
+              hall={tour.hall}
+              items={vr}
+              from={() => {
+                const at = vrStart.current();
+                const p = at && tour.panoramas.find((q) => q.id === at.panoramaId);
+                return p ? { x: p.x, y: p.y, heading: at.yaw } : null;
+              }}
+            />
+          )}
         </div>
       )}
       {tourVariants.length > 1 && (

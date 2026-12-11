@@ -7,6 +7,7 @@ import { APIError } from 'better-auth/api';
 import { emailOTP } from 'better-auth/plugins';
 import { headers } from 'next/headers';
 import { deliverMail } from './mailbox';
+import { demoLogin } from './mode';
 import { localDB } from './runtime';
 
 /** トークンはフラグメントに置き、サーバーのアクセスログとReferer に残さない。 */
@@ -108,7 +109,8 @@ ${passwordLink('reset', token)}
       window: 60,
       max: 100,
       customRules: {
-        '/sign-in/email': { window: 60, max: 10 },
+        // npm run demo は全員が 127.0.0.1 の役割ログインを共有するので、デモに限り外す。
+        '/sign-in/email': demoLogin() ? false : { window: 60, max: 10 },
         // 公開API側でメール別・IP別の永続制限を先に適用する。
         '/email-otp/send-verification-otp': false,
         '/sign-in/email-otp': false,

@@ -5,7 +5,7 @@ import { encryptPii } from '../../src/lib/crypto.ts';
 import { readFile } from 'node:fs/promises';
 import { getPlatformProxy } from 'wrangler';
 import { seedAppFixtures, ids } from '../../scripts/d1-fixtures.mjs';
-import { caseRow, listCases, patchCase } from '../../src/lib/d1/cases.ts';
+import { caseRow, hasArchivedCase, listCases, patchCase } from '../../src/lib/d1/cases.ts';
 import { readMailbox } from '../../src/lib/d1/mailbox.ts';
 import {
   createNotification,
@@ -379,4 +379,16 @@ test('担当変更の検証後に所属が変わっても別式場の担当を�
       .bind(ids.venueA, ids.plannerA2)
       .run();
   }
+});
+
+test('新郎新婦はアーカイブ済みの紐づきがあるときだけ hasArchivedCase が true になる', async () => {
+  const admin = actor('admin', ids.adminA);
+  const couple = actor('couple', ids.coupleA);
+  assert.equal(await hasArchivedCase(db, couple), false);
+  await patchCase(db, admin, ids.caseA, { archived: true });
+  assert.equal((await listCases(db, couple)).items.length, 0);
+  assert.equal(await hasArchivedCase(db, couple), true);
+  assert.equal(await hasArchivedCase(db, actor('couple', ids.coupleB, ids.venueB)), false);
+  await patchCase(db, admin, ids.caseA, { archived: false });
+  assert.equal(await hasArchivedCase(db, couple), false);
 });

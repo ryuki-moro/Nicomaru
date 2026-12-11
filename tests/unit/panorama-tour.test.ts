@@ -92,14 +92,14 @@ describe('PanoramaTour の照明ラベルと操作群（#451）', () => {
     expect(html).not.toContain('>照明<');
   });
 
-  it('3Dで歩くボタンがある場合も照明ラベルと共存して崩れない', () => {
+  it('3Dデータがあっても、試験表示の入口はふだん出さず（?experimental=1 のときだけ）、照明の操作は崩れない', () => {
     const html = renderToStaticMarkup(
       createElement(PanoramaTour, {
         tour: baseTour(['normal', 'reception'], true),
         vr: { takasago: true, tables: [] },
       }),
     );
-    expect(html).toContain('>3Dで歩く（試験）</button>');
+    expect(html).not.toContain('3Dで歩く（試験）');
     expect(html).toContain('>照明</span>');
     expect(html).toContain('>通常</button>');
     expect(html).toContain('>披露宴</button>');
