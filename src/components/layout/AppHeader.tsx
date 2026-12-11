@@ -9,6 +9,7 @@ import Link from 'next/link';
 import { DemoRoleSwitcher } from '@/components/layout/DemoRoleSwitcher';
 import { LogoutButton } from '@/components/layout/LogoutButton';
 import { StaffNav } from '@/components/layout/StaffNav';
+import { TestRoleSwitcher } from '@/components/layout/TestRoleSwitcher';
 import { isStaff, ROLE_LABEL, type Role } from '@/lib/constants';
 import { demoMailbox } from '@/lib/d1/mode';
 
@@ -31,6 +32,7 @@ export function AppHeader({ role, displayName, minimal = false }: Props) {
   return (
     <header className="no-print border-b border-border-light bg-surface">
       <DemoRoleSwitcher role={role} minimal={minimal} />
+      <TestRoleSwitcher minimal={minimal} />
       {band && (
         <p className={`${band.className} text-caption text-white`}>
           <span className="mx-auto block w-full max-w-6xl px-4 py-1">

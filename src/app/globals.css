@@ -165,6 +165,11 @@
     @apply w-full min-w-[640px] border-collapse text-body;
   }
 
+  /* プランナーの提出物確認一覧は毎日見るので、本文だけ他の表より1段大きくする（#569）。見出し行は .table th の text-label のまま。 */
+  .table.submissions-review-list {
+    @apply text-base;
+  }
+
   .table th {
     @apply border-b border-border-light bg-field-filled-bg px-3 py-2 text-left text-label font-medium
            whitespace-nowrap text-text-secondary;

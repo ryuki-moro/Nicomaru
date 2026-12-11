@@ -81,6 +81,7 @@ export async function middleware(request: NextRequest) {
       '/api/auth/password-login',
       '/api/auth/demo-login',
       '/api/auth/sign-out',
+      '/api/auth/role-switch',
       '/api/auth/initial-register',
       '/api/auth/otp-request',
       '/api/auth/otp-verify',

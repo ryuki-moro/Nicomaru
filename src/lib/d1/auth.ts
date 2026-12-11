@@ -8,6 +8,7 @@ import { emailOTP } from 'better-auth/plugins';
 import { headers } from 'next/headers';
 import { deliverMail } from './mailbox';
 import { demoLogin } from './mode';
+import { roleSwitchPlugin } from './role-switch-plugin';
 import { localDB } from './runtime';
 
 /** トークンはフラグメントに置き、サーバーのアクセスログとReferer に残さない。 */
@@ -94,6 +95,7 @@ ${passwordLink('reset', token)}
             console.error('[d1-auth] 確認コードのメール送信に失敗しました');
         },
       }),
+      roleSwitchPlugin(db),
     ],
     // 最後の操作から1時間で切れる。updateAge を既定（1日）のままにすると期限が延びず、
     // 操作中でもログインから1時間で締め出される。DBの期限は更新間隔ごとにしか延びないので、

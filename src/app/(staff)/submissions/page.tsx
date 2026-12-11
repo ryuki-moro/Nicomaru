@@ -166,7 +166,7 @@ export default async function SubmissionsPage({
             提出日時の列を畳み、案件番号とカップル名は宿題名の下に出す。
             押す場所は宿題名の1か所にして、行き先（提出物確認）と表示をそろえる。
           */}
-          <table className="table min-w-0 sm:min-w-[640px]">
+          <table className="table submissions-review-list min-w-0 sm:min-w-[640px]">
             <thead>
               <tr>
                 <th scope="col">やること</th>

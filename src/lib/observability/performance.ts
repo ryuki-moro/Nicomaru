@@ -15,6 +15,7 @@ const ROUTES = [
   '/api/auth/password-reset',
   '/api/auth/password-login',
   '/api/auth/password-update',
+  '/api/auth/role-switch',
   '/api/auth/sign-out',
   '/api/dev/mailbox',
   '/api/cases',
