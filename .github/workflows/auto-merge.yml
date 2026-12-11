@@ -2,18 +2,13 @@
 #
 #   - 対象: main 向け・下書きでない・このリポジトリ内のブランチ（フォーク除外）・「マージ保留」ラベルなし
 #   - マージ方法は merge commit（PR内のコミットを1変更単位のまま残す）
-#   - 必須チェックは「main を取り込んだ状態で通っていること」を求める（strict）。1本ずつ main を取り込んで
-#     CIをやり直すと1本あたり約15分かかるため、遅れているPRが2本以上あれば「まとめて検証」する
-#       - 一番古いPR（運び役）に main を取り込み、その上に他のPR（最大 BATCH_MAX 本まで）を順に merge する
-#       - それを一時ブランチ merge-batch/<実行ID> でCIにかけ、通れば運び役のブランチへ早送りで push する
-#       - 運び役のCIが通ってマージされると、一緒に入れたPRも main に入る（GitHub がマージ済みにする。
-#         されなければ説明を付けて閉じる）。リンクする Issue も閉じる
-#       - 衝突するPR・workflow ファイルを変えるPRはまとめずに外す。まとめて検証が落ちたら1本ずつに戻る
-#     （GitHub の merge queue は個人アカウント所有のリポジトリでは使えないため、その代わり）
-#   - bot の更新後のCIは follow-ci が承認・待機し、終わったらこのワークフローを起動し直す
-#   - 1回の実行でマージは1本まで。古いPR（番号が小さい順）から処理し、マージを先に行ってから取り込む
-#   - 必須でないチェック（Vercel 等）が未完了の UNSTABLE でも、必須チェックが通っていればマージする
-#   - CI完了時に加え、30分ごとにも見回る（Dependabot起点やラベル変更の取りこぼし対策）
+#   - main の ruleset は strict（最新の main の取り込み）を求めない。必須チェックが通ったPRは、古い順に
+#     1回の実行ですべてマージする（PRのCIは実行時点の main と合わせた状態で走る）
+#   - main のCI（push）が落ちている間は、ci-autofix が作る修正PR（ci-autofix/〜）だけをマージする
+#   - main と衝突したPRは conflict-fix.yml を起動し、Claude が衝突を解いて push する
+#     （「自動修正しない」ラベル付きは人の対応待ちとして起動しない）
+#   - bot の更新後のCIは承認待ちになるため承認する。1本目は follow-ci が見届け、終わったらこのワークフローを起動し直す
+#   - CI完了時に加え、10分ごとにも見回る（bot が承認したCIの完了は workflow_run を起こさないため）
 #   - マージしたPRが `Closes #番号` でリンクしている Issue は、ここで閉じる
 #     （GITHUB_TOKEN でのマージでは、GitHub の自動クローズが働かないため）
 name: 自動マージ
@@ -23,7 +18,7 @@ on:
     workflows: [CI]
     types: [completed]
   schedule:
-    - cron: '7,37 * * * *'
+    - cron: '*/10 * * * *'
   workflow_dispatch:
 
 permissions:
@@ -40,20 +35,16 @@ jobs:
   merge:
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 40
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
-      # main（このワークフローの既定ブランチ）を取り出す。PRのコードは実行せず、git merge の材料にだけ使う
+      # main（このワークフローの既定ブランチ）を取り出す。PRのコードは取り出さない
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
 
       - name: Merge passing PRs
         id: sweep
-        env:
-          BATCH_MAX: '8'
         run: bash .github/scripts/auto-merge.sh
 
       - uses: ./.github/actions/follow-ci

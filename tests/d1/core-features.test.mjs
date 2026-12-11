@@ -336,8 +336,26 @@ test('D1 dashboard: 未算出の案件は表示時に算出し、遅れそうな
   assert.equal(await getCurrentRiskD1(db, ids.caseA2), null);
   const summary = await dashboard(db, planner);
   assert.equal((await getCurrentRiskD1(db, ids.caseA2)).score_level, 'high');
-  assert.equal(summary.highRiskCount, 1);
+  assert.equal(summary.followUpCount, summary.followUps.length);
   assert.ok(summary.followUps.some((r) => r.caseId === ids.caseA2 && r.scoreLevel === 'high'));
+});
+
+test('D1 dashboard: 挙式日を過ぎた案件は今日フォローすべき案件から外す', async () => {
+  const planner = actor('planner', ids.plannerA2);
+  const { wedding_date: original } = await db
+    .prepare('SELECT wedding_date FROM wedding_cases WHERE id=?')
+    .bind(ids.caseA2)
+    .first();
+  const setDate = (date) =>
+    db.prepare('UPDATE wedding_cases SET wedding_date=? WHERE id=?').bind(date, ids.caseA2).run();
+  try {
+    await setDate('2020-01-01');
+    const past = await dashboard(db, planner);
+    assert.ok(!past.followUps.some((r) => r.caseId === ids.caseA2));
+    assert.equal(past.followUpCount, past.followUps.length);
+  } finally {
+    await setDate(original);
+  }
 });
 
 test('D1 dashboard/通知履歴: 集計・リスク根拠・送信履歴は担当と所属の範囲だけ', async () => {

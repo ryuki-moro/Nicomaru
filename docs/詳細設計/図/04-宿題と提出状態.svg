@@ -52,6 +52,6 @@
 <rect x="710" y="580" width="440" height="100" rx="6" fill="white" stroke="#D3D1C7"/>
 <text x="724" y="606" font-size="17" fill="#993556">提出バージョンを追加</text>
 <text x="724" y="632" font-size="14" fill="#2C2C2A">draft / submitted / needs_fix / confirmed</text>
-<text x="724" y="652" font-size="14" fill="#2C2C2A">最新提出ポインタをRPCで競合制御</text>
-<text x="40" y="742" font-size="14" fill="#2C2C2A">旧提出の確認操作は最新状態と照合し409を返す。画面だけで状態を更新せずRPCを正本とする。</text>
+<text x="724" y="652" font-size="14" fill="#2C2C2A">最新提出(is_latest)を条件付きUPDATEで競合制御</text>
+<text x="40" y="742" font-size="14" fill="#2C2C2A">旧提出の確認操作は最新状態と照合し409を返す。画面だけで状態を更新せずD1のSQL条件を正本とする。</text>
 </svg>

@@ -220,7 +220,10 @@ export function UserEditForm({
           </select>
           {status === 'suspended' && (
             <p className="mt-1 text-label text-text-muted">
-              停止中にすると、この利用者はすぐにログインできなくなります。あとから利用中に戻せます。
+              停止中にすると、この利用者はすぐにログインできなくなります。
+              {neverSetPassword
+                ? `あとから「${USER_STATUS_LABEL.invited}」に戻せます。`
+                : 'あとから利用中に戻せます。'}
             </p>
           )}
           {status === 'suspended' && initial.status !== 'suspended' && assignedCaseCount > 0 && (

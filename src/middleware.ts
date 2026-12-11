@@ -81,6 +81,7 @@ export async function middleware(request: NextRequest) {
       '/api/auth/password-login',
       '/api/auth/demo-login',
       '/api/auth/sign-out',
+      '/api/auth/role-switch',
       '/api/auth/initial-register',
       '/api/auth/otp-request',
       '/api/auth/otp-verify',
@@ -130,7 +131,7 @@ export async function middleware(request: NextRequest) {
       );
     const registration = /^\/register\/[^/]+$/.test(path);
     const guests =
-      /^\/(?:rsvp\/[^/]+|api\/rsvp\/[^/]+|api\/cases\/[^/]+\/(?:guest-form|guest-tags(?:\/[^/]+)?|guests\/[^/]+(?:\/tags)?))$/.test(
+      /^\/(?:rsvp\/[^/]+|api\/rsvp\/[^/]+|api\/cases\/[^/]+\/(?:guest-form|guest-check|guest-tags(?:\/[^/]+)?|guests\/[^/]+(?:\/tags)?))$/.test(
         path,
       );
     const staffUser = /^\/(?:users|api\/admin\/users)\/[^/]+$/.test(path) && path !== '/users/new';

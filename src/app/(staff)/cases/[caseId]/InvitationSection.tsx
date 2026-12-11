@@ -49,6 +49,16 @@ interface IssueResponse {
   skippedReason: string | null;
 }
 
+/** 送信方法の選択欄を出すべきか。選択できる手段が2種類以上かつ、再送信できる未登録の招待があるときだけ出す。 */
+export function shouldShowChannelSelector(
+  readOnly: boolean,
+  invitations: readonly Pick<InvitationSummary, 'state'>[] | null,
+  channels: readonly ContactChannel[] = SENDABLE_CHANNELS,
+): boolean {
+  if (readOnly || channels.length <= 1 || !invitations) return false;
+  return invitations.some((invitation) => invitation.state !== 'used');
+}
+
 export function InvitationSection({ caseId, readOnly }: { caseId: string; readOnly: boolean }) {
   const [invitations, setInvitations] = useState<InvitationSummary[] | null>(null);
   const [summary, setSummary] = useState<string | null>(null);
@@ -282,7 +292,7 @@ export function InvitationSection({ caseId, readOnly }: { caseId: string; readOn
         </div>
       )}
 
-      {!readOnly && invitations !== null && invitations.length > 0 && (
+      {shouldShowChannelSelector(readOnly, invitations) && (
         <div className="flex items-center gap-2">
           <label htmlFor="invitation-channel" className="text-caption text-text-muted">
             送信方法
