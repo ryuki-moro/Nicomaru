@@ -88,9 +88,17 @@ export function TimelineCalendar({
     return `/mypage/timeline?view=calendar&date=${date}`;
   }
 
-  const previousMonthDate =
-    month === 1 ? asIsoDate(year - 1, 12, 1) : asIsoDate(year, month - 1, 1);
-  const nextMonthDate = month === 12 ? asIsoDate(year + 1, 1, 1) : asIsoDate(year, month + 1, 1);
+  // 月を送ったら、その月の最初の期限日を選ぶ（期限がなければ1日）
+  function monthTarget(targetYear: number, targetMonth: number): IsoDate {
+    const first = asIsoDate(targetYear, targetMonth, 1);
+    const prefix = first.slice(0, 7);
+    const dates = tasks.map((task) => task.due_date).filter((due) => due.startsWith(prefix));
+    return dates.length ? dates.reduce((a, b) => (a < b ? a : b)) : first;
+  }
+  const previousMonthDate = month === 1 ? monthTarget(year - 1, 12) : monthTarget(year, month - 1);
+  const nextMonthDate = month === 12 ? monthTarget(year + 1, 1) : monthTarget(year, month + 1);
+  const monthHasTasks = tasks.some((task) => task.due_date.startsWith(selectedDate.slice(0, 7)));
+  const isWeddingSelected = selectedDate === weddingDate;
 
   return (
     <section aria-label="月間カレンダー" className="flex flex-col gap-4">
@@ -126,9 +134,9 @@ export function TimelineCalendar({
               replace
               scroll={false}
               aria-label="前の月"
-              className="btn-ghost px-3 py-1"
+              className="btn-ghost min-w-11 px-3 py-1 text-xl"
             >
-              ‹
+              <span aria-hidden="true">‹</span>
             </Link>
             <Link
               href={dateHref(nextMonthDate)}
@@ -136,9 +144,9 @@ export function TimelineCalendar({
               replace
               scroll={false}
               aria-label="次の月"
-              className="btn-ghost px-3 py-1"
+              className="btn-ghost min-w-11 px-3 py-1 text-xl"
             >
-              ›
+              <span aria-hidden="true">›</span>
             </Link>
           </div>
         </div>
@@ -198,24 +206,28 @@ export function TimelineCalendar({
                     className={[
                       'relative flex h-14 w-full flex-col items-center justify-center rounded-xl text-body',
                       isSelected ? 'bg-hero-bg font-bold text-primary-dark' : '',
-                      isToday && !isSelected ? 'ring-1 ring-inset ring-primary' : '',
-                      !isCurrentMonth ? 'text-text-muted' : 'text-text-primary',
+                      isToday && !isSelected ? 'ring-2 ring-inset ring-primary' : '',
+                      'text-text-primary',
                     ].join(' ')}
                   >
+                    <span
+                      className={`leading-5 ${isCurrentMonth ? '' : 'text-text-muted opacity-50'}`}
+                    >
+                      {date.getDate()}
+                    </span>
                     {(needsFix > 0 || dots.length > 0) && (
-                      <span
-                        aria-hidden="true"
-                        className="absolute top-0.5 flex items-center gap-0.5"
-                      >
+                      <span aria-hidden="true" className="flex h-4 items-center gap-0.5">
                         {needsFix > 0 && <span className={NEEDS_FIX_MARK}>!</span>}
                         {dots.map((status, index) => (
                           <span key={index} className={`size-2 rounded-full ${DOT_TONE[status]}`} />
                         ))}
                       </span>
                     )}
-                    <span>{date.getDate()}</span>
                     {isWedding && (
-                      <span aria-hidden="true" className="text-caption font-bold text-primary">
+                      <span
+                        aria-hidden="true"
+                        className="text-caption font-bold leading-4 text-primary"
+                      >
                         挙式
                       </span>
                     )}
@@ -251,6 +263,9 @@ export function TimelineCalendar({
           </h2>
           <span className="text-label text-text-secondary">やること {selectedTasks.length}件</span>
         </div>
+        {isWeddingSelected && (
+          <p className="mb-2 text-body font-bold text-primary-dark">挙式当日です</p>
+        )}
         {selectedTasks.length ? (
           <ul className="flex flex-col gap-[10px]">
             {selectedTasks.map((task) => (
@@ -273,9 +288,13 @@ export function TimelineCalendar({
             ))}
           </ul>
         ) : (
-          <div className="card text-body text-text-secondary">
-            この日が期限のやることはありません。
-          </div>
+          !isWeddingSelected && (
+            <div className="card text-body text-text-secondary">
+              {monthHasTasks
+                ? 'この日が期限のやることはありません。'
+                : 'この月が期限のやることはありません。'}
+            </div>
+          )
         )}
       </SelectedDaySection>
 

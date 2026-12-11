@@ -68,7 +68,7 @@ export function DraftAssist({
   onAdopt,
 }: Props) {
   const notes = decision === 'needs_fix' ? defectNotes : [];
-  const { job, track, setJob, timedOut } = useAiJob(null);
+  const { job, track, setJob, timedOut, unavailable } = useAiJob(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /** コメント欄に入力済みの文章がある状態で採用するときの上書き確認 */
@@ -175,6 +175,7 @@ export function DraftAssist({
           status={job.status}
           errorMessage={job.error_message}
           fallback="コメントは手入力で登録できます。"
+          unavailable={unavailable}
           onRetry={job.status === 'failed' && canRequest ? request : undefined}
         />
       )}

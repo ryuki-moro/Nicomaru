@@ -7,10 +7,13 @@ import { TABLE_TOP_M } from '@/lib/panorama';
 import type { StagePin } from '@/lib/stage';
 import {
   WALK_EYE_M,
+  WALK_FOV_DEG,
   WALK_LABEL_MAX_VIEW_HEIGHT,
   WALK_LABEL_MAX_VIEW_WIDTH,
   WALK_LABEL_NEAR_M,
   WALK_MAX_DPR,
+  WALK_MAX_FOV_DEG,
+  WALK_MIN_HFOV_DEG,
   WALK_SPEED_MPS,
   WALK_WALL_MARGIN_M,
   clampToHall,
@@ -18,6 +21,8 @@ import {
   hallToWorld,
   headingToYaw,
   isWalkDebug,
+  isWalkEnabled,
+  walkFovDeg,
   walkLabelScale,
   walkOverlay,
   walkStart,
@@ -233,5 +238,30 @@ describe('fps', () => {
     expect(isWalkDebug('?debug=true')).toBe(false);
     expect(isWalkDebug('?debug=1')).toBe(true);
     expect(isWalkDebug('?layout=abc&debug=1')).toBe(true);
+  });
+  it('横長の画面では縦の画角は既定のまま、縦長では横が狭くなりすぎないよう広げる', () => {
+    const hfov = (aspect: number) =>
+      2 *
+      Math.atan(Math.tan(((walkFovDeg(aspect) / 2) * Math.PI) / 180) * aspect) *
+      (180 / Math.PI);
+    // PC（16:9・4:3）は既定の 70°
+    expect(walkFovDeg(16 / 9)).toBe(WALK_FOV_DEG);
+    expect(walkFovDeg(4 / 3)).toBe(WALK_FOV_DEG);
+    // 少し縦長なら、横の画角がちょうど下限になる
+    expect(hfov(0.8)).toBeCloseTo(WALK_MIN_HFOV_DEG);
+    // スマホ縦持ち（375×812）は上限で止まるが、70° 固定より横に広く見える
+    const phone = 375 / 812;
+    expect(walkFovDeg(phone)).toBe(WALK_MAX_FOV_DEG);
+    expect(hfov(phone)).toBeGreaterThan(55);
+    // 縦横比が不正なら既定値
+    expect(walkFovDeg(0)).toBe(WALK_FOV_DEG);
+    expect(walkFovDeg(Number.NaN)).toBe(WALK_FOV_DEG);
+  });
+  it('3Dで歩くの入口は ?experimental=1 のときだけ出す', () => {
+    expect(isWalkEnabled('')).toBe(false);
+    expect(isWalkEnabled('?debug=1')).toBe(false);
+    expect(isWalkEnabled('?experimental=0')).toBe(false);
+    expect(isWalkEnabled('?experimental=1')).toBe(true);
+    expect(isWalkEnabled('?layout=abc&experimental=1')).toBe(true);
   });
 });

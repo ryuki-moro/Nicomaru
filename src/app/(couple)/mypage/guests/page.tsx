@@ -6,7 +6,7 @@
  * 案件の解決は挙式情報（/mypage/case）と同じく、参照できる案件から挙式日が近いものを主とする。
  */
 import { GuestResponseList } from '@/components/guests/GuestResponseList';
-import { EmptyState } from '@/components/ui/EmptyState';
+import { NoCaseNotice } from '@/components/ui/NoCaseNotice';
 import { requirePageUser } from '@/lib/auth/session';
 import { decryptPii } from '@/lib/crypto';
 import { appBaseUrl } from '@/lib/notify/mailer';
@@ -19,30 +19,32 @@ const LoadError = () => (
     <span>情報を読み込めませんでした。時間をおいて開き直してください。</span>
   </div>
 );
-const Waiting = () => (
-  <EmptyState message="担当プランナーが準備を進めています。案件の情報が届くまでお待ちください。" />
-);
 async function D1CoupleGuests() {
   const user = await requirePageUser('couple');
   const { localDB } = await import('@/lib/d1/runtime');
   const { listCases } = await import('@/lib/d1/cases');
   const { activeGuestFormToken, loadGuestBook: load } = await import('@/lib/d1/guests');
+  const { hasOfferedSeatingLayout } = await import('@/lib/d1/seating');
   let caseId: string | undefined;
   let tokenEnc: string | null = null;
   let book: GuestBook | null = null;
+  let seatingReady = false;
   try {
     const db = await localDB();
     caseId = (await listCases(db, user)).items[0]?.id;
     if (caseId) {
       tokenEnc = await activeGuestFormToken(db, user, caseId);
       book = await load(db, user, caseId);
+      seatingReady = await hasOfferedSeatingLayout(db, user, caseId);
     }
   } catch (error) {
     console.error('[mypage/guests] D1の読み込みに失敗しました', error);
     return <LoadError />;
   }
-  if (!caseId) return <Waiting />;
-  return <GuestsView caseId={caseId} url={formUrl(tokenEnc)} book={book} />;
+  if (!caseId) return <NoCaseNotice user={user} />;
+  return (
+    <GuestsView caseId={caseId} url={formUrl(tokenEnc)} book={book} seatingReady={seatingReady} />
+  );
 }
 function formUrl(tokenEnc: string | null | undefined) {
   try {
@@ -60,10 +62,12 @@ function GuestsView({
   caseId,
   url,
   book,
+  seatingReady,
 }: {
   caseId: string;
   url: string | null;
   book: GuestBook | null;
+  seatingReady: boolean;
 }) {
   return (
     <div className="flex flex-col gap-[14px]">
@@ -92,9 +96,15 @@ function GuestsView({
         </p>
       </section>
 
-      <Link href="/mypage/seating" className="btn-secondary block text-center">
-        席次をつくる
-      </Link>
+      {seatingReady ? (
+        <Link href="/mypage/seating" className="btn-secondary block text-center">
+          席次をつくる
+        </Link>
+      ) : (
+        <p className="card text-label text-text-muted">
+          席次は、プランナーから卓の配置が届くと決められます。
+        </p>
+      )}
 
       <Link href="/mypage/case" className="btn-secondary block text-center">
         挙式情報へ戻る

@@ -50,7 +50,7 @@ interface Proposal {
 
 export function TaskProposalPanel({ caseId, initialJob, aiAvailable }: Props) {
   const router = useRouter();
-  const { job, setJob, timedOut } = useAiJob(initialJob);
+  const { job, setJob, timedOut, unavailable } = useAiJob(initialJob, aiAvailable);
   const [proposals, setProposals] = useState<Proposal[] | null>(null);
   const [pendingIndex, setPendingIndex] = useState<number | null>(null);
   const [summary, setSummary] = useState<string | null>(null);
@@ -145,6 +145,7 @@ export function TaskProposalPanel({ caseId, initialJob, aiAvailable }: Props) {
           status={job.status}
           errorMessage={job.error_message}
           fallback="やることは案件詳細から手で追加できます。"
+          unavailable={unavailable}
         />
       )}
 

@@ -17,6 +17,10 @@ vi.mock('@/components/chat/ChatPanel', () => ({
   ChatPanel: ({ caseId }: { caseId: string }) =>
     createElement('div', { 'data-chat-panel': caseId }),
 }));
+// 案件なしの案内（非同期・#460）の出し分けは sheet-reliability.test.ts で確かめる
+vi.mock('@/components/ui/NoCaseNotice', () => ({
+  NoCaseNotice: () => createElement('p', { 'data-no-case-notice': '' }),
+}));
 
 import CoupleChatPage from '@/app/(couple)/mypage/chat/page';
 
@@ -40,7 +44,7 @@ describe('新郎新婦チャット画面（#450）', () => {
 
     const html = renderToStaticMarkup(await CoupleChatPage());
 
-    expect(html).toContain('担当プランナーが準備を進めています');
+    expect(html).toContain('data-no-case-notice');
     expect(html).not.toContain('data-chat-panel');
   });
 });

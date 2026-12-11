@@ -43,8 +43,13 @@ export interface CaseAiPanelsProps {
   canRegisterTemplate: boolean;
 }
 
-function useExtJob(initial: AiJobView | null, caseId: string, jobType: string) {
-  const { job, track, timedOut } = useAiJob(initial);
+function useExtJob(
+  initial: AiJobView | null,
+  caseId: string,
+  jobType: string,
+  aiAvailable: boolean,
+) {
+  const { job, track, timedOut, unavailable } = useAiJob(initial, aiAvailable);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   async function request(input: { text: string; params: Record<string, unknown> }) {
@@ -73,12 +78,17 @@ function useExtJob(initial: AiJobView | null, caseId: string, jobType: string) {
       setPending(false);
     }
   }
-  return { job, request, pending, error, timedOut };
+  return { job, request, pending, error, timedOut, unavailable };
 }
 
 export default function CaseAiPanelsBody(props: CaseAiPanelsProps) {
-  const reschedule = useExtJob(props.rescheduleJob, props.caseId, 'reschedule_plan');
-  const template = useExtJob(props.templateJob, props.caseId, 'template_draft');
+  const reschedule = useExtJob(
+    props.rescheduleJob,
+    props.caseId,
+    'reschedule_plan',
+    props.aiAvailable,
+  );
+  const template = useExtJob(props.templateJob, props.caseId, 'template_draft', props.aiAvailable);
   const [shiftDays, setShiftDays] = useState(7);
   const router = useRouter();
   const [edited, setEdited] = useState<Record<string, string>>({});
@@ -146,6 +156,7 @@ export default function CaseAiPanelsBody(props: CaseAiPanelsProps) {
               status={reschedule.job.status}
               errorMessage={reschedule.job.error_message}
               fallback="ルール計算による案を表示しています。"
+              unavailable={reschedule.unavailable}
             />
           )}
           <p className="mt-2 whitespace-pre-wrap text-body text-text-primary">
@@ -261,6 +272,7 @@ export default function CaseAiPanelsBody(props: CaseAiPanelsProps) {
             status={template.job.status}
             errorMessage={template.job.error_message}
             fallback="ルールによる案を表示しています。"
+            unavailable={template.unavailable}
           />
         )}
         {templateOut.templates.length === 0 ? (

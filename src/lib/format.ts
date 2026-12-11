@@ -30,10 +30,13 @@ export function formatDateJp(isoDate: string | null | undefined): string {
   return `${year}年${Number(month)}月${Number(day)}日`;
 }
 
+const DB_TIME = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2}(\.\d+)?)?$/;
+
 /** timestamptz → 'YYYY/MM/DD HH:mm'（日本時間）。記録日時・送信日時で使う。 */
 export function formatDateTime(value: string | null | undefined): string {
   if (!value) return '—';
-  const date = new Date(value);
+  // DBの時刻（'YYYY-MM-DD HH:MM:SS'）はUTCでタイムゾーン表記が無い。そのまま読むと現地時刻扱いになるので、UTCとして読む。
+  const date = new Date(DB_TIME.test(value) ? `${value.replace(' ', 'T')}Z` : value);
   if (Number.isNaN(date.getTime())) return '—';
   const parts = new Intl.DateTimeFormat('ja-JP', {
     timeZone: JST,

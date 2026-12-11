@@ -28,7 +28,7 @@ import '@photo-sphere-viewer/markers-plugin/index.css';
 import '@photo-sphere-viewer/virtual-tour-plugin/index.css';
 import type { MarkerConfig, MarkersPlugin as Markers } from '@photo-sphere-viewer/markers-plugin';
 import type { Viewer as PsvViewer } from '@photo-sphere-viewer/core';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 
 import { VrTourButton, type VrStart } from '@/components/venue/vr/VrTour';
 import { WalkTourButton } from '@/components/venue/walk/WalkTour';
@@ -41,6 +41,7 @@ import {
   type PanoramaVariant,
 } from '@/lib/panorama';
 import type { VrItems } from '@/lib/vrTour';
+import { isWalkEnabled } from '@/lib/walkTour';
 
 export const SEAT_MARKER_PREFIX = 'seat-';
 
@@ -64,6 +65,14 @@ export function mapPluginConfig(map: { w: number; h: number }, viewerWidth: numb
   };
 }
 
+/**
+ * スマホの1本指の扱い（#535）。写真の上の縦なぞりでページが進まなくなるので、
+ * 通常は1本指ではページを送り、写真は2本指で回す。全画面では画面いっぱいで送る先が無いので1本指で回す。
+ */
+export function touchMoveOptions(fullscreen: boolean) {
+  return { touchmoveTwoFingers: !fullscreen };
+}
+
 /** 会場の枠と高砂だけを描いたミニ会場図（SVG。map プラグインは SVG の文字列をそのまま受け取る） */
 function hallMapImage({ hall }: PanoramaTourData) {
   const scale = (MAP_SIZE - 12) / Math.max(hall.widthM, hall.depthM);
@@ -78,6 +87,9 @@ function hallMapImage({ hall }: PanoramaTourData) {
 const variantsOf = (p: HallPanorama) => p.photos.map((f) => f.variant);
 const photoUrl = (p: HallPanorama, variant: PanoramaVariant) =>
   p.photos.find((f) => f.variant === variant)!.imageUrl;
+
+/** URL のクエリは画面の中では変わらないので、購読はしない */
+const noSubscribe = () => () => {};
 
 export function PanoramaTour({
   tour,
@@ -103,6 +115,12 @@ export function PanoramaTour({
   const container = useRef<HTMLDivElement>(null);
   const lightingLabelId = useId();
   const [failed, setFailed] = useState(false);
+  // 「3Dで歩く（試験）」は ?experimental=1 のときだけ出す。URL はブラウザでしか読めないので、サーバーの描画では出さない
+  const walkEnabled = useSyncExternalStore(
+    noSubscribe,
+    () => isWalkEnabled(window.location.search),
+    () => false,
+  );
   // ビューアを作り直さずに差し替えられるよう、最新の関数を ref に置く
   const markersRef = useRef(markers);
   const onPickRef = useRef(onPick);
@@ -169,7 +187,9 @@ export function PanoramaTour({
         container: container.current,
         defaultYaw: startRef.current?.yaw ?? 0,
         navbar: ['zoom', 'move', 'caption', 'fullscreen'],
+        ...touchMoveOptions(false),
         lang: {
+          twoFingers: '2本指で写真を回せます（全画面なら1本指で回せます）',
           zoom: '拡大・縮小',
           zoomOut: '縮小',
           zoomIn: '拡大',
@@ -200,6 +220,9 @@ export function PanoramaTour({
         ],
       });
       viewer = psv;
+      psv.addEventListener('fullscreen', ({ fullscreenEnabled }) =>
+        psv.setOptions(touchMoveOptions(fullscreenEnabled)),
+      );
       const tourPlugin = psv.getPlugin<InstanceType<typeof VirtualTourPlugin>>(VirtualTourPlugin);
       const markerPlugin = psv.getPlugin<Markers>(MarkersPlugin);
       const current = () => byId.get(tourPlugin.getCurrentNode()?.id ?? '');
@@ -296,18 +319,23 @@ export function PanoramaTour({
         aria-label="会場の360度ビュー。ドラッグで見回し、矢印で地点を移動します"
         className="venue-tour h-[70dvh] max-h-[640px] min-h-[320px] w-full overflow-hidden rounded-card bg-black"
       />
+      <p className="hidden text-label text-text-muted pointer-coarse:block">
+        2本指で写真を回せます。1本指でなぞると画面が動きます。全画面にすると1本指で回せます。
+      </p>
       {vr && (
         <div className="flex flex-wrap gap-2 empty:hidden">
           <VrTourButton tour={tour} items={vr} start={() => vrStart.current()} />
-          <WalkTourButton
-            hall={tour.hall}
-            items={vr}
-            from={() => {
-              const at = vrStart.current();
-              const p = at && tour.panoramas.find((q) => q.id === at.panoramaId);
-              return p ? { x: p.x, y: p.y, heading: at.yaw } : null;
-            }}
-          />
+          {walkEnabled && (
+            <WalkTourButton
+              hall={tour.hall}
+              items={vr}
+              from={() => {
+                const at = vrStart.current();
+                const p = at && tour.panoramas.find((q) => q.id === at.panoramaId);
+                return p ? { x: p.x, y: p.y, heading: at.yaw } : null;
+              }}
+            />
+          )}
         </div>
       )}
       {tourVariants.length > 1 && (

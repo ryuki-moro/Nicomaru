@@ -111,11 +111,12 @@ export async function taskStatusCounts(
   ).results;
   return Object.fromEntries(rows.map((row) => [row.status, Number(row.n)]));
 }
+/** 新郎新婦は同じ案件のパートナーの下書きも読める。スタッフには draft を返さない。 */
 export async function latestSubmission(db: D1Database, user: Actor, id: string) {
   await taskRow(db, user, id);
   const row = await db
     .prepare(
-      `SELECT s.* FROM task_submissions s JOIN case_tasks t ON t.id=s.case_task_id WHERE s.case_task_id=? AND s.is_latest=1 AND ${access} AND (s.review_status<>'draft' OR s.submitted_by=?)`,
+      `SELECT s.* FROM task_submissions s JOIN case_tasks t ON t.id=s.case_task_id WHERE s.case_task_id=? AND s.is_latest=1 AND ${access} AND (s.review_status<>'draft' OR EXISTS(SELECT 1 FROM user_profiles r WHERE r.id=? AND r.role='couple' AND r.status='active'))`,
     )
     .bind(id, user.id, user.id)
     .first<Submission>();
@@ -221,6 +222,9 @@ export async function submitTask(
     .prepare('SELECT * FROM task_submissions WHERE case_task_id=? AND is_latest=1')
     .bind(id)
     .first<Submission>();
+  // 開いた後にパートナーが保存・提出していたら、入力中の内容を上書きせず知らせる
+  if (body.baseSubmittedAt !== undefined && (latest?.submitted_at ?? null) !== body.baseSubmittedAt)
+    throw conflict('パートナーが先に保存・提出しました。内容を確認して、開き直してください');
   if (body.draft && latest?.review_status === 'submitted')
     throw unprocessable('提出済みの内容は一時保存に戻せません');
   const overwrite = latest && ['draft', 'submitted'].includes(latest.review_status);
@@ -234,6 +238,7 @@ export async function submitTask(
         .prepare(`UPDATE task_submissions SET is_latest=0 WHERE id=? AND ${g.sql}`)
         .bind(latest.id, ...g.args),
     );
+  const submittedAt = new Date().toISOString();
   const values = [
     user.id,
     task.submission_format,
@@ -242,7 +247,7 @@ export async function submitTask(
     file,
     encryptPii(body.comment?.trim() || null),
     status,
-    new Date().toISOString(),
+    submittedAt,
   ];
   if (overwrite)
     statements.push(
@@ -280,7 +285,7 @@ export async function submitTask(
       user.id,
     );
   }
-  return { id: submissionId, reviewStatus: status };
+  return { id: submissionId, reviewStatus: status, submittedAt };
 }
 export async function submissionRow(db: D1Database, user: Actor, id: string) {
   await taskRole(db, user, false);
@@ -336,6 +341,13 @@ export async function reviewSubmission(
     throw conflict('この提出は確認できる状態ではありません');
   if (task.status === 'waived') throw unprocessable('このやることは対応不要です');
   const g = guard(task, user, false);
+  const now = new Date().toISOString();
+  const approved = input.decision === 'confirmed';
+  const comment = input.comment?.trim();
+  const couples = await db
+    .prepare('SELECT user_id FROM couple_profiles WHERE case_id=? AND user_id IS NOT NULL')
+    .bind(task.case_id)
+    .all<{ user_id: string }>();
   await commit(
     db,
     user,
@@ -346,14 +358,30 @@ export async function reviewSubmission(
         .prepare(
           `UPDATE task_submissions SET review_status=?,planner_feedback=?,reviewed_by=?,reviewed_at=? WHERE id=? AND is_latest=1 AND review_status='submitted' AND ${g.sql}`,
         )
-        .bind(
-          input.decision,
-          encryptPii(input.comment ?? null),
-          user.id,
-          new Date().toISOString(),
-          id,
-          ...g.args,
-        ),
+        .bind(input.decision, encryptPii(input.comment ?? null), user.id, now, id, ...g.args),
+      ...couples.results.map((c) =>
+        db
+          .prepare(
+            `INSERT INTO notifications (id, case_id, recipient_user_id, channel, notification_type, title, body, link_path, status, sent_at, created_at)
+             SELECT ?,?,?,'in_app',?,?,?,?,'sent',?,? WHERE ${g.sql}`,
+          )
+          .bind(
+            randomUUID(),
+            task.case_id,
+            c.user_id,
+            approved ? 'info' : 'needs_fix',
+            approved ? `「${task.title}」を確認しました` : `「${task.title}」の修正のお願い`,
+            approved
+              ? comment
+                ? `「${task.title}」を確認しました。プランナーから: ${comment}`
+                : `「${task.title}」を確認しました。ありがとうございます。`
+              : `「${task.title}」の修正をお願いします。${comment ?? ''}`,
+            `/mypage/tasks/${task.id}`,
+            now,
+            now,
+            ...g.args,
+          ),
+      ),
       db
         .prepare(`INSERT INTO case_audit(case_id,actor_id,action) SELECT ?,?,? WHERE ${g.sql}`)
         .bind(task.case_id, user.id, 'task_' + input.decision, ...g.args),
@@ -375,23 +403,35 @@ export async function reviewSubmission(
   return { id, caseId: task.case_id, caseTaskId: task.id, reviewStatus: input.decision };
 }
 /** D02 確認待ち一覧。急ぐものから確認できるよう、宿題の期限が近い順（同じ期限は提出の早い順）に返す。 */
-export async function pendingSubmissions(db: D1Database, user: Actor, offset: number) {
+export async function pendingSubmissions(
+  db: D1Database,
+  user: Actor,
+  offset: number,
+  caseId?: string,
+) {
   await taskRole(db, user, false);
-  const where = `s.review_status='submitted' AND s.is_latest=1 AND t.status<>'waived' AND ${access}`;
+  const where = `s.review_status='submitted' AND s.is_latest=1 AND t.status<>'waived' AND ${access}${caseId ? ' AND t.case_id=?' : ''}`;
+  const args = caseId ? [user.id, caseId] : [user.id];
   const total = await db
     .prepare(
       `SELECT COUNT(*) n FROM task_submissions s JOIN case_tasks t ON t.id=s.case_task_id WHERE ${where}`,
     )
-    .bind(user.id)
+    .bind(...args)
     .first<{ n: number }>();
+  // resubmitted: 同じやることに「不備あり」で差し戻した前回の提出がある（＝再提出）。一覧で例外として示す（#344）
   const ids = await db
     .prepare(
-      `SELECT s.id FROM task_submissions s JOIN case_tasks t ON t.id=s.case_task_id WHERE ${where} ORDER BY t.due_date,s.submitted_at,s.id LIMIT ? OFFSET ?`,
+      `SELECT s.id,EXISTS(SELECT 1 FROM task_submissions p WHERE p.case_task_id=s.case_task_id AND p.id<>s.id AND p.review_status='needs_fix') AS resubmitted FROM task_submissions s JOIN case_tasks t ON t.id=s.case_task_id WHERE ${where} ORDER BY t.due_date,s.submitted_at,s.id LIMIT ? OFFSET ?`,
     )
-    .bind(user.id, LIST_PAGE_SIZE, offset)
-    .all<{ id: string }>();
+    .bind(...args, LIST_PAGE_SIZE, offset)
+    .all<{ id: string; resubmitted: number }>();
   return {
-    data: await Promise.all(ids.results.map((r) => submissionRow(db, user, r.id))),
+    data: await Promise.all(
+      ids.results.map(async (r) => ({
+        ...(await submissionRow(db, user, r.id)),
+        resubmitted: r.resubmitted === 1,
+      })),
+    ),
     count: total!.n,
     error: null,
   };

@@ -8,6 +8,8 @@ import type { listCases } from '@/lib/d1/cases';
  *   - 並びの既定は挙式日順。リスクが高い順にも切り替えられる（機能6-2、Phase 2）
  *   - 既定50件、同着は id を最終タイブレークに用いる
  *   - アーカイブ済み案件の行には「復元する」（機能2-6、admin のみ）
+ *   - 目で探す手がかりのカップル名を先頭に置き、案件番号はその下の補足にする。
+ *     状態は既定の「進行中」を省き、それ以外（下書き・完了・アーカイブ済み）だけを出す（#344）
  *
  * Route Handler は経由しない。
  */
@@ -17,14 +19,14 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { RiskBadge, RiskNotCalculated } from '@/components/ui/RiskBadge';
 import { getAppUser, requirePageUser } from '@/lib/auth/session';
 import { CASE_STATUS_LABEL, LIST_PAGE_SIZE } from '@/lib/constants';
-import { caseProgressLabel } from '@/lib/case-display';
+import { caseProgressLabel, isPostWedding } from '@/lib/case-display';
 import { formatDate } from '@/lib/format';
 import { resolvePage } from '@/lib/pagination';
 import { SEARCH_SCAN_LIMIT, type CaseListItem } from '@/lib/services/cases';
 import { revalidatePath } from 'next/cache';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { caseDetailHref, caseListHref, type CaseListState } from './caseListLinks';
+import { caseDetailHref, caseListHref, resolveScope, type CaseListState } from './caseListLinks';
 export const dynamic = 'force-dynamic';
 /**
  * アーカイブ解除（機能2-6）。
@@ -66,7 +68,7 @@ export default async function CaseListPage({ searchParams }: Props) {
   const canSeeArchived = user.role === 'admin' || user.role === 'system_admin';
   // 案件登録（K03）は planner／admin のみ。ボタンと空状態の案内をこの判定でそろえる
   const canCreate = user.role === 'planner' || user.role === 'admin';
-  const scope = params.scope === 'archived' && canSeeArchived ? 'archived' : 'active';
+  const scope = resolveScope(params.scope, canSeeArchived);
   // 4-3 K01: 並び順の既定は挙式日順。リスクスコア順は機能6-2（Phase 2）で追加する。
   const sort = params.sort === 'risk' ? 'risk' : 'wedding_date';
   const keyword = (params.q ?? '').trim();
@@ -112,8 +114,19 @@ export default async function CaseListPage({ searchParams }: Props) {
   // 一覧のいまの表示。ページ送りのリンクと、詳細へ引き継ぐ条件（#394）を同じ形で組み立てる
   const listState: CaseListState = { q: keyword, scope, sort, page };
   const linkTo = (next: { page: number }) => caseListHref({ ...listState, ...next });
+  // 全行同じになる状態は出さない。進行中の一覧の「進行中」、アーカイブ済みの一覧の「アーカイブ済み」は省く（#344）
+  // 挙式日を過ぎた進行中の案件は「式後」と示す（式後だけの一覧では全行同じなので省く）
+  const statusNote = (row: CaseListItem) =>
+    [
+      row.status === 'active' || (scope === 'archived' && row.status === 'archived')
+        ? null
+        : CASE_STATUS_LABEL[row.status],
+      scope === 'active' && isPostWedding(row.weddingDate) ? '式後' : null,
+    ]
+      .filter(Boolean)
+      .join('・') || null;
   const clearKeywordSearch = new URLSearchParams();
-  if (scope === 'archived') clearKeywordSearch.set('scope', scope);
+  if (scope !== 'active') clearKeywordSearch.set('scope', scope);
   if (sort === 'risk') clearKeywordSearch.set('sort', sort);
   const clearKeywordQuery = clearKeywordSearch.toString();
   const clearKeywordHref = clearKeywordQuery ? `/cases?${clearKeywordQuery}` : '/cases';
@@ -159,6 +172,7 @@ export default async function CaseListPage({ searchParams }: Props) {
             </label>
             <select id="scope" name="scope" defaultValue={scope} className="field">
               <option value="active">進行中</option>
+              <option value="after">式後（アーカイブ前）</option>
               <option value="archived">アーカイブ済み</option>
             </select>
           </div>
@@ -198,9 +212,11 @@ export default async function CaseListPage({ searchParams }: Props) {
                 ? '条件に合う案件は見つかりませんでした。キーワードを変えてお試しください。'
                 : scope === 'archived'
                   ? 'アーカイブ済みの案件はありません。'
-                  : canCreate
-                    ? 'まだ案件がありません。上の「新規案件登録」から登録できます。'
-                    : 'まだ案件がありません。案件は各式場のプランナーまたは式場管理者が登録します。'
+                  : scope === 'after'
+                    ? '挙式日を過ぎて、アーカイブしていない案件はありません。'
+                    : canCreate
+                      ? 'まだ案件がありません。上の「新規案件登録」から登録できます。'
+                      : 'まだ案件がありません。案件は各式場のプランナーまたは式場管理者が登録します。'
             }
           />
           {keyword && (
@@ -226,8 +242,8 @@ export default async function CaseListPage({ searchParams }: Props) {
                 </Link>
                 <UnreadBadge count={chatUnread[row.id] ?? 0} />
                 <p className="text-caption text-text-muted">
-                  <span className="whitespace-nowrap">{row.caseCode}</span>・{row.planTypeName}・
-                  {CASE_STATUS_LABEL[row.status]}
+                  <span className="whitespace-nowrap">{row.caseCode}</span>・{row.planTypeName}
+                  {statusNote(row) && <>・{statusNote(row)}</>}
                 </p>
               </div>
               <dl className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1 text-label">
@@ -253,6 +269,11 @@ export default async function CaseListPage({ searchParams }: Props) {
                   </button>
                 </form>
               )}
+              {scope === 'after' && (
+                <Link href={`/cases/${row.id}/archive`} className="btn-ghost inline-block">
+                  アーカイブする
+                </Link>
+              )}
             </li>
           ))}
         </ul>
@@ -263,27 +284,28 @@ export default async function CaseListPage({ searchParams }: Props) {
           <table className="table">
             <thead>
               <tr>
-                <th scope="col">案件番号</th>
                 <th scope="col">カップル名</th>
                 <th scope="col">挙式日</th>
                 <th scope="col">プラン種別</th>
                 <th scope="col">やることの進捗</th>
                 <th scope="col">遅れの度合い</th>
-                <th scope="col">状態</th>
-                {scope === 'archived' && canSeeArchived && <th scope="col">操作</th>}
+                {(scope === 'archived' || scope === 'after') && <th scope="col">操作</th>}
               </tr>
             </thead>
             <tbody>
               {visible.map((row) => (
                 <tr key={row.id}>
-                  {/* 案件番号は途中で折り返すと読み違えやすいので1行に保つ */}
-                  <td className="whitespace-nowrap">{row.caseCode}</td>
-                  {/* 案件詳細を開くリンクは行に1つ（カップル名）。案件番号と2つ並べない */}
+                  {/* 案件詳細を開くリンクは行に1つ（カップル名）。案件番号は下に補足として出す */}
                   <td>
                     <Link href={caseDetailHref(row.id, listState)} className="table-link">
                       {row.coupleName || '（氏名未登録）'}
                     </Link>
                     <UnreadBadge count={chatUnread[row.id] ?? 0} />
+                    {/* 案件番号は途中で折り返すと読み違えやすいので1行に保つ */}
+                    <span className="block whitespace-nowrap text-caption text-text-muted">
+                      {row.caseCode}
+                      {statusNote(row) && <>・{statusNote(row)}</>}
+                    </span>
                   </td>
                   <td>{formatDate(row.weddingDate)}</td>
                   <td>{row.planTypeName}</td>
@@ -297,7 +319,6 @@ export default async function CaseListPage({ searchParams }: Props) {
                       <RiskNotCalculated />
                     )}
                   </td>
-                  <td>{CASE_STATUS_LABEL[row.status]}</td>
                   {scope === 'archived' && canSeeArchived && (
                     <td>
                       <form action={restoreCase}>
@@ -306,6 +327,13 @@ export default async function CaseListPage({ searchParams }: Props) {
                           復元する
                         </button>
                       </form>
+                    </td>
+                  )}
+                  {scope === 'after' && (
+                    <td>
+                      <Link href={`/cases/${row.id}/archive`} className="btn-ghost">
+                        アーカイブする
+                      </Link>
                     </td>
                   )}
                 </tr>

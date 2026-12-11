@@ -22,6 +22,7 @@ import {
   AI_DISCARDED_MESSAGE,
   AI_PENDING_MESSAGE,
   AI_TIMEOUT_MESSAGE,
+  AI_UNAVAILABLE_MESSAGE,
   humanAiError,
 } from '@/lib/ai/aiMessages';
 
@@ -118,6 +119,7 @@ export function AiJobState({
   fallback,
   onRetry,
   retryLabel = 'もう一度依頼する',
+  unavailable = false,
 }: {
   status: AiJobStatus;
   errorMessage: string | null;
@@ -125,7 +127,18 @@ export function AiJobState({
   /** 失敗時にその場で再依頼できる場合に渡す。再依頼の経路が無い画面では省略する */
   onRetry?: () => void;
   retryLabel?: string;
+  /** 依頼中なのにAIが使えない（useAiJob の unavailable）。待たずにその旨を出す */
+  unavailable?: boolean;
 }) {
+  if ((status === 'queued' || status === 'processing') && unavailable) {
+    return (
+      <div className="banner-info" role="status">
+        <p>
+          {AI_UNAVAILABLE_MESSAGE} {fallback}
+        </p>
+      </div>
+    );
+  }
   if (status === 'queued' || status === 'processing') {
     return (
       <p

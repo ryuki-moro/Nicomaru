@@ -330,26 +330,38 @@
 .venue-tour .seat-marker--takasago strong {
   color: #fff;
 }
-/* 360度写真に重ねる演出ピン（#417）。会場図のピンと同じ見た目にする */
+/* 360度写真に重ねる演出ピン（#417）。見た目は会場図のピンと同じ30pxの丸。押せる範囲は44px（#493） */
 .stage-pin {
+  position: relative;
+  isolation: isolate;
   display: flex;
-  width: 30px;
-  height: 30px;
+  width: 44px;
+  height: 44px;
   align-items: center;
   justify-content: center;
-  border: 2px solid #7a4655;
-  border-radius: 9999px;
-  background: #fff;
   color: #7a4655;
   font-size: 13px;
   font-weight: 700;
-  box-shadow: 0 1px 4px rgb(0 0 0 / 0.45);
   cursor: pointer;
 }
+.stage-pin::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  width: 30px;
+  height: 30px;
+  border: 2px solid #7a4655;
+  border-radius: 9999px;
+  background: #fff;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.45);
+  box-sizing: border-box;
+}
 .stage-pin.is-selected {
+  color: #fff;
+}
+.stage-pin.is-selected::before {
   border-color: #fff;
   background: #b25a6e;
-  color: #fff;
 }
 .stage-placing .psv-canvas-container {
   cursor: crosshair;

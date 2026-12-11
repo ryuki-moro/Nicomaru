@@ -36,6 +36,7 @@ const STATE = {
   fieldErrors: 10,
   baseline: 11,
   confirmingBack: 12,
+  baseAt: 13,
 } as const;
 const STATE_COUNT = Object.keys(STATE).length;
 
@@ -81,6 +82,7 @@ function props(submissionFormat: Format, extra: Record<string, unknown> = {}) {
     submitLabel: '提出する',
     resubmission: false,
     canSaveDraft: true,
+    baseSubmittedAt: null,
     backHref: '/mypage/tasks',
     ...extra,
   };
@@ -248,6 +250,34 @@ describe('入力し直したとき', () => {
     expect(markup).not.toContain('aria-invalid');
     expect(markup).not.toContain('aria-describedby');
     expect(markup).not.toContain(ERROR_SUMMARY_ID);
+  });
+
+  describe('ファイルを選んだ直後（#534）', () => {
+    const choose = (file: File) =>
+      (
+        findProps(SubmitForm(props('file')), (p) => p.id === 'answer-file')!.onChange as (
+          e: unknown,
+        ) => void
+      )({ target: { files: [file] } });
+
+    it('形式が違えば、提出を押す前にその欄へ出す', () => {
+      choose(new File(['x'], 'wrong.txt', { type: 'text/plain' }));
+      expect(nextFieldErrors({})).toEqual({ file: 'csv のファイルを選んでください' });
+      expect(setters[STATE.error]).not.toHaveBeenCalled();
+    });
+
+    it('5MBを超えれば、同じく出す', () => {
+      choose(new File([new Uint8Array(5 * 1024 * 1024 + 1)], 'large.csv'));
+      expect(nextFieldErrors({})).toEqual({ file: 'ファイルは1件5MBまでにしてください' });
+    });
+
+    it('正しいファイルなら何も出さず、前の指摘は消す', () => {
+      overrides[STATE.fieldErrors] = { file: 'csv のファイルを選んでください' };
+      overrides[STATE.error] = '添付ファイルを確認してください。';
+      choose(new File(['a'], 'list.csv'));
+      expect(setters[STATE.error]).toHaveBeenCalledWith(null);
+      expect(nextFieldErrors({ file: 'csv のファイルを選んでください' })).toEqual({});
+    });
   });
 
   it('エラーの無い欄を入力しても、何も消さない', () => {

@@ -31,6 +31,7 @@ before(async () => {
     '0015_meeting.sql',
     '0028_case_messages.sql',
     '0029_chat_links.sql',
+    '0033_venue_halls.sql',
   ]) {
     const sql = await readFile(`cloudflare/migrations/${file}`, 'utf8');
     await db.batch(
@@ -151,4 +152,29 @@ test('打ち合わせ記録: 保存で起票ジョブが投入され、案→宿
   assert.ok(created.id);
   const row = await db.prepare('SELECT title FROM case_tasks WHERE id=?').bind(created.id).first();
   assert.equal(row.title, 'BGM候補を出す');
+});
+
+test('準備シート: 会場は案件で選んだ会場名を返し、未選択はnull、他式場の会場は返さない (#496)', async () => {
+  assert.equal((await sheetData(db, planner, ids.caseA)).target.hall_name, null);
+  for (const [id, venue, name] of [
+    ['hall-496-a', ids.venueA, '本館チャペル'],
+    ['hall-496-b', ids.venueB, '他式場の会場'],
+  ]) {
+    await db
+      .prepare(
+        "INSERT INTO venue_halls(id,venue_id,name,hall_shape,width_m,depth_m) VALUES (?,?,?,'wide',20,12)",
+      )
+      .bind(id, venue, name)
+      .run();
+  }
+  await db
+    .prepare('UPDATE wedding_cases SET hall_id=? WHERE id=?')
+    .bind('hall-496-a', ids.caseA)
+    .run();
+  assert.equal((await sheetData(db, planner, ids.caseA)).target.hall_name, '本館チャペル');
+  await db
+    .prepare('UPDATE wedding_cases SET hall_id=? WHERE id=?')
+    .bind('hall-496-b', ids.caseA)
+    .run();
+  assert.equal((await sheetData(db, planner, ids.caseA)).target.hall_name, null);
 });

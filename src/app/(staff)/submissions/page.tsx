@@ -9,11 +9,13 @@
  * 免除された宿題は 6-8 の未提出判定から外れており確認する必要がないうえ、
  * ここで確認すると case_tasks.status が confirmed で上書きされ、免除が黙って外れるため。
  *
+ * 一覧は確認待ちだけなので、全行同じ「提出済」になる状態列は置かない。
+ * 行を見分ける例外（期限切れ・再提出）だけをバッジで出す（#344）。
+ *
  * 読み取りは 6-5 の原則どおり Server Component から RLS 適用クライアントで直接 select する。
  */
 import { Breadcrumbs, DASHBOARD_CRUMB } from '@/components/layout/Breadcrumbs';
 import { EmptyState } from '@/components/ui/EmptyState';
-import { ReviewStatusBadge } from '@/components/ui/StatusBadge';
 import { requireStaff } from '@/lib/auth/session';
 import {
   LIST_PAGE_SIZE,
@@ -32,6 +34,8 @@ import Link from 'next/link';
 interface SubmissionRow {
   id: string;
   submitted_at: string;
+  /** 不備ありで差し戻したあとの出し直し */
+  resubmitted: boolean;
   case_tasks: {
     id: string;
     title: string;
@@ -84,15 +88,19 @@ export default async function SubmissionsPage({
   searchParams: Promise<{
     page?: string | string[];
     reviewed?: string;
+    case?: string;
   }>;
 }) {
-  const { page, reviewed } = await searchParams;
+  const { page, reviewed, case: caseParam } = await searchParams;
+  // 案件で絞り込む（案件詳細・この一覧の案件番号から）。uuid でない値は絞り込まない
+  const caseId = isUuid(caseParam) ? caseParam : undefined;
+  const caseQuery = caseId ? `&case=${caseId}` : '';
   // 4-3 一覧画面共通: 既定の表示件数は50件、以降はページングとする
   const currentPage = resolvePage(page);
   const offset = (currentPage - 1) * LIST_PAGE_SIZE;
   const user = await requireStaff();
   const notice = await reviewedD1Notice(user, reviewed);
-  const { data, error, count } = await pendingSubmissions(await localDB(), user, offset);
+  const { data, error, count } = await pendingSubmissions(await localDB(), user, offset, caseId);
   if (error) throw fromPostgresError(error);
   const rows = (data ?? []) as unknown as SubmissionRow[];
   const total = count ?? rows.length;
@@ -138,6 +146,15 @@ export default async function SubmissionsPage({
         </div>
       )}
 
+      {caseId && (
+        <p className="mt-3 flex flex-wrap items-center gap-2 text-body">
+          <span>1件の案件だけを表示しています。</span>
+          <Link href="/submissions" className="btn-ghost">
+            すべての案件を表示
+          </Link>
+        </p>
+      )}
+
       {rows.length === 0 ? (
         <div className="mt-4">
           <EmptyState message="確認待ちの提出はありません。" />
@@ -145,7 +162,7 @@ export default async function SubmissionsPage({
       ) : (
         <div className="table-wrap mt-4">
           {/*
-            スマートフォンでは横スクロールなしで宿題・期限・状態が見えるよう、案件番号・カップル・
+            スマートフォンでは横スクロールなしで宿題・期限が見えるよう、案件番号・カップル・
             提出日時の列を畳み、案件番号とカップル名は宿題名の下に出す。
             押す場所は宿題名の1か所にして、行き先（提出物確認）と表示をそろえる。
           */}
@@ -163,7 +180,6 @@ export default async function SubmissionsPage({
                 <th scope="col" className="hidden sm:table-cell">
                   提出日時
                 </th>
-                <th scope="col">状態</th>
               </tr>
             </thead>
             <tbody>
@@ -181,11 +197,26 @@ export default async function SubmissionsPage({
                       >
                         {row.case_tasks.title}
                       </Link>
+                      {row.resubmitted && (
+                        <span className="badge-warning ml-2 whitespace-nowrap">再提出</span>
+                      )}
                       <span className="block text-label text-text-secondary sm:hidden">
                         {caseCode}・{couple}
                       </span>
                     </td>
-                    <td className="hidden whitespace-nowrap sm:table-cell">{caseCode}</td>
+                    <td className="hidden whitespace-nowrap sm:table-cell">
+                      {caseId ? (
+                        caseCode
+                      ) : (
+                        <Link
+                          href={`/submissions?case=${row.case_tasks.case_id}`}
+                          className="text-link underline"
+                          aria-label={`${caseCode}の確認待ちだけを表示`}
+                        >
+                          {caseCode}
+                        </Link>
+                      )}
+                    </td>
                     <td className="hidden sm:table-cell">{couple}</td>
                     <td>
                       <span className="block whitespace-nowrap">
@@ -199,9 +230,6 @@ export default async function SubmissionsPage({
                     <td className="hidden whitespace-nowrap sm:table-cell">
                       {formatDateTime(row.submitted_at)}
                     </td>
-                    <td className="whitespace-nowrap">
-                      <ReviewStatusBadge status="submitted" />
-                    </td>
                   </tr>
                 );
               })}
@@ -213,7 +241,7 @@ export default async function SubmissionsPage({
       {(currentPage > 1 || hasNext) && (
         <nav aria-label="ページ送り" className="mt-3 flex items-center justify-between">
           {currentPage > 1 ? (
-            <Link href={`/submissions?page=${currentPage - 1}`} className="btn-ghost">
+            <Link href={`/submissions?page=${currentPage - 1}${caseQuery}`} className="btn-ghost">
               前の{LIST_PAGE_SIZE}件
             </Link>
           ) : (
@@ -221,7 +249,7 @@ export default async function SubmissionsPage({
           )}
           <span className="text-caption text-text-muted">{currentPage} ページ目</span>
           {hasNext ? (
-            <Link href={`/submissions?page=${currentPage + 1}`} className="btn-ghost">
+            <Link href={`/submissions?page=${currentPage + 1}${caseQuery}`} className="btn-ghost">
               次の{LIST_PAGE_SIZE}件
             </Link>
           ) : (

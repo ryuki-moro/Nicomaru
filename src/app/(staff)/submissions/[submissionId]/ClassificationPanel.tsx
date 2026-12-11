@@ -37,7 +37,7 @@ export function ClassificationPanel({
   initialJob: AiJobView | null;
   aiAvailable?: boolean;
 }) {
-  const { job, setJob, timedOut } = useAiJob(initialJob);
+  const { job, setJob, timedOut, unavailable } = useAiJob(initialJob, aiAvailable);
   const [selected, setSelected] = useState<ClassificationLabel[] | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -118,6 +118,7 @@ export function ClassificationPanel({
         status={current.status}
         errorMessage={current.error_message}
         fallback="分類が付かなくても、提出内容の確認はそのまま進められます。"
+        unavailable={unavailable}
       />
 
       {timedOut && (current.status === 'queued' || current.status === 'processing') && (

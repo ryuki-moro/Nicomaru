@@ -49,7 +49,7 @@ export function TranslationPanel({
   onAdopt,
   hideUnavailableNotice = false,
 }: Props) {
-  const { job, track, setJob, timedOut } = useAiJob(null);
+  const { job, track, setJob, timedOut, unavailable } = useAiJob(null);
   const [target, setTarget] = useState<'en' | 'ja'>('en');
   const [text, setText] = useState(sourceText);
   const [requestedTarget, setRequestedTarget] = useState<'en' | 'ja'>('en');
@@ -139,6 +139,7 @@ export function TranslationPanel({
           status={job.status}
           errorMessage={job.error_message}
           fallback="翻訳が失敗しても、辞書翻訳と手入力は使えます。"
+          unavailable={unavailable}
         />
       )}
       {timedOut && (job?.status === 'queued' || job?.status === 'processing') && (
