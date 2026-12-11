@@ -145,6 +145,8 @@ test(
         attending: true,
         guestSide: 'groom',
         relationship: 'friend',
+        postalCode: '100-0005',
+        address: '東京都千代田区丸の内1-1-1',
         guests: [
           {
             fullName: guestName,
