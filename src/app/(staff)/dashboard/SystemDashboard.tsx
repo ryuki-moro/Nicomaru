@@ -164,7 +164,13 @@ export async function SystemDashboard({ user }: { user: AppUser }) {
                       <span className="ml-2 text-caption text-text-muted">{v.code}</span>
                     </td>
                     <td>{v.active ? '利用中' : '停止中'}</td>
-                    <td>{v.adminCount === 0 ? '未登録' : `${v.adminCount}人`}</td>
+                    <td>
+                      {v.adminCount > 0
+                        ? `${v.adminCount}人`
+                        : v.invitedAdminCount > 0
+                          ? '初回設定待ち'
+                          : '未登録'}
+                    </td>
                     <td>{v.plannerCount}人</td>
                     <td>{v.invitedCount}人</td>
                     <td>{v.activeCaseCount}件</td>

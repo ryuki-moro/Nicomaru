@@ -55,7 +55,7 @@ export function SeatingTour({
       ? {
           table,
           ...start,
-          pointName: `地点${tour.panoramas.indexOf(start.panorama) + 1}`,
+          pointName: `場所${tour.panoramas.indexOf(start.panorama) + 1}`,
         }
       : null;
   });

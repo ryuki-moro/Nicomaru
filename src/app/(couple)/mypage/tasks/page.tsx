@@ -2,8 +2,8 @@
  * M02 宿題・提出物一覧（couple）。
  *
  * 正本: 基本設計書 Version 1.2 4-3「M02 宿題・提出物一覧」。
- *   - 状態フィルタは constants.TASK_FILTER_TABS の「これから」「不備あり」「済んだもの」。
- *     既定は「これから」（未着手・提出済・不備あり）。確認済と対応不要は「済んだもの」で見る（#346）。
+ *   - 状態フィルタは constants.TASK_FILTER_TABS の「これから」「修正のお願い」「済んだもの」。
+ *     既定は「これから」（未着手・提出済・修正のお願い）。確認済と対応不要は「済んだもの」で見る（#346）。
  *   - 0件の絞り込みは出さない（既定の「これから」と、いま開いているものは除く）。
  *   - カードは「名前／期限・状態」の2行。回答方法は M03（詳細）に出す。
  *   - 並びは ORDER BY due_date, display_order, id。
@@ -133,7 +133,7 @@ export default async function TaskListPage({
                         {task.title}
                       </span>
                       <span className="shrink-0">
-                        <TaskStatusBadge status={task.status} />
+                        <TaskStatusBadge status={task.status} audience="couple" />
                       </span>
                     </span>
                     {/* 期限・残り日数・ラベルはそれぞれ途中で改行させず、折り返すときはかたまりの

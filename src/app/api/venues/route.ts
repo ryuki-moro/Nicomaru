@@ -56,7 +56,13 @@ export const POST = route(async (request: Request) => {
         venueId,
       } as never);
       return ok(
-        { id: venueId, adminCreated: true, mailDelivered: created.mailDelivered, mailReason: null },
+        {
+          id: venueId,
+          adminCreated: true,
+          mailDelivered: created.mailDelivered,
+          mailCaptured: created.mailCaptured,
+          mailReason: null,
+        },
         201,
       );
     } catch (error) {
