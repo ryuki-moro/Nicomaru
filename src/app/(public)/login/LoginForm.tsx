@@ -8,8 +8,8 @@ import { publicDemoLogin, publicLocalD1 } from '@/lib/d1/mode';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 
-/** デモのログインで選べる役割（権限の広い順） */
-const DEMO_ROLES: readonly Role[] = ['system_admin', 'admin', 'planner', 'couple'];
+/** デモで選べる式場側の役割（権限の広い順）。システム管理者は運営専用なので分けて出す。 */
+const DEMO_ROLES: readonly Role[] = ['admin', 'planner', 'couple'];
 type DemoRole = Role;
 /**
  * ワンタイムコード入力。
@@ -352,6 +352,17 @@ export function LoginForm({
                 {ROLE_LABEL[r]}としてログイン
               </button>
             ))}
+            <p className="mt-2 text-caption text-text-muted">
+              運営（Bellink を導入・管理する側）の画面
+            </p>
+            <button
+              type="button"
+              className="btn-ghost"
+              disabled={pending}
+              onClick={() => void signInDemo('system_admin')}
+            >
+              {ROLE_LABEL.system_admin}としてログイン
+            </button>
           </div>
         )}
 
