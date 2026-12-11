@@ -1,11 +1,22 @@
 import type { D1Database } from '@cloudflare/workers-types';
 import type { AppUser } from '@/lib/auth/session';
-import type { RiskLevel } from '@/lib/constants';
+import type { RiskLevel, TaskStatus } from '@/lib/constants';
 import { RISK_LEVEL_RANK } from '@/lib/constants';
 import type { RiskReasonView } from '@/components/ui/RiskBadge';
 import { readPii } from '@/lib/crypto';
 import { forbidden } from '@/lib/errors';
 import { scope } from './cases';
+
+/** ダッシュボードの「今日の作業」に出す件数（それ以上は各画面へ） */
+export const TODAY_WORK_LIMIT = 5;
+
+interface TodayWorkRow {
+  case_id: string;
+  case_code: string;
+  names: string;
+  title: string;
+  due_date: string;
+}
 
 export async function dashboard(db: D1Database, user: AppUser) {
   if (user.role === 'couple') throw forbidden();
@@ -53,7 +64,41 @@ export async function dashboard(db: D1Database, user: AppUser) {
         a.weddingDate.localeCompare(b.weddingDate) ||
         a.caseId.localeCompare(b.caseId),
     );
+  // 今日の作業。確認待ちの提出物と未提出のやることを、期限の近い順に上位数件だけ引く
+  const names = `(SELECT json_group_array(cp.full_name) FROM (SELECT full_name FROM couple_profiles WHERE case_id=c.id ORDER BY is_primary_contact DESC) cp)`;
+  const [pendingTop, dueTop] = await Promise.all([
+    db
+      .prepare(
+        `SELECT s.id AS submission_id,t.title,t.due_date,c.id AS case_id,c.case_code,${names} AS names
+    FROM task_submissions s JOIN case_tasks t ON t.id=s.case_task_id JOIN wedding_cases c ON c.id=t.case_id
+    WHERE s.review_status='submitted' AND s.is_latest=1 AND t.status<>'waived' AND c.archived_at IS NULL AND ${scope}
+    ORDER BY t.due_date,s.submitted_at,s.id LIMIT ?`,
+      )
+      .bind(user.id, TODAY_WORK_LIMIT)
+      .all<TodayWorkRow & { submission_id: string }>(),
+    db
+      .prepare(
+        `SELECT t.id AS task_id,t.title,t.due_date,t.status,c.id AS case_id,c.case_code,${names} AS names
+    FROM case_tasks t JOIN wedding_cases c ON c.id=t.case_id
+    WHERE t.status IN ('not_started','needs_fix') AND c.archived_at IS NULL AND ${scope}
+    ORDER BY t.due_date,t.display_order,t.id LIMIT ?`,
+      )
+      .bind(user.id, TODAY_WORK_LIMIT)
+      .all<TodayWorkRow & { task_id: string; status: TaskStatus }>(),
+  ]);
+  const toWork = (r: TodayWorkRow) => ({
+    caseId: r.case_id,
+    caseCode: r.case_code,
+    coupleName: (JSON.parse(r.names) as string[]).map(readPii).join('・'),
+    title: r.title,
+    dueDate: r.due_date,
+  });
   return {
+    pendingReviews: pendingTop.results.map((r) => ({
+      ...toWork(r),
+      submissionId: r.submission_id,
+    })),
+    dueTasks: dueTop.results.map((r) => ({ ...toWork(r), taskId: r.task_id, status: r.status })),
     caseCount: rows.results.length,
     unsubmittedCount: rows.results.reduce((n, r) => n + r.unsubmitted, 0),
     // D02 の確認待ち一覧（pendingSubmissions）と同じ条件で数える。件数と一覧がずれないようにする

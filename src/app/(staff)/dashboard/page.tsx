@@ -22,9 +22,10 @@ import { requireStaff } from '@/lib/auth/session';
 import { dashboard } from '@/lib/d1/dashboard';
 import { localDB } from '@/lib/d1/runtime';
 import { formatDate } from '@/lib/format';
-import { ChevronRight, NavCard, SummaryCard } from './cards';
+import { ChevronRight, SummaryCard } from './cards';
 import { AdminSetupChecklist } from './AdminSetupChecklist';
 import { SystemDashboard } from './SystemDashboard';
+import { TodayWork } from './TodayWork';
 
 interface CaseIdRow {
   id: string;
@@ -39,6 +40,8 @@ export default async function PlannerDashboardPage() {
     unsubmittedCount,
     pendingReviewCount,
     highRiskCount,
+    pendingReviews,
+    dueTasks,
     followUps: allFollowUps,
   } = await dashboard(await localDB(), user);
   const followUps = allFollowUps.slice(0, 10);
@@ -58,6 +61,8 @@ export default async function PlannerDashboardPage() {
           value={unsubmittedCount}
           unit="件"
           note="未着手・不備ありの合計です"
+          href="#due-tasks"
+          linkLabel="期限が近い順に見る"
         />
         <SummaryCard
           label="確認待ちの提出物"
@@ -71,6 +76,8 @@ export default async function PlannerDashboardPage() {
           value={highRiskCount}
           unit="件"
           note="直近の算出結果です"
+          href="/cases?sort=risk"
+          linkLabel="案件一覧で見る"
         />
       </div>
 
@@ -124,26 +131,20 @@ export default async function PlannerDashboardPage() {
         )}
       </section>
 
-      <section className="mt-6">
-        <h2 className="section-head">よく使う画面</h2>
-        <div className="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <NavCard
-            href="/cases"
-            title="案件一覧"
-            description="担当している案件の進捗を確認します"
-          />
-          <NavCard
-            href="/submissions"
-            title="提出物確認"
-            description="新郎新婦から届いた提出物を確認します"
-          />
-          <NavCard
-            href="/notifications"
-            title="通知履歴"
-            description="送信した通知と送信結果を確認します"
-          />
-        </div>
-      </section>
+      <TodayWork
+        pendingReviews={pendingReviews.map((item) => ({
+          ...item,
+          key: item.submissionId,
+          href: `/submissions/${item.submissionId}`,
+        }))}
+        pendingReviewCount={pendingReviewCount}
+        dueTasks={dueTasks.map((item) => ({
+          ...item,
+          key: item.taskId,
+          href: `/cases/${item.caseId}#tasks`,
+        }))}
+        unsubmittedCount={unsubmittedCount}
+      />
     </div>
   );
 }
