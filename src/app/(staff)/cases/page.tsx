@@ -173,6 +173,7 @@ export default async function CaseListPage({ searchParams }: Props) {
             <select id="scope" name="scope" defaultValue={scope} className="field">
               <option value="active">進行中</option>
               <option value="after">式後（アーカイブ前）</option>
+              <option value="orphan">担当者が停止・削除済み</option>
               <option value="archived">アーカイブ済み</option>
             </select>
           </div>
@@ -214,9 +215,11 @@ export default async function CaseListPage({ searchParams }: Props) {
                   ? 'アーカイブ済みの案件はありません。'
                   : scope === 'after'
                     ? '挙式日を過ぎて、アーカイブしていない案件はありません。'
-                    : canCreate
-                      ? 'まだ案件がありません。上の「新規案件登録」から登録できます。'
-                      : 'まだ案件がありません。案件は各式場のプランナーまたは式場管理者が登録します。'
+                    : scope === 'orphan'
+                      ? '担当者が停止・削除済みの案件はありません。'
+                      : canCreate
+                        ? 'まだ案件がありません。上の「新規案件登録」から登録できます。'
+                        : 'まだ案件がありません。案件は各式場のプランナーまたは式場管理者が登録します。'
             }
           />
           {keyword && (
@@ -243,6 +246,7 @@ export default async function CaseListPage({ searchParams }: Props) {
                 <UnreadBadge count={chatUnread[row.id] ?? 0} />
                 <p className="text-caption text-text-muted">
                   <span className="whitespace-nowrap">{row.caseCode}</span>・{row.planTypeName}
+                  {scope === 'orphan' && <>・担当：{row.plannerName ?? '未設定'}</>}
                   {statusNote(row) && <>・{statusNote(row)}</>}
                 </p>
               </div>
@@ -287,6 +291,7 @@ export default async function CaseListPage({ searchParams }: Props) {
                 <th scope="col">カップル名</th>
                 <th scope="col">挙式日</th>
                 <th scope="col">プラン種別</th>
+                {scope === 'orphan' && <th scope="col">担当者</th>}
                 <th scope="col">やることの進捗</th>
                 <th scope="col">遅れの度合い</th>
                 {(scope === 'archived' || scope === 'after') && <th scope="col">操作</th>}
@@ -309,6 +314,7 @@ export default async function CaseListPage({ searchParams }: Props) {
                   </td>
                   <td>{formatDate(row.weddingDate)}</td>
                   <td>{row.planTypeName}</td>
+                  {scope === 'orphan' && <td>{row.plannerName ?? '未設定'}</td>}
                   <td>{caseProgressLabel(row.done, row.total)}</td>
                   <td>
                     {/* 6-8: 現在値を読むだけ。ここでは再計算しない。

@@ -48,6 +48,8 @@ describe('案件一覧 ⇄ 案件詳細・案件変更の検索条件の引き�
     expect(resolveCaseListState({ scope: 'archived' }, planner).scope).toBe('active');
     expect(resolveCaseListState({ scope: 'after' }, admin).scope).toBe('after');
     expect(resolveCaseListState({ scope: 'after' }, planner).scope).toBe('active');
+    expect(resolveCaseListState({ scope: 'orphan' }, admin).scope).toBe('orphan');
+    expect(resolveCaseListState({ scope: 'orphan' }, planner).scope).toBe('active');
   });
 
   it.each([
