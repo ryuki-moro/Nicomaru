@@ -14,6 +14,7 @@
  */
 import { BgmAnswerTable } from '@/components/bgm/BgmAnswerTable';
 import { bgmSheetOf, parseBgmAnswer } from '@/lib/bgm-sheet';
+import { linkAnswerOf, safeLinkHref } from '@/lib/link-answer';
 import { AiAssistDetails } from '@/app/(staff)/submissions/[submissionId]/AiAssistDetails';
 import { ClassificationPanel } from '@/app/(staff)/submissions/[submissionId]/ClassificationPanel';
 import { DefectPanel } from '@/app/(staff)/submissions/[submissionId]/DefectPanel';
@@ -142,6 +143,8 @@ export default async function SubmissionReviewPage({
   // BGMシート付きのやることは、読み戻せる回答だけ表で見せる（読めなければ元の文章のまま）
   const bgmSheet = bgmSheetOf(task.options);
   const bgmAnswer = bgmSheet ? parseBgmAnswer(textValue, bgmSheet) : null;
+  // 共有リンクで受け取るやることは、http(s) のURLだけリンクにする（それ以外は文字のまま）
+  const linkHref = linkAnswerOf(task.options) ? safeLinkHref(textValue) : null;
   // ---------------------------------------------------------------- AI補助（7-2）
   // ワーカーの死活と、この宿題に紐づく最新ジョブ。
   // どれも取得に失敗したら null（＝出さない）に倒れるので、ここで例外にはならない。
@@ -246,6 +249,21 @@ export default async function SubmissionReviewPage({
           {submission.submission_type === 'text' &&
             (bgmAnswer && bgmSheet ? (
               <BgmAnswerTable answer={bgmAnswer} config={bgmSheet} />
+            ) : linkHref ? (
+              // 共有リンクで受け取るやること。別タブで開き、遷移元を相手に渡さない
+              <p className="break-all text-base">
+                <a
+                  href={linkHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-primary underline"
+                >
+                  {linkHref}
+                </a>
+                <span className="mt-1 block text-label text-text-muted">
+                  共有サービスのリンクです。期限切れになる前に保存してください。
+                </span>
+              </p>
             ) : (
               <p className="whitespace-pre-wrap text-base text-text-primary">
                 {textValue || '（入力なし）'}

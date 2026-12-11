@@ -33,6 +33,11 @@ import {
   type BgmSheetConfig,
 } from '@/lib/bgm-sheet';
 import {
+  LINK_ANSWER_MAX_LENGTH,
+  linkAnswerProblem,
+  type LinkAnswerConfig,
+} from '@/lib/link-answer';
+import {
   FILE_TYPE_MIME,
   INPUT_LIMITS,
   type AllowedFileType,
@@ -46,6 +51,8 @@ interface Props {
   choices: string[];
   /** case_tasks.options.bgmSheet（text のみ）。あればシーンごとの割り振り表で入力する */
   bgmSheet?: BgmSheetConfig | null;
+  /** case_tasks.options.linkAnswer（text のみ）。あれば共有リンクを1行で受け取る */
+  linkAnswer?: LinkAnswerConfig | null;
   /** case_tasks.allowed_file_types（file のみ） */
   allowedFileTypes: AllowedFileType[];
   defaultText: string;
@@ -145,6 +152,7 @@ export function SubmitForm({
   submissionFormat,
   choices,
   bgmSheet = null,
+  linkAnswer = null,
   allowedFileTypes,
   defaultText,
   defaultSelected,
@@ -184,6 +192,17 @@ export function SubmitForm({
     setFieldErrors({});
 
     try {
+      if (submissionFormat === 'text' && !sheet && linkAnswer && !draft) {
+        const problem = linkAnswerProblem(text);
+        if (problem) {
+          flushSync(() => {
+            setError('共有リンクを確認してください。');
+            setFieldErrors({ textValue: problem });
+          });
+          focusErrorSummary();
+          return;
+        }
+      }
       if (sheet && bgmAnswer && !draft) {
         const problem = bgmAnswerProblem(bgmAnswer, sheet);
         if (problem) {
@@ -365,7 +384,31 @@ export function SubmitForm({
         </div>
       )}
 
-      {submissionFormat === 'text' && !sheet && (
+      {submissionFormat === 'text' && !sheet && linkAnswer && (
+        <div>
+          <label className="field-label" htmlFor="answer-text">
+            {linkAnswer.label}
+          </label>
+          <input
+            id="answer-text"
+            type="url"
+            inputMode="url"
+            className="field"
+            maxLength={LINK_ANSWER_MAX_LENGTH}
+            placeholder="https://"
+            value={text}
+            onChange={(event) => {
+              setText(event.target.value);
+              clearFieldErrors('textValue');
+            }}
+            {...errorProps('textValue')}
+          />
+          {linkAnswer.hint && <p className="mt-1 text-label text-text-muted">{linkAnswer.hint}</p>}
+          <FieldError id="answer-text-error" message={fieldErrors.textValue} />
+        </div>
+      )}
+
+      {submissionFormat === 'text' && !sheet && !linkAnswer && (
         <div>
           <label className="field-label" htmlFor="answer-text">
             回答

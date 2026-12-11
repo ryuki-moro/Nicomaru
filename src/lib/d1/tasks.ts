@@ -1,5 +1,6 @@
 import type { AppUser } from '@/lib/auth/session';
 import { bgmAnswerProblem, bgmSheetOf, parseBgmAnswer } from '@/lib/bgm-sheet';
+import { linkAnswerOf, linkAnswerProblem } from '@/lib/link-answer';
 import type { AllowedFileType, ReviewStatus, SubmissionFormat, TaskStatus } from '@/lib/constants';
 import { LIST_PAGE_SIZE } from '@/lib/constants';
 import { encryptPii, readPii } from '@/lib/crypto';
@@ -212,6 +213,11 @@ export async function submitTask(
     const problem = answer
       ? bgmAnswerProblem(answer, bgmSheet)
       : 'シーンごとの曲を選び直してください';
+    if (problem) throw badRequest([{ field: 'textValue', reason: problem }]);
+  }
+  // 共有リンクで受け取るやること（options.linkAnswer）は、URLの形かをサーバーでも確かめる
+  if (text && !body.draft && linkAnswerOf(task.options)) {
+    const problem = linkAnswerProblem(text);
     if (problem) throw badRequest([{ field: 'textValue', reason: problem }]);
   }
   if (

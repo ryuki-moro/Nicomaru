@@ -15,6 +15,7 @@ import { taskBackHref, type TaskBackQuery } from '@/app/(couple)/mypage/tasks/ta
 import { TaskStatusBadge } from '@/components/ui/StatusBadge';
 import { requireRole } from '@/lib/auth/session';
 import { bgmSheetOf } from '@/lib/bgm-sheet';
+import { linkAnswerOf } from '@/lib/link-answer';
 import {
   ALLOWED_FILE_TYPES,
   type AllowedFileType,
@@ -152,6 +153,7 @@ export default async function TaskDetailPage({
       submissionFormat={format}
       choices={choicesOf(task.options)}
       bgmSheet={format === 'text' ? bgmSheetOf(task.options) : null}
+      linkAnswer={format === 'text' ? linkAnswerOf(task.options) : null}
       allowedFileTypes={allowedTypesOf(task.allowed_file_types)}
       defaultText={defaultText}
       defaultSelected={latest?.selected_value ?? ''}
