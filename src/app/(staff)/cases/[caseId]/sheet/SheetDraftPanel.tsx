@@ -40,7 +40,7 @@ interface Props {
 }
 
 export function SheetDraftPanel({ initialJob, aiAvailable, lastSeenAt, requestSlot }: Props) {
-  const { job, setJob, timedOut } = useAiJob(initialJob);
+  const { job, setJob, timedOut, unavailable } = useAiJob(initialJob, aiAvailable);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -97,6 +97,7 @@ export function SheetDraftPanel({ initialJob, aiAvailable, lastSeenAt, requestSl
           status={job.status}
           errorMessage={job.error_message}
           fallback="シートの内容はそのまま印刷できます。"
+          unavailable={unavailable}
         />
       )}
 

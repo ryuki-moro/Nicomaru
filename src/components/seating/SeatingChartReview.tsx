@@ -163,7 +163,7 @@ export function SeatingChartReview({
         <div className="flex flex-col gap-2">
           <ErrorSummary message={error} />
           <label className="field-label" htmlFor="seating-review-feedback">
-            新郎新婦への連絡（差し戻すときは必須）
+            新郎新婦への連絡（修正をお願いするときは必須）
           </label>
           <textarea
             id="seating-review-feedback"

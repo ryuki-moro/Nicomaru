@@ -7,7 +7,7 @@
 import * as React from 'react';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ReviewForm } from '@/app/(staff)/submissions/[submissionId]/ReviewForm';
 import { StagePlanReview } from '@/components/stage/StagePlanReview';
@@ -39,10 +39,12 @@ const REVIEW_STATE = {
 
 let overrides: Partial<Record<number, unknown>> = {};
 const setters: ReturnType<typeof vi.fn>[] = [];
+const focused: string[] = [];
 
 beforeEach(() => {
   overrides = {};
   setters.length = 0;
+  focused.length = 0;
   vi.clearAllMocks();
   let index = 0;
   vi.mocked(React.useState).mockImplementation(((initial: unknown) => {
@@ -53,6 +55,13 @@ beforeEach(() => {
     setters[i] = set;
     return [value, set];
   }) as unknown as typeof React.useState);
+  vi.stubGlobal('document', {
+    getElementById: (id: string) => ({ focus: () => focused.push(id) }),
+  });
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
 });
 
 const reviewProps = {
@@ -88,6 +97,7 @@ describe('ReviewForm（提出物確認フォーム）', () => {
     for (const label of labels) {
       expect(label).toContain('min-h-[44px]');
     }
+    expect(markup).toContain('id="review-decision-confirmed"');
     expect(markup).not.toContain('aria-invalid');
     expect(markup).not.toContain('aria-describedby');
   });
@@ -115,7 +125,17 @@ describe('ReviewForm（提出物確認フォーム）', () => {
     );
   });
 
-  it('不備ありでコメントが空のまま確定するとエラーを出し、コメント入力でエラーを解除する', () => {
+  it('確認結果が未選択のまま確定するとエラーを出し、先頭ラジオボタンへフォーカスを移す', () => {
+    const tree = ReviewForm(reviewProps);
+    const formProps = findProps(tree, (p) => typeof p.onSubmit === 'function')!;
+    (formProps.onSubmit as (e: unknown) => void)({ preventDefault: () => {} });
+    expect(setters[REVIEW_STATE.fieldErrors]).toHaveBeenLastCalledWith({
+      decision: '確認結果を選択してください',
+    });
+    expect(focused).toEqual(['review-decision-confirmed']);
+  });
+
+  it('不備ありでコメントが空のまま確定するとエラーを出してコメント欄へフォーカスを移し、コメント入力でエラーを解除する', () => {
     overrides[REVIEW_STATE.decision] = 'needs_fix';
     const tree = ReviewForm(reviewProps);
     const formProps = findProps(tree, (p) => typeof p.onSubmit === 'function')!;
@@ -123,6 +143,7 @@ describe('ReviewForm（提出物確認フォーム）', () => {
     expect(setters[REVIEW_STATE.fieldErrors]).toHaveBeenLastCalledWith({
       comment: '不備の内容を入力してください',
     });
+    expect(focused).toEqual(['review-comment']);
 
     overrides[REVIEW_STATE.fieldErrors] = { comment: '不備の内容を入力してください' };
     setters.length = 0;

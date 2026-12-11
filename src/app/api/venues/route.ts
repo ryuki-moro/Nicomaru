@@ -13,6 +13,7 @@
  */
 import { ok, parseBody, route } from '@/lib/api/route';
 import { requireRole } from '@/lib/auth/session';
+import { ApiError } from '@/lib/errors';
 import { venueCreateSchema } from '@/lib/validation';
 export const runtime = 'nodejs';
 export const GET = route(async () => {
@@ -58,9 +59,13 @@ export const POST = route(async (request: Request) => {
         { id: venueId, adminCreated: true, mailDelivered: created.mailDelivered, mailReason: null },
         201,
       );
-    } catch {
+    } catch (error) {
       return ok(
-        { id: venueId, adminCreated: false, reason: '式場管理者を作成できませんでした' },
+        {
+          id: venueId,
+          adminCreated: false,
+          reason: error instanceof ApiError ? error.message : '式場管理者を作成できませんでした',
+        },
         201,
       );
     }

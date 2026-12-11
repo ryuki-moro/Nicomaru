@@ -1,10 +1,10 @@
 flowchart TD
   issued["招待発行<br/>token_hashのみ保存<br/>平文URLは発行応答の1回のみ"]
-  check["consume_invitation<br/>purpose / expires_at / revoked_at<br/>use_count < max_uses"]
-  used["登録・消費<br/>Auth / profileを作成<br/>失敗はrestore_invitation"]
+  check["招待の検証・消費<br/>purpose / expires_at / revoked_at<br/>use_count < max_uses"]
+  used["登録・消費<br/>利用者・profileを作成<br/>メール確認後に1回だけ消費"]
   revoked["期限切れ / 失効 / 上限<br/>消費不可。K02で再発行<br/>旧URLを再び有効にしない"]
-  invited["invited<br/>初回パスワード設定待ち<br/>業務RLSのactive条件を満たさない"]
-  active["active<br/>業務操作可能<br/>venue / caseのRLSは引き続き適用"]
+  invited["invited<br/>初回パスワード設定待ち<br/>activeでないため業務APIは拒否"]
+  active["active<br/>業務操作可能<br/>所属式場・案件はSQL条件で検証"]
   suspended["suspended<br/>管理者が停止 / 復帰<br/>担当引継ぎを確認"]
   deleted["deleted<br/>論理削除<br/>認証済みでも業務APIは拒否"]
   issued -->|"URL利用"| check

@@ -111,8 +111,8 @@ export async function submitGuestResponse(
     input.guests.map((guest, index) =>
       db
         .prepare(
-          `INSERT INTO case_guests (id,case_id,full_name,kana,relationship,allergy_note,invitation_status,response_group_id,is_companion,guest_side,age_category,gender,assistance_needs,assistance_note,responded_at,created_at)
-          SELECT ?,f.case_id,?,?,?,?,?,?,?,?,?,?,?,?,?,? ${activeForm}`,
+          `INSERT INTO case_guests (id,case_id,full_name,kana,relationship,allergy_note,invitation_status,response_group_id,is_companion,guest_side,age_category,gender,assistance_needs,assistance_note,postal_code,address,responded_at,created_at)
+          SELECT ?,f.case_id,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,? ${activeForm}`,
         )
         .bind(
           randomUUID(),
@@ -128,6 +128,9 @@ export async function submitGuestResponse(
           input.attending ? (guest.gender ?? null) : null,
           JSON.stringify(input.attending ? [...new Set(guest.assistanceNeeds)] : []),
           input.attending ? encryptPii(guest.assistanceNote) : null,
+          // 送付先は回答に1つ。ご出席の本人の行にだけ入れる（ご欠席の回答では伺わない）
+          input.attending && index === 0 ? encryptPii(input.postalCode) : null,
+          input.attending && index === 0 ? encryptPii(input.address) : null,
           now,
           // 同じ回答の中で本人→同伴者の順に並ぶよう、登録時刻を1msずつずらす
           new Date(Date.parse(now) + index).toISOString(),
@@ -277,6 +280,9 @@ export async function reviewGuest(
       input.checked ? (guest.checked_at ?? new Date().toISOString()) : null,
     ]);
   }
+  // 氏名・ふりがなは暗号化列（13-1）
+  if (input.fullName !== undefined) fields.push(['full_name', encryptPii(input.fullName)]);
+  if (input.kana !== undefined) fields.push(['kana', encryptPii(input.kana || null)]);
   if (input.relationship !== undefined)
     fields.push([
       'relationship_override',

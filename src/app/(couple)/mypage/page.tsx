@@ -81,20 +81,26 @@ export default async function MyPage() {
   // 演出（#417）は会場があれば出す（写真が無くても会場図で置ける）
   let hasVenueTour = false;
   let hasHall = false;
+  // 席次は、プランナーから卓の配置が届くまで決められない。届く前は押せる見た目にしない
+  let seatingReady = false;
   try {
     const { localDB } = await import('@/lib/d1/runtime');
     const { loadCaseTour } = await import('@/lib/d1/panoramas');
     const { loadCaseHallSize } = await import('@/lib/d1/halls');
+    const { hasOfferedSeatingLayout } = await import('@/lib/d1/seating');
     const db = await localDB();
-    const [tour, hall] = await Promise.all([
+    const [tour, hall, offered] = await Promise.all([
       loadCaseTour(db, user, weddingCase.id),
       loadCaseHallSize(db, user, weddingCase.id),
+      hasOfferedSeatingLayout(db, user, weddingCase.id),
     ]);
     hasVenueTour = tour !== null;
     hasHall = hall !== null;
+    seatingReady = offered;
   } catch {
     hasVenueTour = false;
     hasHall = false;
+    seatingReady = false;
   }
   const weddingDate = weddingCase.wedding_date as IsoDate;
   // 「次にやること」と「これから提出する宿題」は同じ母集合から作る。
@@ -155,7 +161,16 @@ export default async function MyPage() {
       {/* 次にやること（最大3件） */}
       <section>
         <h2 className="section-head mb-2">次にやること</h2>
-        {actions.length === 0 ? (
+        {actions.length === 0 && weddingCase.case_tasks.length === 0 ? (
+          <div className="card flex flex-col gap-2 text-body text-text-primary">
+            <p>これからの流れです。</p>
+            <ol className="list-decimal pl-5">
+              <li>プランナーから「やること」が届きます</li>
+              <li>内容を入力して提出します</li>
+              <li>プランナーが確認します。直してほしいときはお知らせします</li>
+            </ol>
+          </div>
+        ) : actions.length === 0 ? (
           <EmptyState message="いまお願いしているやることはありません。ゆっくり準備を進めましょう。" />
         ) : (
           <ul className="flex flex-col gap-[10px]">
@@ -226,14 +241,21 @@ export default async function MyPage() {
         <ChevronRight />
       </Link>
 
-      <Link
-        href="/mypage/seating"
-        prefetch={false}
-        className="card flex items-center gap-3 text-base text-text-primary"
-      >
-        <span className="min-w-0 flex-1">席次</span>
-        <ChevronRight />
-      </Link>
+      {seatingReady ? (
+        <Link
+          href="/mypage/seating"
+          prefetch={false}
+          className="card flex items-center gap-3 text-base text-text-primary"
+        >
+          <span className="min-w-0 flex-1">席次</span>
+          <ChevronRight />
+        </Link>
+      ) : (
+        <div className="card flex flex-col gap-1 text-base text-text-muted">
+          <span>席次</span>
+          <span className="text-label">プランナーから卓の配置が届くと決められます</span>
+        </div>
+      )}
 
       {hasVenueTour && (
         <Link
@@ -259,7 +281,7 @@ export default async function MyPage() {
 
       <InstallGuide />
 
-      {/* よくある質問は下部ナビ・ヘッダーに無いので、ここから開く */}
+      {/* よくある質問は下部ナビの「その他」にもある */}
       <nav aria-label="そのほかのメニュー" className="flex justify-center">
         <Link href="/mypage/faq" prefetch={false} className="btn-ghost">
           よくある質問
