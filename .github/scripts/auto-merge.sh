@@ -6,6 +6,8 @@
 #      - main の ruleset は strict（最新の main の取り込み）を求めないため、main の取り込みはしない
 #      - main のCI（push）が落ちている間は、修正PR（ブランチが ci-autofix/ で始まる）だけをマージする
 #   3. main と衝突したPR（DIRTY）は、conflict-fix.yml を起動して Claude に解かせる
+#   4. main のCIを見張る。bot（GITHUB_TOKEN）のマージは push のCIを起こさないため、マージしたら
+#      main のCIを workflow_dispatch で起動する。落ちていれば ci-autofix.yml を起動して修正PRを作らせる
 #
 # 出力: 見届けるコミットがあれば $GITHUB_OUTPUT に sha= を書く（follow-ci が承認・待機・再起動する）
 set -euo pipefail
@@ -28,12 +30,26 @@ close_linked_issues() {
   done
 }
 
-# main の最新の push CI が落ちているか（実行中・成功なら false）
-main_is_red() {
-  local conclusion
-  conclusion=$(gh run list --workflow ci.yml --branch main --event push --limit 1 \
-    --json status,conclusion --jq '.[0] | select(.status == "completed") | .conclusion' 2>/dev/null || echo "")
-  [ "$conclusion" = "failure" ]
+# main のCI（push か workflow_dispatch）の状態を読む
+#   main_busy: 実行中・待機中がある / last_*: 最後に完了した実行
+read_main_ci() {
+  local filter='[.[] | select(.event == "push" or .event == "workflow_dispatch")]'
+  local fields=(--workflow ci.yml --branch main --limit 20 --json "databaseId,event,status,conclusion,headSha")
+  main_busy=$(gh run list "${fields[@]}" --jq "$filter | any(.[]; .status != \"completed\")" 2>/dev/null || echo false)
+  read -r last_id last_conclusion last_sha <<< "$(gh run list "${fields[@]}" \
+    --jq "$filter | [.[] | select(.status == \"completed\")][0] // {} | \"\(.databaseId) \(.conclusion) \(.headSha)\"" 2>/dev/null || echo "")"
+  main_head=$(gh api "repos/$GH_REPO/commits/main" --jq .sha)
+}
+
+dispatched=false
+dispatch_main_ci() {
+  [ "$dispatched" = false ] || return 0
+  dispatched=true
+  if gh workflow run ci.yml --ref main >/dev/null 2>&1; then
+    echo "main のCIを起動しました"
+  else
+    echo "::warning::main のCIを起動できませんでした"
+  fi
 }
 
 # ---- 対象PRの一覧（古い順） ----
@@ -44,11 +60,21 @@ prs=$(gh pr list --state open --base main --limit 200 \
         | sort_by(.number) | .[]
         | "\(.number) \(.mergeStateStatus) \(.headRefName) \(.headRefOid) \([.labels[].name] | index("自動修正しない") != null)"')
 
+read_main_ci
 red=false
-if main_is_red; then
+if [ "$last_conclusion" = "failure" ]; then
   red=true
   echo "::warning::main のCIが落ちているため、修正PR（ci-autofix/）だけをマージします"
+  if [ "$last_sha" != "$main_head" ]; then
+    # 落ちた実行より main が進んでいる。最新の main で確かめ直す（ci-autofix は最新でない実行を直さない）
+    [ "$main_busy" = true ] || dispatch_main_ci
+  elif [ -z "$(gh pr list --state open --limit 200 --json headRefName --jq '[.[] | select(.headRefName | startswith("ci-autofix/main-"))][0].headRefName // empty')" ] &&
+    [ "$(gh run list --workflow ci-autofix.yml --limit 10 --json status --jq 'any(.[]; .status != "completed")')" != true ]; then
+    # 修正PRも修正中の実行も無ければ、Claude に修正PRを作らせる
+    gh workflow run ci-autofix.yml -f run_id="$last_id" >/dev/null 2>&1       && echo "main のCI失敗（$last_id）の自動修正を起動しました"       || echo "::warning::ci-autofix を起動できませんでした"
+  fi
 fi
+merged_any=false
 
 followed=""
 while read -r num state branch sha no_autofix; do
@@ -103,8 +129,15 @@ while read -r num state branch sha no_autofix; do
 
   if gh pr merge "$num" --merge --match-head-commit "$sha"; then
     echo "::notice::#$num をマージしました"
+    merged_any=true
     close_linked_issues "$num"
   else
     echo "::warning::#$num のマージに失敗しました"
   fi
 done <<< "$prs"
+
+# マージした、または最後のCIより main が進んでいれば、main のCIを回す
+# （実行中なら回さない。終わった後の見回りで最新の main を確かめ直す）
+if [ "$main_busy" != true ] && { [ "$merged_any" = true ] || [ "$last_sha" != "$main_head" ]; }; then
+  dispatch_main_ci
+fi

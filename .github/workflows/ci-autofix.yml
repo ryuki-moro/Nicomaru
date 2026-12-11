@@ -79,7 +79,8 @@ jobs:
           num=""
           case "$BRANCH" in
             main | develop)
-              if [ "$EVENT" != "push" ]; then echo "$BRANCH の $EVENT 実行は対象外"; exit 0; fi
+              # bot（GITHUB_TOKEN）のマージは push のCIを起こさないため、自動マージが workflow_dispatch で main のCIを回す
+              if [ "$EVENT" != "push" ] && [ "$EVENT" != "workflow_dispatch" ]; then echo "$BRANCH の $EVENT 実行は対象外"; exit 0; fi
               if [ "$(gh api "repos/$GH_REPO/branches/$BRANCH" --jq .commit.sha)" != "$HEAD_SHA" ]; then echo "$BRANCH は新しいコミットがあるため見送り"; exit 0; fi
               if gh pr list --state open --limit 200 --json headRefName | jq -e --arg p "ci-autofix/$BRANCH-" '[.[] | select(.headRefName | startswith($p))] | length > 0' >/dev/null; then
                 echo "$BRANCH の自動修正PRが開いているため見送り"; exit 0
