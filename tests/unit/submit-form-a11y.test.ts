@@ -36,6 +36,7 @@ const STATE = {
   fieldErrors: 10,
   baseline: 11,
   confirmingBack: 12,
+  baseAt: 13,
 } as const;
 const STATE_COUNT = Object.keys(STATE).length;
 
@@ -81,6 +82,7 @@ function props(submissionFormat: Format, extra: Record<string, unknown> = {}) {
     submitLabel: '提出する',
     resubmission: false,
     canSaveDraft: true,
+    baseSubmittedAt: null,
     backHref: '/mypage/tasks',
     ...extra,
   };

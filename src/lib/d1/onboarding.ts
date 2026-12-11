@@ -572,6 +572,36 @@ export async function invitationRecipientHint(
   };
 }
 
+/**
+ * P02 の表示時に招待URLの状態を読むだけで判定する（消費・試行回数・ログは触らない）。
+ * 登録完了済みは 'registered'、失効・期限切れ・アーカイブ済み・不明は 'unavailable'。
+ */
+export async function invitationStatus(
+  db: D1Database,
+  token: string,
+): Promise<'valid' | 'registered' | 'unavailable'> {
+  const row = await db
+    .prepare(
+      `SELECT i.used_at,i.revoked_at,i.expires_at,i.use_count,i.max_uses,c.archived_at
+      FROM case_invitations i JOIN wedding_cases c ON c.id=i.case_id
+      WHERE i.token_hash=? AND i.purpose='initial_registration'`,
+    )
+    .bind(hashInvitationToken(token))
+    .first<{
+      used_at: string | null;
+      revoked_at: string | null;
+      expires_at: string;
+      use_count: number;
+      max_uses: number;
+      archived_at: string | null;
+    }>();
+  if (!row || row.archived_at) return 'unavailable';
+  if (row.used_at) return 'registered';
+  if (row.revoked_at || row.expires_at <= new Date().toISOString() || row.use_count >= row.max_uses)
+    return 'unavailable';
+  return 'valid';
+}
+
 export async function otpEligible(db: D1Database, email: string) {
   return !!(await db
     .prepare(
