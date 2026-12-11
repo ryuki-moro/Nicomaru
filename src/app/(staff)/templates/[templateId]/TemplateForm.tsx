@@ -11,6 +11,13 @@ import { useState } from 'react';
 
 import { ErrorSummary, FieldError } from '@/components/ui/ErrorSummary';
 import {
+  BGM_SHEET_EXAMPLE,
+  bgmSheetOf,
+  bgmSheetToLines,
+  linesToBgmSheet,
+  type BgmSheetLines,
+} from '@/lib/bgm-sheet';
+import {
   ALLOWED_FILE_TYPES,
   IMPORTANCE_LABEL,
   IMPORTANCE_LEVELS,
@@ -37,6 +44,8 @@ export interface TemplateFormInitial {
   submissionFormat: SubmissionFormat;
   allowedFileTypes: AllowedFileType[];
   choices: string[];
+  /** 保存済みの default_options。choices・bgmSheet 以外（CSVの期待列など）は触らずに引き継ぐ */
+  defaultOptions?: Record<string, unknown>;
   dueOffsetDays: string;
   importance: Importance;
   isRequired: boolean;
@@ -61,6 +70,12 @@ export function TemplateForm({ mode, initial, save }: Props) {
     initial.allowedFileTypes,
   );
   const [choicesText, setChoicesText] = useState(initial.choices.join('\n'));
+  const initialSheet = bgmSheetOf(initial.defaultOptions);
+  const [useBgmSheet, setUseBgmSheet] = useState(initialSheet !== null);
+  const [sheetLines, setSheetLines] = useState<BgmSheetLines>(bgmSheetToLines(initialSheet));
+  const sheetPreview = useBgmSheet ? bgmSheetOf({ bgmSheet: linesToBgmSheet(sheetLines) }) : null;
+  const setSheetLine = (key: keyof BgmSheetLines, value: string) =>
+    setSheetLines((current) => ({ ...current, [key]: value }));
   const [dueOffsetDays, setDueOffsetDays] = useState(initial.dueOffsetDays);
   const [importance, setImportance] = useState<Importance>(initial.importance);
   const [isRequired, setIsRequired] = useState(initial.isRequired);
@@ -93,14 +108,32 @@ export function TemplateForm({ mode, initial, save }: Props) {
       return;
     }
 
+    const bgmSheet =
+      submissionFormat === 'text' && useBgmSheet ? linesToBgmSheet(sheetLines) : null;
+    if (submissionFormat === 'text' && useBgmSheet && !bgmSheet) {
+      setFieldErrors({ bgmSheet: 'シーンを1行以上入力してください' });
+      return;
+    }
+    // 提出フォーマットに関係ない値を送ると DB のスナップショット（6-6-2）が汚れるため、
+    // この画面で編集する choices・bgmSheet は形式に合うときだけ入れ、それ以外の値はそのまま引き継ぐ
+    const keptOptions = Object.fromEntries(
+      Object.entries(initial.defaultOptions ?? {}).filter(
+        ([key]) => key !== 'choices' && key !== 'bgmSheet',
+      ),
+    );
+    const defaultOptions = {
+      ...keptOptions,
+      ...(submissionFormat === 'select' ? { choices } : {}),
+      ...(bgmSheet ? { bgmSheet } : {}),
+    };
+
     setSaving(true);
     const result = await save({
       name,
       description: description.trim() === '' ? null : description,
       submissionFormat,
-      // 提出フォーマットに関係ない値を送ると DB のスナップショット（6-6-2）が汚れる
       allowedFileTypes: submissionFormat === 'file' ? allowedFileTypes : [],
-      defaultOptions: submissionFormat === 'select' ? { choices } : {},
+      defaultOptions,
       dueOffsetDays: offset,
       importance,
       isRequired,
@@ -227,6 +260,98 @@ export function TemplateForm({ mode, initial, save }: Props) {
             )}
           </div>
         </div>
+      )}
+
+      {submissionFormat === 'text' && (
+        <fieldset className="space-y-3">
+          <legend className="sr-only">BGMシート</legend>
+          <label className="flex items-center gap-2 text-body">
+            <input
+              type="checkbox"
+              checked={useBgmSheet}
+              onChange={(e) => setUseBgmSheet(e.target.checked)}
+            />
+            BGMシートにする（シーンごとに曲を選んでもらう）
+          </label>
+          <p className="text-label text-text-muted">
+            進行表のシーン・おすすめの候補曲・BGMプランを用意すると、ふたりはシーンごとに「曲を指定／おまかせ／未定」を選んで提出します。
+          </p>
+          {useBgmSheet && (
+            <>
+              <button
+                type="button"
+                className="btn-ghost"
+                onClick={() => setSheetLines(BGM_SHEET_EXAMPLE)}
+              >
+                定番の例を入れる
+              </button>
+              <div>
+                <label className="field-label" htmlFor="bgm-scenes">
+                  シーン（進行順に1行に1つ。「シーン名｜曲選びのヒント」）
+                </label>
+                <textarea
+                  id="bgm-scenes"
+                  className="field"
+                  rows={6}
+                  value={sheetLines.scenes}
+                  placeholder={'ゲスト入場｜明るく落ち着いた曲\n新郎新婦入場\n退場'}
+                  onChange={(e) => setSheetLine('scenes', e.target.value)}
+                  aria-invalid={fieldErrors.bgmSheet ? true : undefined}
+                />
+                <FieldError message={fieldErrors.bgmSheet} />
+              </div>
+              <div>
+                <label className="field-label" htmlFor="bgm-plans">
+                  BGMプラン（任意。「プラン名｜指定できる曲数｜説明」。曲数は 0
+                  でおまかせ、空で上限なし）
+                </label>
+                <textarea
+                  id="bgm-plans"
+                  className="field"
+                  rows={3}
+                  value={sheetLines.plans}
+                  placeholder={'おまかせプラン｜0｜会場が選びます\nセレクトプラン｜5'}
+                  onChange={(e) => setSheetLine('plans', e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="field-label" htmlFor="bgm-suggestions">
+                  おすすめの候補曲（任意。「シーン名｜曲名｜アーティスト」。全シーンに出すときはシーン名を＊）
+                </label>
+                <textarea
+                  id="bgm-suggestions"
+                  className="field"
+                  rows={6}
+                  value={sheetLines.suggestions}
+                  placeholder={'ゲスト入場｜カノン｜パッヘルベル\n＊｜ジュ・トゥ・ヴ｜サティ'}
+                  onChange={(e) => setSheetLine('suggestions', e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="field-label" htmlFor="bgm-tone">
+                  会場の雰囲気に合う曲調の提案（任意）
+                </label>
+                <textarea
+                  id="bgm-tone"
+                  className="field"
+                  rows={2}
+                  maxLength={200}
+                  value={sheetLines.tone}
+                  onChange={(e) => setSheetLine('tone', e.target.value)}
+                />
+              </div>
+              <p className="text-caption text-text-muted" aria-live="polite">
+                保存される内容: シーン {sheetPreview?.scenes.length ?? 0}件・プラン{' '}
+                {sheetPreview?.plans.length ?? 0}件・候補曲 {sheetPreview?.suggestions.length ?? 0}
+                件
+                {sheetPreview &&
+                  sheetLines.suggestions.split('\n').filter((l) => l.trim()).length >
+                    sheetPreview.suggestions.length &&
+                  '（シーン名が一致しない候補曲は保存されません）'}
+              </p>
+            </>
+          )}
+        </fieldset>
       )}
 
       <div>

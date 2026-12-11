@@ -20,10 +20,19 @@ import { flushSync } from 'react-dom';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
+import { BgmSheetField } from '@/app/(couple)/mypage/tasks/[taskId]/BgmSheetField';
 import { submittedListHref } from '@/app/(couple)/mypage/tasks/taskLinks';
 import { ErrorSummary, FieldError } from '@/components/ui/ErrorSummary';
 import { Modal } from '@/components/ui/Modal';
 import { api, ApiCallError, handleApiError, type ApiErrorBody } from '@/lib/api/client';
+import {
+  bgmAnswerProblem,
+  emptyBgmAnswer,
+  formatBgmAnswer,
+  parseBgmAnswer,
+  type BgmAnswer,
+  type BgmSheetConfig,
+} from '@/lib/bgm-sheet';
 import {
   FILE_TYPE_MIME,
   INPUT_LIMITS,
@@ -36,6 +45,8 @@ interface Props {
   submissionFormat: SubmissionFormat;
   /** case_tasks.options.choices（select のみ） */
   choices: string[];
+  /** case_tasks.options.bgmSheet（text のみ）。あればシーンごとの割り振り表で入力する */
+  bgmSheet?: BgmSheetConfig | null;
   /** case_tasks.allowed_file_types（file のみ） */
   allowedFileTypes: AllowedFileType[];
   defaultText: string;
@@ -136,6 +147,7 @@ export function SubmitForm({
   taskId,
   submissionFormat,
   choices,
+  bgmSheet = null,
   allowedFileTypes,
   defaultText,
   defaultSelected,
@@ -160,9 +172,15 @@ export function SubmitForm({
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  // BGMシートの回答。保存済みの文字を読み戻せなければ空の表から始め、元の文章は参考として見せる
+  const sheet = submissionFormat === 'text' ? bgmSheet : null;
+  const parsedDefault = sheet ? parseBgmAnswer(defaultText, sheet) : null;
+  const initialBgmAnswer = sheet ? (parsedDefault ?? emptyBgmAnswer(sheet)) : null;
+  const legacyText = sheet && !parsedDefault && defaultText.trim() ? defaultText : null;
   // 最後に保存された（または画面を開いたときの）回答。今の入力と比べて未保存の変更を判定する（#407）
+  // BGMシートは表の内容を保存書式に直した文字で比べる（以前の自由記述は開いただけでは変更扱いにしない）
   const [baseline, setBaseline] = useState({
-    text: defaultText,
+    text: sheet && initialBgmAnswer ? formatBgmAnswer(initialBgmAnswer, sheet) : defaultText,
     selected: defaultSelected,
     comment: defaultComment,
   });
@@ -171,12 +189,15 @@ export function SubmitForm({
   const [baseAt, setBaseAt] = useState(baseSubmittedAt);
   const backLinkRef = useRef<HTMLAnchorElement>(null);
   const keepEditingRef = useRef<HTMLButtonElement>(null);
+  const [bgmAnswer, setBgmAnswer] = useState<BgmAnswer | null>(initialBgmAnswer);
+  // 送る回答の文字。BGMシートは表の内容を保存書式に直す
+  const answerText = sheet && bgmAnswer ? formatBgmAnswer(bgmAnswer, sheet) : text;
 
   // 確認のみの宿題には入力が無いので、未保存の変更は生じない。
   // ファイルは選んだだけ（file）か、送ったが提出・一時保存が済んでいない（pendingFileName）ものを未保存とみなす。
   const dirty =
     submissionFormat !== 'none' &&
-    ((submissionFormat === 'text' && text !== baseline.text) ||
+    ((submissionFormat === 'text' && answerText !== baseline.text) ||
       (submissionFormat === 'select' && selected !== baseline.selected) ||
       (submissionFormat === 'file' && (file !== null || pendingFileName !== null)) ||
       comment !== baseline.comment);
@@ -195,6 +216,17 @@ export function SubmitForm({
     setFieldErrors({});
 
     try {
+      if (sheet && bgmAnswer && !draft) {
+        const problem = bgmAnswerProblem(bgmAnswer, sheet);
+        if (problem) {
+          flushSync(() => {
+            setError('BGMの内容を確認してください。');
+            setFieldErrors({ textValue: problem });
+          });
+          focusErrorSummary();
+          return false;
+        }
+      }
       let attachedId = fileId;
       let attachedName = pendingFileName ?? savedFileName;
       if (submissionFormat === 'file' && file) {
@@ -218,7 +250,7 @@ export function SubmitForm({
       }
 
       // 送った内容。送信中に入力が続いても、保存できたのはこの値なので基準はこれにする
-      const sent = { text, selected, comment };
+      const sent = { text: answerText, selected, comment };
       const saved = await api.post<{ submittedAt: string }>(`/api/tasks/${taskId}/submit`, {
         submissionType: submissionFormat,
         textValue: submissionFormat === 'text' ? sent.text : null,
@@ -367,7 +399,24 @@ export function SubmitForm({
         </div>
       )}
 
-      {submissionFormat === 'text' && (
+      {sheet && bgmAnswer && (
+        <div>
+          <BgmSheetField
+            config={sheet}
+            value={bgmAnswer}
+            onChange={(next) => {
+              setBgmAnswer(next);
+              clearFieldErrors('textValue');
+            }}
+            legacyText={legacyText}
+            invalid={!!fieldErrors.textValue}
+            errorId="answer-text-error"
+          />
+          <FieldError id="answer-text-error" message={fieldErrors.textValue} />
+        </div>
+      )}
+
+      {submissionFormat === 'text' && !sheet && (
         <div>
           <label className="field-label" htmlFor="answer-text">
             回答

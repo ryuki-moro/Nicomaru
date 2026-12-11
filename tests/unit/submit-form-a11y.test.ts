@@ -37,6 +37,7 @@ const STATE = {
   baseline: 11,
   confirmingBack: 12,
   baseAt: 13,
+  bgmAnswer: 14,
 } as const;
 const STATE_COUNT = Object.keys(STATE).length;
 

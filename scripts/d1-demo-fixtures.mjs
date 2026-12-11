@@ -11,6 +11,44 @@ import {
 } from './demo/scenario.ts';
 import { autoLinks } from '../src/lib/panorama.ts';
 
+/** BGMリクエストのシーン割り振り表（src/lib/bgm-sheet.ts の options.bgmSheet）。 */
+const DEMO_BGM_SHEET = {
+  scenes: [
+    { name: 'ゲスト入場', hint: '受付〜着席まで。明るく落ち着いた曲' },
+    { name: '新郎新婦入場', hint: '扉が開く瞬間に合わせます' },
+    { name: '乾杯', hint: null },
+    { name: 'ケーキ入刀', hint: '盛り上がる曲がおすすめ' },
+    { name: '歓談', hint: null },
+    { name: '中座', hint: null },
+    { name: 'お色直し入場', hint: null },
+    { name: '花嫁の手紙', hint: '歌詞のない曲だと声が届きやすいです' },
+    { name: '退場', hint: null },
+  ],
+  plans: [
+    {
+      name: 'おまかせプラン',
+      maxSongs: 0,
+      description: '会場の音響スタッフが雰囲気に合わせて選びます',
+    },
+    { name: 'セレクトプラン', maxSongs: 5, description: '大事な場面だけ指定し、ほかはおまかせ' },
+    {
+      name: 'フルセレクトプラン',
+      maxSongs: null,
+      description: 'すべての曲を自分たちで選べます（追加料金あり）',
+    },
+  ],
+  suggestions: [
+    { scene: 'ゲスト入場', title: 'カノン', artist: 'パッヘルベル' },
+    { scene: 'ゲスト入場', title: '愛のあいさつ', artist: 'エルガー' },
+    { scene: '新郎新婦入場', title: '結婚行進曲', artist: 'メンデルスゾーン' },
+    { scene: 'ケーキ入刀', title: '威風堂々 第1番', artist: 'エルガー' },
+    { scene: '花嫁の手紙', title: 'G線上のアリア', artist: 'バッハ' },
+    { scene: '退場', title: '喜びの歌', artist: 'ベートーヴェン' },
+    { scene: null, title: 'ジュ・トゥ・ヴ', artist: 'サティ' },
+  ],
+  tone: 'クラシカルなチャペルとバンケットのため、弦楽・ピアノの曲がよく映えます。',
+};
+
 const VENUE_ID = '11111111-1111-4111-8111-111111111111';
 const PLANNER_ID = '41111111-1111-4111-8111-111111111111';
 const ADMIN_ID = '42111111-1111-4111-8111-111111111111';
@@ -57,12 +95,12 @@ const TEMPLATES = [
   [
     '103',
     'BGMリクエスト',
-    '入場・歓談・退場で流したい曲をご記入ください。',
+    '進行に合わせて、シーンごとに流したい曲を選んでください。決めきれない場面は「おまかせ」や「未定」で大丈夫です。',
     'text',
     [],
     45,
     'normal',
-    {},
+    { bgmSheet: DEMO_BGM_SHEET },
   ],
   [
     '104',

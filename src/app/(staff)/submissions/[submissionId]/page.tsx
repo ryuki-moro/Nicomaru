@@ -12,6 +12,8 @@
  *   9-4 不備チェック … ①ルールベースはここで毎回かけ、②LLM は画面から依頼（DefectPanel）
  * いずれも失敗しても確認作業は続けられる（7-1「他機能の利用に影響を与えない」）。
  */
+import { BgmAnswerTable } from '@/components/bgm/BgmAnswerTable';
+import { bgmSheetOf, parseBgmAnswer } from '@/lib/bgm-sheet';
 import { AiAssistDetails } from '@/app/(staff)/submissions/[submissionId]/AiAssistDetails';
 import { ClassificationPanel } from '@/app/(staff)/submissions/[submissionId]/ClassificationPanel';
 import { DefectPanel } from '@/app/(staff)/submissions/[submissionId]/DefectPanel';
@@ -137,6 +139,9 @@ export default async function SubmissionReviewPage({
   // 一覧（/submissions）と同じ判定: 確認待ちのあいだ、期限日の翌日から期限切れとして示す。
   const isOverdue = isPending && task.due_date < todayInJst();
   const textValue = readPii(submission.text_value);
+  // BGMシート付きのやることは、読み戻せる回答だけ表で見せる（読めなければ元の文章のまま）
+  const bgmSheet = bgmSheetOf(task.options);
+  const bgmAnswer = bgmSheet ? parseBgmAnswer(textValue, bgmSheet) : null;
   // ---------------------------------------------------------------- AI補助（7-2）
   // ワーカーの死活と、この宿題に紐づく最新ジョブ。
   // どれも取得に失敗したら null（＝出さない）に倒れるので、ここで例外にはならない。
@@ -238,11 +243,14 @@ export default async function SubmissionReviewPage({
 
         {/* 確認の主役は回答そのもの。本文を最上部に大きく置き、提出形式・日時などは下に小さく添える */}
         <div className="mt-2">
-          {submission.submission_type === 'text' && (
-            <p className="whitespace-pre-wrap text-base text-text-primary">
-              {textValue || '（入力なし）'}
-            </p>
-          )}
+          {submission.submission_type === 'text' &&
+            (bgmAnswer && bgmSheet ? (
+              <BgmAnswerTable answer={bgmAnswer} config={bgmSheet} />
+            ) : (
+              <p className="whitespace-pre-wrap text-base text-text-primary">
+                {textValue || '（入力なし）'}
+              </p>
+            ))}
 
           {submission.submission_type === 'select' && (
             <p className="text-title font-bold text-text-primary">
