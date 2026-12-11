@@ -270,8 +270,8 @@ d.source(d.mmd+"\n  reclaim -->|上限未満| queued\n  human -->|採用| confir
 d.text(40,770,"FAQ/RAG、リスケジュール案、引継ぎサマリー、セット提案、翻訳は条件付き拡張で今回対象外。",13)
 
 tablemap = {t["name"]:t for t in schema["tables"]}
-# 未使用の表も実体どおり載せ、カードに注記する。
-UNUSED = {"ai_worker_heartbeats": "未使用（旧ローカルLLMワーカーの心拍。Workers AIでは使わない）"}
+# 使われなくなる表も実体どおり載せ、カードに注記する。
+UNUSED = {"ai_worker_heartbeats": "Ollamaワーカーの心拍。PR #573 の merge 後は未使用"}
 groups = [
     ("08-ER-案件と利用者","案件・利用者・認証",["venues","user_profiles","user","account","session","verification","rateLimit","app_auth_limits","plan_types","wedding_cases","case_counters","case_audit","couple_profiles","case_invitations"]),
     ("09-ER-宿題と進行支援","宿題・提出と進行支援",["task_templates","plan_task_templates","case_tasks","task_submissions","storage_files","risk_rules","risk_score_snapshots","communication_logs","follow_logs","meeting_notes","meeting_sheets"]),
