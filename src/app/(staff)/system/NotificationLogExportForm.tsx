@@ -78,6 +78,7 @@ export function NotificationLogExportForm() {
 
   return (
     <form
+      method="post"
       aria-label="通知ログCSV出力"
       aria-busy={busy}
       className="card mt-3 space-y-3"

@@ -214,7 +214,7 @@ export function PlanTypeForm({ mode, initial, templates, save, suggest }: Props)
   };
 
   return (
-    <form onSubmit={handleSubmit} noValidate className="card space-y-4">
+    <form method="post" onSubmit={handleSubmit} noValidate className="card space-y-4">
       <ErrorSummary message={summary} />
 
       <div>

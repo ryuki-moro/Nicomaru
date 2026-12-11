@@ -59,13 +59,15 @@ export const COUPLE_TASK_STATUS_LABEL: Record<TaskStatus, string> = {
 };
 
 /**
- * M02 の状態フィルタタブ（4-3 M02）。新郎新婦が知りたいのは「次に何を出すか」なので、
- * 「これから」（未完了）と「済んだもの」（確認済・対応不要）の2つに絞り、
- * 出し直しが要る「不備あり」だけは件数があるときに別に出す（#346）。
+ * M02 の状態フィルタタブ（4-3 M02）。新郎新婦が知りたいのは「あと何を出すか」なので、
+ * 既定の「未提出」は提出がまだのもの（未着手・修正のお願い）だけを数える。
+ * 提出済みで確認を待つものを含めると、全部出しても件数が残って見えるため「確認待ち」に分ける。
+ * 出し直しが要る「修正のお願い」と「確認待ち」は件数があるときだけ出す（#346）。
  */
 export const TASK_FILTER_TABS = [
-  { key: 'upcoming', label: 'これから', statuses: ['not_started', 'submitted', 'needs_fix'] },
+  { key: 'upcoming', label: '未提出', statuses: ['not_started', 'needs_fix'] },
   { key: 'needs_fix', label: COUPLE_TASK_STATUS_LABEL.needs_fix, statuses: ['needs_fix'] },
+  { key: 'waiting', label: '確認待ち', statuses: ['submitted'] },
   { key: 'done', label: '済んだもの', statuses: ['confirmed', 'waived'] },
 ] as const satisfies readonly {
   key: string;

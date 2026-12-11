@@ -59,7 +59,7 @@ describe('宿題詳細（M03）の戻り先', () => {
     expect(taskBackHref({ page: '2' })).toBe('/mypage/tasks?page=2');
   });
 
-  it('なくなった絞り込み（すべて・未着手など）で戻ると、既定の「これから」へ寄せる', () => {
+  it('なくなった絞り込み（すべて・未着手など）で戻ると、既定の「未提出」へ寄せる', () => {
     expect(taskBackHref({ tab: 'all' })).toBe('/mypage/tasks');
     expect(taskBackHref({ tab: 'not_started', page: '2' })).toBe('/mypage/tasks?page=2');
   });

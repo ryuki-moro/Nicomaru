@@ -207,13 +207,26 @@ export async function MeetingSheetPageD1({
               <h4 className="mt-3 text-body font-bold text-text-primary">
                 提出済みで確認待ちのもの（{reviewing.length}件）
               </h4>
-              <ul className="mt-1 space-y-1">
-                {reviewing.map((task) => (
-                  <li key={task.id} className="text-body text-text-secondary">
-                    {task.title}
-                  </li>
-                ))}
-              </ul>
+              <div className="mt-1 overflow-x-auto print:overflow-visible">
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th scope="col">やること</th>
+                      <th scope="col">期限</th>
+                      <th scope="col">状態</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {reviewing.map((task) => (
+                      <tr key={task.id}>
+                        <td>{task.title}</td>
+                        <td>{formatDate(task.due_date.slice(0, 10))}</td>
+                        <td>{TASK_STATUS_LABEL[task.status]}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </>
           )}
           {done.length > 0 && (

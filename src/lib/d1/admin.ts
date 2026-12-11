@@ -492,7 +492,7 @@ export async function savePlanTypeD1(
         venueId,
         input.name,
         input.description ?? null,
-        input.defaultGuestCountMin ?? 0,
+        input.defaultGuestCountMin ?? null,
         input.defaultGuestCountMax ?? null,
         input.displayOrder,
         input.active ? 1 : 0,
@@ -507,7 +507,7 @@ export async function savePlanTypeD1(
       .bind(
         input.name,
         input.description ?? null,
-        input.defaultGuestCountMin ?? 0,
+        input.defaultGuestCountMin ?? null,
         input.defaultGuestCountMax ?? null,
         input.displayOrder,
         input.active ? 1 : 0,

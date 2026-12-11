@@ -71,14 +71,14 @@ export function VenueEditForm({ venueId, code, initial, impact }: Props) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="card space-y-4" aria-label="式場の変更" noValidate>
+    <form
+      method="post"
+      onSubmit={handleSubmit}
+      className="card space-y-4"
+      aria-label="式場の変更"
+      noValidate
+    >
       <ErrorSummary message={summary} />
-      {notice && (
-        <p role="status" className="banner-info">
-          {notice}
-        </p>
-      )}
-
       <fieldset disabled={pending} className="space-y-4">
         <legend className="sr-only">式場情報</legend>
 
@@ -200,6 +200,13 @@ export function VenueEditForm({ venueId, code, initial, impact }: Props) {
           式場一覧へ戻る
         </Link>
       </div>
+
+      {/* 保存ボタンのすぐ下に出す。フォームの上に出すと、ボタンを押した画面からは見えない */}
+      {notice && (
+        <p role="status" className="banner-info">
+          {notice}
+        </p>
+      )}
     </form>
   );
 }

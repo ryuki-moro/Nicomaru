@@ -18,6 +18,8 @@ import { ErrorSummary, FieldError } from '@/components/ui/ErrorSummary';
 import { api, handleApiError } from '@/lib/api/client';
 import { INPUT_LIMITS, USER_STATUS_LABEL } from '@/lib/constants';
 
+import { USER_DELETED_PARAM } from '../UserDeletedNotice';
+
 /** 表4-20 の「状態」。deleted は U04 の削除でのみ付き、選択肢には出さない。 */
 const EDITABLE_STATUSES = ['active', 'invited', 'suspended'] as const;
 type EditableStatus = (typeof EDITABLE_STATUSES)[number];
@@ -134,7 +136,7 @@ export function UserEditForm({
       await api.del(`/api/admin/users/${userId}`, {
         ...(successorId ? { successorPlannerId: successorId } : {}),
       });
-      router.push('/users');
+      router.push(`/users?${USER_DELETED_PARAM}=1`);
       router.refresh();
     } catch (error) {
       showApiError(error);
@@ -144,7 +146,7 @@ export function UserEditForm({
 
   return (
     <div className="space-y-4">
-      <form onSubmit={handleSubmit} noValidate className="card space-y-4">
+      <form method="post" onSubmit={handleSubmit} noValidate className="card space-y-4">
         <ErrorSummary message={summary} />
         {notice && <p className="banner-info">{notice}</p>}
 

@@ -35,6 +35,7 @@ import {
   type BgmSheetConfig,
 } from '@/lib/bgm-sheet';
 import type { ChoiceDetail } from '@/lib/choice-details';
+import { useHydrated } from '@/lib/use-hydrated';
 import {
   LINK_ANSWER_MAX_LENGTH,
   linkAnswerProblem,
@@ -174,6 +175,8 @@ export function SubmitForm({
   backHref,
 }: Props) {
   const router = useRouter();
+  // 読み込みが終わる前はボタンを押しても何も起きないので、それまでは押せなくする
+  const hydrated = useHydrated();
   const [text, setText] = useState(defaultText);
   const [selected, setSelected] = useState(defaultSelected);
   const [comment, setComment] = useState(defaultComment);
@@ -377,6 +380,7 @@ export function SubmitForm({
 
   return (
     <form
+      method="post"
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
@@ -654,7 +658,7 @@ export function SubmitForm({
       </div>
 
       <div className="mt-1 flex flex-col gap-[10px]">
-        <button type="submit" className="btn-primary" disabled={busy}>
+        <button type="submit" className="btn-primary" disabled={busy || !hydrated}>
           {busy ? '送信中…' : submitLabel}
         </button>
         {/* 確認のみの宿題には保存すべき入力が無いので一時保存を出さない（表4-13） */}
@@ -662,7 +666,7 @@ export function SubmitForm({
           <button
             type="button"
             className="btn-secondary"
-            disabled={busy}
+            disabled={busy || !hydrated}
             onClick={() => void send(true)}
           >
             一時保存

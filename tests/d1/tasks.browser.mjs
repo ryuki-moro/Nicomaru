@@ -146,7 +146,7 @@ test(
       await staffPage.locator(`a[href="/submissions/${first}"]`).click();
       // AI翻訳パネルの翻訳元にも提出本文が初期値として入るため、段落に限定する。
       await staffPage.getByRole('paragraph').filter({ hasText: '最初の提出内容' }).waitFor();
-      await staffPage.getByRole('radio', { name: '不備あり', exact: true }).check();
+      await staffPage.getByRole('radio', { name: '修正をお願いする', exact: true }).check();
       await staffPage.getByLabel('コメント', { exact: false }).fill('人数を追記してください');
       await staffPage.getByRole('button', { name: '確定する', exact: true }).click();
       await staffPage.waitForURL(/\/submissions\?reviewed=[^&]+$/);
@@ -159,7 +159,7 @@ test(
       assert.notEqual(first, second);
       assert.equal((await planner.post(review, { data: { decision: 'confirmed' } })).status(), 409);
       await staffPage.goto(`${origin}/submissions/${second}`);
-      await staffPage.getByRole('radio', { name: '確認済', exact: true }).check();
+      await staffPage.getByRole('radio', { name: '確認済み', exact: true }).check();
       await staffPage.getByRole('button', { name: '確定する', exact: true }).click();
       await staffPage.waitForURL(/\/submissions\?reviewed=[^&]+$/);
       await page.goto(`${origin}/mypage/tasks/${taskId}`);

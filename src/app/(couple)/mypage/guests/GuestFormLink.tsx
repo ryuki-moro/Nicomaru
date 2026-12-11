@@ -64,7 +64,7 @@ export function GuestFormLink({ caseId, url }: { caseId: string; url: string | n
             readOnly
             value={current}
             aria-label="ゲスト向け回答URL"
-            className="field font-mono text-caption"
+            className="field min-h-11 font-mono text-caption"
             onFocus={(e) => e.currentTarget.select()}
           />
           <div className="flex gap-2">

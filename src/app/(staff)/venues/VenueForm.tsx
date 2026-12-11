@@ -98,7 +98,7 @@ export function VenueForm() {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="card space-y-4">
+    <form method="post" onSubmit={handleSubmit} className="card space-y-4">
       <ErrorSummary message={summaryError} />
 
       <div>
