@@ -1,3 +1,4 @@
+import type { WorkersAiBinding } from '@/lib/ai/workersAi';
 import { ApiError } from '@/lib/errors';
 import type { D1Database, Fetcher, R2Bucket } from '@cloudflare/workers-types';
 
@@ -10,6 +11,8 @@ interface Bindings {
   FILES?: R2Bucket;
   // チャットWorkerへのservice binding。秘密値(CHAT_TICKET_SECRET)と接続先(CHAT_WS_URL)は process.env から読む。
   CHAT?: Fetcher;
+  // Workers AI。本番は wrangler.jsonc の ai で束縛する。ローカルは npm run demo -- --workers-ai のときだけ。
+  AI?: WorkersAiBinding;
 }
 const local = globalThis as typeof globalThis & { nicomaruD1?: Promise<{ env: Bindings }> };
 
@@ -32,7 +35,8 @@ async function bindings(): Promise<Bindings> {
     import(/* webpackIgnore: true */ wrangler) as Promise<typeof import('wrangler')>
   ).then(({ getPlatformProxy }) =>
     getPlatformProxy<Bindings>({
-      configPath: 'cloudflare/wrangler.jsonc',
+      // --workers-ai のデモは Workers AI の束縛を足した設定を読む（それ以外は従来どおり）
+      configPath: process.env.NICOMARU_WRANGLER_CONFIG ?? 'cloudflare/wrangler.jsonc',
       persist: { path: `${process.env.NICOMARU_D1_DIR ?? '.wrangler/app-local'}/v3` },
     }),
   );
@@ -52,4 +56,23 @@ export async function localFiles(): Promise<R2Bucket> {
 /** チャットWorkerへの通知口。未配備・未設定の環境では undefined（通知は何もしない）。 */
 export async function chatService(): Promise<Fetcher | undefined> {
   return (await bindings()).CHAT;
+}
+
+/**
+ * Workers AI の束縛。本番（d1）と、ローカルで明示的に有効にしたとき（NICOMARU_WORKERS_AI=on）だけ返す。
+ * ローカルの束縛は Cloudflare アカウントへ実際に問い合わせて課金されるため、既定では使わない。
+ */
+export async function workersAi(): Promise<WorkersAiBinding | undefined> {
+  if (process.env.NICOMARU_DB !== 'd1' && process.env.NICOMARU_WORKERS_AI !== 'on')
+    return undefined;
+  return (await bindings()).AI;
+}
+
+/** 応答を返したあとも処理を続けさせる。本番は waitUntil、ローカルは常駐プロセスなので投げっぱなしにする。 */
+export async function runInBackground(task: Promise<unknown>): Promise<void> {
+  const guarded = task.catch((error: unknown) => console.error('[background]', error));
+  if (process.env.NICOMARU_DB === 'd1') {
+    const { getCloudflareContext } = await import('@opennextjs/cloudflare');
+    (await getCloudflareContext({ async: true })).ctx.waitUntil(guarded);
+  }
 }

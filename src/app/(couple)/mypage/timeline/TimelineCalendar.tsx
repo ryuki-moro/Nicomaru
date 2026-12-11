@@ -2,11 +2,7 @@ import { taskDetailHref } from '@/app/(couple)/mypage/tasks/taskLinks';
 import { SelectedDaySection } from '@/app/(couple)/mypage/timeline/SelectedDaySection';
 import { TaskStatusBadge } from '@/components/ui/StatusBadge';
 import { formatDateJp } from '@/lib/format';
-import {
-  COUPLE_TASK_STATUS_LABEL,
-  UNSUBMITTED_TASK_STATUSES,
-  type TaskStatus,
-} from '@/lib/constants';
+import { UNSUBMITTED_TASK_STATUSES, type TaskStatus } from '@/lib/constants';
 import { daysUntilWedding, type IsoDate } from '@/lib/services/schedule';
 import Link from 'next/link';
 
@@ -22,36 +18,37 @@ export interface TimelineRow {
 const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'];
 
 /**
- * 日付の点の色。やること一覧（M02）の状態バッジ（StatusBadge の TASK_TONE）と同じ意味の色にそろえる。
- * 未着手のバッジは白地で点にすると見えないため、点だけ primary にする。
- * 期限を過ぎても色は変えない（4-3 M01: 遅れを責める配色にしない）。
- * 修正のお願い（差し戻し）は点にしない。赤系の primary（未着手）と小さな点では見分けられないため、
- * 「!」の印で形から区別する（NEEDS_FIX_MARK）。
+ * 日付の下に出す札。以前は状態ごとの色の点（最大3つ）だったが、6px の点では
+ * 未着手（えんじ）・提出済み（こげ茶）・修正のお願い（赤）の見分けがつかなかった。
+ * そこで「その日にまだ手を動かすものが何件あるか」を文字で出し、色は3通りに絞る。
+ *   - 修正のお願い: 赤地に「要修正」（直す必要がいちばん高い）
+ *   - 未着手が残る: えんじの枠に「N件」（N はその日の未着手と修正のお願いの合計）
+ *   - 全部済み（提出済み・確認済み・対応不要）: 緑の淡色地に「済」
+ * 色だけに頼らず文字でも区別できる。期限を過ぎても色は変えない（4-3 M01: 遅れを責める配色にしない）。
  */
-const DOT_TONE: Record<Exclude<TaskStatus, 'needs_fix'>, string> = {
-  not_started: 'bg-primary',
-  submitted: 'bg-warning-text',
-  confirmed: 'bg-success-text',
-  waived: 'bg-border-mid',
+type DayMark = { kind: 'fix' | 'todo' | 'done'; text: string; label: string };
+
+const MARK_CLASS: Record<DayMark['kind'], string> = {
+  // 赤系どうし（danger と primary）は塗りで並べると似て見えるため、未提出は枠線だけにする
+  fix: 'bg-danger text-white',
+  todo: 'bg-surface text-primary-dark ring-1 ring-inset ring-primary',
+  done: 'bg-success-bg text-success-text',
 };
 
-/** 点は最大3つ（修正のお願いの印があるときは2つ）。多いときは、手を動かす必要があるものから先に出す。 */
-const DOT_ORDER: readonly Exclude<TaskStatus, 'needs_fix'>[] = [
-  'not_started',
-  'submitted',
-  'confirmed',
-  'waived',
-];
-
-const NEEDS_FIX_MARK =
-  'flex size-4 items-center justify-center rounded-full bg-danger text-caption font-bold leading-none text-white';
-
-/** 点の色の意味。カレンダーの下に出す。対応不要は月表示に出さないので載せない。 */
-const LEGEND: readonly Exclude<TaskStatus, 'needs_fix' | 'waived'>[] = [
-  'not_started',
-  'submitted',
-  'confirmed',
-];
+export function dayMark(statuses: readonly TaskStatus[]): DayMark | null {
+  if (statuses.length === 0) return null;
+  const needsFix = statuses.filter((status) => status === 'needs_fix').length;
+  const open = statuses.filter((status) => UNSUBMITTED_TASK_STATUSES.includes(status)).length;
+  if (needsFix > 0) {
+    return {
+      kind: 'fix',
+      text: '要修正',
+      label: `未提出${open}件（うち修正のお願い${needsFix}件）`,
+    };
+  }
+  if (open > 0) return { kind: 'todo', text: `${open}件`, label: `未提出${open}件` };
+  return { kind: 'done', text: '済', label: `やること${statuses.length}件はすべて提出済み` };
+}
 
 function asIsoDate(year: number, month: number, day: number): IsoDate {
   return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}` as IsoDate;
@@ -184,15 +181,11 @@ export function TimelineCalendar({
                 const isSelected = dateKey === selectedDate;
                 const isToday = dateKey === today;
                 const statuses = statusesByDate.get(dateKey) ?? [];
-                const needsFix = statuses.filter((status) => status === 'needs_fix').length;
-                const dots = DOT_ORDER.flatMap((tone) =>
-                  statuses.filter((status) => status === tone).map(() => tone),
-                ).slice(0, needsFix ? 2 : 3);
+                const mark = dayMark(statuses);
                 const isWedding = dateKey === weddingDate;
                 const label = [
                   `${formatDateJp(dateKey)}（${weekday(dateKey)}）`,
-                  statuses.length ? `やること${statuses.length}件` : '',
-                  needsFix ? `うち修正のお願い${needsFix}件` : '',
+                  mark?.label ?? '',
                   isWedding ? '挙式日' : '',
                   isSelected ? '選択中' : '',
                 ]
@@ -208,7 +201,7 @@ export function TimelineCalendar({
                     aria-label={label}
                     aria-current={isToday ? 'date' : undefined}
                     className={[
-                      'relative flex h-14 w-full flex-col items-center justify-center rounded-xl text-body',
+                      'flex h-16 w-full flex-col items-center justify-start gap-0.5 rounded-xl pt-1.5 text-body',
                       isSelected ? 'bg-hero-bg font-bold text-primary-dark' : '',
                       isToday && !isSelected ? 'ring-2 ring-inset ring-primary' : '',
                       'text-text-primary',
@@ -219,12 +212,12 @@ export function TimelineCalendar({
                     >
                       {date.getDate()}
                     </span>
-                    {(needsFix > 0 || dots.length > 0) && (
-                      <span aria-hidden="true" className="flex h-4 items-center gap-0.5">
-                        {needsFix > 0 && <span className={NEEDS_FIX_MARK}>!</span>}
-                        {dots.map((status, index) => (
-                          <span key={index} className={`size-2 rounded-full ${DOT_TONE[status]}`} />
-                        ))}
+                    {mark && (
+                      <span
+                        aria-hidden="true"
+                        className={`whitespace-nowrap rounded-full px-1 text-[10px] font-bold leading-4 ${MARK_CLASS[mark.kind]}`}
+                      >
+                        {mark.text}
                       </span>
                     )}
                     {isWedding && (
@@ -241,22 +234,35 @@ export function TimelineCalendar({
             </div>
           ))}
         </div>
-
-        {/* 色だけに頼らないよう、印の意味を文字で添える。読み上げでは各日付の名前で伝わるので外す */}
+        {/* 札の意味。読み上げでは各日付のリンク名に件数を含めているので、凡例は見た目だけの補助 */}
         <ul
           aria-hidden="true"
-          className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border-light pt-3 text-label text-text-secondary"
+          className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t border-border-light pt-3 text-label text-text-secondary"
         >
-          <li className="flex items-center gap-1">
-            <span className={NEEDS_FIX_MARK}>!</span>
-            {COUPLE_TASK_STATUS_LABEL.needs_fix}
+          <li className="flex items-center gap-1.5">
+            <span
+              className={`rounded-full px-1.5 text-[10px] font-bold leading-4 ${MARK_CLASS.todo}`}
+            >
+              2件
+            </span>
+            未提出
           </li>
-          {LEGEND.map((tone) => (
-            <li key={tone} className="flex items-center gap-1">
-              <span className={`size-2 rounded-full ${DOT_TONE[tone]}`} />
-              {COUPLE_TASK_STATUS_LABEL[tone]}
-            </li>
-          ))}
+          <li className="flex items-center gap-1.5">
+            <span
+              className={`rounded-full px-1.5 text-[10px] font-bold leading-4 ${MARK_CLASS.fix}`}
+            >
+              要修正
+            </span>
+            直してほしい点あり
+          </li>
+          <li className="flex items-center gap-1.5">
+            <span
+              className={`rounded-full px-1.5 text-[10px] font-bold leading-4 ${MARK_CLASS.done}`}
+            >
+              済
+            </span>
+            提出済み
+          </li>
         </ul>
       </div>
 
