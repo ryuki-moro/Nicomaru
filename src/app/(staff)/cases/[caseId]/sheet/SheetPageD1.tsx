@@ -9,7 +9,12 @@ import { redirect } from 'next/navigation';
 import { Breadcrumbs, DASHBOARD_CRUMB } from '@/components/layout/Breadcrumbs';
 import { adoptedOutput } from '@/lib/ai/assist';
 import { ReloadButton } from '@/components/ui/ReloadButton';
-import { FOLLOW_METHOD_LABEL, INCOMPLETE_TASK_STATUSES, TASK_STATUS_LABEL } from '@/lib/constants';
+import {
+  FOLLOW_METHOD_LABEL,
+  INCOMPLETE_TASK_STATUSES,
+  TASK_STATUS_LABEL,
+  UNSUBMITTED_TASK_STATUSES,
+} from '@/lib/constants';
 import { listCommunications, listFollowLogs } from '@/lib/d1/follow';
 import { localDB } from '@/lib/d1/runtime';
 import { sheetData, sheetDraftState } from '@/lib/d1/sheet';
@@ -84,7 +89,8 @@ export async function MeetingSheetPageD1({
     .join('・');
   const taskRows = target.case_tasks;
   const done = taskRows.filter((t) => !INCOMPLETE_TASK_STATUSES.includes(t.status));
-  const pending = taskRows.filter((t) => INCOMPLETE_TASK_STATUSES.includes(t.status));
+  // 新郎新婦に渡す紙なので、これから出すもの（未着手・不備あり）だけを並べる。提出済み・確認済みは載せない
+  const pending = taskRows.filter((t) => UNSUBMITTED_TASK_STATUSES.includes(t.status));
   const sheetTitle = `${coupleName || target.case_code} 様 打ち合わせ前準備シート`;
   // 記録が無いセクションは見出しを立てず、1行にまとめる（#349）。読めなかったときは別扱い。
   const emptyHistories = [
@@ -177,23 +183,13 @@ export async function MeetingSheetPageD1({
                   </tr>
                 </thead>
                 <tbody>
-                  {pending.map((task) => {
-                    const remaining = daysBetween(task.due_date.slice(0, 10), today);
-                    return (
-                      <tr key={task.id}>
-                        <td>{task.title}</td>
-                        <td>
-                          {formatDate(task.due_date.slice(0, 10))}
-                          {remaining < 0 && (
-                            <span className="ml-1 text-caption text-warning-text">
-                              （{-remaining}日超過）
-                            </span>
-                          )}
-                        </td>
-                        <td>{TASK_STATUS_LABEL[task.status]}</td>
-                      </tr>
-                    );
-                  })}
+                  {pending.map((task) => (
+                    <tr key={task.id}>
+                      <td>{task.title}</td>
+                      <td>{formatDate(task.due_date.slice(0, 10))}</td>
+                      <td>{TASK_STATUS_LABEL[task.status]}</td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </>
