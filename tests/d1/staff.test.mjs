@@ -192,6 +192,11 @@ test('設定リンクの期限切れが分かり、利用中の人は初回設�
   await assert.rejects(updateStaff(db, adminA, ids.plannerA, { status: 'invited' }), (e) =>
     status(e, 'UNPROCESSABLE'),
   );
+  const { user: other } = await newPlanner();
+  await updateStaff(db, adminA, other.id, { status: 'suspended' });
+  await assert.rejects(updateStaff(db, adminA, other.id, { status: 'invited' }), (e) =>
+    status(e, 'UNPROCESSABLE'),
+  );
 });
 
 test('メール変更は重複を拒否し、変更後は未確認に戻る', async () => {

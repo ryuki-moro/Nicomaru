@@ -249,9 +249,9 @@ export async function updateStaff(
   const target = await managedStaff(db, actor, id);
   if (target.status === 'deleted') throw notFound();
   const status = input.status ?? target.status;
-  // 利用中の人を「初回設定待ち」に戻すと、設定済みのパスワードと状態が食い違う。
-  if (status === 'invited' && target.status === 'active')
-    throw unprocessable('利用中の利用者を、初回設定待ちに戻すことはできません');
+  // 設定済みのパスワードと状態が食い違うため、初回設定待ち以外の人を「初回設定待ち」に変えない。
+  if (status === 'invited' && target.status !== 'invited')
+    throw unprocessable('初回設定待ち以外の利用者を、初回設定待ちに変えることはできません');
   // 書き込み前に判定し、途中まで反映してから422を返さない。
   if (input.resendInviteLink && status !== 'invited')
     throw unprocessable(
