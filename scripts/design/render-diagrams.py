@@ -124,7 +124,7 @@ def arrowhead(points):
     angle = math.atan2(y-py, x-px)
     return [(x,y), (x-9*math.cos(angle-0.45),y-9*math.sin(angle-0.45)), (x-9*math.cos(angle+0.45),y-9*math.sin(angle+0.45))]
 
-d = Diagram("01-構成と責任", "01  構成と責任分担", "利用者の通信と限定的なシステム通信を分離。ローカルLLMを公開しない。")
+d = Diagram("01-構成と責任", "01  構成と責任分担", "利用者の通信と限定的なシステム通信を分離。AIはアプリ内からWorkers AIを呼ぶ。")
 d.flow({
     "client": (36,130,305,115,"ブラウザ / ホーム画面アプリ","couple / planner / admin\nService Workerは機微情報を保存しない"),
     "web": (434,130,330,115,"Next.js / Vercel","画面・入力検証・認証・Origin検証\nRLSクライアントによる読み書き"),
@@ -132,9 +132,9 @@ d.flow({
     "db": (434,355,330,115,"Cloudflare D1 / R2","D1 batch + 所属・担当の境界\n非公開ファイル + 短命署名URL"),
     "notify": (855,355,310,115,"LINE / Resend","通知本文を外部へ送信する専用出口\n送信結果・上限・代替を管理"),
     "cron": (36,355,305,115,"pg_cron / GitHub Actions","定期登録 + 共有secret認証\n容量・監視・削除・通知・回収"),
-    "worker": (434,580,330,115,"校内・自宅のAI worker","専用DBロールでpull / 30秒周期\nService Roleを渡さない"),
-    "ollama": (855,580,310,115,"Ollama（ローカル）","必要な最小入力 / JSON出力\n人が確認・修正して採用"),
-}, [("client","web","HTTPS"),("web","auth","本人確認"),("web","db","JWT / RLS"),("web","notify","必要な通知のみ"),("cron","db","限定RPC"),("worker","db","ジョブ取得・結果"),("worker","ollama","ローカル推論")])
+    "worker": (434,580,330,115,"アプリ内のAI処理","応答後の処理（waitUntil）で実行\nAI用の鍵を外へ配らない"),
+    "workers_ai": (855,580,310,115,"Cloudflare Workers AI","必要な最小入力 / JSON出力\n人が確認・修正して採用"),
+}, [("client","web","HTTPS"),("web","auth","本人確認"),("web","db","JWT / RLS"),("web","notify","必要な通知のみ"),("cron","db","限定RPC"),("worker","db","ジョブ取得・結果"),("worker","workers_ai","束縛で呼び出し")])
 d.lines(40,749,"学校の最終発表・デモが対象。常時本番運用/商用SLAは今回の予定に含めない。",1100,14)
 
 d = Diagram("02-画面遷移", "02  公開画面と役割別の画面遷移", "31画面ID。URL・機能との完全対応は「機能画面対応.md」を参照。")
@@ -242,12 +242,12 @@ d.lines(40,755,"通知の送信失敗は記録し運用で再操作。LINEプロ
 d = Diagram("07-AI非同期と縮退", "07  AIジョブの非同期処理と停止時の動作", "AIは任意の補助。生成結果を人が確認・修正してから業務へ反映する。")
 d.flow({
     "input": (40,140,280,105,"画面 / 業務イベント","必要最小限の入力を整形\n要求を同期推論で待たせない"),
-    "queued": (445,140,315,105,"queued","worker専用RPCで取得\npromptはDB設定から解決"),
-    "processing": (880,140,280,105,"processing","Ollama / JSON検証\n30秒周期のpull"),
+    "queued": (445,140,315,105,"queued","アプリ内処理が取得\npromptはDB設定から解決"),
+    "processing": (880,140,280,105,"processing","Workers AI / JSON検証\n投入時・状態確認時に実行"),
     "done": (445,365,315,110,"done","出力は下書き / 候補\nconfirmed または discarded"),
     "human": (880,365,280,110,"人の確認・修正","分類/文面/準備シート/起票案\n自動送信・自動承認しない"),
-    "reclaim": (40,590,280,110,"滞留回収","30分超のprocessingを回収\nattempts < 3ならqueuedへ"),
-    "failed": (445,590,315,110,"failed / 利用不可","上限到達、設定不足等を表示\n心拍10分超で補助利用不可"),
+    "reclaim": (40,590,280,110,"滞留回収","3分超のprocessingを回収\nattempts < 3ならqueuedへ"),
+    "failed": (445,590,315,110,"failed / 利用不可","上限到達、設定不足等を表示\nAI束縛なしで補助利用不可"),
     "manual": (880,590,280,110,"通常操作を継続","手入力・確認・提出・通知は利用可\nAIの停止で主導線を止めない"),
 }, [("input","queued","投入"),("queued","processing","claim / lock"),("processing","done","妥当な出力"),("done","human","採用前"),("processing","reclaim","タイムアウト"),("reclaim","failed","上限到達"),("failed","manual","縮退")])
 d.source((FIG/(d.slug+".mmd")).read_text(encoding="utf-8")+"\n  reclaim -->|上限未満| queued\n  human -->|採用| confirmed\n  human -->|破棄| discarded\n")

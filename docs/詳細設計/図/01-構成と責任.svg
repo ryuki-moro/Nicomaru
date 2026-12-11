@@ -3,7 +3,7 @@
 <style>text{font-family:Meiryo,"Noto Sans JP",sans-serif}</style>
 <rect x="0" y="0" width="1200" height="850" rx="6" fill="#F7F5F0" stroke="#F7F5F0"/>
 <text x="36" y="43" font-size="27" fill="#993556">01  構成と責任分担</text>
-<text x="36" y="77" font-size="13" fill="#5F5E5A">利用者の通信と限定的なシステム通信を分離。ローカルLLMを公開しない。</text>
+<text x="36" y="77" font-size="13" fill="#5F5E5A">利用者の通信と限定的なシステム通信を分離。AIはアプリ内からWorkers AIを呼ぶ。</text>
 <polyline points="36,94 1164,94" fill="none" stroke="#D3D1C7" stroke-width="1.5"/>
 <text x="36" y="823" font-size="11" fill="#5F5E5A">にこまる | 実装連動の詳細設計 | 2026-10-09 | 学校発表・模擬データ用</text>
 <text x="1120" y="823" font-size="12" fill="#5F5E5A">01</text>
@@ -34,7 +34,7 @@
 <polyline points="764,637.5 809.5,637.5 809.5,637.5 855,637.5" fill="none" stroke="#89857B" stroke-width="1.5"/>
 <polygon points="855,637.5 846.8959760788259,641.4146898070011 846.8959760788259,633.5853101929989" fill="#89857B"/>
 <rect x="804.5" y="620.5" width="76.0" height="20" rx="6" fill="#F7F5F0" stroke="#F7F5F0"/>
-<text x="809.5" y="635.5" font-size="11" fill="#5F5E5A">ローカル推論</text>
+<text x="809.5" y="635.5" font-size="11" fill="#5F5E5A">束縛で呼び出し</text>
 <rect x="36" y="130" width="305" height="115" rx="6" fill="white" stroke="#D3D1C7"/>
 <text x="50" y="156" font-size="17" fill="#993556">ブラウザ / ホーム画面アプリ</text>
 <text x="50" y="182" font-size="14" fill="#2C2C2A">couple / planner / admin</text>
@@ -60,11 +60,11 @@
 <text x="50" y="407" font-size="14" fill="#2C2C2A">定期登録 + 共有secret認証</text>
 <text x="50" y="427" font-size="14" fill="#2C2C2A">容量・監視・削除・通知・回収</text>
 <rect x="434" y="580" width="330" height="115" rx="6" fill="white" stroke="#D3D1C7"/>
-<text x="448" y="606" font-size="17" fill="#993556">校内・自宅のAI worker</text>
-<text x="448" y="632" font-size="14" fill="#2C2C2A">専用DBロールでpull / 30秒周期</text>
-<text x="448" y="652" font-size="14" fill="#2C2C2A">Service Roleを渡さない</text>
+<text x="448" y="606" font-size="17" fill="#993556">アプリ内のAI処理</text>
+<text x="448" y="632" font-size="14" fill="#2C2C2A">応答後の処理（waitUntil）で実行</text>
+<text x="448" y="652" font-size="14" fill="#2C2C2A">AI用の鍵を外へ配らない</text>
 <rect x="855" y="580" width="310" height="115" rx="6" fill="white" stroke="#D3D1C7"/>
-<text x="869" y="606" font-size="17" fill="#993556">Ollama（ローカル）</text>
+<text x="869" y="606" font-size="17" fill="#993556">Cloudflare Workers AI</text>
 <text x="869" y="632" font-size="14" fill="#2C2C2A">必要な最小入力 / JSON出力</text>
 <text x="869" y="652" font-size="14" fill="#2C2C2A">人が確認・修正して採用</text>
 <text x="40" y="749" font-size="14" fill="#2C2C2A">学校の最終発表・デモが対象。常時本番運用/商用SLAは今回の予定に含めない。</text>
