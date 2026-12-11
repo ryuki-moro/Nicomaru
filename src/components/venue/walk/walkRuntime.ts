@@ -32,6 +32,7 @@ import type { VrItems } from '@/lib/vrTour';
 import {
   WALK_MAX_DPR,
   createFpsMeter,
+  walkFovDeg,
   walkLabelScale,
   walkOverlay,
   walkStep,
@@ -75,6 +76,8 @@ export interface WalkTourHandle {
 export interface WalkTour {
   /** 画面のボタンで前（+1）・後ろ（−1）に進む。0 で止まる */
   setButton: (forward: number) => void;
+  /** 画面のボタンで左（+1）・右（−1）を向く。0 で止まる */
+  setTurn: (turn: number) => void;
   /** 描画に使っている DPR（fps の表示に添える） */
   pixelRatio: number;
   dispose: () => void;
@@ -104,7 +107,8 @@ export function createWalkTour(host: HTMLElement, options: WalkTourOptions): Wal
   host.append(renderer.domElement);
 
   const scene = new Scene();
-  const camera = new PerspectiveCamera(70, host.clientWidth / host.clientHeight, 0.05, 100);
+  const aspect = host.clientWidth / host.clientHeight;
+  const camera = new PerspectiveCamera(walkFovDeg(aspect), aspect, 0.05, 100);
   camera.rotation.order = 'YXZ';
   camera.position.set(options.start.position.x, options.start.position.y, options.start.position.z);
   camera.rotation.y = options.start.yaw;
@@ -185,6 +189,7 @@ export function createWalkTour(host: HTMLElement, options: WalkTourOptions): Wal
   // 入力
   const held = new Set<(typeof KEYS)[string]>();
   let button = 0;
+  let turnButton = 0;
   const canvas = renderer.domElement;
   const doc = host.ownerDocument;
   const onKeyDown = (e: KeyboardEvent) => {
@@ -234,6 +239,7 @@ export function createWalkTour(host: HTMLElement, options: WalkTourOptions): Wal
   const resize = new ResizeObserver(() => {
     if (host.clientWidth === 0 || host.clientHeight === 0) return;
     camera.aspect = host.clientWidth / host.clientHeight;
+    camera.fov = walkFovDeg(camera.aspect);
     camera.updateProjectionMatrix();
     renderer.setSize(host.clientWidth, host.clientHeight);
   });
@@ -245,7 +251,11 @@ export function createWalkTour(host: HTMLElement, options: WalkTourOptions): Wal
     // 遅い端末（4fps 程度まで）でも歩く速さを保つ。タブを裏にしていた間の長い空きは切り詰める
     const seconds = last === null ? 0 : Math.min(0.25, (time - last) / 1000);
     last = time;
-    const turn = (held.has('turnLeft') ? 1 : 0) - (held.has('turnRight') ? 1 : 0);
+    const turn = MathUtils.clamp(
+      (held.has('turnLeft') ? 1 : 0) - (held.has('turnRight') ? 1 : 0) + turnButton,
+      -1,
+      1,
+    );
     camera.rotation.y += turn * TURN_SPEED * seconds;
     const forward =
       (held.has('forward') ? 1 : 0) -
@@ -298,6 +308,9 @@ export function createWalkTour(host: HTMLElement, options: WalkTourOptions): Wal
   return {
     setButton: (forward) => {
       button = forward;
+    },
+    setTurn: (turn) => {
+      turnButton = turn;
     },
     pixelRatio: renderer.getPixelRatio(),
     dispose: () => {
