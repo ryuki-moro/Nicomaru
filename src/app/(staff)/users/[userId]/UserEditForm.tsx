@@ -205,7 +205,11 @@ export function UserEditForm({
             onChange={(e) => setStatus(e.target.value as EditableStatus)}
           >
             {EDITABLE_STATUSES.map((value) => (
-              <option key={value} value={value}>
+              <option
+                key={value}
+                value={value}
+                disabled={value === 'invited' && initial.status === 'active'}
+              >
                 {USER_STATUS_LABEL[value]}
               </option>
             ))}

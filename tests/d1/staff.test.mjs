@@ -8,6 +8,7 @@ import { encryptPii } from '../../src/lib/crypto.ts';
 import {
   createStaff,
   updateStaff,
+  expiredInviteIds,
   deleteStaff,
   listStaff,
   managedStaff,
@@ -171,6 +172,26 @@ test('停止すると発行済みセッションが消え、ログインでき�
   const resent = await updateStaff(db, adminA, user.id, { resendInviteLink: true });
   assert.equal(resent.mailDelivered, false, 'ローカル検証は受信箱に保存する');
   assert.ok(await tokenFor(invitedEmail));
+});
+
+test('設定リンクの期限切れが分かり、利用中の人は初回設定待ちに戻せない', async () => {
+  const { user } = await newPlanner();
+  assert.equal((await expiredInviteIds(db, [user.id])).size, 0, '発行直後は期限内');
+  await db
+    .prepare(
+      "UPDATE verification SET expiresAt=? WHERE value=? AND identifier LIKE 'reset-password:%'",
+    )
+    .bind(new Date(Date.now() - 1000).toISOString(), user.id)
+    .run();
+  assert.deepEqual([...(await expiredInviteIds(db, [user.id]))], [user.id], '過ぎたら期限切れ');
+  await updateStaff(db, adminA, user.id, { resendInviteLink: true });
+  assert.equal((await expiredInviteIds(db, [user.id])).size, 0, '再送で期限内に戻る');
+  await db.prepare('DELETE FROM verification WHERE value=?').bind(user.id).run();
+  assert.equal((await expiredInviteIds(db, [user.id])).size, 1, 'リンクが無い人も期限切れ');
+  assert.equal((await expiredInviteIds(db, [])).size, 0);
+  await assert.rejects(updateStaff(db, adminA, ids.plannerA, { status: 'invited' }), (e) =>
+    status(e, 'UNPROCESSABLE'),
+  );
 });
 
 test('メール変更は重複を拒否し、変更後は未確認に戻る', async () => {

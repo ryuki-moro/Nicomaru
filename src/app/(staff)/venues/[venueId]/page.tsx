@@ -47,7 +47,7 @@ export default async function VenueEditPage({
   try {
     const db = await (await import('@/lib/d1/runtime')).localDB();
     const { getVenueD1, venueOverviewD1 } = await import('@/lib/d1/admin');
-    const { listStaff } = await import('@/lib/d1/staff');
+    const { expiredInviteIds, listStaff } = await import('@/lib/d1/staff');
     const [found, overviews, staffList] = await Promise.all([
       getVenueD1(db, user, venueId),
       venueOverviewD1(db, user),
@@ -64,6 +64,8 @@ export default async function VenueEditPage({
       : null;
     overview = overviews.find((row) => row.id === venueId);
     hasNext = staffList.hasNext;
+    const invitedIds = staffList.rows.filter((r) => r.status === 'invited').map((r) => r.id);
+    const expired = await expiredInviteIds(db, invitedIds);
     staff = staffList.rows.map((row) => ({
       id: row.id,
       displayName: row.display_name,
@@ -71,6 +73,7 @@ export default async function VenueEditPage({
       role: row.role,
       status: row.status,
       venueName: row.venue_name,
+      inviteExpired: row.status === 'invited' ? expired.has(row.id) : undefined,
     }));
   } catch {
     loadFailed = true;

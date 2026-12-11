@@ -77,6 +77,25 @@ export async function listStaff(
   return { rows: rows.slice(0, LIST_PAGE_SIZE), hasNext: rows.length > LIST_PAGE_SIZE };
 }
 
+/** 初回設定待ちの人ごとに、設定リンクが期限切れか返す。リンクが残っていない人も期限切れ。 */
+export async function expiredInviteIds(db: D1Database, userIds: string[]) {
+  if (userIds.length === 0) return new Set<string>();
+  const marks = userIds.map(() => '?').join(',');
+  const { results } = await db
+    .prepare(
+      `SELECT value AS user_id,expiresAt FROM verification WHERE identifier LIKE '${RESET_PREFIX}%' AND value IN (${marks})`,
+    )
+    .bind(...userIds)
+    .all<{ user_id: string; expiresAt: string | number }>();
+  const now = Date.now();
+  const valid = new Set(
+    results
+      .filter(({ expiresAt }) => new Date(Number(expiresAt) || expiresAt).getTime() > now)
+      .map((row) => row.user_id),
+  );
+  return new Set(userIds.filter((id) => !valid.has(id)));
+}
+
 export async function listVenues(db: D1Database) {
   return (
     await db
@@ -230,6 +249,9 @@ export async function updateStaff(
   const target = await managedStaff(db, actor, id);
   if (target.status === 'deleted') throw notFound();
   const status = input.status ?? target.status;
+  // 利用中の人を「初回設定待ち」に戻すと、設定済みのパスワードと状態が食い違う。
+  if (status === 'invited' && target.status === 'active')
+    throw unprocessable('利用中の利用者を、初回設定待ちに戻すことはできません');
   // 書き込み前に判定し、途中まで反映してから422を返さない。
   if (input.resendInviteLink && status !== 'invited')
     throw unprocessable(
