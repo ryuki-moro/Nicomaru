@@ -42,7 +42,6 @@ interface Props {
   taskId: string;
   taskTitle: string;
   aiAvailable: boolean;
-  lastSeenAt: string | null;
   /** 9-11 翻訳の初期値（提出の自由記述）。無い画面では空 */
   sourceText?: string;
   /** 9-11 新郎新婦の画面で訳と切り替えて見せる、宿題の説明 */
@@ -56,7 +55,6 @@ export function ReviewForm({
   taskId,
   taskTitle,
   aiAvailable,
-  lastSeenAt,
   sourceText = '',
   taskDescription = '',
   defectNotes = [],
@@ -176,7 +174,6 @@ export function ReviewForm({
           taskDescription={taskDescription}
           comment={comment}
           aiAvailable={aiAvailable}
-          lastSeenAt={lastSeenAt}
           onAdopt={updateComment}
         />
       )}
@@ -212,7 +209,6 @@ export function ReviewForm({
           memo={comment}
           defectNotes={defectNotes}
           aiAvailable={aiAvailable}
-          lastSeenAt={lastSeenAt}
           onAdopt={updateComment}
         />
       ) : (
@@ -222,7 +218,6 @@ export function ReviewForm({
         <div className="mb-4">
           <AiUnavailable
             summary="ただいまAI補助（分類・翻訳・下書き）を利用できません（詳細）"
-            lastSeenAt={lastSeenAt}
             fallback="確認結果とコメントは、そのまま手入力で登録できます。定型表現の翻訳だけは、下の「辞書で翻訳する」でその場で訳せます。"
           >
             <TranslationPanel
@@ -230,7 +225,6 @@ export function ReviewForm({
               taskId={taskId}
               sourceText={sourceText || comment}
               aiAvailable={false}
-              lastSeenAt={lastSeenAt}
               onAdopt={updateComment}
               hideUnavailableNotice
             />

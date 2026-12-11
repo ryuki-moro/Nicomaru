@@ -78,10 +78,10 @@ describe('GET /api/ai/jobs/{jobId}', () => {
     });
 
   it('ジョブにAIの使えるかどうかを添えて返す', async () => {
-    mocks.aiAssistStatus.mockResolvedValue({ available: false, lastSeenAt: null });
+    mocks.aiAssistStatus.mockResolvedValue({ available: false });
     const body = await (await call()).json();
     expect(body.data ?? body).toMatchObject({ id: 'job-1', ai_available: false });
-    mocks.aiAssistStatus.mockResolvedValue({ available: true, lastSeenAt: 'x' });
+    mocks.aiAssistStatus.mockResolvedValue({ available: true });
     const again = await (await call()).json();
     expect(again.data ?? again).toMatchObject({ ai_available: true });
     expect(mocks.startAiProcessing).toHaveBeenCalledTimes(2);

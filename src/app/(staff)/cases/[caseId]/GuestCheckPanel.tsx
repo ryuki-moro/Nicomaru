@@ -37,7 +37,6 @@ interface Props {
   ruleFindings: DefectFinding[];
   initialJob: AiJobView | null;
   aiAvailable: boolean;
-  lastSeenAt: string | null;
   readOnly: boolean;
 }
 
@@ -74,7 +73,6 @@ export function GuestCheckPanel({
   ruleFindings,
   initialJob,
   aiAvailable,
-  lastSeenAt,
   readOnly,
 }: Props) {
   const router = useRouter();
@@ -236,10 +234,7 @@ export function GuestCheckPanel({
         <p className="text-label text-text-muted">お名前の敬称・住所の書き分けの確認（AI）</p>
         {!aiAvailable && !showLlm && (
           <div className="mt-1">
-            <AiUnavailable
-              lastSeenAt={lastSeenAt}
-              fallback="敬称・表記ゆれは目視でご確認ください。上の確認結果はそのままご利用いただけます。"
-            />
+            <AiUnavailable fallback="敬称・表記ゆれは目視でご確認ください。上の確認結果はそのままご利用いただけます。" />
           </div>
         )}
         {check.job && (

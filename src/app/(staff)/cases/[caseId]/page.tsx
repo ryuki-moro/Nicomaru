@@ -270,7 +270,6 @@ export default async function CaseDetailPage({
   // 集約は ai-ext ヘルパー（D1）で行い、純関数でフォールバックも作る（投入は画面のボタンから汎用APIへ）。
   let aiExt: {
     aiAvailable: boolean;
-    lastSeenAt: string | null;
     handoverFallback: import('@/lib/ai/handover').HandoverSummaryOutput;
     handoverJob: import('@/components/ai/useAiJob').AiJobView | null;
     rescheduleFallback: import('@/lib/ai/reschedule').ReschedulePlanOutput;
@@ -307,7 +306,6 @@ export default async function CaseDetailPage({
         planName: row.plan_types?.name ?? null,
       });
       let aiAvailable = false;
-      let lastSeenAt: string | null = null;
       let handoverJob: import('@/components/ai/useAiJob').AiJobView | null = null;
       let rescheduleJob: import('@/components/ai/useAiJob').AiJobView | null = null;
       let templateJob: import('@/components/ai/useAiJob').AiJobView | null = null;
@@ -316,12 +314,8 @@ export default async function CaseDetailPage({
         const db = await localDB();
         const { aiAssistStatus } = await import('@/lib/d1/ai');
         const { latestExtJob } = await import('@/lib/d1/ai-ext');
-        const status = await aiAssistStatus(db).catch(() => ({
-          available: false,
-          lastSeenAt: null,
-        }));
+        const status = await aiAssistStatus(db).catch(() => ({ available: false }));
         aiAvailable = status.available;
-        lastSeenAt = status.lastSeenAt;
         const toView = (
           j: Awaited<ReturnType<typeof latestExtJob>>,
         ): import('@/components/ai/useAiJob').AiJobView | null =>
@@ -348,7 +342,6 @@ export default async function CaseDetailPage({
       }
       aiExt = {
         aiAvailable,
-        lastSeenAt,
         handoverFallback: buildHandoverFallback({
           caseCode: row.case_code,
           weddingDate: row.wedding_date,
@@ -387,13 +380,12 @@ export default async function CaseDetailPage({
         const { aiAssistStatus, latestJobForCase } = await import('@/lib/d1/ai');
         const db = await localDB();
         const [status, job] = await Promise.all([
-          aiAssistStatus(db).catch(() => ({ available: false, lastSeenAt: null })),
+          aiAssistStatus(db).catch(() => ({ available: false })),
           latestJobForCase(db, user, row.id, 'defect_check').catch(() => null),
         ]);
         return {
           ...result,
           aiAvailable: status.available,
-          lastSeenAt: status.lastSeenAt,
           job: job
             ? {
                 id: job.id,
@@ -605,7 +597,6 @@ export default async function CaseDetailPage({
                   ruleFindings={guestCheck.findings}
                   initialJob={guestCheck.job}
                   aiAvailable={guestCheck.aiAvailable}
-                  lastSeenAt={guestCheck.lastSeenAt}
                   readOnly={archived}
                 />
               )}
@@ -675,7 +666,6 @@ export default async function CaseDetailPage({
         <CaseAiPanels
           caseId={row.id}
           aiAvailable={aiExt.aiAvailable}
-          lastSeenAt={aiExt.lastSeenAt}
           handoverFallback={aiExt.handoverFallback}
           handoverJob={aiExt.handoverJob}
           rescheduleFallback={aiExt.rescheduleFallback}

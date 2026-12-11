@@ -134,7 +134,6 @@ export async function MeetingSheetPageD1({
           key={draftJob?.id ?? 'none'}
           initialJob={draftJob}
           aiAvailable={aiStatus.available}
-          lastSeenAt={aiStatus.lastSeenAt}
           requestSlot={
             <SheetActionForm
               action={requestSheetDraftAction}

@@ -161,7 +161,7 @@ export default async function SubmissionReviewPage({
       return null;
     });
   const [aiStatus, classificationJob, defectJob] = await Promise.all([
-    aiAssistStatus(d1).catch(() => ({ available: false, lastSeenAt: null })),
+    aiAssistStatus(d1).catch(() => ({ available: false })),
     d1Job('classification'),
     d1Job('defect_check'),
   ]);
@@ -185,11 +185,7 @@ export default async function SubmissionReviewPage({
       `${f.row === 0 ? 'ファイル全体' : `${f.row}行目`}${f.column ? `「${f.column}」` : ''}: ${f.detail}`,
   );
   const classificationPanel = (
-    <ClassificationPanel
-      initialJob={classificationJob}
-      aiAvailable={aiStatus.available}
-      lastSeenAt={aiStatus.lastSeenAt}
-    />
+    <ClassificationPanel initialJob={classificationJob} aiAvailable={aiStatus.available} />
   );
   const defectPanel = (
     <DefectPanel
@@ -197,7 +193,6 @@ export default async function SubmissionReviewPage({
       ruleFindings={ruleFindings}
       initialJob={defectJob}
       aiAvailable={aiStatus.available}
-      lastSeenAt={aiStatus.lastSeenAt}
     />
   );
   // AI補助の折りたたみに何を入れるか。DefectPanel は検査対象外（ruleFindings=null）で何も出さない。
@@ -351,7 +346,6 @@ export default async function SubmissionReviewPage({
             taskId={task.id}
             taskTitle={task.title}
             aiAvailable={aiStatus.available}
-            lastSeenAt={aiStatus.lastSeenAt}
             sourceText={textValue ?? ''}
             taskDescription={task.description ?? ''}
             defectNotes={defectNotes}

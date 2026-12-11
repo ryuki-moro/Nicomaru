@@ -23,7 +23,6 @@ function sheet(aiAvailable: boolean, initialJob: AiJobView | null) {
     createElement(SheetDraftPanel, {
       initialJob,
       aiAvailable,
-      lastSeenAt: null,
       requestSlot: createElement('button', null, 'AIに要点の下書きを頼む'),
     }),
   );
@@ -35,7 +34,6 @@ function proposal(aiAvailable: boolean, initialJob: AiJobView | null) {
       caseId: 'case-a',
       initialJob,
       aiAvailable,
-      lastSeenAt: null,
     }),
   );
 }

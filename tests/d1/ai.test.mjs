@@ -5,8 +5,8 @@ import { readFile } from 'node:fs/promises';
 import { getPlatformProxy } from 'wrangler';
 import { ids, seedAppFixtures } from '../../scripts/d1-fixtures.mjs';
 import { encryptPii } from '../../src/lib/crypto.ts';
-import { requireAiWorkerCall } from '../../src/lib/api/internal.ts';
 import {
+  AI_JOB_STALE_MS,
   aiAssistStatus,
   enqueueJob,
   enqueueTaskJob,
@@ -15,9 +15,8 @@ import {
   reviewJob,
   workerClaim,
   workerComplete,
-  workerPing,
 } from '../../src/lib/d1/ai.ts';
-import { runAiJobs, WORKERS_AI_STALE_MS } from '../../src/lib/d1/aiRunner.ts';
+import { runAiJobs } from '../../src/lib/d1/aiRunner.ts';
 
 let platform, db;
 const planner = { id: ids.plannerA },
@@ -49,15 +48,8 @@ before(async () => {
 });
 after(async () => platform?.dispose());
 
-test('心拍が10分以内のときだけ利用可能', async () => {
-  assert.equal((await aiAssistStatus(db)).available, false);
-  await workerPing(db, 'gpu-1', 'gemma3:12b');
-  assert.equal((await aiAssistStatus(db)).available, true);
-  await db
-    .prepare('UPDATE ai_worker_heartbeats SET last_seen_at=?')
-    .bind(new Date(Date.now() - 11 * 60_000).toISOString())
-    .run();
-  assert.equal((await aiAssistStatus(db)).available, false);
+test('Workers AI の束縛が無い環境では利用不可。返すのは可否だけ', async () => {
+  assert.deepEqual(await aiAssistStatus(db), { available: false });
 });
 
 test('投入→取得→完了→採用。入力は暗号化し、他式場からは見えない', async () => {
@@ -115,7 +107,7 @@ test('投入→取得→完了→採用。入力は暗号化し、他式場か�
   await assert.rejects(reviewJob(db, planner, id, 'discarded'), { status: 409 });
 });
 
-test('30分応答のないジョブは戻し、3回目で失敗にする', async () => {
+test('3分応答のないジョブは戻し、3回目で失敗にする', async () => {
   const id = await enqueueJob(db, planner, {
     caseId: ids.caseA,
     jobType: 'draft',
@@ -126,7 +118,7 @@ test('30分応答のないジョブは戻し、3回目で失敗にする', async
     enqueueJob(db, otherVenue, { caseId: ids.caseA, jobType: 'draft', input: { params: {} } }),
     { status: 404 },
   );
-  const old = new Date(Date.now() - 31 * 60_000).toISOString();
+  const old = new Date(Date.now() - AI_JOB_STALE_MS - 1000).toISOString();
   for (let attempt = 1; attempt <= 3; attempt += 1) {
     assert.equal((await workerClaim(db, 'gpu-1', ['draft'])).id, id);
     await db.prepare('UPDATE ai_jobs SET locked_at=? WHERE id=?').bind(old, id).run();
@@ -135,20 +127,7 @@ test('30分応答のないジョブは戻し、3回目で失敗にする', async
   assert.equal((await jobRow(db, planner, id)).status, 'failed');
 });
 
-test('ワーカーの共有トークンは一致し32文字以上のときだけ通す', () => {
-  const call = (auth) =>
-    new Request('http://x/api/internal/ai-worker', {
-      headers: auth ? { authorization: auth } : {},
-    });
-  process.env.AI_WORKER_TOKEN = 'short';
-  assert.throws(() => requireAiWorkerCall(call('Bearer short')), { status: 401 });
-  process.env.AI_WORKER_TOKEN = 'a'.repeat(32);
-  assert.throws(() => requireAiWorkerCall(call()), { status: 401 });
-  assert.throws(() => requireAiWorkerCall(call(`Bearer ${'b'.repeat(32)}`)), { status: 401 });
-  assert.doesNotThrow(() => requireAiWorkerCall(call(`Bearer ${'a'.repeat(32)}`)));
-});
-
-test('Workers AI でアプリ内処理する。形式違いは作り直し、応答なしは短時間で回収する', async () => {
+test('Workers AI でアプリ内処理する。形式違いは作り直し、応答なしは3分で回収する', async () => {
   await db
     .prepare("UPDATE ai_jobs SET status='discarded' WHERE status IN ('queued','processing')")
     .run();
@@ -168,7 +147,7 @@ test('Workers AI でアプリ内処理する。形式違いは作り直し、応
   };
   assert.equal(await runAiJobs(db, ai), 1);
   assert.equal(calls.length, 2);
-  // テンプレートの Ollama 用モデル名ではなく Workers AI のモデルを使う
+  // テンプレートに残る旧モデル名（Ollama 用）ではなく Workers AI のモデルを使う
   assert.match(calls[0].model, /^@cf\//);
   assert.equal(calls[0].input.messages[1].content, 'お礼の下書き');
   const done = await jobRow(db, planner, id);
@@ -176,7 +155,7 @@ test('Workers AI でアプリ内処理する。形式違いは作り直し、応
   assert.equal(done.output.text, 'ありがとうございました');
   assert.equal(await runAiJobs(db, ai), 0);
 
-  // 応答後の処理が途中で打ち切られたジョブは、30分を待たずに取り直す
+  // 応答後の処理が途中で打ち切られたジョブは、3分たったら取り直す
   const stuck = await enqueueJob(db, planner, {
     caseId: ids.caseA,
     jobType: 'draft',
@@ -186,10 +165,8 @@ test('Workers AI でアプリ内処理する。形式違いは作り直し、応
   await workerClaim(db, 'workers-ai', ['draft']);
   await db
     .prepare('UPDATE ai_jobs SET locked_at=? WHERE id=?')
-    .bind(new Date(Date.now() - WORKERS_AI_STALE_MS - 1000).toISOString(), stuck)
+    .bind(new Date(Date.now() - AI_JOB_STALE_MS - 1000).toISOString(), stuck)
     .run();
-  // 他のワーカーが掴んでいるジョブは短時間では回収しない
-  assert.equal(await workerClaim(db, 'gpu-1', ['draft']), null);
   const fail = { run: async () => ({ response: 'not json' }) };
   assert.equal(await runAiJobs(db, fail, 1), 1);
   const retried = await db

@@ -125,8 +125,8 @@ test('monitoring: 失敗バッチとAI失敗を検知し、解消で resolved �
   assert.ok(resolved.resolved_at);
 });
 
-test('ai-job-reclaim: 30分滞留は戻し、3回目で failed', async () => {
-  const stale = new Date(Date.now() - 31 * 60_000).toISOString();
+test('ai-job-reclaim: 3分滞留は戻し、3回目で failed', async () => {
+  const stale = new Date(Date.now() - 4 * 60_000).toISOString();
   for (const [id, attempts] of [
     ['ai-stale-1', 1],
     ['ai-stale-3', 3],
