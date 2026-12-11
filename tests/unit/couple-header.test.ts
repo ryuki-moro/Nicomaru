@@ -18,10 +18,13 @@ vi.mock('next/navigation', () => ({
   redirect: vi.fn(),
   usePathname: () => '/mypage',
 }));
+// TestRoleSwitcher は async サーバーコンポーネントで、renderToStaticMarkup（同期）では中断してしまう。
+// このテストはベルの表示を確かめるものなので、役割切り替えは描画しない。
+vi.mock('@/components/layout/TestRoleSwitcher', () => ({ TestRoleSwitcher: () => null }));
 vi.mock('@/lib/auth/session', () => ({ getAppUser }));
 vi.mock('@/lib/d1/runtime', () => ({ localDB }));
 vi.mock('@/lib/d1/notifications', () => ({ countUnreadNotifications }));
-// 役割切り替えは非同期のサーバーコンポーネントで、同期の renderToStaticMarkup では描画できないため外す
+// 役割切り替えは非同期のサーバーコンポーネントで、同期の renderToStaticMarkup では描画できないため何も描画しない
 vi.mock('@/components/layout/TestRoleSwitcher', () => ({ TestRoleSwitcher: () => null }));
 
 import CoupleLayout from '@/app/(couple)/layout';
