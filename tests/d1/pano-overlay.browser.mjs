@@ -214,6 +214,8 @@ test(
       await page.getByRole('button', { name: '向きを合わせる' }).click();
       await viewerReady(page);
       const viewer = page.getByRole('application');
+      // 2カラム配置では画面の下側に出るので、mouse.click が届くよう先にスクロールしておく
+      await viewer.scrollIntoViewIfNeeded();
       const box = await viewer.boundingBox();
       // 表示の中心 = 会場図の向き 0。保存前の yaw_offset 1 から、写真上の向き 1 をタップしたことになる
       await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
