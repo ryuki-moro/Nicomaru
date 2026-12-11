@@ -119,9 +119,11 @@ export function InvitationSection({ caseId, readOnly }: { caseId: string; readOn
         `/api/cases/${caseId}/invitations/${invitation.id}/send`,
         { channel, ...(needsEmail ? { recipientEmail } : {}) },
       );
+      // ローカル・デモは受信箱へ保存しただけで delivered が偽になるが、送信済み（sentAt あり）として扱う
+      const handled = sent.delivered || sent.sentAt !== null;
       // 送信が未構成でスキップされた場合、URLを見せないと誰も招待に到達できなくなる（13-1）
       setRevealed(
-        sent.delivered
+        handled
           ? null
           : {
               role: invitation.targetPartnerRole,
@@ -130,8 +132,12 @@ export function InvitationSection({ caseId, readOnly }: { caseId: string; readOn
               note: sent.skippedReason ?? '送信は行われませんでした。',
             },
       );
-      if (sent.delivered) {
-        setCopyNote(`${CONTACT_CHANNEL_LABEL[channel]}で送信しました。`);
+      if (handled) {
+        setCopyNote(
+          sent.delivered
+            ? `${CONTACT_CHANNEL_LABEL[channel]}で送信しました。`
+            : (sent.skippedReason ?? `${CONTACT_CHANNEL_LABEL[channel]}で送信しました。`),
+        );
       }
       await load();
     } catch (error) {

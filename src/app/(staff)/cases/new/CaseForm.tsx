@@ -34,6 +34,11 @@ export interface PlanOption {
   templates: { id: string; name: string; dueOffsetDays: number }[];
 }
 
+export interface NamedOption {
+  id: string;
+  name: string;
+}
+
 interface CreateCaseResponse {
   caseId: string;
   caseCode: string;
@@ -42,6 +47,10 @@ interface CreateCaseResponse {
 
 interface Props {
   plans: PlanOption[];
+  /** 利用中の会場。任意で選ぶ */
+  halls: NamedOption[];
+  /** 担当プランナーの選択肢。選べるのは式場管理者だけで、それ以外は null */
+  planners: NamedOption[] | null;
   /**
    * 過去日付を選べないようにするための今日（日本時間の暦日）。
    * ブラウザのタイムゾーンで求めるとサーバー側 notPastDate と食い違い、
@@ -61,6 +70,8 @@ const CASE_FIELD_ORDER = [
   'contactChannel',
   'guestCount',
   'planTypeId',
+  'primaryPlannerId',
+  'hallId',
 ] as const;
 
 /**
@@ -74,7 +85,25 @@ export function initialPlanTypeId(plans: readonly Pick<PlanOption, 'id'>[]): str
   return plans.length === 1 ? plans[0].id : '';
 }
 
-export function CaseForm({ plans, today }: Props) {
+/**
+ * 割り当てるやることのプレビュー。期限の早い順に並べ、today より前の期限は overdue とする。
+ * 期限は登録時と同じ dueDateFrom で逆算する。
+ */
+export function buildTaskPreview(
+  plan: Pick<PlanOption, 'templates'> | undefined,
+  weddingDate: string,
+  today: string,
+) {
+  if (!plan || !ISO_DATE.test(weddingDate)) return [];
+  return plan.templates
+    .map((template) => {
+      const dueDate = dueDateFrom(weddingDate, template.dueOffsetDays);
+      return { id: template.id, name: template.name, dueDate, overdue: dueDate < today };
+    })
+    .sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.name.localeCompare(b.name));
+}
+
+export function CaseForm({ plans, halls, planners, today }: Props) {
   const [form, setForm] = useState({
     weddingDate: '',
     weddingTime: '',
@@ -85,6 +114,8 @@ export function CaseForm({ plans, today }: Props) {
     contactChannel: 'email' as ContactChannel,
     guestCount: '',
     planTypeId: initialPlanTypeId(plans),
+    primaryPlannerId: '',
+    hallId: '',
   });
   const [submitting, setSubmitting] = useState(false);
   const [summary, setSummary] = useState<string | null>(null);
@@ -115,18 +146,17 @@ export function CaseForm({ plans, today }: Props) {
 
   // 割当宿題プレビュー（4-3 K03）。期限は挙式日からの逆算（6-6-2）で、登録時と同じ関数を使う。
   const selectedPlan = plans.find((plan) => plan.id === form.planTypeId);
-  const preview =
-    selectedPlan && ISO_DATE.test(form.weddingDate)
-      ? selectedPlan.templates.map((template) => ({
-          id: template.id,
-          name: template.name,
-          dueDate: dueDateFrom(form.weddingDate, template.dueOffsetDays),
-        }))
-      : [];
+  const preview = buildTaskPreview(selectedPlan, form.weddingDate, today);
+  const overdueCount = preview.filter((item) => item.overdue).length;
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submitting) return;
+
+    if (planners && form.primaryPlannerId === '') {
+      setFieldErrors({ primaryPlannerId: '担当プランナーを選んでください' });
+      return;
+    }
 
     setSubmitting(true);
     setSummary(null);
@@ -143,6 +173,8 @@ export function CaseForm({ plans, today }: Props) {
         contactChannel: form.contactChannel,
         guestCount: form.guestCount === '' ? null : Number(form.guestCount),
         planTypeId: form.planTypeId,
+        primaryPlannerId: form.primaryPlannerId === '' ? undefined : form.primaryPlannerId,
+        hallId: form.hallId === '' ? undefined : form.hallId,
       });
 
       let assigned = 0;
@@ -348,6 +380,53 @@ export function CaseForm({ plans, today }: Props) {
             </select>
             <FieldError id="planTypeId-error" message={fieldErrors.planTypeId} />
           </div>
+
+          {planners && (
+            <div>
+              <label htmlFor="primaryPlannerId" className="field-label">
+                担当プランナー（必須）
+              </label>
+              <select
+                id="primaryPlannerId"
+                className="field"
+                value={form.primaryPlannerId}
+                onChange={(e) => update('primaryPlannerId', e.target.value)}
+                {...fieldA11y('primaryPlannerId')}
+                required
+              >
+                <option value="">選択してください</option>
+                {planners.map((planner) => (
+                  <option key={planner.id} value={planner.id}>
+                    {planner.name}
+                  </option>
+                ))}
+              </select>
+              <FieldError id="primaryPlannerId-error" message={fieldErrors.primaryPlannerId} />
+            </div>
+          )}
+
+          {halls.length > 0 && (
+            <div>
+              <label htmlFor="hallId" className="field-label">
+                会場（任意）
+              </label>
+              <select
+                id="hallId"
+                className="field"
+                value={form.hallId}
+                onChange={(e) => update('hallId', e.target.value)}
+                {...fieldA11y('hallId')}
+              >
+                <option value="">未設定</option>
+                {halls.map((hall) => (
+                  <option key={hall.id} value={hall.id}>
+                    {hall.name}
+                  </option>
+                ))}
+              </select>
+              <FieldError id="hallId-error" message={fieldErrors.hallId} />
+            </div>
+          )}
         </div>
 
         <section className="card space-y-2">
@@ -357,17 +436,30 @@ export function CaseForm({ plans, today }: Props) {
               挙式日とプラン種別を選ぶと、割り当てるやることと期限を確認できます。
             </p>
           ) : (
-            <ul className="space-y-1 text-body">
-              {preview.map((item) => (
-                <li
-                  key={item.id}
-                  className="flex justify-between gap-3 border-b border-border-light py-1"
-                >
-                  <span>{item.name}</span>
-                  <span className="text-text-muted">{formatDate(item.dueDate)}</span>
-                </li>
-              ))}
-            </ul>
+            <>
+              {overdueCount > 0 && (
+                <p role="status" className="banner-warning">
+                  {overdueCount}
+                  件は期限がすでに過ぎています。挙式日が近いためです。登録後に期限を直してください。
+                </p>
+              )}
+              <ul className="space-y-1 text-body">
+                {preview.map((item) => (
+                  <li
+                    key={item.id}
+                    className="flex justify-between gap-3 border-b border-border-light py-1"
+                  >
+                    <span>{item.name}</span>
+                    <span
+                      className={item.overdue ? 'font-bold text-warning-text' : 'text-text-muted'}
+                    >
+                      {formatDate(item.dueDate)}
+                      {item.overdue && '（期限切れ）'}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </>
           )}
         </section>
 

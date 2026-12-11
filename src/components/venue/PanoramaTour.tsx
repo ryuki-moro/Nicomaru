@@ -65,6 +65,14 @@ export function mapPluginConfig(map: { w: number; h: number }, viewerWidth: numb
   };
 }
 
+/**
+ * スマホの1本指の扱い（#535）。写真の上の縦なぞりでページが進まなくなるので、
+ * 通常は1本指ではページを送り、写真は2本指で回す。全画面では画面いっぱいで送る先が無いので1本指で回す。
+ */
+export function touchMoveOptions(fullscreen: boolean) {
+  return { touchmoveTwoFingers: !fullscreen };
+}
+
 /** 会場の枠と高砂だけを描いたミニ会場図（SVG。map プラグインは SVG の文字列をそのまま受け取る） */
 function hallMapImage({ hall }: PanoramaTourData) {
   const scale = (MAP_SIZE - 12) / Math.max(hall.widthM, hall.depthM);
@@ -179,7 +187,9 @@ export function PanoramaTour({
         container: container.current,
         defaultYaw: startRef.current?.yaw ?? 0,
         navbar: ['zoom', 'move', 'caption', 'fullscreen'],
+        ...touchMoveOptions(false),
         lang: {
+          twoFingers: '2本指で写真を回せます（全画面なら1本指で回せます）',
           zoom: '拡大・縮小',
           zoomOut: '縮小',
           zoomIn: '拡大',
@@ -210,6 +220,9 @@ export function PanoramaTour({
         ],
       });
       viewer = psv;
+      psv.addEventListener('fullscreen', ({ fullscreenEnabled }) =>
+        psv.setOptions(touchMoveOptions(fullscreenEnabled)),
+      );
       const tourPlugin = psv.getPlugin<InstanceType<typeof VirtualTourPlugin>>(VirtualTourPlugin);
       const markerPlugin = psv.getPlugin<Markers>(MarkersPlugin);
       const current = () => byId.get(tourPlugin.getCurrentNode()?.id ?? '');
@@ -306,6 +319,9 @@ export function PanoramaTour({
         aria-label="会場の360度ビュー。ドラッグで見回し、矢印で地点を移動します"
         className="venue-tour h-[70dvh] max-h-[640px] min-h-[320px] w-full overflow-hidden rounded-card bg-black"
       />
+      <p className="hidden text-label text-text-muted pointer-coarse:block">
+        2本指で写真を回せます。1本指でなぞると画面が動きます。全画面にすると1本指で回せます。
+      </p>
       {vr && (
         <div className="flex flex-wrap gap-2 empty:hidden">
           <VrTourButton tour={tour} items={vr} start={() => vrStart.current()} />
