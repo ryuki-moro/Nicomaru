@@ -31,6 +31,7 @@ import {
   type StagePinKind,
   type StagePlan,
   type StagePoint,
+  freePinSpot,
 } from '@/lib/stage';
 import { useUnsavedGuard } from '@/lib/use-unsaved-guard';
 import { StageRoutes } from './StageRoutes';
@@ -101,14 +102,14 @@ export function StagePlanEditor({ caseId, plan, hallSize, tour, initialPinId = n
   const addPin = () => {
     const id = `${NEW_PREFIX}${seq}`;
     setSeq((n) => n + 1);
-    const start: StagePoint = [0.5, 0.92];
+    const start = freePinSpot(pins, newKind === 'route' ? [0.5, 0.92] : [0.5, 0.5]);
     const pin: StagePin = {
       id,
       kind: newKind,
       label: STAGE_PIN_KIND_LABEL[newKind],
       note: null,
-      x: newKind === 'route' ? start[0] : 0.5,
-      y: newKind === 'route' ? start[1] : 0.5,
+      x: start[0],
+      y: start[1],
       heightM: STAGE_PIN_DEFAULT_HEIGHT[newKind] ?? null,
       path:
         newKind === 'route' ? [start, [hallSize.takasagoX, clamp(hallSize.takasagoY + 0.1)]] : null,
