@@ -39,6 +39,16 @@ async function login(name) {
   return context;
 }
 
+/** 画面の読み込み（hydration）が終わるまで待つ。前に押すと React でなく素のフォーム送信になる */
+async function waitHydrated(page) {
+  await page.waitForFunction(() => {
+    const button = [...document.querySelectorAll('button[type="submit"]')].find((b) =>
+      b.textContent?.includes('更新する'),
+    );
+    return Boolean(button) && Object.keys(button).some((key) => key.startsWith('__reactProps'));
+  });
+}
+
 test(
   'スタッフが写真を登録して地点とつながりを決め、新郎新婦が地点を移って見られる',
   { timeout: 300000 },
@@ -129,6 +139,7 @@ test(
       });
       const couplePage = await coupleContext.newPage();
       await page.goto(`/cases/${ids.caseA}/edit`);
+      await waitHydrated(page);
       await page.getByLabel('会場（任意）').selectOption({ label: '未設定' });
       await page.getByRole('button', { name: '更新する' }).click();
       await page.waitForURL((url) => url.pathname === `/cases/${ids.caseA}`);
@@ -136,6 +147,7 @@ test(
       assert.equal(await couplePage.getByRole('link', { name: /会場を見る/ }).count(), 0);
 
       await page.goto(`/cases/${ids.caseA}/edit`);
+      await waitHydrated(page);
       await page.getByLabel('会場（任意）').selectOption({ label: hallName });
       await page.getByRole('button', { name: '更新する' }).click();
       await page.waitForURL((url) => url.pathname === `/cases/${ids.caseA}`);
