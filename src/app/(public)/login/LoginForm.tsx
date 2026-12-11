@@ -8,8 +8,16 @@ import { publicDemoLogin, publicLocalD1 } from '@/lib/d1/mode';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 
-/** デモで選べる式場側の役割（権限の広い順）。システム管理者は運営専用なので分けて出す。 */
-const DEMO_ROLES: readonly Role[] = ['admin', 'planner', 'couple'];
+/**
+ * デモのログインで選べる式場側の役割（画面ごと・権限の広い順）。
+ * システム管理者は運営専用なので、式場側の画面にだけ分けて出す。
+ */
+const DEMO_ROLES: Record<Mode, readonly Role[]> = {
+  otp: ['couple'],
+  password: ['admin', 'planner'],
+};
+/** 以前の1画面（デモ版の /login）で選べる式場側の役割 */
+const ALL_DEMO_ROLES: readonly Role[] = ['admin', 'planner', 'couple'];
 type DemoRole = Role;
 /**
  * ワンタイムコード入力。
@@ -72,20 +80,27 @@ type Mode = 'otp' | 'password';
 /**
  * P01 ログインフォーム（表4-11）。
  *
- * 1画面で2方式を切り替える:
- *   - 「確認コードを送信」= couple 向けのワンタイム認証（6桁コード。6-3-1）
- *   - 「パスワードでログイン」= planner／admin／system_admin 向け
+ * 新郎新婦とスタッフで画面を分け、方式は画面ごとに1つに固定する。互いの画面へのリンクは置かない
+ * （src/lib/auth/login-path.ts）:
+ *   - /login       「確認コードを送信」= couple 向けのワンタイム認証（6桁コード。6-3-1）
+ *   - /login/staff 「パスワードでログイン」= planner／admin／system_admin 向け
+ *
+ * ただしデモ版（npm run demo）の /login は、発表で役割を行き来しやすいよう以前の1画面のままにする
+ * （switchable。方式の切り替えボタンと全役割のボタンを出す）。
  *
  * 送信要求はレート制限のため /api/auth/otp-request を経由する（4-3 P01）。
  * パスワード認証も /api/auth/password-login を経由する（Origin 検証と失敗の監査記録のため）。
  */
 export function LoginForm({
   next,
-  initialMode = 'otp',
+  mode: initialMode,
+  switchable = false,
   initialEmail = '',
 }: {
   next: string | null;
-  initialMode?: Mode;
+  mode: Mode;
+  /** 以前の1画面（方式の切り替えあり）にする。デモ版の /login だけで使う */
+  switchable?: boolean;
   initialEmail?: string;
 }) {
   const [mode, setMode] = useState<Mode>(initialMode);
@@ -195,7 +210,8 @@ export function LoginForm({
       setPending(false);
     }
   };
-  const switchMode = (nextMode: Mode) => {
+  // 送信前の入力へ戻す（メールアドレスの打ち間違いから戻る導線）。switchable では方式も切り替える
+  const resetOtp = (nextMode: Mode = mode) => {
     setMode(nextMode);
     setCodeSent(false);
     setEmailEditable(false);
@@ -308,40 +324,39 @@ export function LoginForm({
             {resendIn > 0 ? `コードを再送信（${resendIn}秒後）` : 'コードを再送信する'}
           </button>
           {/* 送信後はメール欄を固定するため、打ち間違いから戻れる導線を必ず残す */}
-          <button
-            type="button"
-            className="btn-ghost"
-            disabled={pending}
-            onClick={() => switchMode('otp')}
-          >
+          <button type="button" className="btn-ghost" disabled={pending} onClick={() => resetOtp()}>
             メールアドレスを入力し直す
           </button>
         </div>
       )}
 
       <>
-        <div className="flex items-center gap-2">
-          <span className="h-px flex-1 bg-border-light" />
-          <span className="text-caption text-text-muted">または</span>
-          <span className="h-px flex-1 bg-border-light" />
-        </div>
-
-        {mode === 'otp' ? (
-          <button type="button" className="btn-secondary" onClick={() => switchMode('password')}>
-            パスワードでログイン（プランナー・管理者）
-          </button>
-        ) : (
-          <button type="button" className="btn-secondary" onClick={() => switchMode('otp')}>
-            メールでログイン（新郎新婦）
-          </button>
+        {/* 新郎新婦とスタッフの画面は行き来させない。各自が自分の入口だけを見る */}
+        {(switchable || publicDemoLogin()) && (
+          <div className="flex items-center gap-2">
+            <span className="h-px flex-1 bg-border-light" />
+            <span className="text-caption text-text-muted">または</span>
+            <span className="h-px flex-1 bg-border-light" />
+          </div>
         )}
+
+        {switchable &&
+          (mode === 'otp' ? (
+            <button type="button" className="btn-secondary" onClick={() => resetOtp('password')}>
+              パスワードでログイン（プランナー・管理者）
+            </button>
+          ) : (
+            <button type="button" className="btn-secondary" onClick={() => resetOtp('otp')}>
+              メールでログイン（新郎新婦）
+            </button>
+          ))}
 
         {publicDemoLogin() && (
           <div className="flex flex-col gap-2" role="group" aria-label="デモの役割を選んでログイン">
             <p className="text-caption text-text-muted">
               デモ用: 役割を選ぶだけでログインできます（ログイン後も画面上部で切り替えられます）。
             </p>
-            {DEMO_ROLES.map((r) => (
+            {(switchable ? ALL_DEMO_ROLES : DEMO_ROLES[mode]).map((r) => (
               <button
                 key={r}
                 type="button"
@@ -352,17 +367,21 @@ export function LoginForm({
                 {ROLE_LABEL[r]}としてログイン
               </button>
             ))}
-            <p className="mt-2 text-caption text-text-muted">
-              運営（Bellink を導入・管理する側）の画面
-            </p>
-            <button
-              type="button"
-              className="btn-ghost"
-              disabled={pending}
-              onClick={() => void signInDemo('system_admin')}
-            >
-              {ROLE_LABEL.system_admin}としてログイン
-            </button>
+            {(switchable || mode === 'password') && (
+              <>
+                <p className="mt-2 text-caption text-text-muted">
+                  運営（Bellink を導入・管理する側）の画面
+                </p>
+                <button
+                  type="button"
+                  className="btn-ghost"
+                  disabled={pending}
+                  onClick={() => void signInDemo('system_admin')}
+                >
+                  {ROLE_LABEL.system_admin}としてログイン
+                </button>
+              </>
+            )}
           </div>
         )}
 

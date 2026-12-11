@@ -83,6 +83,7 @@ const ROUTES = [
   '/api/halls/[hallId]/splat',
   '/',
   '/login',
+  '/login/staff',
   '/dev/mailbox',
   '/password',
   '/register/[token]',

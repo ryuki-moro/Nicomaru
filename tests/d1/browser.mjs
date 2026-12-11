@@ -157,7 +157,7 @@ test(
     await mkdir('.wrangler/app-local/evidence', { recursive: true });
     try {
       for (const name of ['adminA', 'plannerA', 'system', 'coupleA']) {
-        await page.goto(origin + '/login?mode=password');
+        await page.goto(origin + '/login/staff');
         await page.getByLabel('メールアドレス', { exact: true }).fill(users[name].email);
         await page.getByLabel('パスワード', { exact: true }).fill(users[name].password);
         await page.getByRole('button', { name: 'パスワードでログイン', exact: true }).click();
@@ -208,7 +208,8 @@ test(
         }
         await page.screenshot({ path: `.wrangler/app-local/evidence/${name}.png`, fullPage: true });
         await page.getByRole('button', { name: 'ログアウト', exact: true }).click();
-        await page.waitForURL('**/login');
+        // スタッフはスタッフ用、新郎新婦は新郎新婦用のログイン画面へ戻る
+        await page.waitForURL(name === 'coupleA' ? '**/login' : '**/login/staff');
       }
       assert.deepEqual(errors, []);
       assert.deepEqual(external, []);

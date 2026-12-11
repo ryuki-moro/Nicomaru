@@ -84,13 +84,13 @@ describe('検証済みセッションと有効プロフィールの境界', () =
     await expect(requirePageUser()).rejects.toThrow('REDIRECT:/login');
   });
 
-  it('未ログインで画面を開いたら、開こうとした画面を戻り先にしてログインへ送る', async () => {
+  it('未ログインで画面を開いたら、開こうとした画面を戻り先にしてスタッフのログインへ送る', async () => {
     mocks.d1.mockResolvedValue({ state: 'anonymous' });
     mocks.headers.mockResolvedValueOnce(
       new Headers({ 'x-nicomaru-request-path': '/cases/abc?tab=done&token=secret&_rsc=1' }),
     );
     await expect(requirePageUser()).rejects.toThrow(
-      `REDIRECT:/login?next=${encodeURIComponent('/cases/abc?tab=done')}`,
+      `REDIRECT:/login/staff?next=${encodeURIComponent('/cases/abc?tab=done')}`,
     );
   });
 

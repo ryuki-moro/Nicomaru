@@ -56,6 +56,7 @@ export async function middleware(request: NextRequest) {
       '/',
       '/api/health',
       '/login',
+      '/login/staff',
       '/error',
       '/cases',
       '/dashboard',
