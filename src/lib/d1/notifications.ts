@@ -162,7 +162,7 @@ export async function createNotification(
       channel: input.channel,
       delivered: input.channel === 'in_app',
       switchedFrom: null,
-      reason: input.channel === 'email' ? '外部送信なし。ローカル受信箱に保存しました' : null,
+      reason: input.channel === 'email' ? 'デモのため送らずに受信箱に保存しました' : null,
     };
   const url = notificationUrl(`/mypage/tasks${input.taskId ? `/${input.taskId}` : ''}`);
   const sent = await sendEmail(
