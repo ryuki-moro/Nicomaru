@@ -2,7 +2,7 @@ import { replayPrefilledInputs } from '@/lib/hydration-input';
 import { describe, expect, it } from 'vitest';
 
 /** ブラウザの入力欄の動きだけを真似た欄。React の値メモ（tracker）も再現する */
-function fakeField(opts: { hydrated: boolean; typed: string; type?: string }) {
+function fakeField(opts: { typed: string; defaultValue?: string; type?: string }) {
   const events: string[] = [];
   let current = opts.typed;
   const proto = {
@@ -23,14 +23,13 @@ function fakeField(opts: { hydrated: boolean; typed: string; type?: string }) {
       current = v;
     },
   });
-  el.defaultValue = '';
+  el.defaultValue = opts.defaultValue ?? '';
   el.type = opts.type ?? 'text';
   el.dispatchEvent = () => {
     if (current !== tracked) events.push(current);
     tracked = current;
     return true;
   };
-  if (opts.hydrated) el['__reactProps$abc'] = {};
   return { el, events };
 }
 
@@ -39,30 +38,26 @@ function rootOf(...fields: Record<string, unknown>[]) {
 }
 
 describe('replayPrefilledInputs', () => {
-  it('読み込み前に入力された値を、変更イベントとして1回だけ送る', () => {
-    const { el, events } = fakeField({ hydrated: true, typed: 'さくら' });
-    const done = new WeakSet<object>();
-    replayPrefilledInputs(rootOf(el), done);
-    replayPrefilledInputs(rootOf(el), done);
+  it('初期値と違う入力を、同じ値のまま変更イベントとして送る', () => {
+    const { el, events } = fakeField({ typed: 'さくら' });
+    replayPrefilledInputs(rootOf(el));
     expect(events).toEqual(['さくら']);
     expect(el.value).toBe('さくら');
   });
 
-  it('読み込みが終わっていない欄には触らず、終わったあとに取り込む', () => {
-    const { el, events } = fakeField({ hydrated: false, typed: 'abc' });
-    const done = new WeakSet<object>();
-    replayPrefilledInputs(rootOf(el), done);
-    expect(events).toEqual([]);
-    el['__reactProps$abc'] = {};
-    replayPrefilledInputs(rootOf(el), done);
-    expect(events).toEqual(['abc']);
+  it('空の欄・初期値のままの欄には何も送らない', () => {
+    const empty = fakeField({ typed: '' });
+    const same = fakeField({ typed: '田中', defaultValue: '田中' });
+    replayPrefilledInputs(rootOf(empty.el, same.el));
+    expect(empty.events).toEqual([]);
+    expect(same.events).toEqual([]);
   });
 
-  it('入力のない欄・チェックボックスには何も送らない', () => {
-    const empty = fakeField({ hydrated: true, typed: '' });
-    const check = fakeField({ hydrated: true, typed: 'on', type: 'checkbox' });
-    replayPrefilledInputs(rootOf(empty.el, check.el), new WeakSet());
-    expect(empty.events).toEqual([]);
-    expect(check.events).toEqual([]);
+  it('パスワード・チェックボックス・hidden・file には何も送らない', () => {
+    const fields = ['password', 'checkbox', 'hidden', 'file'].map((type) =>
+      fakeField({ typed: 'x', type }),
+    );
+    replayPrefilledInputs(rootOf(...fields.map((f) => f.el)));
+    for (const f of fields) expect(f.events).toEqual([]);
   });
 });
