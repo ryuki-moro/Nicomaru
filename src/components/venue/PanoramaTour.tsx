@@ -45,6 +45,10 @@ import { isWalkEnabled } from '@/lib/walkTour';
 
 export const SEAT_MARKER_PREFIX = 'seat-';
 
+/** 地点を移る矢印の絵（Photo Sphere Viewer の既定と同じ形。色は文字色に従う） */
+const ARROW_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" aria-hidden="true"><path fill-rule="nonzero" fill="currentColor" d="M50,50 m45,0 a45,45 0 1,0 -90,0 a45,45 0 1,0 90,0 M50,50 m38,0 a38,38 0 0,1 -76,0 a38,38 0 0,1 76,0 M50,50 m30,0 a30,30 0 1,0 -60,0 a30,30 0 1,0 60,0 M50,40 m2.5,-2.5 l17.5,17.5 a2.5,2.5 0 0 1 -5,5 l-15,-15 l-15,15 a2.5,2.5 0 0 1 -5,-5 l17.5,-17.5 a3.5,3.5 0 0 1 5,0"/></svg>';
+
 /** ミニ会場図の枠の大きさ（px）。会場全体を収め、拡大・縮小の帯は globals.css で消す */
 const MAP_SIZE = 128;
 /** ビューアがこの幅（px）未満のときは、ミニ会場図が視界を塞がないよう初期折りたたみする（#451） */
@@ -216,6 +220,17 @@ export function PanoramaTour({
             transitionOptions: { showLoader: true, speed: '20rpm', effect: 'fade', rotation: true },
             // 既定は名前と説明（caption）を並べるが、どちらも「地点N」なので名前だけにする
             getLinkTooltip: (_content, link) => names.get(link.nodeId) ?? '',
+            // 既定の矢印は絵だけのボタンで、読み上げでは名前が無い。行き先の名前をつける
+            arrowStyle: {
+              element: (link) => {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'psv-virtual-tour-arrow';
+                button.innerHTML = ARROW_SVG;
+                button.setAttribute('aria-label', `${names.get(link.nodeId) ?? '次の地点'}へ移動`);
+                return button;
+              },
+            },
           }),
         ],
       });

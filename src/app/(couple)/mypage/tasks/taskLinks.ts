@@ -40,10 +40,10 @@ export interface TaskBackQuery {
 
 const TASK_LIST = '/mypage/tasks';
 
-/** 既定の絞り込み（これから）。URL に ?tab= が無いときはこれを開く。 */
+/** 既定の絞り込み（未提出）。URL に ?tab= が無いときはこれを開く。 */
 const DEFAULT_TAB = TASK_FILTER_TABS[0].key;
 
-/** 既定（これから・1ページ目）の値は付けず、URL を短く保つ。 */
+/** 既定（未提出・1ページ目）の値は付けず、URL を短く保つ。 */
 function listQuery(state: TaskListState | undefined): string {
   const query = new URLSearchParams();
   if (state && state.tab !== DEFAULT_TAB) query.set('tab', state.tab);

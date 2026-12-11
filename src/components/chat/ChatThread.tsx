@@ -41,6 +41,8 @@ function SystemRow({ message }: { message: MessageView }) {
     <>
       <span className="sr-only">お知らせ: </span>
       {message.body}
+      {/* 見た目は余白で離す。文字として取り出したときに本文と時刻がつながらないよう区切りを置く */}
+      <span className="sr-only">、</span>
       <time className="ml-2" dateTime={message.createdAt}>
         {formatTimeJst(message.createdAt)}
       </time>
