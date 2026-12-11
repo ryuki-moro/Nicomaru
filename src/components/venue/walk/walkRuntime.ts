@@ -32,6 +32,8 @@ import type { VrItems } from '@/lib/vrTour';
 import {
   WALK_MAX_DPR,
   createFpsMeter,
+  walkFovDeg,
+  walkLabelScale,
   walkOverlay,
   walkStep,
   worldToHall,
@@ -41,8 +43,6 @@ import {
 
 /** canvas の 1m あたりの画素。名札の名前（44px）は高さ約0.18m */
 const PX_PER_M = 250;
-/** 名札がこれより近いときは、この距離で見たときの大きさに抑える（m）。すぐ横の卓の名札で画面が覆われないように */
-const LABEL_NEAR_M = 4;
 /** 見上げ・見下ろしの上限（ラジアン、約80度） */
 const PITCH_LIMIT = 1.4;
 /** キーで向きを変える速さ（ラジアン/秒） */
@@ -59,8 +59,8 @@ export interface WalkTourOptions {
   onProgress: (ratio: number | null) => void;
   onLoad: () => void;
   onError: (error: unknown) => void;
-  /** 1秒ごとの fps */
-  onFps: (fps: number) => void;
+  /** 1秒ごとの fps（デバッグ表示時のみ指定） */
+  onFps?: (fps: number) => void;
 }
 
 /** 試験用（PSV の .photoSphereViewer・VR の vrTour と同じく、描画先の要素に置く） */
@@ -76,6 +76,8 @@ export interface WalkTourHandle {
 export interface WalkTour {
   /** 画面のボタンで前（+1）・後ろ（−1）に進む。0 で止まる */
   setButton: (forward: number) => void;
+  /** 画面のボタンで左（+1）・右（−1）を向く。0 で止まる */
+  setTurn: (turn: number) => void;
   /** 描画に使っている DPR（fps の表示に添える） */
   pixelRatio: number;
   dispose: () => void;
@@ -105,7 +107,8 @@ export function createWalkTour(host: HTMLElement, options: WalkTourOptions): Wal
   host.append(renderer.domElement);
 
   const scene = new Scene();
-  const camera = new PerspectiveCamera(70, host.clientWidth / host.clientHeight, 0.05, 100);
+  const aspect = host.clientWidth / host.clientHeight;
+  const camera = new PerspectiveCamera(walkFovDeg(aspect), aspect, 0.05, 100);
   camera.rotation.order = 'YXZ';
   camera.position.set(options.start.position.x, options.start.position.y, options.start.position.z);
   camera.rotation.y = options.start.yaw;
@@ -166,23 +169,27 @@ export function createWalkTour(host: HTMLElement, options: WalkTourOptions): Wal
     sprites.push({ sprite, label, w: canvas.width / PX_PER_M, h: canvas.height / PX_PER_M });
     disposables.push(texture, material);
   }
-  /** 遠いものから描き、近いものを上に重ねる。近い名札は LABEL_NEAR_M で見た大きさに抑える */
+  const cameraForward = new Vector3();
+  const toSprite = new Vector3();
+  /** 遠いものから描き、近いものを上に重ねる。近距離・視界端の名札は表示サイズの上限に収める */
   const placeLabels = () => {
-    for (const { sprite, w, h } of sprites) {
-      const k = Math.min(1, sprite.position.distanceTo(camera.position) / LABEL_NEAR_M);
+    camera.updateMatrixWorld();
+    camera.getWorldDirection(cameraForward);
+    const viewport = { fovDeg: camera.fov, aspect: camera.aspect };
+    const measured = sprites.map(({ sprite, w, h }) => {
+      const depthM = toSprite.subVectors(sprite.position, camera.position).dot(cameraForward);
+      const k = walkLabelScale({ width: w, height: h }, depthM, viewport);
       sprite.scale.set(w * k, h * k, 1);
-    }
-    const order = [...sprites].sort(
-      (a, b) =>
-        b.sprite.position.distanceToSquared(camera.position) -
-        a.sprite.position.distanceToSquared(camera.position),
-    );
-    order.forEach(({ sprite }, i) => (sprite.renderOrder = 11 + i));
+      return { sprite, depthM };
+    });
+    measured.sort((a, b) => b.depthM - a.depthM);
+    measured.forEach(({ sprite }, i) => (sprite.renderOrder = 11 + i));
   };
 
   // 入力
   const held = new Set<(typeof KEYS)[string]>();
   let button = 0;
+  let turnButton = 0;
   const canvas = renderer.domElement;
   const doc = host.ownerDocument;
   const onKeyDown = (e: KeyboardEvent) => {
@@ -232,6 +239,7 @@ export function createWalkTour(host: HTMLElement, options: WalkTourOptions): Wal
   const resize = new ResizeObserver(() => {
     if (host.clientWidth === 0 || host.clientHeight === 0) return;
     camera.aspect = host.clientWidth / host.clientHeight;
+    camera.fov = walkFovDeg(camera.aspect);
     camera.updateProjectionMatrix();
     renderer.setSize(host.clientWidth, host.clientHeight);
   });
@@ -243,7 +251,11 @@ export function createWalkTour(host: HTMLElement, options: WalkTourOptions): Wal
     // 遅い端末（4fps 程度まで）でも歩く速さを保つ。タブを裏にしていた間の長い空きは切り詰める
     const seconds = last === null ? 0 : Math.min(0.25, (time - last) / 1000);
     last = time;
-    const turn = (held.has('turnLeft') ? 1 : 0) - (held.has('turnRight') ? 1 : 0);
+    const turn = MathUtils.clamp(
+      (held.has('turnLeft') ? 1 : 0) - (held.has('turnRight') ? 1 : 0) + turnButton,
+      -1,
+      1,
+    );
     camera.rotation.y += turn * TURN_SPEED * seconds;
     const forward =
       (held.has('forward') ? 1 : 0) -
@@ -261,8 +273,10 @@ export function createWalkTour(host: HTMLElement, options: WalkTourOptions): Wal
     camera.position.set(next.x, next.y, next.z);
     placeLabels();
     renderer.render(scene, camera);
-    const measured = fps(time);
-    if (measured !== null) options.onFps(measured);
+    if (options.onFps) {
+      const measured = fps(time);
+      if (measured !== null) options.onFps(measured);
+    }
   });
 
   const handle: WalkTourHandle = {
@@ -294,6 +308,9 @@ export function createWalkTour(host: HTMLElement, options: WalkTourOptions): Wal
   return {
     setButton: (forward) => {
       button = forward;
+    },
+    setTurn: (turn) => {
+      turnButton = turn;
     },
     pixelRatio: renderer.getPixelRatio(),
     dispose: () => {
