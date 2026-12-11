@@ -8,8 +8,11 @@ import { publicDemoLogin, publicLocalD1 } from '@/lib/d1/mode';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 
-/** デモのログインで選べる役割（権限の広い順） */
-const DEMO_ROLES: readonly Role[] = ['system_admin', 'admin', 'planner', 'couple'];
+/** デモのログインで選べる役割（画面ごと・権限の広い順） */
+const DEMO_ROLES: Record<Mode, readonly Role[]> = {
+  otp: ['couple'],
+  password: ['system_admin', 'admin', 'planner'],
+};
 type DemoRole = Role;
 /**
  * ワンタイムコード入力。
@@ -72,23 +75,23 @@ type Mode = 'otp' | 'password';
 /**
  * P01 ログインフォーム（表4-11）。
  *
- * 1画面で2方式を切り替える:
- *   - 「確認コードを送信」= couple 向けのワンタイム認証（6桁コード。6-3-1）
- *   - 「パスワードでログイン」= planner／admin／system_admin 向け
+ * 新郎新婦とスタッフで画面を分け、方式は画面ごとに1つに固定する。互いの画面へのリンクは置かない
+ * （src/lib/auth/login-path.ts）:
+ *   - /login       「確認コードを送信」= couple 向けのワンタイム認証（6桁コード。6-3-1）
+ *   - /login/staff 「パスワードでログイン」= planner／admin／system_admin 向け
  *
  * 送信要求はレート制限のため /api/auth/otp-request を経由する（4-3 P01）。
  * パスワード認証も /api/auth/password-login を経由する（Origin 検証と失敗の監査記録のため）。
  */
 export function LoginForm({
   next,
-  initialMode = 'otp',
+  mode,
   initialEmail = '',
 }: {
   next: string | null;
-  initialMode?: Mode;
+  mode: Mode;
   initialEmail?: string;
 }) {
-  const [mode, setMode] = useState<Mode>(initialMode);
   const [codeSent, setCodeSent] = useState(false);
   // 送信後はメール欄を固定する。ただし旧形式のリンクで着地に失敗したときは
   // 送信要求をしていない（どのアドレス宛てか画面が知らない）ので、入力できるままにする
@@ -195,8 +198,8 @@ export function LoginForm({
       setPending(false);
     }
   };
-  const switchMode = (nextMode: Mode) => {
-    setMode(nextMode);
+  // 送信前の入力へ戻す（メールアドレスの打ち間違いから戻る導線）
+  const resetOtp = () => {
     setCodeSent(false);
     setEmailEditable(false);
     setCode('');
@@ -308,32 +311,20 @@ export function LoginForm({
             {resendIn > 0 ? `コードを再送信（${resendIn}秒後）` : 'コードを再送信する'}
           </button>
           {/* 送信後はメール欄を固定するため、打ち間違いから戻れる導線を必ず残す */}
-          <button
-            type="button"
-            className="btn-ghost"
-            disabled={pending}
-            onClick={() => switchMode('otp')}
-          >
+          <button type="button" className="btn-ghost" disabled={pending} onClick={resetOtp}>
             メールアドレスを入力し直す
           </button>
         </div>
       )}
 
       <>
-        <div className="flex items-center gap-2">
-          <span className="h-px flex-1 bg-border-light" />
-          <span className="text-caption text-text-muted">または</span>
-          <span className="h-px flex-1 bg-border-light" />
-        </div>
-
-        {mode === 'otp' ? (
-          <button type="button" className="btn-secondary" onClick={() => switchMode('password')}>
-            パスワードでログイン（プランナー・管理者）
-          </button>
-        ) : (
-          <button type="button" className="btn-secondary" onClick={() => switchMode('otp')}>
-            メールでログイン（新郎新婦）
-          </button>
+        {/* 新郎新婦とスタッフの画面は行き来させない。各自が自分の入口だけを見る */}
+        {publicDemoLogin() && (
+          <div className="flex items-center gap-2">
+            <span className="h-px flex-1 bg-border-light" />
+            <span className="text-caption text-text-muted">または</span>
+            <span className="h-px flex-1 bg-border-light" />
+          </div>
         )}
 
         {publicDemoLogin() && (
@@ -341,7 +332,7 @@ export function LoginForm({
             <p className="text-caption text-text-muted">
               デモ用: 役割を選ぶだけでログインできます（ログイン後も画面上部で切り替えられます）。
             </p>
-            {DEMO_ROLES.map((r) => (
+            {DEMO_ROLES[mode].map((r) => (
               <button
                 key={r}
                 type="button"
