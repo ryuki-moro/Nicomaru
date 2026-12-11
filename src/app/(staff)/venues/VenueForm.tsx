@@ -22,6 +22,7 @@ interface CreateResponse {
   adminCreated: boolean;
   reason?: string | null;
   mailDelivered?: boolean;
+  mailCaptured?: boolean;
   mailReason?: string | null;
 }
 
@@ -71,9 +72,11 @@ export function VenueForm() {
         <h2 className="section-head">式場を登録しました</h2>
         {result.adminCreated ? (
           <p className="text-body text-text-secondary">
-            {result.mailDelivered
-              ? '式場管理者へ初回パスワード設定のご案内を送信しました。'
-              : `初回パスワード設定のご案内は送信されていません（${result.mailReason ?? '送信未構成'}）。`}
+            {result.mailCaptured
+              ? '式場管理者への初回パスワード設定のご案内は、デモのため送らずに受信箱に保存しました。'
+              : result.mailDelivered
+                ? '式場管理者へ初回パスワード設定のご案内を送信しました。'
+                : `初回パスワード設定のご案内は送信されていません（${result.mailReason ?? '送信未構成'}）。`}
           </p>
         ) : (
           <p className="text-body text-text-secondary">
@@ -182,7 +185,7 @@ export function VenueForm() {
         </div>
       </fieldset>
 
-      <label className="flex items-center gap-2 text-body">
+      <label className="check-row">
         <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
         利用中
       </label>

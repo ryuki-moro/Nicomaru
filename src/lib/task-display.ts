@@ -15,7 +15,7 @@ export const TASK_ANSWER_METHOD_LABEL: Record<SubmissionFormat, string> = {
  */
 export const MISSING_ANSWER_REASON: Record<Exclude<SubmissionFormat, 'none'>, string> = {
   text: '回答を入力してください',
-  select: '回答を入力してください',
+  select: '選んでください',
   file: 'ファイルを選んでください',
 };
 
@@ -34,6 +34,22 @@ export function submitButtonLabel(
 ): string {
   if (format === 'none') return '確認しました';
   return isResubmission(latestReviewStatus) ? '再提出する' : '提出する';
+}
+
+/**
+ * 確認のみのやることで「確認しました」を送り済みか（プランナーの確認待ち・確認済み）。
+ * 済んでいれば、ボタンとひとこと欄は出さず、確認済みの表示と送ったひとことだけを見せる。
+ */
+export function isConfirmOnlyDone(
+  format: SubmissionFormat,
+  taskStatus: TaskStatus,
+  latestReviewStatus: ReviewStatus | null | undefined,
+): boolean {
+  return (
+    format === 'none' &&
+    (taskStatus === 'submitted' || taskStatus === 'confirmed') &&
+    isResubmission(latestReviewStatus)
+  );
 }
 
 /** 完了・免除後には期限までの日数を表示しない。基準日は呼び出し側がJSTで渡す。 */

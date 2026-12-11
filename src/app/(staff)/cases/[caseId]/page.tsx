@@ -12,6 +12,8 @@
  */
 import Link from 'next/link';
 import { CaseAiPanels } from './CaseAiPanels';
+import { GuestCheckPanel } from './GuestCheckPanel';
+import { checkGuestResponses } from '@/lib/ai/guestCheck';
 import { GuestResponseList } from '@/components/guests/GuestResponseList';
 import { Breadcrumbs, DASHBOARD_CRUMB } from '@/components/layout/Breadcrumbs';
 import { SeatingChartReview } from '@/components/seating/SeatingChartReview';
@@ -369,6 +371,33 @@ export default async function CaseDetailPage({
   const isAdmin = user.role === 'admin' || user.role === 'system_admin';
   // ゲストの出欠回答とタグ。回答の追加は新郎新婦が配るURLから行い、タグは新郎新婦が付けたものを確認・修正できる。
   const guestBook = await loadD1GuestBook(user, row.id);
+  // 回答の一次チェック（①ルールは毎回かけ直す）と、AIの最新ジョブ・ワーカーの死活。
+  // 取れなければ AI 部分を出さないだけで、ルールの指摘は出す。
+  const guestCheck = guestBook
+    ? await (async () => {
+        const result = checkGuestResponses(guestBook.responses);
+        const { localDB } = await import('@/lib/d1/runtime');
+        const { aiAssistStatus, latestJobForCase } = await import('@/lib/d1/ai');
+        const db = await localDB();
+        const [status, job] = await Promise.all([
+          aiAssistStatus(db).catch(() => ({ available: false })),
+          latestJobForCase(db, user, row.id, 'defect_check').catch(() => null),
+        ]);
+        return {
+          ...result,
+          aiAvailable: status.available,
+          job: job
+            ? {
+                id: job.id,
+                status: job.status,
+                output: job.output,
+                reviewed_output: job.reviewed_output,
+                error_message: job.error_message,
+              }
+            : null,
+        };
+      })()
+    : null;
   // 席次（#180 配置パターン / #182 承認・差し戻し）。D1版でのみ提供する。
   // 席次のルールに渡す出席人数と「座れる人」の候補は、読み込んだ回答から数える
   const seating = await loadD1Seating(user, row.id);
@@ -507,7 +536,7 @@ export default async function CaseDetailPage({
                 value: row.guest_count == null ? '未定' : `${row.guest_count}名`,
                 essential: true,
               },
-              { label: '連絡起点', value: CONTACT_CHANNEL_LABEL[row.contact_channel] },
+              { label: '連絡手段', value: CONTACT_CHANNEL_LABEL[row.contact_channel] },
               { label: '担当プランナー', value: row.user_profiles?.display_name ?? '未設定' },
               {
                 label: 'やることの進捗',
@@ -549,7 +578,19 @@ export default async function CaseDetailPage({
               <span>ゲストの回答を読み込めませんでした。</span>
             </div>
           ) : (
-            <GuestResponseList caseId={row.id} book={guestBook} editable={!archived} />
+            <>
+              <GuestResponseList caseId={row.id} book={guestBook} editable={!archived} />
+              {guestCheck && guestCheck.rows.length > 0 && (
+                <GuestCheckPanel
+                  caseId={row.id}
+                  rows={guestCheck.rows}
+                  ruleFindings={guestCheck.findings}
+                  initialJob={guestCheck.job}
+                  aiAvailable={guestCheck.aiAvailable}
+                  readOnly={archived}
+                />
+              )}
+            </>
           )}
         </section>
       )}

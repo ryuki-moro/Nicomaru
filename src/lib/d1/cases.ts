@@ -188,23 +188,30 @@ export async function listCases(
   } = {},
 ) {
   const archived = options.scope === 'archived';
+  const delayed = options.scope === 'delayed';
   const afterWedding = options.scope === 'after';
+  // 挙式日を過ぎた案件は、遅れそうな案件に数えない（ダッシュボードのカードと同じ）
+  const beforeWedding = delayed;
+  // 担当者が停止・削除済みの進行中の案件（式場管理者の「準備の残り」の件数と同じ条件）
+  const orphan = options.scope === 'orphan';
   const found = await db
     .prepare(
       `SELECT c.id,c.case_code,c.wedding_date,c.status,p.name AS plan_name,
+    (SELECT u.name FROM "user" u WHERE u.id=c.primary_planner_id) AS planner_name,
     (SELECT json_group_array(json_object('partnerRole',cp.partner_role,'fullName',cp.full_name)) FROM couple_profiles cp WHERE cp.case_id=c.id) AS partners_json,
     (SELECT count(*) FROM case_tasks t WHERE t.case_id=c.id) AS task_total,
     (SELECT count(*) FROM case_tasks t WHERE t.case_id=c.id AND t.status IN ('confirmed','waived')) AS task_done
     FROM wedding_cases c LEFT JOIN plan_types p ON p.id=c.plan_type_id AND p.venue_id=c.venue_id
-    WHERE ${scope} AND c.archived_at IS ${archived ? 'NOT ' : ''}NULL${afterWedding ? ' AND c.wedding_date<?' : ''} ORDER BY c.wedding_date,c.id LIMIT 501`,
+    WHERE ${scope} AND c.archived_at IS ${archived ? 'NOT ' : ''}NULL${afterWedding ? ' AND c.wedding_date<?' : ''}${beforeWedding ? ' AND c.wedding_date>=?' : ''}${orphan ? " AND EXISTS (SELECT 1 FROM user_profiles o WHERE o.id=c.primary_planner_id AND o.status IN ('suspended','deleted'))" : ''} ORDER BY c.wedding_date,c.id LIMIT 501`,
     )
-    .bind(...(afterWedding ? [user.id, todayInJst()] : [user.id]))
+    .bind(...(afterWedding || beforeWedding ? [user.id, todayInJst()] : [user.id]))
     .all<{
       id: string;
       case_code: string;
       wedding_date: string;
       status: CaseStatus;
       plan_name: string | null;
+      planner_name: string | null;
       partners_json: string;
       task_total: number;
       task_done: number;
@@ -256,6 +263,7 @@ export async function listCases(
         weddingDate: row.wedding_date,
         status: row.status,
         planTypeName: row.plan_name ?? '未設定',
+        plannerName: row.planner_name,
         coupleName: partners.map((p) => p.fullName).join(' / '),
         partners,
         total: row.task_total,
@@ -265,6 +273,7 @@ export async function listCases(
           : null,
       };
     })
+    .filter((r) => !delayed || (r.risk !== null && r.risk.score_level !== 'low'))
     .filter((r) =>
       caseMatchesKeyword(
         options.keyword ?? '',

@@ -26,6 +26,7 @@ import { SEARCH_SCAN_LIMIT, type CaseListItem } from '@/lib/services/cases';
 import { revalidatePath } from 'next/cache';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import { CaseArchivedNotice } from './CaseArchivedNotice';
 import { caseDetailHref, caseListHref, resolveScope, type CaseListState } from './caseListLinks';
 export const dynamic = 'force-dynamic';
 /**
@@ -143,6 +144,8 @@ export default async function CaseListPage({ searchParams }: Props) {
         )}
       </div>
 
+      <CaseArchivedNotice />
+
       {params.error === 'restore' && (
         <div role="alert" className="banner-error">
           <span>復元できませんでした。時間をおいてもう一度お試しください。</span>
@@ -165,6 +168,10 @@ export default async function CaseListPage({ searchParams }: Props) {
           />
         </div>
 
+        {!canSeeArchived && scope === 'delayed' && (
+          <input type="hidden" name="scope" value="delayed" />
+        )}
+
         {canSeeArchived && (
           <div className="min-w-[160px]">
             <label htmlFor="scope" className="field-label">
@@ -172,7 +179,9 @@ export default async function CaseListPage({ searchParams }: Props) {
             </label>
             <select id="scope" name="scope" defaultValue={scope} className="field">
               <option value="active">進行中</option>
+              <option value="delayed">遅れそう（挙式前）</option>
               <option value="after">式後（アーカイブ前）</option>
+              <option value="orphan">担当者が停止・削除済み</option>
               <option value="archived">アーカイブ済み</option>
             </select>
           </div>
@@ -214,9 +223,13 @@ export default async function CaseListPage({ searchParams }: Props) {
                   ? 'アーカイブ済みの案件はありません。'
                   : scope === 'after'
                     ? '挙式日を過ぎて、アーカイブしていない案件はありません。'
-                    : canCreate
-                      ? 'まだ案件がありません。上の「新規案件登録」から登録できます。'
-                      : 'まだ案件がありません。案件は各式場のプランナーまたは式場管理者が登録します。'
+                    : scope === 'delayed'
+                      ? '遅れそうな案件はありません。'
+                      : scope === 'orphan'
+                        ? '担当者が停止・削除済みの案件はありません。'
+                        : canCreate
+                          ? 'まだ案件がありません。上の「新規案件登録」から登録できます。'
+                          : 'まだ案件がありません。案件は各式場のプランナーまたは式場管理者が登録します。'
             }
           />
           {keyword && (
@@ -243,6 +256,7 @@ export default async function CaseListPage({ searchParams }: Props) {
                 <UnreadBadge count={chatUnread[row.id] ?? 0} />
                 <p className="text-caption text-text-muted">
                   <span className="whitespace-nowrap">{row.caseCode}</span>・{row.planTypeName}
+                  {scope === 'orphan' && <>・担当：{row.plannerName ?? '未設定'}</>}
                   {statusNote(row) && <>・{statusNote(row)}</>}
                 </p>
               </div>
@@ -287,6 +301,7 @@ export default async function CaseListPage({ searchParams }: Props) {
                 <th scope="col">カップル名</th>
                 <th scope="col">挙式日</th>
                 <th scope="col">プラン種別</th>
+                {scope === 'orphan' && <th scope="col">担当者</th>}
                 <th scope="col">やることの進捗</th>
                 <th scope="col">遅れの度合い</th>
                 {(scope === 'archived' || scope === 'after') && <th scope="col">操作</th>}
@@ -309,6 +324,7 @@ export default async function CaseListPage({ searchParams }: Props) {
                   </td>
                   <td>{formatDate(row.weddingDate)}</td>
                   <td>{row.planTypeName}</td>
+                  {scope === 'orphan' && <td>{row.plannerName ?? '未設定'}</td>}
                   <td>{caseProgressLabel(row.done, row.total)}</td>
                   <td>
                     {/* 6-8: 現在値を読むだけ。ここでは再計算しない。

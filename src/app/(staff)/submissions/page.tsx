@@ -166,7 +166,7 @@ export default async function SubmissionsPage({
             提出日時の列を畳み、案件番号とカップル名は宿題名の下に出す。
             押す場所は宿題名の1か所にして、行き先（提出物確認）と表示をそろえる。
           */}
-          <table className="table min-w-0 sm:min-w-[640px]">
+          <table className="table submissions-review-list min-w-0 sm:min-w-[640px]">
             <thead>
               <tr>
                 <th scope="col">やること</th>
@@ -210,7 +210,7 @@ export default async function SubmissionsPage({
                       ) : (
                         <Link
                           href={`/submissions?case=${row.case_tasks.case_id}`}
-                          className="text-link underline"
+                          className="relative inline-block text-link underline after:absolute after:inset-x-0 after:-inset-y-[13px] after:content-['']"
                           aria-label={`${caseCode}の確認待ちだけを表示`}
                         >
                           {caseCode}

@@ -34,9 +34,10 @@ const STATE = {
   notice: 8,
   error: 9,
   fieldErrors: 10,
-  baseline: 11,
-  confirmingBack: 12,
-  baseAt: 13,
+  bgmAnswer: 11,
+  baseline: 12,
+  confirmingBack: 13,
+  baseAt: 14,
 } as const;
 const STATE_COUNT = Object.keys(STATE).length;
 
@@ -151,6 +152,16 @@ function nextFieldErrors(current: Record<string, string>) {
 }
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+describe('確認のみのやることのひとこと欄', () => {
+  it('確認のみでも任意のひとこと欄を出し、一時保存と未保存の案内は出さない', () => {
+    const markup = html('none', { submitLabel: '確認しました' });
+    expect(markup).toContain('ご質問・ひとこと（任意）');
+    expect(markup).toContain('<textarea id="answer-comment"');
+    expect(markup).not.toContain('一時保存');
+    expect(markup).not.toContain('未保存の変更があります');
+  });
+});
 
 describe('項目エラーと入力欄の関連付け', () => {
   it('エラーが無いときは aria-invalid／aria-describedby を付けない', () => {
@@ -419,12 +430,19 @@ describe('一時保存の後に入力し直したとき（#407）', () => {
     );
   });
 
-  it('補足を変えたとき、ファイルを選んだときも未保存とみなす', () => {
+  it('補足を変えたときは未保存とみなす。ファイルを選んだだけでは案内を出さない', () => {
     overrides[STATE.comment] = '補足を追加';
     expect(html('text')).toContain('未保存の変更があります');
     overrides[STATE.comment] = '';
     overrides[STATE.file] = new File(['a'], 'list.csv');
-    expect(html('file')).toContain('未保存の変更があります');
+    const markup = html('file');
+    expect(markup).not.toContain('未保存の変更があります');
+    expect(markup).toContain('list.csv');
+  });
+
+  it('ファイルを選んだだけでも、「戻る」では保存するか確認する', () => {
+    overrides[STATE.file] = new File(['a'], 'list.csv');
+    expect(handlers('file').back()).toBe(true);
   });
 
   it('変更が無ければ「戻る」はそのまま移動する', () => {
@@ -507,5 +525,17 @@ describe('一時保存の後に入力し直したとき（#407）', () => {
     handlers('text').click('保存せずに戻る');
     expect(fetchMock).not.toHaveBeenCalled();
     expect(push).toHaveBeenCalledWith('/mypage/tasks');
+  });
+});
+
+describe('ファイル提出の案内文（#564）', () => {
+  it('CSVを受け付けるときはExcelでの保存形式を含めた平易な案内を出す', () => {
+    const markup = html('file', { allowedFileTypes: ['csv'] });
+    expect(markup).toContain('Excelなどで作る場合は「CSV UTF-8」形式で保存してください。');
+  });
+
+  it('CSVを含まないときはCSVの保存案内を出さない', () => {
+    const markup = html('file', { allowedFileTypes: ['png', 'jpg'] });
+    expect(markup).not.toContain('CSV UTF-8');
   });
 });

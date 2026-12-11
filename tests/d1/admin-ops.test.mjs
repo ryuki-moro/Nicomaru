@@ -385,6 +385,20 @@ test('venue overview: 式場ごとの件数を返し、system_admin 以外は 40
   await assert.rejects(venueOverviewD1(db, adminA()), { status: 403 });
 });
 
+test('venue overview: 式場管理者が初回設定待ちだけのとき、その人数を別に返す', async () => {
+  const set = (status) =>
+    db.prepare('UPDATE user_profiles SET status=? WHERE id=?').bind(status, ids.adminB).run();
+  await set('invited');
+  try {
+    const b = (await venueOverviewD1(db, system())).find((r) => r.id === ids.venueB);
+    assert.equal(b.adminCount, 0);
+    assert.equal(b.invitedAdminCount, 1);
+    assert.ok(b.invitedCount >= b.invitedAdminCount);
+  } finally {
+    await set('active');
+  }
+});
+
 test('admin setup: 自式場の準備の件数を返し、admin 以外は 403', async () => {
   const s = await adminSetupD1(db, adminA());
   for (const key of [

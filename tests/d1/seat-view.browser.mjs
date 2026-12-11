@@ -175,7 +175,7 @@ test(
       await page.waitForURL(`**/cases/${ids.caseA}/venue?layout=${layoutId}&table=*`);
       await viewerReady(page);
       const status = page.getByRole('status').filter({ hasText: 'からの眺め' });
-      assert.match((await status.textContent()) ?? '', /「眺2」からの眺め.*地点2（卓から約2\.3m）/);
+      assert.match((await status.textContent()) ?? '', /「眺2」からの眺め.*場所2（卓から約2\.3m）/);
       assert.equal(await status.getByText('目安').count(), 0);
       await facesTakasago(page);
       const shown = await page.evaluate(
@@ -191,7 +191,7 @@ test(
       await viewerReady(page);
       assert.match(
         (await status.textContent()) ?? '',
-        /地点1（卓から約6\.5m）.*目安（近くで撮った写真がありません）/,
+        /場所1（卓から約6\.5m）.*目安（近くで撮った写真がありません）/,
       );
       await facesTakasago(page);
       await shot(page, 'staff-seat-view-approx');
@@ -212,7 +212,7 @@ test(
       assert.match(
         (await couplePage.getByRole('status').filter({ hasText: 'からの眺め' }).textContent()) ??
           '',
-        /「眺3」からの眺め.*地点2/,
+        /「眺3」からの眺め.*場所2/,
       );
       await facesTakasago(couplePage);
       await shot(couplePage, 'couple-seat-view');
