@@ -9,6 +9,7 @@ import {
   createStaff,
   updateStaff,
   expiredInviteIds,
+  hasPasswordSet,
   deleteStaff,
   listStaff,
   managedStaff,
@@ -201,11 +202,28 @@ test('設定リンクの期限切れが分かり、利用中の人は初回設�
     (await updateStaff(db, adminA, pending.id, { status: 'suspended' })).status,
     'suspended',
   );
-  const { user: other } = await newPlanner();
-  await updateStaff(db, adminA, other.id, { status: 'suspended' });
-  await assert.rejects(updateStaff(db, adminA, other.id, { status: 'invited' }), (e) =>
-    status(e, 'UNPROCESSABLE'),
-  );
+  // パスワードのある停止中の人は、初回設定待ちに変えられない
+  await updateStaff(db, adminA, ids.plannerA2, { status: 'suspended' });
+  try {
+    await assert.rejects(updateStaff(db, adminA, ids.plannerA2, { status: 'invited' }), (e) =>
+      status(e, 'UNPROCESSABLE'),
+    );
+  } finally {
+    await updateStaff(db, adminA, ids.plannerA2, { status: 'active' });
+  }
+  assert.equal((await managedStaff(db, adminA, ids.plannerA2)).status, 'active');
+});
+
+test('パスワードを一度も設定していない停止中の人は、停止を解くと初回設定待ちに戻る', async () => {
+  const { user } = await newPlanner();
+  assert.equal(await hasPasswordSet(db, user.id), false);
+  assert.equal(await hasPasswordSet(db, ids.plannerA2), true);
+  await updateStaff(db, adminA, user.id, { status: 'suspended' });
+  const back = await updateStaff(db, adminA, user.id, { status: 'active' });
+  assert.equal(back.status, 'invited');
+  assert.equal((await managedStaff(db, adminA, user.id)).status, 'invited');
+  await updateStaff(db, adminA, user.id, { status: 'suspended' });
+  assert.equal((await updateStaff(db, adminA, user.id, { status: 'invited' })).status, 'invited');
 });
 
 test('メール変更は重複を拒否し、変更後は未確認に戻る', async () => {

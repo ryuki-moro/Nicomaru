@@ -42,6 +42,8 @@ interface Props {
   /** 担当案件数。0 より大きい planner は引き継ぎ先の指定が必須 */
   assignedCaseCount: number;
   successorOptions: SuccessorOption[];
+  /** パスワードを一度でも設定した人か。未設定の人は利用中にできない（初回設定待ちに戻す） */
+  passwordSet: boolean;
 }
 
 export function UserEditForm({
@@ -52,6 +54,7 @@ export function UserEditForm({
   isSelf,
   assignedCaseCount,
   successorOptions,
+  passwordSet,
 }: Props) {
   const router = useRouter();
 
@@ -59,6 +62,8 @@ export function UserEditForm({
   const [email, setEmail] = useState(initial.email);
   const [phone, setPhone] = useState(initial.phone);
   const [status, setStatus] = useState<EditableStatus>(initial.status);
+  const neverSetPassword =
+    initial.status === 'invited' || (initial.status === 'suspended' && !passwordSet);
 
   const [saving, setSaving] = useState(false);
   const [summary, setSummary] = useState<string | null>(null);
@@ -205,7 +210,8 @@ export function UserEditForm({
             onChange={(e) => setStatus(e.target.value as EditableStatus)}
           >
             {EDITABLE_STATUSES.filter((value) =>
-              initial.status === 'invited' ? value !== 'active' : value !== 'invited',
+              // パスワードを設定していない人は利用中にできず、初回設定待ちか停止だけ選べる
+              neverSetPassword ? value !== 'active' : value !== 'invited',
             ).map((value) => (
               <option key={value} value={value}>
                 {USER_STATUS_LABEL[value]}
