@@ -9,6 +9,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { requirePageUser } from '@/lib/auth/session';
 import { AUTO_GUEST_TAGS, customTagKey } from '@/lib/guest-tags';
 import { seatGuestsFromBook } from '@/lib/seating/guests';
+import { summarizeGuestResponses } from '@/lib/services/guests';
 import Link from 'next/link';
 export const metadata = { title: '席次' };
 const LoadError = () => (
@@ -36,6 +37,7 @@ async function D1CoupleSeating() {
     tagLabels: Record<string, string>;
     hallSize: Awaited<ReturnType<typeof loadCaseHallSize>>;
     hasTour: boolean;
+    pendingGuests: number;
   } | null = null;
   let waiting = false;
   try {
@@ -58,6 +60,7 @@ async function D1CoupleSeating() {
         chart,
         hallSize,
         hasTour: tour !== null,
+        pendingGuests: summarizeGuestResponses(guestBook.responses).pendingPeople,
         guests,
         info,
         tagLabels: {
@@ -74,6 +77,19 @@ async function D1CoupleSeating() {
   return (
     <div className="flex flex-col gap-[14px]">
       <h1 className="page-title">席次</h1>
+      {data.guests.length === 0 && (
+        <div role="status" className="banner-info flex-col items-start">
+          <p>
+            {data.pendingGuests > 0
+              ? `確認待ちのご出席が${data.pendingGuests}名います。`
+              : 'ご出席の回答がまだありません。'}
+            「ゲストの出欠」で確認済みにすると、席次に入ります。
+          </p>
+          <Link href="/mypage/guests" className="font-bold underline">
+            ゲストの出欠を見る
+          </Link>
+        </div>
+      )}
       <SeatingChartEditor
         caseId={data.caseId}
         layouts={data.layouts}
