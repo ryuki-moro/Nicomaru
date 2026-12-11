@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 
 import { normalizeNext } from '@/lib/auth/next';
 import { getAppUser, landingPathFor } from '@/lib/auth/session';
+import { VENUE_SUSPENDED_MESSAGE, VENUE_SUSPENDED_NOTICE } from '@/lib/auth/venue-suspended';
 
 import { LoginForm } from './LoginForm';
 
@@ -23,9 +24,9 @@ export const metadata: Metadata = { title: 'ログイン' };
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string; reset?: string; mode?: string }>;
+  searchParams: Promise<{ next?: string; reset?: string; mode?: string; notice?: string }>;
 }) {
-  const { next, reset, mode } = await searchParams;
+  const { next, reset, mode, notice } = await searchParams;
   // 戻り先はパスと許可キーのクエリだけ（src/lib/auth/next.ts）。不正なら役割別の初期画面へ
   const destination = normalizeNext(next);
   const destinationPath = destination?.split('?')[0];
@@ -54,6 +55,12 @@ export default async function LoginPage({
       {reset === 'done' && (
         <div role="status" className="banner-info">
           <span>パスワードの設定が完了しました。新しいパスワードでログインしてください。</span>
+        </div>
+      )}
+
+      {notice === VENUE_SUSPENDED_NOTICE && (
+        <div role="alert" className="banner-warning">
+          <span>{VENUE_SUSPENDED_MESSAGE}</span>
         </div>
       )}
 
