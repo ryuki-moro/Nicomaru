@@ -180,7 +180,12 @@ test(
       await planner.waitForURL('**/cases');
       await planner.getByRole('heading', { name: '案件一覧', exact: true }).waitFor();
       // 登録した本人としてログインしている
-      await planner.getByText(`プランナー / ${displayName}`).first().waitFor();
+      // （ヘッダーは立場の札と氏名を別々に出し、title に「立場として操作中（…） / 氏名」が入る）
+      await planner
+        .locator(`[title^="プランナーとして操作中"][title$=" / ${displayName}"]`)
+        .first()
+        .waitFor({ state: 'attached' });
+      await planner.getByText(displayName, { exact: true }).first().waitFor();
 
       assert.deepEqual([...errors, ...plannerWatch.errors], []);
       assert.deepEqual([...external, ...plannerWatch.external], []);
