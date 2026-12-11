@@ -40,7 +40,7 @@ export default async function PlannerDashboardPage() {
     caseCount,
     unsubmittedCount,
     pendingReviewCount,
-    highRiskCount,
+    followUpCount,
     pendingReviews,
     dueTasks,
     followUps: allFollowUps,
@@ -80,9 +80,9 @@ export default async function PlannerDashboardPage() {
         />
         <SummaryCard
           label="遅れそうな案件"
-          value={highRiskCount}
+          value={followUpCount}
           unit="件"
-          note="直近の算出結果です"
+          note="「注意」以上で、挙式前の案件です"
           href="/cases?sort=risk"
           linkLabel="案件一覧で見る"
         />
@@ -94,6 +94,7 @@ export default async function PlannerDashboardPage() {
         <h2 className="section-head">今日フォローすべきカップル</h2>
         <p className="mt-1 text-label text-text-muted">
           遅れそうな順に表示しています。判断の材料としてお使いください。
+          {followUpCount > followUps.length && `（${followUps.length}件まで表示）`}
         </p>
         {followUps.length === 0 ? (
           <p className="card mt-2 text-body text-text-muted">いま気にかけたい案件はありません。</p>
