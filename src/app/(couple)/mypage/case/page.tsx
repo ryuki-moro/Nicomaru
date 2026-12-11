@@ -116,7 +116,7 @@ function CaseView({
             </dd>
           </div>
           <div>
-            <dt className="text-caption text-text-muted">プラン種別</dt>
+            <dt className="text-caption text-text-muted">プラン</dt>
             <dd className="text-base text-text-primary">
               {weddingCase.plan_types?.name ?? '未設定'}
             </dd>
