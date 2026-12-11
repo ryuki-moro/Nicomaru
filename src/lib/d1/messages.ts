@@ -456,7 +456,7 @@ export async function unreadCounts(
     const chunk = unique.slice(i, i + UNREAD_CHUNK);
     const { results } = await db
       .prepare(
-        `SELECT c.id AS case_id,(SELECT count(*) FROM case_messages m WHERE m.case_id=c.id AND COALESCE(m.sender_user_id,m.actor_user_id,'')<>? AND m.deleted_at IS NULL
+        `SELECT c.id AS case_id,(SELECT count(*) FROM case_messages m WHERE m.case_id=c.id AND m.kind='user' AND COALESCE(m.sender_user_id,m.actor_user_id,'')<>? AND m.deleted_at IS NULL
       AND NOT EXISTS (SELECT 1 FROM case_message_reads r WHERE r.case_id=c.id AND r.user_id=?
         AND (m.created_at<r.last_read_at OR (m.created_at=r.last_read_at AND m.id<=r.last_read_id)))) AS n
       FROM wedding_cases c WHERE c.id IN (${chunk.map(() => '?').join(',')}) AND ${scope}`,

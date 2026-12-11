@@ -1,3 +1,4 @@
+import { HydrationInputSync } from '@/components/HydrationInputSync';
 import { PerformanceReporter } from '@/components/PerformanceReporter';
 import { PwaRegistration } from '@/components/PwaRegistration';
 import { NavigationProgress } from '@/components/layout/NavigationProgress';
@@ -39,6 +40,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             再コンパイル後の画面と食い違うのを避ける。本番ビルドではホーム画面追加のために登録する */}
         {process.env.NODE_ENV === 'production' && <PwaRegistration />}
         <PerformanceReporter />
+        <HydrationInputSync />
       </body>
     </html>
   );

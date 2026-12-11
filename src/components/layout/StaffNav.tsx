@@ -22,7 +22,7 @@ export function StaffNav({ role }: { role: Role }) {
                 href={item.href}
                 prefetch={false}
                 aria-current={active ? 'page' : undefined}
-                className={`-mb-px block border-b-2 px-3 py-2 text-label transition-colors ${
+                className={`relative -mb-px block border-b-2 px-3 py-2 text-label transition-colors after:absolute after:inset-x-0 after:-inset-y-1 after:content-[''] ${
                   active
                     ? 'border-primary font-bold text-primary'
                     : 'border-transparent text-text-secondary hover:text-text-primary'

@@ -59,6 +59,8 @@ test('新規・編集フォームで先頭エラーへ移動し、修正後の�
     await page.locator('#groomName').fill('保持する新郎名');
     await page.locator('#brideName').fill('テスト新婦');
     await page.locator('#contactEmail').fill('test@example.com');
+    // 式場管理者は担当プランナーが必須（#495）。先頭の選択肢を選んでから送る
+    await page.locator('#primaryPlannerId').selectOption({ index: 1 });
     await page.getByRole('button', { name: '登録する' }).click();
     await page.waitForFunction(() => document.activeElement?.id === 'weddingDate');
     assert.equal(await page.locator('#groomName').inputValue(), '保持する新郎名');
@@ -98,6 +100,7 @@ test('新規・編集フォームで先頭エラーへ移動し、修正後の�
         : route.continue(),
     );
     const createSubmit = page.getByRole('button', { name: '登録する' });
+    await page.locator('#primaryPlannerId').selectOption({ index: 1 });
     await createSubmit.click();
     await page.getByRole('alert').filter({ hasText: '一時的なエラー' }).waitFor();
     assert.notEqual(await page.evaluate(() => document.activeElement?.id), 'weddingDate');
