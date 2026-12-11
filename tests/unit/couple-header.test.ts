@@ -21,7 +21,7 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/lib/auth/session', () => ({ getAppUser }));
 vi.mock('@/lib/d1/runtime', () => ({ localDB }));
 vi.mock('@/lib/d1/notifications', () => ({ countUnreadNotifications }));
-// TestRoleSwitcher は async Server Component で renderToStaticMarkup では描画できない（本テストの対象外）
+// 役割切り替え（TestRoleSwitcher）は非同期のサーバーコンポーネントで、同期の renderToStaticMarkup では描画できないため外す
 vi.mock('@/components/layout/TestRoleSwitcher', () => ({ TestRoleSwitcher: () => null }));
 
 import CoupleLayout from '@/app/(couple)/layout';
