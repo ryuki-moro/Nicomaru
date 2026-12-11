@@ -18,6 +18,7 @@ import {
 } from '@/app/(couple)/mypage/timeline/TimelineCalendar';
 import { taskDetailHref } from '@/app/(couple)/mypage/tasks/taskLinks';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { TaskStatusBadge } from '@/components/ui/StatusBadge';
 import { requirePageUser } from '@/lib/auth/session';
 import { LIST_PAGE_SIZE, TASK_STATUSES_EXCLUDED_FROM_ALL, type TaskStatus } from '@/lib/constants';
 import { formatDateJp, todayInJst } from '@/lib/format';
@@ -37,6 +38,9 @@ interface PhaseGroup {
   phase: string;
   items: TimelineRow[];
 }
+
+/** 済んだもの（確認済・対応不要）。やること一覧の「済んだもの」と同じ範囲 */
+const isFinished = (row: TimelineRow) => row.status === 'confirmed' || row.status === 'waived';
 
 /**
  * due_date 昇順で並んだ行を phase_name ごとにまとめる。
@@ -125,8 +129,8 @@ export default async function TimelinePage({
           aria-current={view === 'timeline' ? 'page' : undefined}
           className={
             view === 'timeline'
-              ? 'rounded-lg bg-surface px-3 py-2 text-center text-body font-bold text-primary shadow-sm'
-              : 'rounded-lg px-3 py-2 text-center text-body text-text-secondary'
+              ? 'flex min-h-[44px] items-center justify-center rounded-lg bg-surface px-3 py-2 text-center text-body font-bold text-primary shadow-sm'
+              : 'flex min-h-[44px] items-center justify-center rounded-lg px-3 py-2 text-center text-body text-text-secondary'
           }
         >
           一覧
@@ -136,8 +140,8 @@ export default async function TimelinePage({
           aria-current={view === 'calendar' ? 'page' : undefined}
           className={
             view === 'calendar'
-              ? 'rounded-lg bg-surface px-3 py-2 text-center text-body font-bold text-primary shadow-sm'
-              : 'rounded-lg px-3 py-2 text-center text-body text-text-secondary'
+              ? 'flex min-h-[44px] items-center justify-center rounded-lg bg-surface px-3 py-2 text-center text-body font-bold text-primary shadow-sm'
+              : 'flex min-h-[44px] items-center justify-center rounded-lg px-3 py-2 text-center text-body text-text-secondary'
           }
         >
           カレンダー
@@ -168,20 +172,41 @@ export default async function TimelinePage({
             <div className="flex flex-col gap-5">
               {groups.map((group) => (
                 <section key={group.phase}>
-                  <h2 className="mb-2 text-body font-bold text-primary-dark">{group.phase}</h2>
+                  <h2 className="mb-2 flex flex-wrap items-baseline gap-x-2 text-body font-bold text-primary-dark">
+                    {group.phase}
+                    <span className="text-label font-normal text-text-secondary">
+                      {group.items.length}件中{group.items.filter(isFinished).length}件済
+                    </span>
+                  </h2>
                   {/* 縦線で時系列であることを示す */}
                   <ol className="flex flex-col gap-[10px] border-l-2 border-border-light pl-4">
                     {group.items.map((item) => (
-                      <li key={item.id} className="card">
-                        <p className="text-body text-text-muted">{formatDateJp(item.due_date)}</p>
-                        <p className="text-base text-text-primary">{item.title}</p>
-                        {item.description && (
-                          <p className="mt-1 whitespace-pre-wrap text-body text-text-secondary">
-                            {item.description}
-                          </p>
-                        )}
-                        <Link href={taskDetailHref(item.id, 'timeline')} className="btn-ghost mt-2">
-                          関連するやることを見る
+                      <li key={item.id}>
+                        <Link
+                          href={taskDetailHref(item.id, 'timeline')}
+                          className="card flex items-center gap-3"
+                        >
+                          <span className="min-w-0 flex-1">
+                            <span className="flex items-start gap-2">
+                              <span className="min-w-0 flex-1 break-words text-base text-text-primary">
+                                {item.title}
+                              </span>
+                              <span className="shrink-0">
+                                <TaskStatusBadge status={item.status} />
+                              </span>
+                            </span>
+                            <span className="mt-1 block text-label text-text-muted">
+                              {formatDateJp(item.due_date)}
+                            </span>
+                            {item.description && (
+                              <span className="mt-1 block whitespace-pre-wrap text-body text-text-secondary">
+                                {item.description}
+                              </span>
+                            )}
+                          </span>
+                          <span aria-hidden="true" className="text-text-muted">
+                            ›
+                          </span>
                         </Link>
                       </li>
                     ))}

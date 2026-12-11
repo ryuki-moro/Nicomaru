@@ -74,7 +74,7 @@ export default async function CaseEditPage({
     null;
   {
     const { localDB } = await import('@/lib/d1/runtime');
-    const { caseRow } = await import('@/lib/d1/cases');
+    const { caseRow, plannerChoices } = await import('@/lib/d1/cases');
     const db = await localDB();
     let venueId: string;
     try {
@@ -115,17 +115,7 @@ export default async function CaseEditPage({
         }>()
     ).results;
     if (user.role === 'admin' || user.role === 'system_admin')
-      planners = (
-        await db
-          .prepare(
-            "SELECT p.id,u.name AS displayName FROM user_profiles p JOIN user u ON u.id=p.id WHERE p.venue_id=? AND p.role='planner' AND p.status='active' ORDER BY u.name",
-          )
-          .bind(venueId)
-          .all<{
-            id: string;
-            displayName: string;
-          }>()
-      ).results;
+      planners = await plannerChoices(db, venueId, row.primary_planner_id);
     // 担当を変えるのは admin だけ。引継ぎサマリーの下書きもここから依頼する（9-9）。
     if (planners) {
       const { handoverPanelData } = await import('@/lib/d1/ai-ext');

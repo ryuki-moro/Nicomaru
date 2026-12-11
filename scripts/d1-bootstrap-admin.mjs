@@ -27,11 +27,19 @@ const sql = [
   `INSERT INTO user_profiles (id,venue_id,role,status) VALUES (${quote(id)},NULL,'system_admin','active');`,
 ].join('\n');
 await mkdir('.wrangler/bootstrap', { recursive: true });
-await writeFile('.wrangler/bootstrap/admin.sql', sql + '\n', { flag: 'wx' });
-await writeFile('.wrangler/bootstrap/admin-password.txt', password + '\n', {
-  flag: 'wx',
-  mode: 0o600,
-});
+try {
+  await writeFile('.wrangler/bootstrap/admin.sql', sql + '\n', { flag: 'wx' });
+  await writeFile('.wrangler/bootstrap/admin-password.txt', password + '\n', {
+    flag: 'wx',
+    mode: 0o600,
+  });
+} catch (error) {
+  if (error?.code !== 'EEXIST') throw error;
+  console.error(
+    '前回のファイルが残っています。.wrangler/bootstrap/ の admin.sql と admin-password.txt を削除してから、もう一度実行してください。',
+  );
+  process.exit(1);
+}
 console.log(
   '生成しました: .wrangler/bootstrap/admin.sql（適用後に削除）と admin-password.txt（初回ログイン後に削除）',
 );

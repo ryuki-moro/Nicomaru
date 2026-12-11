@@ -5,8 +5,8 @@ import type { CoupleNavItem } from '@/components/couple/coupleNavActive';
  *
  * 基本幅 360px で6項目以上が並ぶとラベルが密集するため、常設は「主要4項目＋その他」の5つにする（Issue #368）。
  * 常設の先頭3件は 4-3 が挙げる M01／M02／M04。チャットは日々使う移動先なので常設に残す。
- * 挙式情報・ゲストの出欠・席次・アカウントは「その他」の中に置き、どこからでも2タップで開けるようにする（Issue #448）。
- * マイページ（M01）を入口とする子画面（お知らせ・会場を見る・演出・よくある質問）はホームの children に含める。
+ * 挙式情報・ゲストの出欠・席次・演出・会場・よくある質問・アカウントは「その他」の中に置き、どこからでも2タップで開けるようにする（Issue #448）。
+ * マイページ（M01）を入口とする子画面（お知らせ）はホームの children に含める。演出・会場・よくある質問も「その他」から開く（Issue #492）。
  *
  * アイコンは Tabler Icons。
  */
@@ -14,7 +14,7 @@ export const COUPLE_NAV_PRIMARY: readonly CoupleNavItem[] = [
   {
     href: '/mypage',
     label: 'ホーム',
-    children: ['/mypage/notifications', '/mypage/venue', '/mypage/stage', '/mypage/faq'],
+    children: ['/mypage/notifications'],
     icon: [
       'M5 12l-2 0l9 -9l9 9l-2 0',
       'M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-7',
@@ -80,6 +80,30 @@ export const COUPLE_NAV_MORE: readonly CoupleNavItem[] = [
       'M14 5a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1z',
       'M4 15a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1z',
       'M14 15a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1z',
+    ],
+  },
+  {
+    href: '/mypage/stage',
+    label: '演出',
+    icon: [
+      'M12 17.75l-6.172 3.245l1.179 -6.873l-5 -4.867l6.9 -1l3.086 -6.253l3.086 6.253l6.9 1l-5 4.867l1.179 6.873z',
+    ],
+  },
+  {
+    href: '/mypage/venue',
+    label: '会場',
+    icon: [
+      'M9 11a3 3 0 1 0 6 0a3 3 0 0 0 -6 0',
+      'M17.657 16.657l-4.243 4.243a2 2 0 0 1 -2.827 0l-4.244 -4.243a8 8 0 1 1 11.314 0z',
+    ],
+  },
+  {
+    href: '/mypage/faq',
+    label: 'よくある質問',
+    icon: [
+      'M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0',
+      'M12 17l0 .01',
+      'M12 13.5a1.5 1.5 0 0 1 1 -1.5a2.6 2.6 0 1 0 -3 -4',
     ],
   },
   {

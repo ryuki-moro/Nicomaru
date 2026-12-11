@@ -16,7 +16,7 @@ import { redirect } from 'next/navigation';
 
 import { Breadcrumbs, DASHBOARD_CRUMB } from '@/components/layout/Breadcrumbs';
 import { getAppUser, requirePageUser } from '@/lib/auth/session';
-import { type PartnerRole } from '@/lib/constants';
+import { CASE_RETENTION_DAYS } from '@/lib/constants';
 import { caseRow, setCaseArchived } from '@/lib/d1/cases';
 import { localDB } from '@/lib/d1/runtime';
 import { formatDate } from '@/lib/format';
@@ -104,8 +104,9 @@ export default async function CaseArchivePage({
 
         <div className="banner-info">
           <span>
-            アーカイブしても記録は削除されません。案件一覧の表示範囲を「アーカイブ済み」に切り替えると
-            内容を確認でき、必要になれば復元できます。
+            アーカイブしても、すぐには消えません。案件一覧の表示範囲を「アーカイブ済み」に切り替えると
+            内容を確認でき、{CASE_RETENTION_DAYS}日以内なら復元できます。{CASE_RETENTION_DAYS}
+            日たつと、新郎新婦の名前・提出物・やり取りは自動で消え、元に戻せません。
           </span>
         </div>
 

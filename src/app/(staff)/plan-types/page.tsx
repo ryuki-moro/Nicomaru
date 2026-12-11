@@ -238,7 +238,9 @@ export default async function PlanTypesPage({
   };
   const guestRange = (row: PlanTypeRow) => {
     if (row.default_guest_count_min == null && row.default_guest_count_max == null) return '未設定';
-    return `${row.default_guest_count_min ?? 0}〜${row.default_guest_count_max ?? ''}名`;
+    if (row.default_guest_count_min == null) return `${row.default_guest_count_max}名まで`;
+    if (row.default_guest_count_max == null) return `${row.default_guest_count_min}名以上`;
+    return `${row.default_guest_count_min}〜${row.default_guest_count_max}名`;
   };
   return (
     <div className="space-y-4">

@@ -90,6 +90,12 @@ test(
       await page.keyboard.press('ArrowDown');
       assert.equal(await focused(), '席次');
       await page.keyboard.press('ArrowDown');
+      assert.equal(await focused(), '演出');
+      await page.keyboard.press('ArrowDown');
+      assert.equal(await focused(), '会場');
+      await page.keyboard.press('ArrowDown');
+      assert.equal(await focused(), 'よくある質問');
+      await page.keyboard.press('ArrowDown');
       assert.equal(await focused(), 'アカウント');
       await page.keyboard.press('ArrowDown');
       assert.equal(await focused(), '挙式情報');
@@ -154,6 +160,9 @@ test(
       for (const [link, label, path] of [
         [guestsLink, 'ゲストの出欠', '/mypage/guests'],
         [seatingLink, '席次', '/mypage/seating'],
+        [nav.getByRole('link', { name: '演出' }), '演出', '/mypage/stage'],
+        [nav.getByRole('link', { name: '会場' }), '会場', '/mypage/venue'],
+        [nav.getByRole('link', { name: 'よくある質問' }), 'よくある質問', '/mypage/faq'],
         [accountLink, 'アカウント', '/mypage/account'],
         [caseLink, '挙式情報', '/mypage/case'],
       ]) {

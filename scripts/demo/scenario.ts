@@ -240,6 +240,17 @@ export const DEMO_CASES: readonly DemoCase[] = [
     bride: { name: '小川 さくら', email: 'demo-05-bride@demo.nicomaru.test', registered: false },
     submissions: [],
   },
+  {
+    key: 'demo-06',
+    purpose: '挙式から約10日。「式後」と示され、式場管理者のダッシュボードにアーカイブの案内が出る',
+    daysUntilWedding: -10,
+    planType: '少人数婚',
+    guestCount: 12,
+    primaryContact: 'bride',
+    groom: { name: '森田 健', email: 'demo-06-groom@demo.nicomaru.test', registered: false },
+    bride: { name: '森田 恵', email: 'demo-06-bride@demo.nicomaru.test', registered: false },
+    submissions: [],
+  },
 ];
 
 /** すべてのデモ用メールアドレス（作り直しのときに Auth ユーザーを消す対象） */
