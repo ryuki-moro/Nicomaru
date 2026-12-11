@@ -25,9 +25,14 @@ import { isEncrypted, readPii } from '@/lib/crypto';
 import { confirmedTranslations } from '@/lib/d1/ai';
 import { localDB } from '@/lib/d1/runtime';
 import { latestSubmission, taskRow } from '@/lib/d1/tasks';
-import { formatDateJp } from '@/lib/format';
+import { formatDateJp, formatDateTime } from '@/lib/format';
 import { type IsoDate } from '@/lib/services/schedule';
-import { isResubmission, submitButtonLabel, TASK_ANSWER_METHOD_LABEL } from '@/lib/task-display';
+import {
+  isConfirmOnlyDone,
+  isResubmission,
+  submitButtonLabel,
+  TASK_ANSWER_METHOD_LABEL,
+} from '@/lib/task-display';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 export const metadata = { title: 'やることの詳細' };
@@ -142,10 +147,11 @@ export default async function TaskDetailPage({
   const defaultText = initialText(latest?.text_value ?? null);
   const defaultComment = latest?.comment ?? '';
   // 確認済の宿題で読み取り表示する回答。空の項目は出さない。
+  const confirmOnlyDone = isConfirmOnlyDone(format, task.status, latest?.review_status);
   const answerItems = [
     { label: '回答', value: format === 'text' ? defaultText : (latest?.selected_value ?? '') },
     { label: '添付ファイル', value: attachedFileName ?? '' },
-    { label: '補足', value: defaultComment },
+    { label: format === 'none' ? 'ひとこと' : '補足', value: defaultComment },
   ].filter((item) => item.value !== '');
   const form = (
     <SubmitForm
@@ -212,7 +218,13 @@ export default async function TaskDetailPage({
         </div>
       )}
 
-      {task.status === 'confirmed' && (
+      {confirmOnlyDone && (
+        <div className="banner-info">
+          <span>確認済み（{formatDateTime(latest?.submitted_at)}）</span>
+        </div>
+      )}
+
+      {task.status === 'confirmed' && !confirmOnlyDone && (
         <div className="banner-info">
           <span>
             {format === 'none'
@@ -232,7 +244,7 @@ export default async function TaskDetailPage({
             戻る
           </Link>
         </>
-      ) : task.status === 'confirmed' ? (
+      ) : task.status === 'confirmed' || confirmOnlyDone ? (
         <ConfirmedAnswer items={answerItems} backHref={backHref} canChange={format !== 'none'}>
           {form}
         </ConfirmedAnswer>
