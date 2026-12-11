@@ -17,26 +17,33 @@ export interface TimelineRow {
 const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'];
 
 /**
- * 日付の点の色。やること一覧（M02）の状態バッジ（StatusBadge の TASK_TONE）と同じ意味の色にそろえる。
- * 未着手のバッジは白地で点にすると見えないため、点だけ primary にする。
- * 期限を過ぎても色は変えない（4-3 M01: 遅れを責める配色にしない）。
+ * 日付の下に出す札。以前は状態ごとの色の点（最大3つ）だったが、6px の点では
+ * 未着手（えんじ）・提出済み（こげ茶）・不備あり（赤）の見分けがつかなかった。
+ * そこで「その日にまだ手を動かすものが何件あるか」を文字で出し、色は3通りに絞る。
+ *   - 不備あり: 赤地に「要修正」（直す必要がいちばん高い）
+ *   - 未着手が残る: えんじの枠に「N件」（N はその日の未着手と不備ありの合計）
+ *   - 全部済み（提出済み・確認済み・対応不要）: 緑の淡色地に「済」
+ * 色だけに頼らず文字でも区別できる。期限を過ぎても色は変えない（4-3 M01: 遅れを責める配色にしない）。
  */
-const DOT_TONE: Record<TaskStatus, string> = {
-  needs_fix: 'bg-danger',
-  not_started: 'bg-primary',
-  submitted: 'bg-warning-text',
-  confirmed: 'bg-success-text',
-  waived: 'bg-border-mid',
+type DayMark = { kind: 'fix' | 'todo' | 'done'; text: string; label: string };
+
+const MARK_CLASS: Record<DayMark['kind'], string> = {
+  // 赤系どうし（danger と primary）は塗りで並べると似て見えるため、未提出は枠線だけにする
+  fix: 'bg-danger text-white',
+  todo: 'bg-surface text-primary-dark ring-1 ring-inset ring-primary',
+  done: 'bg-success-bg text-success-text',
 };
 
-/** 点は最大3つ。4件以上あるときは、手を動かす必要があるものから先に出す。 */
-const DOT_ORDER: readonly TaskStatus[] = [
-  'needs_fix',
-  'not_started',
-  'submitted',
-  'confirmed',
-  'waived',
-];
+export function dayMark(statuses: readonly TaskStatus[]): DayMark | null {
+  if (statuses.length === 0) return null;
+  const needsFix = statuses.filter((status) => status === 'needs_fix').length;
+  const open = statuses.filter((status) => UNSUBMITTED_TASK_STATUSES.includes(status)).length;
+  if (needsFix > 0) {
+    return { kind: 'fix', text: '要修正', label: `未提出${open}件（うち不備あり${needsFix}件）` };
+  }
+  if (open > 0) return { kind: 'todo', text: `${open}件`, label: `未提出${open}件` };
+  return { kind: 'done', text: '済', label: `やること${statuses.length}件はすべて提出済み` };
+}
 
 function asIsoDate(year: number, month: number, day: number): IsoDate {
   return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}` as IsoDate;
@@ -157,15 +164,11 @@ export function TimelineCalendar({
                 const isSelected = dateKey === selectedDate;
                 const isToday = dateKey === today;
                 const statuses = statusesByDate.get(dateKey) ?? [];
-                const needsFix = statuses.filter((status) => status === 'needs_fix').length;
-                const dots = DOT_ORDER.flatMap((tone) =>
-                  statuses.filter((status) => status === tone),
-                ).slice(0, 3);
+                const mark = dayMark(statuses);
                 const isWedding = dateKey === weddingDate;
                 const label = [
                   `${formatDateJp(dateKey)}（${weekday(dateKey)}）`,
-                  statuses.length ? `やること${statuses.length}件` : '',
-                  needsFix ? `うち不備あり${needsFix}件` : '',
+                  mark?.label ?? '',
                   isWedding ? '挙式日' : '',
                   isSelected ? '選択中' : '',
                 ]
@@ -181,25 +184,26 @@ export function TimelineCalendar({
                     aria-label={label}
                     aria-current={isToday ? 'date' : undefined}
                     className={[
-                      'relative flex h-14 w-full flex-col items-center justify-center rounded-xl text-body',
+                      'flex h-16 w-full flex-col items-center justify-start gap-0.5 rounded-xl pt-1.5 text-body',
                       isSelected ? 'bg-hero-bg font-bold text-primary-dark' : '',
                       isToday && !isSelected ? 'ring-1 ring-inset ring-primary' : '',
                       !isCurrentMonth ? 'text-text-muted' : 'text-text-primary',
                     ].join(' ')}
                   >
-                    {dots.length > 0 && (
-                      <span aria-hidden="true" className="absolute top-1 flex gap-0.5">
-                        {dots.map((status, index) => (
-                          <span
-                            key={index}
-                            className={`size-1.5 rounded-full ${DOT_TONE[status]}`}
-                          />
-                        ))}
+                    <span className="leading-5">{date.getDate()}</span>
+                    {mark && (
+                      <span
+                        aria-hidden="true"
+                        className={`whitespace-nowrap rounded-full px-1 text-[10px] font-bold leading-4 ${MARK_CLASS[mark.kind]}`}
+                      >
+                        {mark.text}
                       </span>
                     )}
-                    <span>{date.getDate()}</span>
                     {isWedding && (
-                      <span aria-hidden="true" className="text-caption font-bold text-primary">
+                      <span
+                        aria-hidden="true"
+                        className="text-caption font-bold leading-4 text-primary"
+                      >
                         挙式
                       </span>
                     )}
@@ -209,6 +213,36 @@ export function TimelineCalendar({
             </div>
           ))}
         </div>
+        {/* 札の意味。読み上げでは各日付のリンク名に件数を含めているので、凡例は見た目だけの補助 */}
+        <ul
+          aria-hidden="true"
+          className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t border-border-light pt-3 text-label text-text-secondary"
+        >
+          <li className="flex items-center gap-1.5">
+            <span
+              className={`rounded-full px-1.5 text-[10px] font-bold leading-4 ${MARK_CLASS.todo}`}
+            >
+              2件
+            </span>
+            未提出
+          </li>
+          <li className="flex items-center gap-1.5">
+            <span
+              className={`rounded-full px-1.5 text-[10px] font-bold leading-4 ${MARK_CLASS.fix}`}
+            >
+              要修正
+            </span>
+            直してほしい点あり
+          </li>
+          <li className="flex items-center gap-1.5">
+            <span
+              className={`rounded-full px-1.5 text-[10px] font-bold leading-4 ${MARK_CLASS.done}`}
+            >
+              済
+            </span>
+            提出済み
+          </li>
+        </ul>
       </div>
 
       <div>
