@@ -36,7 +36,7 @@ export interface CaseListItem {
   risk: { score_value: number; score_level: RiskLevel; reasons: RiskReasonView[] | null } | null;
 }
 
-export type CaseListScope = 'active' | 'archived' | 'after' | 'orphan';
+export type CaseListScope = 'active' | 'archived' | 'after' | 'orphan' | 'delayed';
 export type CaseListSort = 'wedding_date' | 'risk';
 
 export interface CaseListResult {

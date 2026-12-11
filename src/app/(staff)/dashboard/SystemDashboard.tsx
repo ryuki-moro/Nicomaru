@@ -79,12 +79,12 @@ export async function SystemDashboard({ user }: { user: AppUser }) {
 
   return (
     <div>
-      <h1 className="section-head">ダッシュボード</h1>
-      <p className="mt-1 text-label text-text-muted">
+      <h1 className="page-title">ダッシュボード</h1>
+      <p className="mt-1 text-body text-text-secondary">
         全式場の利用状況と、対応が必要なことを表示します。案件の内容や新郎新婦の個人情報は表示しません。
       </p>
 
-      <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <SummaryCard
           label="利用中の式場"
           value={activeVenues.length}
@@ -119,7 +119,7 @@ export async function SystemDashboard({ user }: { user: AppUser }) {
                 <Link
                   href={todo.href}
                   prefetch={false}
-                  className="flex items-center gap-3 px-4 py-3 text-body text-text-primary transition-colors hover:bg-field-filled-bg"
+                  className="flex min-h-[44px] items-center gap-3 px-4 py-3 text-body text-text-primary transition-colors hover:bg-field-filled-bg"
                 >
                   <span className="min-w-0 flex-1">{todo.text}</span>
                   <ChevronRight />
@@ -164,7 +164,13 @@ export async function SystemDashboard({ user }: { user: AppUser }) {
                       <span className="ml-2 text-label text-text-muted">{v.code}</span>
                     </td>
                     <td>{v.active ? '利用中' : '停止中'}</td>
-                    <td>{v.adminCount === 0 ? '未登録' : `${v.adminCount}人`}</td>
+                    <td>
+                      {v.adminCount > 0
+                        ? `${v.adminCount}人`
+                        : v.invitedAdminCount > 0
+                          ? '初回設定待ち'
+                          : '未登録'}
+                    </td>
                     <td>{v.plannerCount}人</td>
                     <td>{v.invitedCount}人</td>
                     <td>{v.activeCaseCount}件</td>

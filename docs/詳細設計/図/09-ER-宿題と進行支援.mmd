@@ -1,0 +1,85 @@
+erDiagram
+  task_templates {
+    TEXT id PK
+    TEXT venue_id FK
+  }
+  plan_task_templates {
+    TEXT plan_type_id PK, FK
+    TEXT task_template_id PK, FK
+  }
+  case_tasks {
+    TEXT id PK
+    TEXT case_id FK
+    TEXT confirmed_by FK
+    TEXT source_message_id FK
+  }
+  task_submissions {
+    TEXT id PK
+    TEXT case_task_id FK
+    TEXT submitted_by FK
+    TEXT file_id FK
+    TEXT reviewed_by FK
+  }
+  storage_files {
+    TEXT id PK
+    TEXT case_id FK
+    TEXT task_id FK
+    TEXT uploaded_by FK
+  }
+  risk_rules {
+    TEXT id PK
+    TEXT venue_id FK
+  }
+  risk_score_snapshots {
+    TEXT id PK
+    TEXT case_id FK
+    TEXT risk_rule_id FK
+  }
+  communication_logs {
+    TEXT id PK
+    TEXT case_id FK
+    TEXT created_by FK
+  }
+  follow_logs {
+    TEXT id PK
+    TEXT case_id FK
+    TEXT planner_id FK
+  }
+  meeting_notes {
+    TEXT id PK
+    TEXT case_id FK
+    TEXT created_by FK
+  }
+  meeting_sheets {
+    TEXT id PK
+    TEXT case_id FK
+    TEXT generated_by FK
+    TEXT ai_draft_job_id FK
+    TEXT pdf_file_id FK
+  }
+  venues ||--o{ task_templates : "venue_id"
+  plan_types ||--o{ plan_task_templates : "plan_type_id"
+  task_templates ||--o{ plan_task_templates : "task_template_id"
+  wedding_cases ||--o{ case_tasks : "case_id"
+  user_profiles |o--o{ case_tasks : "confirmed_by"
+  case_messages |o--o{ case_tasks : "source_message_id"
+  case_tasks ||--o{ task_submissions : "case_task_id"
+  user_profiles ||--o{ task_submissions : "submitted_by"
+  storage_files |o--o{ task_submissions : "file_id"
+  user_profiles |o--o{ task_submissions : "reviewed_by"
+  wedding_cases ||--o{ storage_files : "case_id"
+  case_tasks ||--o{ storage_files : "task_id"
+  user_profiles ||--o{ storage_files : "uploaded_by"
+  venues |o--o{ risk_rules : "venue_id"
+  wedding_cases ||--o{ risk_score_snapshots : "case_id"
+  risk_rules |o--o{ risk_score_snapshots : "risk_rule_id"
+  wedding_cases ||--o{ communication_logs : "case_id"
+  user_profiles |o--o{ communication_logs : "created_by"
+  wedding_cases ||--o{ follow_logs : "case_id"
+  user_profiles ||--o{ follow_logs : "planner_id"
+  wedding_cases ||--o{ meeting_notes : "case_id"
+  user_profiles ||--o{ meeting_notes : "created_by"
+  wedding_cases ||--o{ meeting_sheets : "case_id"
+  user_profiles ||--o{ meeting_sheets : "generated_by"
+  ai_jobs |o--o{ meeting_sheets : "ai_draft_job_id"
+  storage_files |o--o{ meeting_sheets : "pdf_file_id"

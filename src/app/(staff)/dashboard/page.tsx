@@ -48,15 +48,13 @@ export default async function PlannerDashboardPage() {
   const followUps = allFollowUps.slice(0, 10);
 
   const caseCountLabel = user.role === 'planner' ? '担当案件数' : '式場の案件数';
+  const summaryIntro =
+    user.role === 'planner' ? `${user.displayName} さんの担当状況です。` : '式場全体の状況です。';
 
   return (
     <div>
       <h1 className="page-title">ダッシュボード</h1>
-      <p className="mt-1 text-body text-text-secondary">
-        {user.role === 'planner'
-          ? `${user.displayName} さんの担当状況です。`
-          : `${user.displayName} さん、式場全体の状況です。`}
-      </p>
+      <p className="mt-1 text-body text-text-secondary">{summaryIntro}</p>
 
       {user.role === 'admin' && <PostWeddingNotice user={user} />}
 
@@ -83,7 +81,7 @@ export default async function PlannerDashboardPage() {
           value={followUpCount}
           unit="件"
           note="「注意」以上で、挙式前の案件です"
-          href="/cases?sort=risk"
+          href="/cases?scope=delayed&sort=risk"
           linkLabel="案件一覧で見る"
         />
       </div>

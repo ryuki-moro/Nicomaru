@@ -73,7 +73,7 @@ export function AppHeader({ role, displayName, minimal = false, unreadNotificati
           <Link
             href="/"
             prefetch={false}
-            className="whitespace-nowrap text-logo font-bold text-text-primary"
+            className="relative whitespace-nowrap text-logo font-bold text-text-primary after:absolute after:inset-x-0 after:top-1/2 after:h-11 after:-translate-y-1/2 after:content-['']"
           >
             Bellink
           </Link>

@@ -74,3 +74,37 @@ export interface StagePlan {
   submittedAt: string | null;
   pins: StagePin[];
 }
+
+/** 目印どうしが重ならない最小の間隔（会場図の割合） */
+export const STAGE_PIN_MIN_GAP = 0.06;
+
+/**
+ * 新しい目印を置く位置。希望の位置に既存の目印が近すぎれば、少しずつ外へずらす。
+ * 図の外にはみ出さない。空きが無ければ希望の位置を返す。
+ */
+export function freePinSpot(pins: { x: number; y: number }[], want: StagePoint): StagePoint {
+  const fit = (v: number) => Math.min(0.97, Math.max(0.03, Math.round(v * 1000) / 1000));
+  const free = (x: number, y: number) =>
+    pins.every((p) => Math.hypot(p.x - x, p.y - y) >= STAGE_PIN_MIN_GAP);
+  const start: StagePoint = [fit(want[0]), fit(want[1])];
+  if (free(start[0], start[1])) return start;
+  const dirs = [
+    [1, 0],
+    [0, 1],
+    [-1, 0],
+    [0, -1],
+    [1, 1],
+    [-1, 1],
+    [-1, -1],
+    [1, -1],
+  ];
+  for (let ring = 1; ring <= 8; ring += 1) {
+    const r = STAGE_PIN_MIN_GAP * ring;
+    for (const [dx, dy] of dirs) {
+      const x = fit(start[0] + dx * r);
+      const y = fit(start[1] + dy * r);
+      if (free(x, y)) return [x, y];
+    }
+  }
+  return start;
+}
