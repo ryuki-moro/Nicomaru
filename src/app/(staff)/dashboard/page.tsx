@@ -25,6 +25,7 @@ import { formatDate } from '@/lib/format';
 import { ChevronRight, NavCard, SummaryCard } from './cards';
 import { AdminSetupChecklist } from './AdminSetupChecklist';
 import { SystemDashboard } from './SystemDashboard';
+import { PostWeddingNotice } from './PostWeddingNotice';
 
 interface CaseIdRow {
   id: string;
@@ -53,6 +54,8 @@ export default async function PlannerDashboardPage() {
           ? `${user.displayName} さんの担当状況です。`
           : `${user.displayName} さん、式場全体の状況です。`}
       </p>
+
+      {user.role === 'admin' && <PostWeddingNotice user={user} />}
 
       {/* 4枚を 2列（スマートフォン）／4列（PC）で並べ、1枚だけ次の段に残らないようにする */}
       <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">

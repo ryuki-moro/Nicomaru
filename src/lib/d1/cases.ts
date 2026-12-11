@@ -11,6 +11,7 @@ import {
 } from '@/lib/constants';
 import { encryptPii, readPii } from '@/lib/crypto';
 import { badRequest, conflict, forbidden, notFound } from '@/lib/errors';
+import { todayInJst } from '@/lib/format';
 import type { CaseListItem } from '@/lib/services/cases';
 import {
   phaseNameFor,
@@ -165,6 +166,16 @@ export async function hasArchivedCase(db: D1Database, user: AppUser) {
     .bind(user.id)
     .first());
 }
+/** 挙式日を過ぎて、まだアーカイブしていない案件の数（式場管理者のダッシュボード用） */
+export async function postWeddingCaseCount(db: D1Database, user: AppUser): Promise<number> {
+  const row = await db
+    .prepare(
+      `SELECT count(*) AS n FROM wedding_cases c WHERE ${scope} AND c.archived_at IS NULL AND c.wedding_date<?`,
+    )
+    .bind(user.id, todayInJst())
+    .first<{ n: number }>();
+  return row?.n ?? 0;
+}
 export async function listCases(
   db: D1Database,
   user: AppUser,
@@ -177,6 +188,7 @@ export async function listCases(
   } = {},
 ) {
   const archived = options.scope === 'archived';
+  const afterWedding = options.scope === 'after';
   const found = await db
     .prepare(
       `SELECT c.id,c.case_code,c.wedding_date,c.status,p.name AS plan_name,
@@ -184,9 +196,9 @@ export async function listCases(
     (SELECT count(*) FROM case_tasks t WHERE t.case_id=c.id) AS task_total,
     (SELECT count(*) FROM case_tasks t WHERE t.case_id=c.id AND t.status IN ('confirmed','waived')) AS task_done
     FROM wedding_cases c LEFT JOIN plan_types p ON p.id=c.plan_type_id AND p.venue_id=c.venue_id
-    WHERE ${scope} AND c.archived_at IS ${archived ? 'NOT ' : ''}NULL ORDER BY c.wedding_date,c.id LIMIT 501`,
+    WHERE ${scope} AND c.archived_at IS ${archived ? 'NOT ' : ''}NULL${afterWedding ? ' AND c.wedding_date<?' : ''} ORDER BY c.wedding_date,c.id LIMIT 501`,
     )
-    .bind(user.id)
+    .bind(...(afterWedding ? [user.id, todayInJst()] : [user.id]))
     .all<{
       id: string;
       case_code: string;

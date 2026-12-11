@@ -1,6 +1,12 @@
 /**
  * 案件一覧（K01）の表示文言。PCの表とスマホのカードで同じ文言を使うためにここへ置く。
  */
+import { todayInJst } from '@/lib/format';
+
+/** 挙式日の翌日から「式後」（挙式日の当日はまだ準備中）。 */
+export function isPostWedding(weddingDate: string): boolean {
+  return weddingDate < todayInJst();
+}
 
 /** 挙式までの日数。当日は「本日」、過ぎていれば「挙式からN日」と出す（マイナスの日数は出さない）。 */
 export function weddingDaysLabel(daysUntil: number): string {

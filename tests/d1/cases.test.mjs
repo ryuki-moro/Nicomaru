@@ -5,7 +5,13 @@ import { encryptPii } from '../../src/lib/crypto.ts';
 import { readFile } from 'node:fs/promises';
 import { getPlatformProxy } from 'wrangler';
 import { seedAppFixtures, ids } from '../../scripts/d1-fixtures.mjs';
-import { caseRow, hasArchivedCase, listCases, patchCase } from '../../src/lib/d1/cases.ts';
+import {
+  caseRow,
+  hasArchivedCase,
+  listCases,
+  patchCase,
+  postWeddingCaseCount,
+} from '../../src/lib/d1/cases.ts';
 import { readMailbox } from '../../src/lib/d1/mailbox.ts';
 import {
   createNotification,
@@ -156,6 +162,33 @@ test('受信箱への保存が失敗した場合は通知も保存しない', as
     assert.equal((await db.prepare('SELECT count(*) AS n FROM notifications').first()).n, before.n);
   } finally {
     await db.prepare('DROP TRIGGER mailbox_fail').run();
+  }
+});
+
+test('挙式日を過ぎた案件を式後として数え、式後の一覧に出す', async () => {
+  const admin = actor('admin', ids.adminA);
+  assert.equal(await postWeddingCaseCount(db, admin), 0);
+  await db
+    .prepare('UPDATE wedding_cases SET wedding_date=? WHERE id=?')
+    .bind('2020-01-01', ids.caseA)
+    .run();
+  try {
+    assert.equal(await postWeddingCaseCount(db, admin), 1);
+    assert.deepEqual(
+      (await listCases(db, admin, { scope: 'after' })).items.map((i) => i.id),
+      [ids.caseA],
+    );
+    assert.equal((await listCases(db, admin, { scope: 'active' })).items.length, 2);
+    await db
+      .prepare('UPDATE wedding_cases SET archived_at=? WHERE id=?')
+      .bind('2026-12-01T00:00:00.000Z', ids.caseA)
+      .run();
+    assert.equal(await postWeddingCaseCount(db, admin), 0);
+  } finally {
+    await db
+      .prepare('UPDATE wedding_cases SET wedding_date=?,archived_at=NULL WHERE id=?')
+      .bind('2027-06-20', ids.caseA)
+      .run();
   }
 });
 
