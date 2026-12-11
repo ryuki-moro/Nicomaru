@@ -79,12 +79,12 @@ export async function SystemDashboard({ user }: { user: AppUser }) {
 
   return (
     <div>
-      <h1 className="section-head">ダッシュボード</h1>
-      <p className="mt-1 text-caption text-text-muted">
+      <h1 className="page-title">ダッシュボード</h1>
+      <p className="mt-1 text-body text-text-secondary">
         全式場の利用状況と、対応が必要なことを表示します。案件の内容や新郎新婦の個人情報は表示しません。
       </p>
 
-      <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <SummaryCard
           label="利用中の式場"
           value={activeVenues.length}
@@ -111,7 +111,7 @@ export async function SystemDashboard({ user }: { user: AppUser }) {
       <section className="mt-5">
         <h2 className="section-head">対応が必要なこと</h2>
         {todos.length === 0 ? (
-          <p className="card mt-2 text-label text-text-muted">対応が必要なことはありません。</p>
+          <p className="card mt-2 text-body text-text-muted">対応が必要なことはありません。</p>
         ) : (
           <ul className="mt-2 overflow-hidden rounded-card border border-border-light bg-surface">
             {todos.map((todo) => (
@@ -119,7 +119,7 @@ export async function SystemDashboard({ user }: { user: AppUser }) {
                 <Link
                   href={todo.href}
                   prefetch={false}
-                  className="flex items-center gap-3 px-4 py-3 text-label text-text-primary transition-colors hover:bg-field-filled-bg"
+                  className="flex min-h-[44px] items-center gap-3 px-4 py-3 text-body text-text-primary transition-colors hover:bg-field-filled-bg"
                 >
                   <span className="min-w-0 flex-1">{todo.text}</span>
                   <ChevronRight />
@@ -138,7 +138,7 @@ export async function SystemDashboard({ user }: { user: AppUser }) {
           </Link>
         </div>
         {venues.length === 0 ? (
-          <p className="card mt-2 text-label text-text-muted">
+          <p className="card mt-2 text-body text-text-muted">
             登録されている式場はありません。「式場を登録」から追加してください。
           </p>
         ) : (
