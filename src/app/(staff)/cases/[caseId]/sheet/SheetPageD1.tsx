@@ -14,7 +14,13 @@ import { listCommunications, listFollowLogs } from '@/lib/d1/follow';
 import { localDB } from '@/lib/d1/runtime';
 import { sheetData, sheetDraftState } from '@/lib/d1/sheet';
 import { ApiError } from '@/lib/errors';
-import { formatDate, formatDateJp, formatDateTime, todayInJst } from '@/lib/format';
+import {
+  formatCoupleNames,
+  formatDate,
+  formatDateJp,
+  formatDateTime,
+  todayInJst,
+} from '@/lib/format';
 import { daysBetween } from '@/lib/services/schedule';
 import { PrintButton } from './PrintButton';
 import { recordSheetAction, requestSheetDraftAction } from './actions';
@@ -76,12 +82,9 @@ export async function MeetingSheetPageD1({
       }),
   ]);
 
-  const coupleName = target.couple_profiles
-    .slice()
-    .sort((a, b) => Number(b.is_primary_contact) - Number(a.is_primary_contact))
-    .map((p) => p.full_name)
-    .filter(Boolean)
-    .join('・');
+  const coupleName = formatCoupleNames(
+    target.couple_profiles.map((p) => ({ partnerRole: p.partner_role, fullName: p.full_name })),
+  );
   const taskRows = target.case_tasks;
   const done = taskRows.filter((t) => !INCOMPLETE_TASK_STATUSES.includes(t.status));
   const pending = taskRows.filter((t) => INCOMPLETE_TASK_STATUSES.includes(t.status));

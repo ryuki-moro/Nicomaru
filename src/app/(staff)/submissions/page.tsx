@@ -27,7 +27,7 @@ import { readPii } from '@/lib/crypto';
 import { localDB } from '@/lib/d1/runtime';
 import { coupleNames as d1CoupleNames, pendingSubmissions, submissionRow } from '@/lib/d1/tasks';
 import { fromPostgresError } from '@/lib/errors';
-import { formatDate, formatDateTime, todayInJst } from '@/lib/format';
+import { formatCoupleNames, formatDate, formatDateTime, todayInJst } from '@/lib/format';
 import { resolvePage } from '@/lib/pagination';
 import { isUuid } from '@/lib/uuid';
 import Link from 'next/link';
@@ -111,19 +111,15 @@ export default async function SubmissionsPage({
       error: null,
     };
     if (profileError) throw fromPostgresError(profileError);
+    const profilesByCase = new Map<string, { partnerRole: string; fullName: string }[]>();
     for (const profile of (profiles ?? []) as unknown as CoupleProfileRow[]) {
-      const name = readPii(profile.full_name);
-      if (!name) continue;
-      const current = coupleNames.get(profile.case_id);
-      // 主連絡先を先頭に置く（K03「主連絡先」）
-      coupleNames.set(
-        profile.case_id,
-        current
-          ? profile.is_primary_contact
-            ? `${name}・${current}`
-            : `${current}・${name}`
-          : name,
-      );
+      const list = profilesByCase.get(profile.case_id) ?? [];
+      list.push({ partnerRole: profile.partner_role, fullName: readPii(profile.full_name) });
+      profilesByCase.set(profile.case_id, list);
+    }
+    for (const [caseId, list] of profilesByCase) {
+      const formatted = formatCoupleNames(list);
+      if (formatted) coupleNames.set(caseId, formatted);
     }
   }
   return (

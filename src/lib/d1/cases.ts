@@ -10,6 +10,7 @@ import {
   type TaskStatus,
 } from '@/lib/constants';
 import { encryptPii, readPii } from '@/lib/crypto';
+import { formatCoupleNames, sortPartnersByRole } from '@/lib/format';
 import { badRequest, conflict, forbidden, notFound } from '@/lib/errors';
 import type { CaseListItem } from '@/lib/services/cases';
 import {
@@ -203,9 +204,11 @@ export async function listCases(
   const items: CaseListItem[] = found.results
     .slice(0, 500)
     .map((row) => {
-      const partners = (
-        JSON.parse(row.partners_json) as { partnerRole: PartnerRole; fullName: string }[]
-      ).map((p) => ({ ...p, fullName: readPii(p.fullName) }));
+      const partners = sortPartnersByRole(
+        (JSON.parse(row.partners_json) as { partnerRole: PartnerRole; fullName: string }[]).map(
+          (p) => ({ ...p, fullName: readPii(p.fullName) }),
+        ),
+      );
       const snap = riskByCase.get(row.id);
       return {
         id: row.id,
@@ -213,7 +216,7 @@ export async function listCases(
         weddingDate: row.wedding_date,
         status: row.status,
         planTypeName: row.plan_name ?? '未設定',
-        coupleName: partners.map((p) => p.fullName).join(' / '),
+        coupleName: formatCoupleNames(partners),
         partners,
         total: row.task_total,
         done: row.task_done,

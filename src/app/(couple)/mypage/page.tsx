@@ -17,14 +17,9 @@ import { NoCaseNotice } from '@/components/ui/NoCaseNotice';
 import { ReloadButton } from '@/components/ui/ReloadButton';
 import { TaskStatusBadge } from '@/components/ui/StatusBadge';
 import { requirePageUser } from '@/lib/auth/session';
-import {
-  PARTNER_ROLES,
-  UNSUBMITTED_TASK_STATUSES,
-  type PartnerRole,
-  type TaskStatus,
-} from '@/lib/constants';
+import { UNSUBMITTED_TASK_STATUSES, type PartnerRole, type TaskStatus } from '@/lib/constants';
 import { isEncrypted, readPii } from '@/lib/crypto';
-import { formatDateJp, todayInJst } from '@/lib/format';
+import { formatCoupleNames, formatDateJp, todayInJst } from '@/lib/format';
 import { daysUntilWedding, nextActions, type IsoDate } from '@/lib/services/schedule';
 import { relativeTaskDeadline } from '@/lib/task-display';
 import Link from 'next/link';
@@ -110,13 +105,18 @@ export default async function MyPage() {
   ];
   // 型レベル select パーサが解決できない。行の形は上の ProfileRow が正本。
   const profiles = (profileResult.data ?? []) as unknown as ProfileRow[];
-  const names = [...profiles]
-    .sort((a, b) => PARTNER_ROLES.indexOf(a.partner_role) - PARTNER_ROLES.indexOf(b.partner_role))
-    // couple_profiles.full_name はアプリ側 AES-256-GCM の暗号化対象（5-3／13-1）
-    .map((p) => readPii(p.full_name))
-    // 鍵未設定・改ざんで復号できなかった値は暗号文のまま返る。
-    // 新郎新婦に暗号文を見せる意味はないので名前だけ落とし、カウントダウンは表示する。
-    .filter((name) => name !== '' && !isEncrypted(name));
+  const coupleName = formatCoupleNames(
+    profiles.map((p) => {
+      // couple_profiles.full_name はアプリ側 AES-256-GCM の暗号化対象（5-3／13-1）
+      const name = readPii(p.full_name);
+      // 鍵未設定・改ざんで復号できなかった値は暗号文のまま返る。
+      // 新郎新婦に暗号文を見せる意味はないので名前だけ落とし、カウントダウンは表示する。
+      return {
+        partnerRole: p.partner_role,
+        fullName: isEncrypted(name) ? '' : name,
+      };
+    }),
+  );
   const tasks = (taskResult.data ?? []) as TaskRow[];
   // 「最大3件」の切り出しはサービス層の nextActions() に寄せる（11章の単体テスト対象）。
   // nextActions は「未完了」で絞るが、渡す時点で未提出だけに揃えてあるので結果は変わらない。
@@ -134,7 +134,7 @@ export default async function MyPage() {
       <section className="card-hero" aria-label="挙式までの残り日数">
         {/* 不透明度で薄めるとトークンのコントラスト検証（QA-08）を外れるので、トークン色をそのまま使う */}
         <p className="text-body text-primary-dark">
-          {names.length > 0 && <>{names.join('・')}　</>}
+          {coupleName && <>{coupleName}　</>}
           {formatDateJp(weddingDate)}
         </p>
         {remaining > 0 ? (

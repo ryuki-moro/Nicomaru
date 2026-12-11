@@ -8,6 +8,8 @@
  * 挙式日・期限は date 型（時刻を持たない）ので、暦日は必ず日本時間で解釈する。
  * サーバーが UTC で動く環境では、JST の 0:00〜9:00 に UTC 基準で計算すると前日になる。
  */
+import { PARTNER_ROLES } from '@/lib/constants';
+
 const JST = 'Asia/Tokyo';
 
 /** 'YYYY-MM-DD' 形式で日本時間の今日を返す。過去日判定・残日数計算の基準に使う。 */
@@ -47,4 +49,23 @@ export function formatDateTime(value: string | null | undefined): string {
   const get = (type: Intl.DateTimeFormatPartTypes) =>
     parts.find((p) => p.type === type)?.value ?? '';
   return `${get('year')}/${get('month')}/${get('day')} ${get('hour')}:${get('minute')}`;
+}
+
+/** パートナーを PARTNER_ROLES 順（新郎→新婦）に並べる。未定義の役割は末尾へ置く。 */
+export function sortPartnersByRole<T extends { partnerRole: string }>(partners: readonly T[]): T[] {
+  const rank = (role: string) => {
+    const index = PARTNER_ROLES.indexOf(role as (typeof PARTNER_ROLES)[number]);
+    return index === -1 ? PARTNER_ROLES.length : index;
+  };
+  return [...partners].sort((a, b) => rank(a.partnerRole) - rank(b.partnerRole));
+}
+
+/** カップル名を PARTNER_ROLES 順（新郎・新婦）かつ「・」区切りで結合する。空の名前は除く。 */
+export function formatCoupleNames(
+  partners: readonly { partnerRole: string; fullName: string | null | undefined }[],
+): string {
+  return sortPartnersByRole(partners)
+    .map((p) => p.fullName?.trim() ?? '')
+    .filter(Boolean)
+    .join('・');
 }

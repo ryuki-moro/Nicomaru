@@ -5,6 +5,7 @@ import { RISK_LEVEL_RANK } from '@/lib/constants';
 import type { RiskReasonView } from '@/components/ui/RiskBadge';
 import { readPii } from '@/lib/crypto';
 import { forbidden } from '@/lib/errors';
+import { formatCoupleNames } from '@/lib/format';
 import { scope } from './cases';
 import { recalculateCaseRiskD1 } from './risk';
 
@@ -16,7 +17,7 @@ export async function dashboard(db: D1Database, user: AppUser) {
         `SELECT c.id,c.case_code,c.wedding_date,c.primary_planner_id,
     (SELECT count(*) FROM case_tasks t WHERE t.case_id=c.id AND t.status IN ('not_started','needs_fix')) AS unsubmitted,
     (SELECT count(*) FROM task_submissions s JOIN case_tasks t ON t.id=s.case_task_id WHERE t.case_id=c.id AND s.review_status='submitted' AND s.is_latest=1 AND t.status<>'waived') AS pending_review,
-    (SELECT json_group_array(cp.full_name) FROM (SELECT full_name FROM couple_profiles WHERE case_id=c.id ORDER BY is_primary_contact DESC) cp) AS names,
+    (SELECT json_group_array(json_object('partnerRole',cp.partner_role,'fullName',cp.full_name)) FROM couple_profiles cp WHERE cp.case_id=c.id) AS names,
     r.score_value,r.score_level,r.reasons,r.calculated_at
     FROM wedding_cases c LEFT JOIN risk_score_snapshots r ON r.case_id=c.id AND r.is_current=1
     WHERE c.archived_at IS NULL AND ${scope}`,
@@ -48,7 +49,12 @@ export async function dashboard(db: D1Database, user: AppUser) {
       caseId: r.id,
       caseCode: r.case_code,
       weddingDate: r.wedding_date,
-      coupleName: (JSON.parse(r.names) as string[]).map(readPii).join('・'),
+      coupleName: formatCoupleNames(
+        (JSON.parse(r.names) as { partnerRole: string; fullName: string | null }[]).map((p) => ({
+          partnerRole: p.partnerRole,
+          fullName: readPii(p.fullName),
+        })),
+      ),
       scoreValue: r.score_value ?? 0,
       scoreLevel: r.score_level!,
       reasons: JSON.parse(r.reasons ?? '[]') as RiskReasonView[],
