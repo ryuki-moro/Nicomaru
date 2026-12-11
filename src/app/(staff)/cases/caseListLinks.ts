@@ -92,6 +92,9 @@ export function caseDetailHref(caseId: string, state?: CaseListState): string {
   return withQuery(`${CASE_LIST}/${caseId}`, state);
 }
 
+/** アーカイブ後に一覧へ付ける印。一覧の CaseArchivedNotice が一度だけ「アーカイブしました」を出す。 */
+export const CASE_ARCHIVED_PARAM = 'archived';
+
 /** 保存後に詳細へ付ける印。詳細の CaseUpdatedNotice が一度だけ「更新しました」を出す（#395）。 */
 export const CASE_UPDATED_PARAM = 'updated';
 
