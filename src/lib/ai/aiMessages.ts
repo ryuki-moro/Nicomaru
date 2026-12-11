@@ -56,7 +56,7 @@ const ERROR_RULES: ErrorRule[] = [
     message: 'AIの結果を読み取れなかったため、表示できませんでした。',
   },
   {
-    pattern: /ollama|fetch|network|connect|econn|応答が空|サーバー/i,
+    pattern: /workers ai|aierror|inference|capacity|fetch|network|connect|econn|応答が空|サーバー/i,
     message: 'AIサーバーに接続できなかったため、処理できませんでした。',
   },
 ];

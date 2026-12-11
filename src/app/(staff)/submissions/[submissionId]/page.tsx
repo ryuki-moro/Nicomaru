@@ -41,7 +41,7 @@ import { aiAssistStatus, checkStoredCsv, latestJobForTask as d1AiJob } from '@/l
 import { localDB, localFiles } from '@/lib/d1/runtime';
 import { coupleNames as d1CoupleNames, submissionRow } from '@/lib/d1/tasks';
 import { fromPostgresError } from '@/lib/errors';
-import { formatDate, formatDateTime, todayInJst } from '@/lib/format';
+import { formatCoupleNames, formatDate, formatDateTime, todayInJst } from '@/lib/format';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 interface SubmissionDetail {
@@ -119,12 +119,12 @@ export default async function SubmissionReviewPage({
     error: null,
   };
   if (profileError) throw fromPostgresError(profileError);
-  const coupleName = ((profiles ?? []) as unknown as CoupleProfileRow[])
-    .slice()
-    .sort((a, b) => Number(b.is_primary_contact) - Number(a.is_primary_contact))
-    .map((profile) => readPii(profile.full_name))
-    .filter((name) => name !== '')
-    .join('・');
+  const coupleName = formatCoupleNames(
+    ((profiles ?? []) as unknown as CoupleProfileRow[]).map((profile) => ({
+      partnerRole: profile.partner_role,
+      fullName: readPii(profile.full_name),
+    })),
+  );
   // 「対応不要」（waived）にした宿題は確認の対象外。
   // API 側も 422 で弾くが（/api/submissions/{id}/review）、押せるボタンを出したまま
   // エラーで返すのは導線として不親切なので、フォーム自体を出さない（表6-9）。
@@ -161,7 +161,7 @@ export default async function SubmissionReviewPage({
       return null;
     });
   const [aiStatus, classificationJob, defectJob] = await Promise.all([
-    aiAssistStatus(d1).catch(() => ({ available: false, lastSeenAt: null })),
+    aiAssistStatus(d1).catch(() => ({ available: false })),
     d1Job('classification'),
     d1Job('defect_check'),
   ]);
@@ -185,11 +185,7 @@ export default async function SubmissionReviewPage({
       `${f.row === 0 ? 'ファイル全体' : `${f.row}行目`}${f.column ? `「${f.column}」` : ''}: ${f.detail}`,
   );
   const classificationPanel = (
-    <ClassificationPanel
-      initialJob={classificationJob}
-      aiAvailable={aiStatus.available}
-      lastSeenAt={aiStatus.lastSeenAt}
-    />
+    <ClassificationPanel initialJob={classificationJob} aiAvailable={aiStatus.available} />
   );
   const defectPanel = (
     <DefectPanel
@@ -197,7 +193,6 @@ export default async function SubmissionReviewPage({
       ruleFindings={ruleFindings}
       initialJob={defectJob}
       aiAvailable={aiStatus.available}
-      lastSeenAt={aiStatus.lastSeenAt}
     />
   );
   // AI補助の折りたたみに何を入れるか。DefectPanel は検査対象外（ruleFindings=null）で何も出さない。
@@ -351,7 +346,6 @@ export default async function SubmissionReviewPage({
             taskId={task.id}
             taskTitle={task.title}
             aiAvailable={aiStatus.available}
-            lastSeenAt={aiStatus.lastSeenAt}
             sourceText={textValue ?? ''}
             taskDescription={task.description ?? ''}
             defectNotes={defectNotes}

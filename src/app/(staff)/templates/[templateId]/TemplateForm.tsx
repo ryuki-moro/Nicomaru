@@ -208,7 +208,7 @@ export function TemplateForm({ mode, initial, save }: Props) {
   };
 
   return (
-    <form onSubmit={handleSubmit} noValidate className="card space-y-4">
+    <form method="post" onSubmit={handleSubmit} noValidate className="card space-y-4">
       <ErrorSummary message={summary} />
 
       <div>
@@ -484,7 +484,7 @@ export function TemplateForm({ mode, initial, save }: Props) {
         <FieldError message={fieldErrors.importance} />
       </div>
 
-      <label className="flex items-center gap-2 text-body">
+      <label className="check-row">
         <input
           type="checkbox"
           checked={isRequired}
@@ -494,7 +494,7 @@ export function TemplateForm({ mode, initial, save }: Props) {
       </label>
 
       <div>
-        <label className="flex items-center gap-2 text-body">
+        <label className="check-row">
           <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
           利用中にする
         </label>

@@ -105,6 +105,14 @@ describe('important_task_overdue（挙式30日以内 × 重要宿題が未提出
     expect(result.reasons.map((r) => r.conditionKey)).not.toContain('important_task_overdue');
   });
 
+  it('挙式日を過ぎた案件では成立しない（当日は成立する）', () => {
+    const tasks = [task({ status: 'not_started', importance: 'important' })];
+    const keys = (weddingDate: string) =>
+      calculateRisk(input({ weddingDate, tasks }), RULES).reasons.map((r) => r.conditionKey);
+    expect(keys('2026-09-14')).not.toContain('important_task_overdue');
+    expect(keys('2026-09-15')).toContain('important_task_overdue');
+  });
+
   it('normal の宿題では成立しない（「重要宿題」は important 以上）', () => {
     const result = calculateRisk(
       input({
@@ -222,12 +230,36 @@ describe('no_activity_days（最終アクティビティ）', () => {
     expect(result.reasons).toHaveLength(0);
   });
 
-  it('アクティビティが一度も無ければ成立する', () => {
+  it('やり取りが無くても、案件を登録した日から日数が足りなければ成立しない', () => {
+    const result = calculateRisk(
+      input({
+        tasks: [task({ status: 'not_started' })],
+        lastActivityAt: null,
+        caseCreatedAt: '2026-09-14',
+      }),
+      RULES,
+    );
+    expect(result.reasons.map((r) => r.conditionKey)).not.toContain('no_activity_days');
+  });
+
+  it('やり取りが無いまま、案件を登録した日から閾値の日数が経てば成立する', () => {
+    const result = calculateRisk(
+      input({
+        tasks: [task({ status: 'not_started' })],
+        lastActivityAt: null,
+        caseCreatedAt: '2026-09-08',
+      }),
+      RULES,
+    );
+    expect(result.reasons.map((r) => r.conditionKey)).toContain('no_activity_days');
+  });
+
+  it('やり取りも登録日も分からないときは成立しない', () => {
     const result = calculateRisk(
       input({ tasks: [task({ status: 'not_started' })], lastActivityAt: null }),
       RULES,
     );
-    expect(result.reasons.map((r) => r.conditionKey)).toContain('no_activity_days');
+    expect(result.reasons.map((r) => r.conditionKey)).not.toContain('no_activity_days');
   });
 });
 
@@ -294,7 +326,7 @@ describe('スコアの合成（6-8 の算出式）', () => {
       input({
         weddingDate: '2026-10-01',
         tasks: [task({ status: 'needs_fix', importance: 'critical', dueDate: '2026-09-01' })],
-        lastActivityAt: null,
+        lastActivityAt: '2026-01-01',
       }),
       RULES,
     );

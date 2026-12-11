@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import { getPlatformProxy } from 'wrangler';
-import { seedAppFixtures } from '../../scripts/d1-fixtures.mjs';
+import { seedAppFixtures, ids } from '../../scripts/d1-fixtures.mjs';
 import { encryptPii } from '../../src/lib/crypto.ts';
 import { createD1Auth } from '../../src/lib/d1/auth.ts';
 import { passwordLoginLimit, recordPasswordLoginFailure } from '../../src/lib/d1/auth-limits.ts';
@@ -108,4 +108,31 @@ test('パスワードの誤りは送信元IP＋メールごとに20回で止め�
   // 窓（1時間）を過ぎれば再び試せる
   await db.prepare('UPDATE app_auth_limits SET window_start=0').run();
   await passwordLoginLimit(db, email, ip);
+});
+
+test('式場が停止中のとき、パスワードが合った人にだけ停止の理由を返す', async () => {
+  const attempt = (password) =>
+    auth.handler(
+      new Request('http://127.0.0.1:3104/api/auth/sign-in/email', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          origin: 'http://127.0.0.1:3104',
+          'x-nicomaru-local-ip': randomUUID(),
+        },
+        body: JSON.stringify({ email: users.plannerA.email, password }),
+      }),
+    );
+  await db.prepare('UPDATE venues SET active=0 WHERE id=?').bind(ids.venueA).run();
+  try {
+    const right = await attempt(users.plannerA.password);
+    assert.equal(right.status, 403);
+    assert.equal((await right.json()).code, 'VENUE_SUSPENDED');
+    // パスワードが違えば、停止の有無は分からない（在籍の推測に使えない）
+    const wrong = await attempt('wrong-password-xx');
+    assert.equal(wrong.status, 401);
+    assert.equal((await wrong.json()).code, 'INVALID_EMAIL_OR_PASSWORD');
+  } finally {
+    await db.prepare('UPDATE venues SET active=1 WHERE id=?').bind(ids.venueA).run();
+  }
 });

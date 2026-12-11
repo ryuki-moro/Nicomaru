@@ -32,7 +32,7 @@ export function FaqForm({ caseId }: { caseId: string }) {
 
   return (
     <div className="space-y-4">
-      <form onSubmit={ask} className="card space-y-3" aria-busy={pending}>
+      <form method="post" onSubmit={ask} className="card space-y-3" aria-busy={pending}>
         <label htmlFor="faq-question" className="text-body font-bold text-text-primary">
           式場の資料から探します
         </label>

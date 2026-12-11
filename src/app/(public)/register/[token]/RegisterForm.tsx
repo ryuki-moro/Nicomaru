@@ -21,6 +21,12 @@ type RegisterResponse =
  */
 type OtpPurpose = 'verify' | 'session';
 
+/** 送信ボタンの文言。待っている間は何をしているかを示す。 */
+export function submitLabel(otpPurpose: OtpPurpose | null, pending: boolean) {
+  if (otpPurpose === null) return pending ? '送信中…' : '登録してマイページへ';
+  return pending ? '確認中…' : '確認してマイページへ';
+}
+
 /**
  * P02 初回登録フォーム（表4-12）。
  *   メールアドレス（必須・メール形式・重複）／氏名（必須）／利用規約同意（必須）。
@@ -79,10 +85,21 @@ export function RegisterForm({ token }: { token: string }) {
     setError(fallbackMessage);
   };
 
+  /**
+   * 確認コードを送る。先にコード欄へ進めておくので、送信が遅れても失敗しても行き止まりにならない。
+   * 失敗したときは理由を出し、その場から再送できる。
+   */
   const sendCode = async (purpose: OtpPurpose) => {
-    await api.post('/api/auth/otp-request', { email });
     setOtpPurpose(purpose);
     setCode('');
+    setNotice(`${email} 宛に確認コードを送っています。しばらくお待ちください。`);
+    try {
+      await api.post('/api/auth/otp-request', { email });
+    } catch (cause) {
+      setNotice(null);
+      handleFailure(cause, 'メールを送信できませんでした。時間をおいてお試しください');
+      return;
+    }
     setResendIn(OTP.resendIntervalSeconds);
     setNotice(
       purpose === 'verify'
@@ -160,6 +177,7 @@ export function RegisterForm({ token }: { token: string }) {
       )}
 
       <form
+        method="post"
         className="flex flex-col gap-4"
         onSubmit={(event) => {
           event.preventDefault();
@@ -212,10 +230,10 @@ export function RegisterForm({ token }: { token: string }) {
         {otpPurpose === null && (
           <div>
             {/* 同意チェック行 */}
-            <label className="flex items-start gap-2 text-caption text-text-secondary">
+            <label className="flex min-h-11 items-center gap-2 text-caption text-text-secondary">
               <input
                 type="checkbox"
-                className="mt-[2px] h-4 w-4 accent-primary"
+                className="h-4 w-4 shrink-0 accent-primary"
                 checked={termsAccepted}
                 disabled={pending}
                 aria-invalid={fieldErrors.termsAccepted ? true : undefined}
@@ -254,7 +272,7 @@ export function RegisterForm({ token }: { token: string }) {
         )}
 
         <button type="submit" className="btn-primary" disabled={pending}>
-          {otpPurpose === null ? '登録してマイページへ' : '確認してマイページへ'}
+          {submitLabel(otpPurpose, pending)}
         </button>
       </form>
 
@@ -265,9 +283,8 @@ export function RegisterForm({ token }: { token: string }) {
           disabled={pending || resendIn > 0}
           onClick={() => {
             setError(null);
-            void sendCode(otpPurpose).catch((cause: unknown) =>
-              handleFailure(cause, 'メールを送信できませんでした。時間をおいてお試しください'),
-            );
+            setPending(true);
+            void sendCode(otpPurpose).finally(() => setPending(false));
           }}
         >
           {resendIn > 0 ? `コードを再送信（${resendIn}秒後）` : 'コードを再送信する'}

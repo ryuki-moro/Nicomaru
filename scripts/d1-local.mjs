@@ -46,7 +46,7 @@ process.env.WRANGLER_SEND_METRICS = 'false';
 process.env.WRANGLER_REGISTRY_PATH = resolve(dir, 'registry');
 const secretFile = `${dir}/auth-secret`;
 if (demo && process.argv.includes('--reset')) {
-  // 秘密値は残す。AIワーカーのトークンが変わらず、やり直してもワーカーを起動し直さずに済む
+  // 秘密値は残す。暗号化鍵やチャットの署名が変わらず、開いたままの画面をつなぎ直さずに済む
   const kept = await readFile(secretFile, 'utf8').catch(() => null);
   await rm(dir, { recursive: true, force: true, maxRetries: 10 });
   await mkdir(dir, { recursive: true });
@@ -69,19 +69,39 @@ const demoPassword = Buffer.from(
 process.env.PII_HMAC_KEY = Buffer.from(
   hkdfSync('sha256', Buffer.from(secret, 'hex'), '', 'nicomaru-local-hmac', 32),
 ).toString('base64');
-// AIワーカー（npm run demo:ai）と同じ値を秘密値から導く。外部へは出ない
-process.env.AI_WORKER_TOKEN = Buffer.from(
-  hkdfSync('sha256', Buffer.from(secret, 'hex'), '', 'nicomaru-local-ai-worker', 32),
-).toString('base64url');
 // チャットWorker(別プロセス)と本体で共有するチケット署名の秘密値
 const chatSecret = Buffer.from(
   hkdfSync('sha256', Buffer.from(secret, 'hex'), '', 'nicomaru-local-chat-ticket', 32),
 ).toString('base64url');
 const chatPort = demo ? '8795' : '8794';
 const setupOnly = process.argv.includes('--setup-only');
-// --workers-ai: 本番と同じく、AI補助をアプリ内で Cloudflare Workers AI に処理させる（ワーカー不要）。
+// AI補助は本番と同じく、アプリ内で Cloudflare Workers AI に処理させる。
 // Workers AI にはローカルの代替が無いため、wrangler login 済みのアカウントへ実際に問い合わせ、課金される。
-const workersAi = process.argv.includes('--workers-ai');
+//   デモ（--demo）: ログイン済みなら既定で使う。--no-ai で使わずに起動する（AI欄は「利用できません」になる）。
+//   開発（dev:d1）: テストや普段の開発で課金しないよう、--workers-ai を付けたときだけ使う。
+const workersAi =
+  !setupOnly &&
+  !process.argv.includes('--no-ai') &&
+  (process.argv.includes('--workers-ai') || demo) &&
+  wranglerLoggedIn();
+
+/** wrangler login 済み（または CLOUDFLARE_API_TOKEN あり）か。確かめられなければ未ログインとして扱う */
+function wranglerLoggedIn() {
+  try {
+    const out = execFileSync(
+      process.execPath,
+      [resolve(import.meta.dirname, '../node_modules/wrangler/bin/wrangler.js'), 'whoami'],
+      {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+        timeout: 30_000,
+      },
+    );
+    return /You are logged in/i.test(out);
+  } catch {
+    return false;
+  }
+}
 // Windows では child.kill() が孫プロセス(workerd)を残すため、プロセスツリーごと止める
 const killTree = (c) => {
   if (!c || c.exitCode !== null) return;
@@ -173,6 +193,14 @@ if (demoLogin && !(demoLogin.admin && demoLogin.systemAdmin)) {
 if (workersAi)
   console.log(
     'AI補助は Cloudflare Workers AI で処理します（wrangler login 済みのアカウントに課金されます）。',
+  );
+else if (
+  !setupOnly &&
+  !process.argv.includes('--no-ai') &&
+  (demo || process.argv.includes('--workers-ai'))
+)
+  console.warn(
+    'Cloudflare にログインしていないため、AI補助なしで起動します。使うときは npx wrangler login のあと起動し直してください。',
   );
 if (!demo) console.log('D1ローカル準備完了。検証アカウント: .wrangler/app-local/credentials.json');
 if (setupOnly) process.exit(0);

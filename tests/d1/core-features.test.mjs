@@ -25,6 +25,7 @@ import {
   getCurrentRiskD1,
   collectRiskInputD1,
 } from '../../src/lib/d1/risk.ts';
+import { calculateRisk } from '../../src/lib/services/risk.ts';
 import { caseRow, listCases, setCaseArchived } from '../../src/lib/d1/cases.ts';
 import {
   getNotificationSettingsD1,
@@ -159,6 +160,46 @@ test('risk: ルールが無い案件は low / 0 で根拠なし (未算出と区
   const current = await getCurrentRiskD1(db, ids.caseB);
   assert.ok(current);
   assert.equal(current.score_value, result.scoreValue);
+});
+
+test('risk: やり取りが無い案件は登録日を起点に数える (登録直後は遅れに出さない)', async () => {
+  const hasNoActivityReason = async (caseId) => {
+    const { input } = await collectRiskInputD1(db, caseId);
+    assert.equal(input.lastActivityAt, null);
+    const rule = {
+      id: 'r',
+      name: 'n',
+      conditionKey: 'no_activity_days',
+      level: 'caution',
+      scoreDelta: 10,
+      priority: 1,
+      params: { no_activity_days: 7 },
+      description: null,
+      active: true,
+    };
+    return calculateRisk(input, [rule]).reasons.length > 0;
+  };
+  const setCreated = (value) =>
+    db.batch([
+      db
+        .prepare("DELETE FROM case_audit WHERE case_id=? AND action='case.create'")
+        .bind(ids.caseA2),
+      db
+        .prepare(
+          "INSERT INTO case_audit(case_id,actor_id,action,created_at) VALUES (?,?,'case.create',?)",
+        )
+        .bind(ids.caseA2, ids.adminA, value),
+    ]);
+  await setCreated(new Date().toISOString());
+  assert.equal(await hasNoActivityReason(ids.caseA2), false);
+  await setCreated(
+    new Date(Date.now() - 10 * 86400000).toISOString().slice(0, 19).replace('T', ' '),
+  );
+  assert.equal(await hasNoActivityReason(ids.caseA2), true);
+  await db
+    .prepare("DELETE FROM case_audit WHERE case_id=? AND action='case.create'")
+    .bind(ids.caseA2)
+    .run();
 });
 
 test('risk: 最終ログイン (session作成時刻) は有効な新郎新婦のものだけが最終アクティビティになる', async () => {
@@ -336,8 +377,48 @@ test('D1 dashboard: 未算出の案件は表示時に算出し、遅れそうな
   assert.equal(await getCurrentRiskD1(db, ids.caseA2), null);
   const summary = await dashboard(db, planner);
   assert.equal((await getCurrentRiskD1(db, ids.caseA2)).score_level, 'high');
-  assert.equal(summary.highRiskCount, 1);
+  assert.equal(summary.followUpCount, summary.followUps.length);
   assert.ok(summary.followUps.some((r) => r.caseId === ids.caseA2 && r.scoreLevel === 'high'));
+});
+
+test('D1 dashboard: 挙式日を過ぎた案件は今日フォローすべき案件から外す', async () => {
+  const planner = actor('planner', ids.plannerA2);
+  const { wedding_date: original } = await db
+    .prepare('SELECT wedding_date FROM wedding_cases WHERE id=?')
+    .bind(ids.caseA2)
+    .first();
+  const setDate = (date) =>
+    db.prepare('UPDATE wedding_cases SET wedding_date=? WHERE id=?').bind(date, ids.caseA2).run();
+  try {
+    await setDate('2020-01-01');
+    const past = await dashboard(db, planner);
+    assert.ok(!past.followUps.some((r) => r.caseId === ids.caseA2));
+    assert.equal(past.followUpCount, past.followUps.length);
+  } finally {
+    await setDate(original);
+  }
+});
+
+test('D1 案件一覧: 遅れそうな案件の一覧はダッシュボードのカードと同じ件数になる', async () => {
+  const planner = actor('planner', ids.plannerA2);
+  const { wedding_date: original } = await db
+    .prepare('SELECT wedding_date FROM wedding_cases WHERE id=?')
+    .bind(ids.caseA2)
+    .first();
+  const setDate = (date) =>
+    db.prepare('UPDATE wedding_cases SET wedding_date=? WHERE id=?').bind(date, ids.caseA2).run();
+  try {
+    const card = await dashboard(db, planner);
+    const list = await listCases(db, planner, { scope: 'delayed', sort: 'risk' });
+    assert.equal(list.items.length, card.followUpCount);
+    assert.ok(list.items.every((r) => r.risk && r.risk.score_level !== 'low'));
+    await setDate('2020-01-01');
+    const past = await listCases(db, planner, { scope: 'delayed', sort: 'risk' });
+    assert.ok(!past.items.some((r) => r.id === ids.caseA2));
+    assert.equal(past.items.length, (await dashboard(db, planner)).followUpCount);
+  } finally {
+    await setDate(original);
+  }
 });
 
 test('D1 dashboard/通知履歴: 集計・リスク根拠・送信履歴は担当と所属の範囲だけ', async () => {

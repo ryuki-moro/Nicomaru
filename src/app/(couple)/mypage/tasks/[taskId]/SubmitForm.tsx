@@ -35,6 +35,7 @@ import {
   type BgmSheetConfig,
 } from '@/lib/bgm-sheet';
 import type { ChoiceDetail } from '@/lib/choice-details';
+import { useHydrated } from '@/lib/use-hydrated';
 import {
   LINK_ANSWER_MAX_LENGTH,
   linkAnswerProblem,
@@ -174,6 +175,8 @@ export function SubmitForm({
   backHref,
 }: Props) {
   const router = useRouter();
+  // 読み込みが終わる前はボタンを押しても何も起きないので、それまでは押せなくする
+  const hydrated = useHydrated();
   const [text, setText] = useState(defaultText);
   const [selected, setSelected] = useState(defaultSelected);
   const [comment, setComment] = useState(defaultComment);
@@ -207,14 +210,19 @@ export function SubmitForm({
   const backLinkRef = useRef<HTMLAnchorElement>(null);
   const keepEditingRef = useRef<HTMLButtonElement>(null);
 
-  // 確認のみの宿題には入力が無いので、未保存の変更は生じない。
-  // ファイルは選んだだけ（file）か、送ったが提出・一時保存が済んでいない（pendingFileName）ものを未保存とみなす。
-  const dirty =
+  // 入力し直した回答・補足。「未保存の変更があります」の案内に使う。
+  // ファイルは選んだだけでは案内を出さない（選んだ名前が欄に出ているため）。「戻る」の確認では未保存に数える
+  // 確認のみの宿題のひとこと欄は一時保存できないので、未保存の変更としては扱わない。
+  const edited =
     submissionFormat !== 'none' &&
     ((submissionFormat === 'text' && answerText !== baseline.text) ||
       (submissionFormat === 'select' && selected !== baseline.selected) ||
-      (submissionFormat === 'file' && (file !== null || pendingFileName !== null)) ||
       comment !== baseline.comment);
+
+  // ファイルは選んだだけ（file）か、送ったが提出・一時保存が済んでいない（pendingFileName）ものを未保存とみなす。
+  const dirty =
+    submissionFormat !== 'none' &&
+    (edited || (submissionFormat === 'file' && (file !== null || pendingFileName !== null)));
 
   function goBack() {
     router.push(backHref);
@@ -372,6 +380,7 @@ export function SubmitForm({
 
   return (
     <form
+      method="post"
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
@@ -412,10 +421,10 @@ export function SubmitForm({
       )}
       {/* 保存した後に入力し直したら「保存しました」を残さず、未保存であることに切り替える（#407）。
           同じ role="status" の領域で文言を差し替え、変わったことを読み上げで伝える。 */}
-      {(dirty || notice) && (
-        <div role="status" className={dirty ? 'banner-warning' : 'banner-info'}>
+      {(edited || notice) && (
+        <div role="status" className={edited ? 'banner-warning' : 'banner-info'}>
           <span>
-            {dirty
+            {edited
               ? `未保存の変更があります。${
                   canSaveDraft ? '「一時保存」' : `「${submitLabel}」`
                 }を押すまで保存されません。`
@@ -565,6 +574,7 @@ export function SubmitForm({
               onChange={(event) => {
                 const chosen = event.target.files?.[0] ?? null;
                 setFile(chosen);
+                setNotice(null);
                 // 選び直した時点で、ファイルについての指摘と上部のサマリを消す。
                 // 残したままだと「選んだのにまだ直っていない」ように見える。
                 if (!chosen) return;
@@ -628,28 +638,27 @@ export function SubmitForm({
         </div>
       )}
 
-      {submissionFormat !== 'none' && (
-        <div>
-          <label className="field-label" htmlFor="answer-comment">
-            補足（任意）
-          </label>
-          <textarea
-            id="answer-comment"
-            className="field min-h-20"
-            maxLength={INPUT_LIMITS.textArea}
-            value={comment}
-            onChange={(event) => {
-              setComment(event.target.value);
-              clearFieldErrors('comment');
-            }}
-            {...errorProps('comment')}
-          />
-          <FieldError id="answer-comment-error" message={fieldErrors.comment} />
-        </div>
-      )}
+      {/* 確認のみの宿題にも、質問や気づきを添える任意の欄を出す。「確認しました」と一緒にプランナーへ届く */}
+      <div>
+        <label className="field-label" htmlFor="answer-comment">
+          {submissionFormat === 'none' ? 'ご質問・ひとこと（任意）' : '補足（任意）'}
+        </label>
+        <textarea
+          id="answer-comment"
+          className="field min-h-20"
+          maxLength={INPUT_LIMITS.textArea}
+          value={comment}
+          onChange={(event) => {
+            setComment(event.target.value);
+            clearFieldErrors('comment');
+          }}
+          {...errorProps('comment')}
+        />
+        <FieldError id="answer-comment-error" message={fieldErrors.comment} />
+      </div>
 
       <div className="mt-1 flex flex-col gap-[10px]">
-        <button type="submit" className="btn-primary" disabled={busy}>
+        <button type="submit" className="btn-primary" disabled={busy || !hydrated}>
           {busy ? '送信中…' : submitLabel}
         </button>
         {/* 確認のみの宿題には保存すべき入力が無いので一時保存を出さない（表4-13） */}
@@ -657,7 +666,7 @@ export function SubmitForm({
           <button
             type="button"
             className="btn-secondary"
-            disabled={busy}
+            disabled={busy || !hydrated}
             onClick={() => void send(true)}
           >
             一時保存

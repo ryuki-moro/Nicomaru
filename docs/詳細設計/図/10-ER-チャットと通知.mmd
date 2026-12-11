@@ -1,0 +1,53 @@
+erDiagram
+  case_messages {
+    TEXT id PK
+    TEXT case_id FK
+    TEXT sender_user_id FK
+    TEXT actor_user_id FK
+  }
+  case_message_reads {
+    TEXT case_id PK, FK
+    TEXT user_id PK, FK
+  }
+  case_message_refs {
+    TEXT message_id PK, FK
+    INTEGER position PK
+  }
+  venue_knowledge {
+    TEXT id PK
+    TEXT venue_id FK
+    TEXT created_by FK
+  }
+  notifications {
+    TEXT id PK
+    TEXT case_id FK
+    TEXT recipient_user_id FK
+    TEXT task_id FK
+  }
+  notification_logs {
+    TEXT id PK
+    TEXT notification_id FK
+  }
+  notification_settings {
+    TEXT id PK
+    TEXT venue_id FK
+  }
+  notification_quota_counters {
+    TEXT id PK
+  }
+  local_mailbox {
+    TEXT id PK
+  }
+  wedding_cases ||--o{ case_messages : "case_id"
+  user_profiles |o--o{ case_messages : "sender_user_id"
+  user_profiles |o--o{ case_messages : "actor_user_id"
+  wedding_cases ||--o{ case_message_reads : "case_id"
+  user_profiles ||--o{ case_message_reads : "user_id"
+  case_messages ||--o{ case_message_refs : "message_id"
+  venues ||--o{ venue_knowledge : "venue_id"
+  user_profiles |o--o{ venue_knowledge : "created_by"
+  wedding_cases ||--o{ notifications : "case_id"
+  user_profiles ||--o{ notifications : "recipient_user_id"
+  case_tasks |o--o{ notifications : "task_id"
+  notifications ||--o{ notification_logs : "notification_id"
+  venues |o--o{ notification_settings : "venue_id"

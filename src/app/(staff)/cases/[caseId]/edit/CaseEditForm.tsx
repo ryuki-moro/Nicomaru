@@ -182,8 +182,9 @@ export function CaseEditForm({
         return;
       }
       // 保存できたことを詳細の見出し付近で一度だけ知らせる（#395、CaseUpdatedNotice）
+      // 直後に router.refresh() を呼ぶと、詳細の読み込みが遅いときに編集画面の再取得が遷移を打ち消す。
+      // 動的な詳細ページは遷移のたびにサーバーから取り直すため、refresh は要らない。
       router.push(caseUpdatedHref(detailHref));
-      router.refresh();
     } catch (error) {
       setPreview(null);
       // 4-3 エラー表示規約: 権限エラー・不存在は P04 へ遷移する
@@ -199,6 +200,7 @@ export function CaseEditForm({
   return (
     <>
       <form
+        method="post"
         onSubmit={(event) => {
           event.preventDefault();
           void submit(false);
@@ -315,7 +317,7 @@ export function CaseEditForm({
 
           <div>
             <label htmlFor="contactChannel" className="field-label">
-              連絡起点（必須）
+              連絡手段（必須）
             </label>
             <select
               id="contactChannel"

@@ -134,7 +134,7 @@ export function UserForm({ roleLabel, fixedVenueName, venueOptions, initialVenue
   }
 
   return (
-    <form onSubmit={handleSubmit} noValidate className="card space-y-4">
+    <form method="post" onSubmit={handleSubmit} noValidate className="card space-y-4">
       <ErrorSummary message={summary} />
 
       <p className="banner-info">

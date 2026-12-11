@@ -12,7 +12,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { HallMap } from '@/components/seating/HallMap';
 import { ErrorSummary } from '@/components/ui/ErrorSummary';
-import { ApiCallError, api } from '@/lib/api/client';
+import { api, handleApiError } from '@/lib/api/client';
 import type { SeatingChartStatus, SeatingLayout } from '@/lib/d1/seating';
 import {
   HALL_SHAPES,
@@ -41,6 +41,7 @@ import {
   type SeatingTable,
   type TableShape,
 } from '@/lib/seating/layout';
+import { useUnsavedGuard } from '@/lib/use-unsaved-guard';
 
 export interface SeatingTagOption {
   /** タグのキー（side:・relationship:・tag: など） */
@@ -92,7 +93,7 @@ function useMutation() {
       router.refresh();
       return result;
     } catch (cause) {
-      setError(cause instanceof ApiCallError ? cause.message : '保存できませんでした。');
+      handleApiError(cause, router, { onSummary: setError });
       return undefined;
     } finally {
       setPending(false);
@@ -113,6 +114,7 @@ export function SeatingLayoutEditor({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [dirty, setDirty] = useState(false);
+  useUnsavedGuard(dirty);
   const [notice, setNotice] = useState<string | null>(null);
 
   const current = selectedId
@@ -299,7 +301,7 @@ function LayoutCreator({
         <legend className="field-label">会場の形</legend>
         <div className="flex flex-wrap gap-4">
           {HALL_SHAPES.map((value) => (
-            <label key={value} className="flex items-center gap-2 text-body">
+            <label key={value} className="check-row">
               <input
                 type="radio"
                 name="hall-shape"
@@ -320,7 +322,7 @@ function LayoutCreator({
       <fieldset>
         <legend className="field-label">作り方</legend>
         <div className="flex flex-wrap gap-4">
-          <label className="flex items-center gap-2 text-body">
+          <label className="check-row">
             <input
               type="radio"
               name="layout-mode"
@@ -330,7 +332,7 @@ function LayoutCreator({
             />
             テンプレートから
           </label>
-          <label className="flex items-center gap-2 text-body">
+          <label className="check-row">
             <input
               type="radio"
               name="layout-mode"
@@ -406,14 +408,14 @@ function LayoutCreator({
         />
       </div>
 
-      <label className="flex items-center gap-2 text-body">
+      <label className="check-row">
         <input
           type="checkbox"
           className="h-4 w-4 accent-primary"
           checked={useRules}
           onChange={(e) => setUseRules(e.target.checked)}
         />
-        席次のルールで「座れる人」を振る
+        出席人数に合わせて、卓の名前と座れる人（新郎側・新婦側、ご関係）を自動で決める
       </label>
 
       {tooMany ? (
@@ -619,8 +621,23 @@ function LayoutPanel({
   const nameOk =
     draft.name.trim().length > 0 && draft.tables.every((t) => t.name.trim().length > 0);
 
+  // 成功したら、何が起きたかを短く知らせる（保存した・送った）。次の操作や未保存の変更で消す
+  const [done, setDone] = useState<string | null>(null);
+  const run = async <T,>(message: string, call: () => Promise<T>) => {
+    setDone(null);
+    // 保存・送付は本文のない応答（204）で返るので、成功は呼び出しが投げなかったことで判断する
+    let succeeded = false;
+    const result = await mutate(async () => {
+      const value = await call();
+      succeeded = true;
+      return value;
+    });
+    if (succeeded) setDone(message);
+    return result;
+  };
+
   const save = () =>
-    mutate(() =>
+    run('保存しました', () =>
       api.put(base, {
         name: draft.name.trim(),
         hallShape: layout.hallShape,
@@ -633,6 +650,8 @@ function LayoutPanel({
   return (
     <div className="flex flex-col gap-3">
       <ErrorSummary message={error} />
+      {/* 読み上げられるよう、知らせの枠は常に置き、中身だけを出し入れする */}
+      <div role="status">{done && !dirty && !error && <p className="banner-info">{done}</p>}</div>
 
       <div className="flex flex-wrap items-center gap-2">
         <span className="badge badge-neutral">{HALL_SHAPE_LABEL[layout.hallShape]}</span>
@@ -769,7 +788,7 @@ function LayoutPanel({
             {confirming === 'rules' ? (
               <>
                 <span className="text-body">
-                  席次のルールで、すべての卓の名前と「座れる人」を振り直します。卓の位置・形・定員は変わりません。よろしいですか？
+                  出席人数に合わせて、すべての卓の名前と座れる人を決め直します。卓の位置・形・定員は変わりません。よろしいですか？
                 </span>
                 <button
                   type="button"
@@ -782,7 +801,7 @@ function LayoutPanel({
                     setConfirming(null);
                   }}
                 >
-                  振り直す
+                  決め直す
                 </button>
                 <button type="button" className="btn-ghost" onClick={() => setConfirming(null)}>
                   やめる
@@ -795,7 +814,7 @@ function LayoutPanel({
                 disabled={pending}
                 onClick={() => setConfirming('rules')}
               >
-                席次のルールで「座れる人」を振り直す
+                出席人数に合わせて、卓の名前と座れる人を決め直す
               </button>
             )}
           </div>
@@ -809,7 +828,9 @@ function LayoutPanel({
                   className="btn-ghost"
                   disabled={pending}
                   onClick={async () => {
-                    await mutate(() => api.patch(base, { offered: false }));
+                    await run('新郎新婦への送付を取り下げました', () =>
+                      api.patch(base, { offered: false }),
+                    );
                     setConfirming(null);
                   }}
                 >
@@ -827,7 +848,9 @@ function LayoutPanel({
                 onClick={() =>
                   offered && placed > 0
                     ? setConfirming('retract')
-                    : mutate(() => api.patch(base, { offered: !offered }))
+                    : run(offered ? '送付を取り下げました' : '新郎新婦に送りました', () =>
+                        api.patch(base, { offered: !offered }),
+                      )
                 }
               >
                 {offered ? '送るのをやめる' : 'この配置を新郎新婦に送る'}
@@ -912,7 +935,7 @@ function TableForm({
 
   const checkboxes = (options: SeatingTagOption[]) =>
     options.map((o) => (
-      <label key={o.key} className="flex items-center gap-2 text-body">
+      <label key={o.key} className="check-row">
         <input
           type="checkbox"
           className="h-4 w-4 accent-primary"
@@ -997,7 +1020,7 @@ function TableForm({
         <legend className="field-label">座れる人：新郎新婦側</legend>
         <div className="flex flex-wrap gap-x-4 gap-y-2">
           {SIDE_CHOICES.map((c) => (
-            <label key={c.value} className="flex items-center gap-2 text-body">
+            <label key={c.value} className="check-row">
               <input
                 type="radio"
                 name="table-side"

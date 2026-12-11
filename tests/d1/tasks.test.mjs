@@ -325,8 +325,8 @@ test('承認と差し戻しもシステムメッセージが1件ずつ流れ、�
   const bodies = (await listMessages(db, couple, ids.caseA, { limit: 50 })).items
     .filter((m) => m.refs.some((r) => r.id === id))
     .map((m) => m.body);
-  assert.equal(bodies[1], 'plannerAさんが『チャット連携の確認』の修正を依頼しました');
-  assert.equal(bodies[3], 'plannerAさんが『チャット連携の確認』を承認しました');
+  assert.equal(bodies[1], 'plannerAさんが『チャット連携の確認』の修正をお願いしました');
+  assert.equal(bodies[3], 'plannerAさんが『チャット連携の確認』を確認済みにしました');
 });
 
 test('不備ありと確認済みは新郎新婦のお知らせに届き、コメントも載る', async () => {

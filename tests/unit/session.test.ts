@@ -94,6 +94,19 @@ describe('検証済みセッションと有効プロフィールの境界', () =
     );
   });
 
+  it('式場の停止で使えなくなったときは、ログイン画面で理由を案内する', async () => {
+    mocks.d1.mockResolvedValue({ state: 'inactive', reason: 'venue_suspended' });
+    mocks.headers.mockResolvedValueOnce(new Headers({ 'x-nicomaru-request-path': '/cases/abc' }));
+    await expect(requirePageUser()).rejects.toThrow(
+      `REDIRECT:/login?next=${encodeURIComponent('/cases/abc')}&notice=venue-suspended`,
+    );
+  });
+
+  it('利用者の停止など、式場以外の理由では案内を付けない', async () => {
+    mocks.d1.mockResolvedValue({ state: 'inactive' });
+    await expect(requirePageUser()).rejects.toThrow(/^REDIRECT:\/login$/);
+  });
+
   it.each(['//evil.example', '/\\evil.example', 'https://evil.example/x', '/'])(
     '戻り先にできない形 %s は付けない',
     async (path) => {

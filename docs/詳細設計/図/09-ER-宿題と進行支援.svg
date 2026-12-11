@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="850" viewBox="0 0 1200 850" role="img">
+<title>09  ER / 宿題・提出と進行支援</title>
+<style>text{font-family:Meiryo,"Noto Sans JP",sans-serif}</style>
+<rect x="0" y="0" width="1200" height="850" rx="6" fill="#F7F5F0" stroke="#F7F5F0"/>
+<text x="36" y="43" font-size="27" fill="#993556">09  ER / 宿題・提出と進行支援</text>
+<text x="36" y="77" font-size="13" fill="#5F5E5A">D1全55表の分冊。PKとFK参照・多重度を示す。全列・索引・CHECKはデータ辞書。</text>
+<polyline points="36,94 1164,94" fill="none" stroke="#D3D1C7" stroke-width="1.5"/>
+<text x="36" y="823" font-size="11" fill="#5F5E5A">にこまる | 実装連動の詳細設計 | 2026-10-09 | 学校発表・模擬データ用</text>
+<text x="1120" y="823" font-size="12" fill="#5F5E5A">09</text>
+<rect x="36" y="108" width="552" height="64" rx="6" fill="white" stroke="#D3D1C7"/>
+<text x="48" y="130" font-size="15" fill="#993556">task_templates</text>
+<text x="48" y="148" font-size="11" fill="#5F5E5A">PK (id)  /  列13</text>
+<text x="48" y="166" font-size="10.7" fill="#2C2C2A">venue_id → venues.id [0..N → 1]</text>
+<rect x="612" y="108" width="552" height="78" rx="6" fill="white" stroke="#D3D1C7"/>
+<text x="624" y="130" font-size="15" fill="#993556">plan_task_templates</text>
+<text x="624" y="148" font-size="11" fill="#5F5E5A">PK (plan_type_id, task_template_id)  /  列5</text>
+<text x="624" y="166" font-size="10.7" fill="#2C2C2A">plan_type_id → plan_types.id [0..N → 1]</text>
+<text x="624" y="180" font-size="10.7" fill="#2C2C2A">task_template_id → task_templates.id [0..N → 1]</text>
+<rect x="36" y="180" width="552" height="92" rx="6" fill="white" stroke="#D3D1C7"/>
+<text x="48" y="202" font-size="15" fill="#993556">case_tasks</text>
+<text x="48" y="220" font-size="11" fill="#5F5E5A">PK (id)  /  列19</text>
+<text x="48" y="238" font-size="10.7" fill="#2C2C2A">case_id → wedding_cases.id [0..N → 1]</text>
+<text x="48" y="252" font-size="10.7" fill="#2C2C2A">confirmed_by → user_profiles.id [0..N → 0..1]</text>
+<text x="48" y="266" font-size="10.7" fill="#2C2C2A">source_message_id → case_messages.id [0..N → 0..1]</text>
+<rect x="612" y="194" width="552" height="106" rx="6" fill="white" stroke="#D3D1C7"/>
+<text x="624" y="216" font-size="15" fill="#993556">task_submissions</text>
+<text x="624" y="234" font-size="11" fill="#5F5E5A">PK (id)  /  列14</text>
+<text x="624" y="252" font-size="10.7" fill="#2C2C2A">case_task_id → case_tasks.id [0..N → 1]</text>
+<text x="624" y="266" font-size="10.7" fill="#2C2C2A">submitted_by → user_profiles.id [0..N → 1]</text>
+<text x="624" y="280" font-size="10.7" fill="#2C2C2A">file_id → storage_files.id [0..N → 0..1]</text>
+<text x="624" y="294" font-size="10.7" fill="#2C2C2A">reviewed_by → user_profiles.id [0..N → 0..1]</text>
+<rect x="36" y="280" width="552" height="92" rx="6" fill="white" stroke="#D3D1C7"/>
+<text x="48" y="302" font-size="15" fill="#993556">storage_files</text>
+<text x="48" y="320" font-size="11" fill="#5F5E5A">PK (id)  /  列8</text>
+<text x="48" y="338" font-size="10.7" fill="#2C2C2A">case_id → wedding_cases.id [0..N → 1]</text>
+<text x="48" y="352" font-size="10.7" fill="#2C2C2A">task_id → case_tasks.id [0..N → 1]</text>
+<text x="48" y="366" font-size="10.7" fill="#2C2C2A">uploaded_by → user_profiles.id [0..N → 1]</text>
+<rect x="612" y="308" width="552" height="64" rx="6" fill="white" stroke="#D3D1C7"/>
+<text x="624" y="330" font-size="15" fill="#993556">risk_rules</text>
+<text x="624" y="348" font-size="11" fill="#5F5E5A">PK (id)  /  列12</text>
+<text x="624" y="366" font-size="10.7" fill="#2C2C2A">venue_id → venues.id [0..N → 0..1]</text>
+<rect x="36" y="380" width="552" height="78" rx="6" fill="white" stroke="#D3D1C7"/>
+<text x="48" y="402" font-size="15" fill="#993556">risk_score_snapshots</text>
+<text x="48" y="420" font-size="11" fill="#5F5E5A">PK (id)  /  列9</text>
+<text x="48" y="438" font-size="10.7" fill="#2C2C2A">case_id → wedding_cases.id [0..N → 1]</text>
+<text x="48" y="452" font-size="10.7" fill="#2C2C2A">risk_rule_id → risk_rules.id [0..N → 0..1]</text>
+<rect x="612" y="380" width="552" height="78" rx="6" fill="white" stroke="#D3D1C7"/>
+<text x="624" y="402" font-size="15" fill="#993556">communication_logs</text>
+<text x="624" y="420" font-size="11" fill="#5F5E5A">PK (id)  /  列7</text>
+<text x="624" y="438" font-size="10.7" fill="#2C2C2A">case_id → wedding_cases.id [0..N → 1]</text>
+<text x="624" y="452" font-size="10.7" fill="#2C2C2A">created_by → user_profiles.id [0..N → 0..1]</text>
+<rect x="36" y="466" width="552" height="78" rx="6" fill="white" stroke="#D3D1C7"/>
+<text x="48" y="488" font-size="15" fill="#993556">follow_logs</text>
+<text x="48" y="506" font-size="11" fill="#5F5E5A">PK (id)  /  列7</text>
+<text x="48" y="524" font-size="10.7" fill="#2C2C2A">case_id → wedding_cases.id [0..N → 1]</text>
+<text x="48" y="538" font-size="10.7" fill="#2C2C2A">planner_id → user_profiles.id [0..N → 1]</text>
+<rect x="612" y="466" width="552" height="78" rx="6" fill="white" stroke="#D3D1C7"/>
+<text x="624" y="488" font-size="15" fill="#993556">meeting_notes</text>
+<text x="624" y="506" font-size="11" fill="#5F5E5A">PK (id)  /  列8</text>
+<text x="624" y="524" font-size="10.7" fill="#2C2C2A">case_id → wedding_cases.id [0..N → 1]</text>
+<text x="624" y="538" font-size="10.7" fill="#2C2C2A">created_by → user_profiles.id [0..N → 1]</text>
+<rect x="36" y="552" width="552" height="106" rx="6" fill="white" stroke="#D3D1C7"/>
+<text x="48" y="574" font-size="15" fill="#993556">meeting_sheets</text>
+<text x="48" y="592" font-size="11" fill="#5F5E5A">PK (id)  /  列9</text>
+<text x="48" y="610" font-size="10.7" fill="#2C2C2A">case_id → wedding_cases.id [0..N → 1]</text>
+<text x="48" y="624" font-size="10.7" fill="#2C2C2A">generated_by → user_profiles.id [0..N → 1]</text>
+<text x="48" y="638" font-size="10.7" fill="#2C2C2A">ai_draft_job_id → ai_jobs.id [0..N → 0..1]</text>
+<text x="48" y="652" font-size="10.7" fill="#2C2C2A">pdf_file_id → storage_files.id [0..N → 0..1]</text>
+<text x="36" y="800" font-size="11" fill="#5F5E5A">矢印は子のFK → 親。NULL可は参照先0..1、FKが一意なら子側も0..1。D1にRLSは無く、式場/案件の境界はアプリのSQL条件で検証する。</text>
+</svg>

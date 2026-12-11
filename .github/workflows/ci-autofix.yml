@@ -2,11 +2,13 @@
 #
 #   - 対象: このリポジトリ内のPRブランチ（フォーク・Dependabot は除外）、下書きでない、
 #           「自動修正しない」ラベルなし、失敗した実行がPRの最新コミットのもの
-#   - main・develop への push で落ちたときは、ci-autofix/<ブランチ>-<sha> へ修正を積み、PRを作るリンクを Issue に出す
-#     （リポジトリ設定で Actions はPRを作れないため。人が作ったPRは通常どおりCI・自動修正・自動マージの対象になる）。
-#     同じブランチの自動修正 Issue が開いている間は出さない
+#   - main・develop への push で落ちたときは、ci-autofix/<ブランチ>-<sha> へ修正を積み、そのブランチ宛てのPRを作る。
+#     PRは通常どおりCI・自動修正・自動マージの対象になる（このPRのCIが落ちれば、下の自動修正が動く。
+#     最初の修正コミットも3件に数える）。head が ci-autofix/<ブランチ>- で始まるPRが開いている間は新しく出さない
 #   - 自動修正のコミットは件名に [ci-autofix] を付ける。PR内に3件たまったら止めて人に返す
 #   - 直す箇所がない（一過性の失敗と判断した）ときは、初回だけ失敗ジョブを再実行する
+#   - e2e だけが待ち時間切れ（Timeout）で落ちた初回は、Claude を呼ばずに e2e を1回だけ再実行する（retry ジョブ）。
+#     e2e の開発用サーバーは画面を初めて開くときに組み立てるため、混み具合でコードと関係なく時間切れになることがある
 #   - security ジョブ（依存の脆弱性・秘密情報の検出）の失敗は直さない。鍵の取り替えなど人の判断が要るため、
 #     それだけが落ちたときはPRにコメントして止める
 #   - 認証: リポジトリ secret の CLAUDE_CODE_OAUTH_TOKEN（`claude setup-token` で発行）か ANTHROPIC_API_KEY。
@@ -31,7 +33,8 @@ permissions: {}
 
 concurrency:
   group: ci-autofix-${{ github.event.workflow_run.head_branch || inputs.run_id }}
-  cancel-in-progress: true
+  # true だと、main の失敗で自動マージが同じ run_id を起動し直すたびに修正中の実行が取り消される
+  cancel-in-progress: false
 
 env:
   GH_REPO: ${{ github.repository }}
@@ -41,7 +44,7 @@ jobs:
   check:
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'failure'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
       actions: read
       contents: read
@@ -55,6 +58,7 @@ jobs:
       branch: ${{ steps.target.outputs.branch }}
       head_sha: ${{ steps.target.outputs.head_sha }}
       ran_attempts: ${{ steps.target.outputs.ran_attempts }}
+      retry: ${{ steps.target.outputs.retry }}
     steps:
       - name: Check target
         id: target
@@ -64,6 +68,8 @@ jobs:
           HAS_CREDENTIAL: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' || secrets.ANTHROPIC_API_KEY != '' }}
         run: |
           set -euo pipefail
+          # CI の hand-off ジョブから起動されたときは、その実行がまだ完了していないため待つ
+          gh run watch "$RUN_ID" --interval 5 >/dev/null || true
           read -r conclusion repo BRANCH HEAD_SHA RUN_ATTEMPT EVENT < <(gh api "repos/$GH_REPO/actions/runs/$RUN_ID" --jq '"\(.conclusion) \(.head_repository.full_name) \(.head_branch) \(.head_sha) \(.run_attempt) \(.event)"')
           if [ "$conclusion" != "failure" ] || [ "$repo" != "$GH_REPO" ]; then echo "対象外の実行（$conclusion / $repo）"; exit 0; fi
           case "$BRANCH" in dependabot/*) echo "$BRANCH は対象外"; exit 0 ;; esac
@@ -79,10 +85,11 @@ jobs:
           num=""
           case "$BRANCH" in
             main | develop)
-              if [ "$EVENT" != "push" ]; then echo "$BRANCH の $EVENT 実行は対象外"; exit 0; fi
+              # bot（GITHUB_TOKEN）のマージは push のCIを起こさないため、自動マージが workflow_dispatch で main のCIを回す
+              if [ "$EVENT" != "push" ] && [ "$EVENT" != "workflow_dispatch" ]; then echo "$BRANCH の $EVENT 実行は対象外"; exit 0; fi
               if [ "$(gh api "repos/$GH_REPO/branches/$BRANCH" --jq .commit.sha)" != "$HEAD_SHA" ]; then echo "$BRANCH は新しいコミットがあるため見送り"; exit 0; fi
-              if [ -n "$(gh issue list --state open --search "in:title \"[ci-autofix] $BRANCH\"" --json number --jq '.[0].number // empty')" ]; then
-                echo "$BRANCH の自動修正 Issue が開いているため見送り"; exit 0
+              if gh pr list --state open --limit 200 --json headRefName | jq -e --arg p "ci-autofix/$BRANCH-" '[.[] | select(.headRefName | startswith($p))] | length > 0' >/dev/null; then
+                echo "$BRANCH の自動修正PRが開いているため見送り"; exit 0
               fi
               ;;
             *)
@@ -96,6 +103,14 @@ jobs:
           esac
           failed=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/jobs?filter=latest&per_page=100" --jq '[.jobs[] | select(.conclusion == "failure") | .name] | join(" ")')
           echo "失敗したジョブ: $failed"
+          if [ "$failed" = "e2e" ] && [ "$RAN_ATTEMPTS" = "1" ]; then
+            e2e_job=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/jobs?filter=latest&per_page=100" --jq '[.jobs[] | select(.name == "e2e")][0].id')
+            if gh api "repos/$GH_REPO/actions/jobs/$e2e_job/logs" | grep -qE 'TimeoutError|testTimeoutFailure|Timeout [0-9]+ms exceeded'; then
+              echo "e2e の待ち時間切れのため、Claude を呼ばずに1回だけ再実行する"
+              { echo "retry=true"; echo "pr=$num"; } >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
           if [ "$failed" = "security" ]; then
             msg="security ジョブ（依存の脆弱性・秘密情報の検出）だけが失敗しました。鍵の取り替えや依存の更新は人の判断が要るため、自動修正しません。失敗した実行: $run_url"
             if [ -n "$num" ]; then gh pr comment "$num" --body "$msg"; else echo "::warning::$msg"; fi
@@ -124,6 +139,47 @@ jobs:
             exit 0
           fi
           { echo "go=true"; echo "pr=$num"; } >> "$GITHUB_OUTPUT"
+
+  retry:
+    needs: check
+    if: needs.check.outputs.retry
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      actions: write
+      contents: read
+      pull-requests: read
+    env:
+      PR: ${{ needs.check.outputs.pr }}
+    steps:
+      - name: Rerun e2e
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run rerun "$RUN_ID" --failed
+          if [ -z "$PR" ]; then
+            # bot の再実行は workflow_run を起こさず、push の実行は follow-ci も拾わないため、ここで見届ける
+            sleep 10
+            gh run watch "$RUN_ID" --interval 20 >/dev/null || true
+            if [ "$(gh run view "$RUN_ID" --json conclusion --jq .conclusion)" != "success" ]; then
+              gh workflow run ci-autofix.yml -f run_id="$RUN_ID"
+            fi
+          fi
+
+      # PRのCIは follow-ci が見届け、成功なら自動マージ、また落ちれば（2回目なので）Claude の自動修正へ渡す
+      - uses: actions/checkout@v7
+        if: env.PR
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: .github/actions
+          persist-credentials: false
+
+      - uses: ./.github/actions/follow-ci
+        if: env.PR
+        with:
+          sha: ${{ needs.check.outputs.head_sha }}
 
   fix:
     needs: check
@@ -284,11 +340,10 @@ jobs:
             else
               fix_branch="ci-autofix/$BRANCH-${HEAD_SHA:0:7}"
               git push "$remote" "HEAD:refs/heads/$fix_branch"
-              compare="${GITHUB_SERVER_URL}/${GH_REPO}/compare/${BRANCH}...${fix_branch}?expand=1"
-              gh issue create --title "[ci-autofix] $BRANCH のCI失敗を自動修正しました" \
-                --body "$(printf '%s のCIが失敗したため、Claudeが %s に修正を積みました。内容を確認してPRを作ってください: %s\n\n%s\n\n失敗した実行: %s\n\nPRをマージするか不要と判断したら、この Issue を閉じてください（開いている間は次の自動修正を出しません）。' "$BRANCH" "$fix_branch" "$compare" "$summary" "$run_url")"
+              gh pr create --base "$BRANCH" --head "$fix_branch" --title "[ci-autofix] $BRANCH のCI失敗を自動修正する" \
+                --body "$(printf '%s のCIが失敗したため、Claudeが修正しました。\n\n%s\n\n失敗した実行: %s' "$BRANCH" "$summary" "$run_url")"
             fi
-            if [ -n "$PR" ]; then echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"; fi
+            echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           elif [ "$RAN_ATTEMPTS" = "1" ]; then
             gh run rerun "$RUN_ID" --failed
             notify "$(printf 'CIの失敗を調べましたが、コードに直す箇所はありませんでした。失敗したジョブを1回だけ再実行します。\n\n%s\n\n失敗した実行: %s' "$summary" "$run_url")"

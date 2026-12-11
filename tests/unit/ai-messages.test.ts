@@ -17,15 +17,16 @@ describe('humanAiError', () => {
   });
 
   it('接続系の理由はAIサーバーへの接続失敗として伝える', () => {
-    const message = humanAiError('Ollama がエラーを返しました: 500');
+    const message = humanAiError('AiError: 3040: Capacity temporarily exceeded');
     expect(message).toContain('接続できなかった');
-    // 生の理由（サービス名・ステータス）は含めない
-    expect(message).not.toContain('Ollama');
-    expect(message).not.toContain('500');
+    // 生の理由（エラー名・コード）は含めない
+    expect(message).not.toContain('AiError');
+    expect(message).not.toContain('3040');
+    expect(humanAiError('Workers AI の応答が空でした')).toContain('接続できなかった');
   });
 
   it('JSON・スキーマ系の理由は読み取れなかったとして伝える', () => {
-    const message = humanAiError('Ollama の出力がJSONとして読めませんでした');
+    const message = humanAiError('Workers AI の出力がJSONとして読めませんでした');
     expect(message).toContain('読み取れなかった');
     expect(message).not.toContain('JSON');
   });

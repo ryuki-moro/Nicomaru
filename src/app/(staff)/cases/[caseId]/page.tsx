@@ -38,7 +38,7 @@ import {
 import { isPostWedding } from '@/lib/case-display';
 import { readPii } from '@/lib/crypto';
 import { demoLogin } from '@/lib/d1/mode';
-import { formatDate, todayInJst } from '@/lib/format';
+import { formatCoupleNames, formatDate, sortPartnersByRole, todayInJst } from '@/lib/format';
 import { AUTO_GUEST_TAGS, customTagKey } from '@/lib/guest-tags';
 import { seatGuestsFromBook } from '@/lib/seating/guests';
 import { needsFrom } from '@/lib/seating/layout';
@@ -232,16 +232,16 @@ export default async function CaseDetailPage({
         calculatedAt: snapshot.calculated_at,
       }
     : null;
-  const partners = row.couple_profiles
-    .map((profile) => ({
+  const partners = sortPartnersByRole(
+    row.couple_profiles.map((profile) => ({
       partnerRole: profile.partner_role,
       // 氏名・メールは暗号化列。表示時に復号する（13-1）。
       // 復号できない値で画面ごと 500 にしないよう readPii を使う（読めない値はそのまま出す）
       fullName: readPii(profile.full_name),
       email: readPii(profile.email),
       isPrimaryContact: profile.is_primary_contact,
-    }))
-    .sort((a, b) => a.partnerRole.localeCompare(b.partnerRole));
+    })),
+  );
   // 9-1 の分類（7-2「画面: D02, K02」）。
   // 一覧の補助表示なので、取得に失敗しても案件詳細は出す。
   const classifications = new Map<string, string[]>();
@@ -270,7 +270,6 @@ export default async function CaseDetailPage({
   // 集約は ai-ext ヘルパー（D1）で行い、純関数でフォールバックも作る（投入は画面のボタンから汎用APIへ）。
   let aiExt: {
     aiAvailable: boolean;
-    lastSeenAt: string | null;
     handoverFallback: import('@/lib/ai/handover').HandoverSummaryOutput;
     handoverJob: import('@/components/ai/useAiJob').AiJobView | null;
     rescheduleFallback: import('@/lib/ai/reschedule').ReschedulePlanOutput;
@@ -307,7 +306,6 @@ export default async function CaseDetailPage({
         planName: row.plan_types?.name ?? null,
       });
       let aiAvailable = false;
-      let lastSeenAt: string | null = null;
       let handoverJob: import('@/components/ai/useAiJob').AiJobView | null = null;
       let rescheduleJob: import('@/components/ai/useAiJob').AiJobView | null = null;
       let templateJob: import('@/components/ai/useAiJob').AiJobView | null = null;
@@ -316,12 +314,8 @@ export default async function CaseDetailPage({
         const db = await localDB();
         const { aiAssistStatus } = await import('@/lib/d1/ai');
         const { latestExtJob } = await import('@/lib/d1/ai-ext');
-        const status = await aiAssistStatus(db).catch(() => ({
-          available: false,
-          lastSeenAt: null,
-        }));
+        const status = await aiAssistStatus(db).catch(() => ({ available: false }));
         aiAvailable = status.available;
-        lastSeenAt = status.lastSeenAt;
         const toView = (
           j: Awaited<ReturnType<typeof latestExtJob>>,
         ): import('@/components/ai/useAiJob').AiJobView | null =>
@@ -348,7 +342,6 @@ export default async function CaseDetailPage({
       }
       aiExt = {
         aiAvailable,
-        lastSeenAt,
         handoverFallback: buildHandoverFallback({
           caseCode: row.case_code,
           weddingDate: row.wedding_date,
@@ -387,13 +380,12 @@ export default async function CaseDetailPage({
         const { aiAssistStatus, latestJobForCase } = await import('@/lib/d1/ai');
         const db = await localDB();
         const [status, job] = await Promise.all([
-          aiAssistStatus(db).catch(() => ({ available: false, lastSeenAt: null })),
+          aiAssistStatus(db).catch(() => ({ available: false })),
           latestJobForCase(db, user, row.id, 'defect_check').catch(() => null),
         ]);
         return {
           ...result,
           aiAvailable: status.available,
-          lastSeenAt: status.lastSeenAt,
           job: job
             ? {
                 id: job.id,
@@ -443,12 +435,7 @@ export default async function CaseDetailPage({
 
       <div>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="page-title">
-            {partners
-              .map((partner) => partner.fullName)
-              .filter(Boolean)
-              .join('・') || '案件詳細'}
-          </h1>
+          <h1 className="page-title">{formatCoupleNames(partners) || '案件詳細'}</h1>
           {!archived && isPostWedding(row.wedding_date) && (
             <span className="badge-neutral">式後</span>
           )}
@@ -477,7 +464,18 @@ export default async function CaseDetailPage({
 
       {archived && (
         <div className="banner-info">
-          <span>この案件はアーカイブ済みです。内容の変更はできません。</span>
+          <span>
+            この案件はアーカイブ済みです。内容の変更はできません。
+            {user.role === 'admin' && (
+              <>
+                元に戻すときは、
+                <Link href="/cases?scope=archived" className="underline">
+                  アーカイブ済みの案件一覧
+                </Link>
+                で「復元する」を押してください。
+              </>
+            )}
+          </span>
         </div>
       )}
 
@@ -503,18 +501,19 @@ export default async function CaseDetailPage({
         className="no-print sticky top-0 z-10 -mx-4 border-b border-border-light bg-bg px-4"
       >
         <ul className="flex gap-1 overflow-x-auto">
-          {SECTION_LINKS.filter((link) => link.id !== 'stage' || stage !== undefined).map(
-            (link) => (
-              <li key={link.id} className="shrink-0">
-                <a
-                  href={`#${link.id}`}
-                  className="flex min-h-[44px] items-center px-3 text-body text-text-secondary underline-offset-4 hover:text-text-primary hover:underline"
-                >
-                  {link.label}
-                </a>
-              </li>
-            ),
-          )}
+          {SECTION_LINKS.filter(
+            (link) =>
+              (link.id !== 'stage' || stage !== undefined) && (link.id !== 'risk' || !archived),
+          ).map((link) => (
+            <li key={link.id} className="shrink-0">
+              <a
+                href={`#${link.id}`}
+                className="flex min-h-[44px] items-center px-3 text-body text-text-secondary underline-offset-4 hover:text-text-primary hover:underline"
+              >
+                {link.label}
+              </a>
+            </li>
+          ))}
         </ul>
       </nav>
 
@@ -544,7 +543,7 @@ export default async function CaseDetailPage({
                 value: row.guest_count == null ? '未定' : `${row.guest_count}名`,
                 essential: true,
               },
-              { label: '連絡起点', value: CONTACT_CHANNEL_LABEL[row.contact_channel] },
+              { label: '連絡手段', value: CONTACT_CHANNEL_LABEL[row.contact_channel] },
               { label: '担当プランナー', value: row.user_profiles?.display_name ?? '未設定' },
               {
                 label: 'やることの進捗',
@@ -559,9 +558,12 @@ export default async function CaseDetailPage({
         </section>
 
         {/* 4-3 K02: リスクは planner／admin のみ。couple 向けの案件詳細では表示しない（6-3） */}
-        <div id="risk" className="scroll-mt-14">
-          <RiskSection caseId={row.id} risk={currentRisk} />
-        </div>
+        {/* アーカイブ済みは算出の対象外（再計算も拒否される）なので出さない */}
+        {!archived && (
+          <div id="risk" className="scroll-mt-14">
+            <RiskSection caseId={row.id} risk={currentRisk} />
+          </div>
+        )}
       </div>
 
       {/* 宿題は毎日見るので、招待状況より先に置く */}
@@ -595,7 +597,6 @@ export default async function CaseDetailPage({
                   ruleFindings={guestCheck.findings}
                   initialJob={guestCheck.job}
                   aiAvailable={guestCheck.aiAvailable}
-                  lastSeenAt={guestCheck.lastSeenAt}
                   readOnly={archived}
                 />
               )}
@@ -665,7 +666,6 @@ export default async function CaseDetailPage({
         <CaseAiPanels
           caseId={row.id}
           aiAvailable={aiExt.aiAvailable}
-          lastSeenAt={aiExt.lastSeenAt}
           handoverFallback={aiExt.handoverFallback}
           handoverJob={aiExt.handoverJob}
           rescheduleFallback={aiExt.rescheduleFallback}

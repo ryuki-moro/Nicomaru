@@ -17,18 +17,15 @@ import { NoCaseNotice } from '@/components/ui/NoCaseNotice';
 import { ReloadButton } from '@/components/ui/ReloadButton';
 import { TaskStatusBadge } from '@/components/ui/StatusBadge';
 import { requirePageUser } from '@/lib/auth/session';
-import {
-  PARTNER_ROLES,
-  UNSUBMITTED_TASK_STATUSES,
-  type PartnerRole,
-  type TaskStatus,
-} from '@/lib/constants';
+import { UNSUBMITTED_TASK_STATUSES, type PartnerRole, type TaskStatus } from '@/lib/constants';
 import { isEncrypted, readPii } from '@/lib/crypto';
-import { formatDateJp, todayInJst } from '@/lib/format';
+import type { ReturnedRequest } from '@/lib/d1/returned-requests';
+import { formatCoupleNames, formatDateJp, todayInJst } from '@/lib/format';
 import { daysUntilWedding, nextActions, type IsoDate } from '@/lib/services/schedule';
 import { relativeTaskDeadline } from '@/lib/task-display';
 import Link from 'next/link';
 export const metadata = { title: 'マイページ' };
+const MAX_NEXT_ACTIONS = 3;
 interface TaskRow {
   id: string;
   title: string;
@@ -102,6 +99,15 @@ export default async function MyPage() {
     hasHall = false;
     seatingReady = false;
   }
+  // プランナーから差し戻された席次・演出。ベルを見落としても気づけるよう「次にやること」に並べる。補助表示なので失敗しても画面は出す
+  let returned: ReturnedRequest[] = [];
+  try {
+    const { localDB } = await import('@/lib/d1/runtime');
+    const { loadReturnedRequests } = await import('@/lib/d1/returned-requests');
+    returned = await loadReturnedRequests(await localDB(), user, weddingCase.id);
+  } catch {
+    returned = [];
+  }
   const weddingDate = weddingCase.wedding_date as IsoDate;
   // 「次にやること」と「これから提出する宿題」は同じ母集合から作る。
   // 6-8 の未提出判定（not_started／needs_fix。waived は対象外）に一本化することで、
@@ -116,19 +122,26 @@ export default async function MyPage() {
   ];
   // 型レベル select パーサが解決できない。行の形は上の ProfileRow が正本。
   const profiles = (profileResult.data ?? []) as unknown as ProfileRow[];
-  const names = [...profiles]
-    .sort((a, b) => PARTNER_ROLES.indexOf(a.partner_role) - PARTNER_ROLES.indexOf(b.partner_role))
-    // couple_profiles.full_name はアプリ側 AES-256-GCM の暗号化対象（5-3／13-1）
-    .map((p) => readPii(p.full_name))
-    // 鍵未設定・改ざんで復号できなかった値は暗号文のまま返る。
-    // 新郎新婦に暗号文を見せる意味はないので名前だけ落とし、カウントダウンは表示する。
-    .filter((name) => name !== '' && !isEncrypted(name));
+  const coupleName = formatCoupleNames(
+    profiles.map((p) => {
+      // couple_profiles.full_name はアプリ側 AES-256-GCM の暗号化対象（5-3／13-1）
+      const name = readPii(p.full_name);
+      // 鍵未設定・改ざんで復号できなかった値は暗号文のまま返る。
+      // 新郎新婦に暗号文を見せる意味はないので名前だけ落とし、カウントダウンは表示する。
+      return {
+        partnerRole: p.partner_role,
+        fullName: isEncrypted(name) ? '' : name,
+      };
+    }),
+  );
   const tasks = (taskResult.data ?? []) as TaskRow[];
   // 「最大3件」の切り出しはサービス層の nextActions() に寄せる（11章の単体テスト対象）。
   // nextActions は「未完了」で絞るが、渡す時点で未提出だけに揃えてあるので結果は変わらない。
-  const actions = nextActions(
+  const taskActions = nextActions(
     tasks.map((t) => ({ ...t, dueDate: t.due_date, displayOrder: t.display_order })),
+    MAX_NEXT_ACTIONS - returned.length,
   );
+  const actionCount = returned.length + taskActions.length;
   const unsubmitted = tasks.length;
   const today = todayInJst();
   const remaining = daysUntilWedding(weddingDate, today);
@@ -140,7 +153,7 @@ export default async function MyPage() {
       <section className="card-hero" aria-label="挙式までの残り日数">
         {/* 不透明度で薄めるとトークンのコントラスト検証（QA-08）を外れるので、トークン色をそのまま使う */}
         <p className="text-body text-primary-dark">
-          {names.length > 0 && <>{names.join('・')}　</>}
+          {coupleName && <>{coupleName}　</>}
           {formatDateJp(weddingDate)}
         </p>
         {remaining > 0 ? (
@@ -161,7 +174,7 @@ export default async function MyPage() {
       {/* 次にやること（最大3件） */}
       <section>
         <h2 className="section-head mb-2">次にやること</h2>
-        {actions.length === 0 && weddingCase.case_tasks.length === 0 ? (
+        {actionCount === 0 && weddingCase.case_tasks.length === 0 ? (
           <div className="card flex flex-col gap-2 text-body text-text-primary">
             <p>これからの流れです。</p>
             <ol className="list-decimal pl-5">
@@ -170,11 +183,39 @@ export default async function MyPage() {
               <li>プランナーが確認します。直してほしいときはお知らせします</li>
             </ol>
           </div>
-        ) : actions.length === 0 ? (
-          <EmptyState message="いまお願いしているやることはありません。ゆっくり準備を進めましょう。" />
+        ) : actionCount === 0 ? (
+          <EmptyState
+            message={
+              remaining < 0
+                ? 'いまお願いしているやることはありません。ご結婚、おめでとうございます。'
+                : 'いまお願いしているやることはありません。ゆっくり準備を進めましょう。'
+            }
+          />
         ) : (
           <ul className="flex flex-col gap-[10px]">
-            {actions.map((task) => {
+            {returned.map((request) => (
+              <li key={request.kind}>
+                <Link
+                  href={request.href}
+                  prefetch={false}
+                  className="flex items-center gap-3 rounded-card bg-field-filled-bg px-4 py-[13px]"
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="mb-1 block">
+                      <TaskStatusBadge status="needs_fix" audience="couple" />
+                    </span>
+                    <span className="block text-base text-text-primary">{request.title}</span>
+                    {request.feedback && (
+                      <span className="mt-1 block text-body text-text-muted">
+                        プランナーから: {request.feedback}
+                      </span>
+                    )}
+                  </span>
+                  <ChevronRight />
+                </Link>
+              </li>
+            ))}
+            {taskActions.map((task) => {
               const relativeDeadline = relativeTaskDeadline(task.due_date, today, task.status);
               return (
                 <li key={task.id}>
@@ -187,7 +228,7 @@ export default async function MyPage() {
                       {/* 差し戻しはいちばん急ぐので、色だけに頼らず文字つきのバッジで示す */}
                       {task.status === 'needs_fix' && (
                         <span className="mb-1 block">
-                          <TaskStatusBadge status={task.status} />
+                          <TaskStatusBadge status={task.status} audience="couple" />
                         </span>
                       )}
                       <span className="block text-body text-text-muted">

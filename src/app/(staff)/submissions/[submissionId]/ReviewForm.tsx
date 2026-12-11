@@ -16,18 +16,18 @@ import { TranslationPanel } from '@/app/(staff)/submissions/[submissionId]/Trans
 import { AiUnavailable } from '@/components/ai/AiNotice';
 import { ErrorSummary, FieldError } from '@/components/ui/ErrorSummary';
 import { ApiCallError, api, handleApiError } from '@/lib/api/client';
-import {
-  INPUT_LIMITS,
-  REVIEW_DECISIONS,
-  REVIEW_STATUS_LABEL,
-  type ReviewDecision,
-} from '@/lib/constants';
+import { INPUT_LIMITS, REVIEW_DECISIONS, type ReviewDecision } from '@/lib/constants';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { flushSync } from 'react-dom';
 
 const REVIEW_DECISION_FIRST_ID = `review-decision-${REVIEW_DECISIONS[0]}`;
 const REVIEW_COMMENT_ID = 'review-comment';
+/** 選ぶ操作の名前。席次・演出の確認ボタン（修正をお願いする）とそろえる。一覧の状態ラベルは変えない */
+const REVIEW_CHOICE_LABEL: Record<ReviewDecision, string> = {
+  confirmed: '確認済み',
+  needs_fix: '修正をお願いする',
+};
 
 /** 検証エラー後に該当欄へフォーカスを移す。flushSync で aria-invalid／aria-describedby を反映してから呼ぶ。 */
 function focusElement(id: string) {
@@ -42,7 +42,6 @@ interface Props {
   taskId: string;
   taskTitle: string;
   aiAvailable: boolean;
-  lastSeenAt: string | null;
   /** 9-11 翻訳の初期値（提出の自由記述）。無い画面では空 */
   sourceText?: string;
   /** 9-11 新郎新婦の画面で訳と切り替えて見せる、宿題の説明 */
@@ -56,7 +55,6 @@ export function ReviewForm({
   taskId,
   taskTitle,
   aiAvailable,
-  lastSeenAt,
   sourceText = '',
   taskDescription = '',
   defectNotes = [],
@@ -127,7 +125,7 @@ export function ReviewForm({
     }
   }
   return (
-    <form onSubmit={handleSubmit} noValidate>
+    <form method="post" onSubmit={handleSubmit} noValidate>
       <ErrorSummary message={summaryError} />
 
       <fieldset
@@ -160,8 +158,7 @@ export function ReviewForm({
                 }}
                 className="accent-primary"
               />
-              {/* 表示名は表6-9 に従う（画面で独自の文言を作らない） */}
-              {REVIEW_STATUS_LABEL[value]}
+              {REVIEW_CHOICE_LABEL[value]}
             </label>
           ))}
         </div>
@@ -177,7 +174,6 @@ export function ReviewForm({
           taskDescription={taskDescription}
           comment={comment}
           aiAvailable={aiAvailable}
-          lastSeenAt={lastSeenAt}
           onAdopt={updateComment}
         />
       )}
@@ -213,7 +209,6 @@ export function ReviewForm({
           memo={comment}
           defectNotes={defectNotes}
           aiAvailable={aiAvailable}
-          lastSeenAt={lastSeenAt}
           onAdopt={updateComment}
         />
       ) : (
@@ -223,7 +218,6 @@ export function ReviewForm({
         <div className="mb-4">
           <AiUnavailable
             summary="ただいまAI補助（分類・翻訳・下書き）を利用できません（詳細）"
-            lastSeenAt={lastSeenAt}
             fallback="確認結果とコメントは、そのまま手入力で登録できます。定型表現の翻訳だけは、下の「辞書で翻訳する」でその場で訳せます。"
           >
             <TranslationPanel
@@ -231,7 +225,6 @@ export function ReviewForm({
               taskId={taskId}
               sourceText={sourceText || comment}
               aiAvailable={false}
-              lastSeenAt={lastSeenAt}
               onAdopt={updateComment}
               hideUnavailableNotice
             />
