@@ -162,7 +162,7 @@ export async function MeetingSheetPageD1({
             <Item label="会場" value={target.hall_name ?? '未設定'} />
             <Item
               label="人数"
-              value={target.guest_count == null ? '未定' : `${target.guest_count}名`}
+              value={target.guest_count == null ? '未設定' : `${target.guest_count}名`}
             />
             <Item label="作成日" value={formatDate(today)} />
           </dl>

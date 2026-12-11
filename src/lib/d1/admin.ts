@@ -154,28 +154,39 @@ export async function updateVenueD1(
     binds.push(patch.active ? 1 : 0);
   }
   if (!sets.length) throw notFound('式場が見つかりません');
+  const before = await db
+    .prepare('SELECT active FROM venues WHERE id=?')
+    .bind(venueId)
+    .first<{ active: number }>();
   sets.push('updated_at=CURRENT_TIMESTAMP');
-  const r = await db
+  const update = db
     .prepare(
       `UPDATE venues SET ${sets.join(',')} WHERE id=? RETURNING id,name,code,contact_email,active,updated_at`,
     )
-    .bind(...binds, venueId)
-    .first<{
-      id: string;
-      name: string;
-      code: string;
-      contact_email: string | null;
-      active: number;
-      updated_at: string;
-    }>();
+    .bind(...binds, venueId);
+  type VenueRow = {
+    id: string;
+    name: string;
+    code: string;
+    contact_email: string | null;
+    active: number;
+    updated_at: string;
+  };
+  // 停止中のセッションは消さない。残しておけば resolveD1User が停止を見分け、ログイン画面で理由を案内できる。
+  // 戻すときは、停止前のセッションが一瞬でも復活しないよう、消す操作と戻す操作を1つにまとめて行う。
+  let r: VenueRow | null;
+  if (patch.active === true && before?.active === 0) {
+    const [, updated] = await db.batch<VenueRow>([
+      db
+        .prepare(
+          'DELETE FROM session WHERE userId IN (SELECT id FROM user_profiles WHERE venue_id=?)',
+        )
+        .bind(venueId),
+      update,
+    ]);
+    r = updated.results[0] ?? null;
+  } else r = await update.first<VenueRow>();
   if (!r) throw notFound('式場が見つかりません');
-  if (patch.active === false)
-    await db
-      .prepare(
-        'DELETE FROM session WHERE userId IN (SELECT id FROM user_profiles WHERE venue_id=?)',
-      )
-      .bind(venueId)
-      .run();
   await audit(db, actor.id, 'venue.update', 'venues', venueId, {
     changed: Object.keys(patch),
   });

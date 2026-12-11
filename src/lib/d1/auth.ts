@@ -156,14 +156,23 @@ export async function resolveD1User(): Promise<ResolvedUser> {
   const requestHeaders = await headers();
   const session = await (await d1Auth()).api.getSession({ headers: requestHeaders });
   if (!session) return { state: 'anonymous' };
-  const row = await (
-    await localDB()
-  )
+  return resolveProfileState(await localDB(), session.user);
+}
+
+/**
+ * セッションの利用者が今も使えるかを、D1の現在の状態で決める。
+ * 式場の停止ではセッションを消さないので、全ての画面・APIがここで止まる。
+ */
+export async function resolveProfileState(
+  db: D1Database,
+  authUser: { id: string; name: string; email: string },
+): Promise<ResolvedUser> {
+  const row = await db
     .prepare(
       `SELECT p.role,p.venue_id,p.status,v.active AS venue_active FROM user_profiles p
       LEFT JOIN venues v ON v.id=p.venue_id WHERE p.id=?`,
     )
-    .bind(session.user.id)
+    .bind(authUser.id)
     .first<{
       role: AppUser['role'];
       venue_id: string | null;
@@ -177,12 +186,12 @@ export async function resolveD1User(): Promise<ResolvedUser> {
   return {
     state: 'active',
     user: {
-      id: session.user.id,
-      authUserId: session.user.id,
+      id: authUser.id,
+      authUserId: authUser.id,
       role: row.role,
       venueId: row.venue_id,
-      displayName: session.user.name,
-      email: session.user.email,
+      displayName: authUser.name,
+      email: authUser.email,
     },
   };
 }

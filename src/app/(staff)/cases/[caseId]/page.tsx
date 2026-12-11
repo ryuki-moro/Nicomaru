@@ -548,7 +548,7 @@ export default async function CaseDetailPage({
               { label: '会場', value: row.hall_name ?? '未設定' },
               {
                 label: '人数',
-                value: row.guest_count == null ? '未定' : `${row.guest_count}名`,
+                value: row.guest_count == null ? '未設定' : `${row.guest_count}名`,
                 essential: true,
               },
               { label: '連絡手段', value: CONTACT_CHANNEL_LABEL[row.contact_channel] },

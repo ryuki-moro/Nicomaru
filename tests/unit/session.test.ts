@@ -102,6 +102,14 @@ describe('検証済みセッションと有効プロフィールの境界', () =
     );
   });
 
+  it('式場の停止中は、API は 403、画面は案内つきのログインに統一する', async () => {
+    mocks.d1.mockResolvedValue({ state: 'inactive', reason: 'venue_suspended' });
+    await expect(requireAppUser()).rejects.toMatchObject({ status: 403 });
+    await expect(requireStaff()).rejects.toMatchObject({ status: 403 });
+    await expect(requireCaseWorker()).rejects.toMatchObject({ status: 403 });
+    expect(await getAppUser()).toBeNull();
+  });
+
   it('利用者の停止など、式場以外の理由では案内を付けない', async () => {
     mocks.d1.mockResolvedValue({ state: 'inactive' });
     await expect(requirePageUser()).rejects.toThrow(/^REDIRECT:\/login$/);

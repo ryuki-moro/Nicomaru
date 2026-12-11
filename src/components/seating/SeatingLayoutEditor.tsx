@@ -650,9 +650,6 @@ function LayoutPanel({
   return (
     <div className="flex flex-col gap-3">
       <ErrorSummary message={error} />
-      {/* 読み上げられるよう、知らせの枠は常に置き、中身だけを出し入れする */}
-      <div role="status">{done && !dirty && !error && <p className="banner-info">{done}</p>}</div>
-
       <div className="flex flex-wrap items-center gap-2">
         <span className="badge badge-neutral">{HALL_SHAPE_LABEL[layout.hallShape]}</span>
         {offered && <span className="badge badge-success">送付済み</span>}
@@ -861,6 +858,11 @@ function LayoutPanel({
                 先に「保存する」を押してください。
               </span>
             )}
+          </div>
+
+          {/* ボタンのすぐ下に出す。読み上げられるよう、枠は常に置き、中身だけを出し入れする */}
+          <div role="status">
+            {done && !dirty && !error && <p className="banner-info">{done}</p>}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
