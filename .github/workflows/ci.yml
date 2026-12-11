@@ -141,3 +141,31 @@ jobs:
         uses: gitleaks/gitleaks-action@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # 自動マージ・自動修正へ引き継ぐ。GitHub の定期実行（auto-merge.yml の schedule）はほとんど動かず、
+  # bot が起動・承認・再実行したCIの完了は workflow_run を起こさないため、CI自身の最後に起動する。
+  # （workflow_dispatch は GITHUB_TOKEN からでも起動できる）
+  hand-off:
+    needs: [verify, e2e, security]
+    if: >-
+      always() && !cancelled() &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Start auto-merge / ci-autofix
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          FAILED: ${{ contains(needs.*.result, 'failure') }}
+          BY_BOT: ${{ github.triggering_actor == 'github-actions[bot]' }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          # 人が起こしたCIの失敗は workflow_run で ci-autofix が動くため、bot 起点のときだけ起動する
+          if [ "$FAILED" = "true" ] && [ "$BY_BOT" = "true" ]; then
+            gh workflow run ci-autofix.yml -f run_id="$RUN_ID"
+          fi
+          gh workflow run auto-merge.yml -f after_run="$RUN_ID"
