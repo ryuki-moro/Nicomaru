@@ -4,7 +4,8 @@
  * 正本: 基本設計書 Version 1.2 表4-10 K02（主な利用者 planner／admin／couple・Phase 1）、
  * 表9 機能2-3「案件詳細表示」（利用者に couple を含む・Phase 1）、4-3 K02。
  *
- *   - 表示するのは「基本情報（挙式日・新郎新婦氏名・人数・プラン）」と「やることの進捗」だけ。
+ *   - 表示するのは「基本情報（挙式日・新郎新婦氏名・人数・プラン・担当プランナー名）」と「やることの進捗」だけ。
+ *     担当プランナーは名前だけを出し、メールアドレスなどの連絡先は出さない（連絡はチャットで行う）。
  *   - 案件番号はスタッフが案件を照合する内部の識別子として維持し、新郎新婦向け画面には出さない。
  *   - 4-3 K02 が招待状況セクションと宿題一覧セクションを planner／admin に限って
  *     「couple には本セクションの操作を表示しない」と書き分けているのは、
@@ -37,6 +38,8 @@ interface CaseRow {
   plan_types: {
     name: string;
   } | null;
+  /** 担当プランナーの表示名。連絡先は出さず、誰が担当かだけを示す */
+  planner_name: string | null;
 }
 interface ProfileRow {
   partner_role: PartnerRole;
@@ -59,7 +62,11 @@ async function D1CoupleCase() {
   const incomplete = row.case_tasks.filter((t) => INCOMPLETE_TASK_STATUSES.includes(t.status));
   return (
     <CaseView
-      weddingCase={{ ...row, plan_types: row.plan_types ? { name: row.plan_types.name } : null }}
+      weddingCase={{
+        ...row,
+        plan_types: row.plan_types ? { name: row.plan_types.name } : null,
+        planner_name: row.user_profiles?.display_name || null,
+      }}
       profileByRole={new Map(row.couple_profiles.map((p) => [p.partner_role, p]))}
       total={row.case_tasks.length}
       done={row.case_tasks.length - incomplete.length}
@@ -122,6 +129,12 @@ function CaseView({
             <dt className="text-caption text-text-muted">プラン種別</dt>
             <dd className="text-base text-text-primary">
               {weddingCase.plan_types?.name ?? '未設定'}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-caption text-text-muted">担当プランナー</dt>
+            <dd className="text-base text-text-primary">
+              {weddingCase.planner_name ? `${weddingCase.planner_name}さん` : '未定'}
             </dd>
           </div>
         </dl>
