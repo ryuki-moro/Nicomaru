@@ -54,8 +54,10 @@ export async function dashboard(db: D1Database, user: AppUser) {
     await Promise.allSettled(missing.map((r) => recalculateCaseRiskD1(db, r.id)));
     rows = await loadRows();
   }
+  // 挙式日を過ぎた案件はフォローの対象にしない
+  const today = todayInJst();
   const followUps = rows.results
-    .filter((r) => r.score_level && r.score_level !== 'low')
+    .filter((r) => r.score_level && r.score_level !== 'low' && r.wedding_date >= today)
     .map((r) => ({
       caseId: r.id,
       caseCode: r.case_code,
@@ -93,7 +95,7 @@ export async function dashboard(db: D1Database, user: AppUser) {
     WHERE t.status IN ('not_started','needs_fix') AND c.archived_at IS NULL AND c.wedding_date>=? AND ${scope}
     ORDER BY t.due_date,t.display_order,t.id LIMIT ?`,
       )
-      .bind(todayInJst(), user.id, TODAY_WORK_LIMIT)
+      .bind(today, user.id, TODAY_WORK_LIMIT)
       .all<TodayWorkRow & { task_id: string; status: TaskStatus }>(),
   ]);
   const toWork = (r: TodayWorkRow) => ({
@@ -113,7 +115,8 @@ export async function dashboard(db: D1Database, user: AppUser) {
     unsubmittedCount: rows.results.reduce((n, r) => n + r.unsubmitted, 0),
     // D02 の確認待ち一覧（pendingSubmissions）と同じ条件で数える。件数と一覧がずれないようにする
     pendingReviewCount: rows.results.reduce((n, r) => n + r.pending_review, 0),
-    highRiskCount: rows.results.filter((r) => r.score_level === 'high').length,
+    // 下の一覧と同じ数え方（注意以上・挙式前）。カードと一覧の件数をずらさない
+    followUpCount: followUps.length,
     followUps,
   };
 }
