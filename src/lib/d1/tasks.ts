@@ -341,6 +341,13 @@ export async function reviewSubmission(
     throw conflict('この提出は確認できる状態ではありません');
   if (task.status === 'waived') throw unprocessable('このやることは対応不要です');
   const g = guard(task, user, false);
+  const now = new Date().toISOString();
+  const approved = input.decision === 'confirmed';
+  const comment = input.comment?.trim();
+  const couples = await db
+    .prepare('SELECT user_id FROM couple_profiles WHERE case_id=? AND user_id IS NOT NULL')
+    .bind(task.case_id)
+    .all<{ user_id: string }>();
   await commit(
     db,
     user,
@@ -351,14 +358,30 @@ export async function reviewSubmission(
         .prepare(
           `UPDATE task_submissions SET review_status=?,planner_feedback=?,reviewed_by=?,reviewed_at=? WHERE id=? AND is_latest=1 AND review_status='submitted' AND ${g.sql}`,
         )
-        .bind(
-          input.decision,
-          encryptPii(input.comment ?? null),
-          user.id,
-          new Date().toISOString(),
-          id,
-          ...g.args,
-        ),
+        .bind(input.decision, encryptPii(input.comment ?? null), user.id, now, id, ...g.args),
+      ...couples.results.map((c) =>
+        db
+          .prepare(
+            `INSERT INTO notifications (id, case_id, recipient_user_id, channel, notification_type, title, body, link_path, status, sent_at, created_at)
+             SELECT ?,?,?,'in_app',?,?,?,?,'sent',?,? WHERE ${g.sql}`,
+          )
+          .bind(
+            randomUUID(),
+            task.case_id,
+            c.user_id,
+            approved ? 'info' : 'needs_fix',
+            approved ? `「${task.title}」を確認しました` : `「${task.title}」の修正のお願い`,
+            approved
+              ? comment
+                ? `「${task.title}」を確認しました。プランナーから: ${comment}`
+                : `「${task.title}」を確認しました。ありがとうございます。`
+              : `「${task.title}」の修正をお願いします。${comment ?? ''}`,
+            `/mypage/tasks/${task.id}`,
+            now,
+            now,
+            ...g.args,
+          ),
+      ),
       db
         .prepare(`INSERT INTO case_audit(case_id,actor_id,action) SELECT ?,?,? WHERE ${g.sql}`)
         .bind(task.case_id, user.id, 'task_' + input.decision, ...g.args),
