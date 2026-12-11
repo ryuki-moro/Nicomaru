@@ -32,6 +32,8 @@ export function RegisterForm({ token }: { token: string }) {
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [termsOpen, setTermsOpen] = useState(false);
   const termsButtonRef = useRef<HTMLButtonElement>(null);
+  const emailRef = useRef<HTMLInputElement>(null);
+  const focusEmailRef = useRef(false);
 
   const [otpPurpose, setOtpPurpose] = useState<OtpPurpose | null>(null);
   const [code, setCode] = useState('');
@@ -50,6 +52,23 @@ export function RegisterForm({ token }: { token: string }) {
     );
     return () => window.clearInterval(timer);
   }, [resendIn]);
+
+  // 「メールアドレスを修正」の後、入力欄が編集可能になってからフォーカスを移す
+  useEffect(() => {
+    if (otpPurpose !== null || !focusEmailRef.current) return;
+    focusEmailRef.current = false;
+    emailRef.current?.focus();
+  }, [otpPurpose]);
+
+  /** コード画面から入力画面へ戻る（#406）。氏名と同意は保持し、メール欄を直せるようにする。 */
+  const editEmail = () => {
+    setOtpPurpose(null);
+    setCode('');
+    setError(null);
+    setNotice(null);
+    setFieldErrors({});
+    focusEmailRef.current = true;
+  };
 
   const handleFailure = (cause: unknown, fallbackMessage: string) => {
     if (cause instanceof ApiCallError) {
@@ -154,6 +173,7 @@ export function RegisterForm({ token }: { token: string }) {
             メールアドレス
           </label>
           <input
+            ref={emailRef}
             id="register-email"
             className="field"
             type="email"
@@ -251,6 +271,17 @@ export function RegisterForm({ token }: { token: string }) {
           }}
         >
           {resendIn > 0 ? `コードを再送信（${resendIn}秒後）` : 'コードを再送信する'}
+        </button>
+      )}
+
+      {otpPurpose === 'verify' && (
+        <button
+          type="button"
+          className="btn-ghost self-center"
+          disabled={pending}
+          onClick={editEmail}
+        >
+          メールアドレスを修正
         </button>
       )}
 

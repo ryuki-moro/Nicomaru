@@ -2,7 +2,8 @@
 import { navigateAfterSessionChange } from '@/lib/auth/navigate';
 import { useState } from 'react';
 /** 機能1-5 ログアウト。全画面ヘッダーから呼べるようにする（4-3）。 */
-export function LogoutButton() {
+/** `to` はログアウト後の遷移先（既定はログイン画面） */
+export function LogoutButton({ to = '/login' }: { to?: string }) {
   const [pending, setPending] = useState(false);
   return (
     <button
@@ -23,7 +24,7 @@ export function LogoutButton() {
           }
         }
         // 古いセッションで描画した画面のキャッシュを残さないよう、ページ全体で遷移する（src/lib/auth/navigate.ts）
-        navigateAfterSessionChange('/login');
+        navigateAfterSessionChange(to);
       }}
     >
       ログアウト
