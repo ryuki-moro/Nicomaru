@@ -40,7 +40,11 @@ export function dayMark(statuses: readonly TaskStatus[]): DayMark | null {
   const needsFix = statuses.filter((status) => status === 'needs_fix').length;
   const open = statuses.filter((status) => UNSUBMITTED_TASK_STATUSES.includes(status)).length;
   if (needsFix > 0) {
-    return { kind: 'fix', text: '要修正', label: `未提出${open}件（うち修正のお願い${needsFix}件）` };
+    return {
+      kind: 'fix',
+      text: '要修正',
+      label: `未提出${open}件（うち修正のお願い${needsFix}件）`,
+    };
   }
   if (open > 0) return { kind: 'todo', text: `${open}件`, label: `未提出${open}件` };
   return { kind: 'done', text: '済', label: `やること${statuses.length}件はすべて提出済み` };
