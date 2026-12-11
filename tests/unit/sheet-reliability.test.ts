@@ -1,4 +1,4 @@
-import { createElement, type ReactNode } from 'react';
+import { createElement, type ReactElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -7,6 +7,7 @@ const m = vi.hoisted(() => ({
   requirePageUser: vi.fn(),
   listCases: vi.fn(),
   caseRow: vi.fn(),
+  hasArchivedCase: vi.fn(),
   sheetData: vi.fn(),
   sheetDraftState: vi.fn(),
   recordSheet: vi.fn(),
@@ -25,6 +26,7 @@ vi.mock('@/lib/d1/cases', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/d1/cases')>()),
   listCases: m.listCases,
   caseRow: m.caseRow,
+  hasArchivedCase: m.hasArchivedCase,
 }));
 vi.mock('@/lib/d1/messages', () => ({ unreadCounts: async () => ({}) }));
 vi.mock('@/lib/d1/follow', () => ({
@@ -54,6 +56,7 @@ vi.mock('@/app/(staff)/cases/[caseId]/sheet/SheetDraftPanel', () => ({
 vi.mock('@/app/(staff)/cases/[caseId]/sheet/PrintButton', () => ({ PrintButton: () => null }));
 
 import MyPage from '@/app/(couple)/mypage/page';
+import type { NoCaseNotice } from '@/components/ui/NoCaseNotice';
 import {
   recordSheetAction,
   requestSheetDraftAction,
@@ -95,9 +98,16 @@ beforeEach(() => {
     status: { available: false, lastSeenAt: null },
     job: null,
   });
+  m.hasArchivedCase.mockResolvedValue(false);
   m.listCommunications.mockResolvedValue([]);
   m.listFollowLogs.mockResolvedValue({ items: [] });
 });
+
+// 案件なしの案内は非同期コンポーネントなので、ページが返した要素を自分で解決して描画する。
+async function renderNoCase() {
+  const el = (await MyPage()) as ReactElement<{ user: never }>;
+  return renderToStaticMarkup(await (el.type as typeof NoCaseNotice)(el.props));
+}
 
 describe('マイページの読み込み失敗', () => {
   it('案件を読めなかったときは「案件なし」ではなくエラーと再読込を示す', async () => {
@@ -111,9 +121,17 @@ describe('マイページの読み込み失敗', () => {
 
   it('案件が本当に無いときは従来どおりの空表示', async () => {
     m.listCases.mockResolvedValue({ items: [] });
-    const html = renderToStaticMarkup(await MyPage());
+    const html = await renderNoCase();
     expect(html).toContain('担当プランナーが準備を進めています');
     expect(html).not.toContain('role="alert"');
+  });
+
+  it('アーカイブ済みの案件だけが紐づくときは閲覧終了の案内を出す', async () => {
+    m.listCases.mockResolvedValue({ items: [] });
+    m.hasArchivedCase.mockResolvedValue(true);
+    const html = await renderNoCase();
+    expect(html).toContain('閲覧できる期間が終了しました');
+    expect(html).not.toContain('担当プランナーが準備を進めています');
   });
 });
 
