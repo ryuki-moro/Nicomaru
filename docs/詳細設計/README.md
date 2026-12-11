@@ -35,7 +35,7 @@ ERのSVGは全関係を線で交差させず、各カードのFKに参照先と�
 - [要件定義書DOCX](../にこまる_要件定義書_完成版.docx): AIが停止しても主要業務を継続、役割別利用、模擬データでの学校制作。
 - [src](../../src/)、[migrations](../../supabase/migrations/)、[worker](../../worker/ai-worker.ts)、[テスト](../../tests/)。
 - [schema.json](schema.json): Supabase時代の全migrationを使い捨てPGliteへ適用したcatalog。ER図（render-diagrams.py）の生成元で、データ辞書はD1のmigrationから直接作る。**実DBの利用者データを抽出したファイルではない**。
-- コード照合の基準: 統合コード `c6048b2`、PR #79でmain `214b041`へ反映済み。元PRは #41・#46・#48・#52・#66・#67・#68・#70。追加DB定義の共有Supabaseへの適用状況と、実端末での操作確認は[進捗台帳](../実装進捗一覧.md)で別管理する。
+- コード照合の基準: 統合コード `c6048b2`、PR #79でmain `214b041`へ反映済み。元PRは #41・#46・#48・#52・#66・#67・#68・#70。当時の追加DB定義の適用状況と、実端末での操作確認は[GitHub Issue](https://github.com/ryuki-moro/Nicomaru/issues)で別管理する（進捗台帳は2026-12-04に廃止）。
 
 機械照合で機能49件（コア44・条件付き5）、画面31件、API44ファイル、Server Actionsを含む6ファイル、public33テーブル、343列、RLS policy59件、アプリ関数55件を確認した。参照されたコア実装ファイルと画面ファイルは全て存在する。ファイルの存在確認は実機操作の完了証明とは別である。
 
