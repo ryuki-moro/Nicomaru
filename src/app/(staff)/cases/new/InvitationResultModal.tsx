@@ -133,8 +133,10 @@ export function InvitationResultModal({
       });
       if (needsEmail) setHasEmails((v) => ({ ...v, [item.targetPartnerRole]: true }));
       // 再発行で表示中のURLが替わるので、コピー済みの印は付け直す
+      // ローカル・デモは受信箱へ保存しただけで delivered が偽になるが、送信済み（sentAt あり）として扱う
+      const sent = result.delivered || result.sentAt !== null;
       setHandled((prev) =>
-        result.delivered
+        sent
           ? [...new Set([...prev, item.targetPartnerRole])]
           : prev.filter((role) => role !== item.targetPartnerRole),
       );
@@ -150,8 +152,10 @@ export function InvitationResultModal({
                 channel,
                 note: result.delivered
                   ? `${CONTACT_CHANNEL_LABEL[channel]}で送信しました。`
-                  : (result.skippedReason ?? '送信は行われませんでした。') +
-                    ' 新しいURLを発行しましたので、表示中のURLをお使いください。',
+                  : sent
+                    ? (result.skippedReason ?? `${CONTACT_CHANNEL_LABEL[channel]}で送信しました。`)
+                    : (result.skippedReason ?? '送信は行われませんでした。') +
+                      ' 新しいURLを発行しましたので、表示中のURLをお使いください。',
               }
             : item,
         ),
