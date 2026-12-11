@@ -49,9 +49,21 @@ CI が落ちたら Claude が直してコミットを足します（[Issueの立
 | `.claude/hooks/auto-pr.mjs`     | コミットがあるのに PR を出さずに終わろうとしたら、1回だけ止めて PR を出すよう促す       |
 | `.claude/settings.json`         | 上のフックの登録と、よく使うコマンドの許可・`.env*` を読まない設定                      |
 
+### 推奨プラグイン
+
+`.claude/settings.json` で次のプラグインを有効にしています。初めて `claude` を起動したとき、マーケットプレイスの追加とインストールを聞かれたら許可してください（`/plugin` からも入れられます）。
+
+| プラグイン                                | 使う場面                                                                   |
+| ----------------------------------------- | -------------------------------------------------------------------------- |
+| `document-skills@anthropic-agent-skills`  | `docs/` の設計書（.docx）・発表資料（.pptx）・WBS（.xlsx）・PDF の読み書き |
+| `frontend-design@claude-plugins-official` | 画面を新しく作る・見た目を整えるとき                                       |
+
+どちらも Anthropic 公式で、hooks を含みません。不具合の調査やテスト駆動の手順が欲しい人は `superpowers@claude-plugins-official` を各自で入れてください（セッション開始時に毎回長い指示を読み込む hook があり、`/pr` の流れと重なる手順もあるため、共有設定では有効にしていません）。
+
 ### 個人で変えたいとき
 
 `.claude/settings.local.json`（コミットされない）に書くと、自分だけ上書きできます。
 
 - PR の自動催促を止める: `{ "env": { "NICOMARU_AUTO_PR": "0" } }`
+- 推奨プラグインを使わない: `{ "enabledPlugins": { "frontend-design@claude-plugins-official": false } }`
 - 自分用のメモ・指示は `CLAUDE.local.md` に書く（これもコミットされない）。
