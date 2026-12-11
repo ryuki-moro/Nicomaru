@@ -97,10 +97,15 @@ export function GuestResponseBrowser({ caseId, responses, tags, editable }: Prop
     .reduce((sum, r) => sum + r.people.filter((p) => !p.checked).length, 0);
 
   // 選択中の自由タグが消された場合に、絞り込みが空振りし続けないようにする
+  // 回答が少ないうちに全部のタグを並べないよう、1人でも付いているタグだけを出す。
+  // 選んでいるタグは、使う人がいなくなっても残す（外せなくなって一覧が空のままになるのを防ぐ）
+  const usedKeys = new Set(
+    tagged.flatMap((entry) => entry.people.flatMap((p) => p.tags.map((t) => t.key))),
+  );
   const filterTags: GuestTag[] = [
     ...AUTO_GUEST_TAGS,
     ...tags.map((tag) => ({ key: customTagKey(tag.id), label: tag.name, kind: 'custom' as const })),
-  ];
+  ].filter((t) => usedKeys.has(t.key) || selected.includes(t.key));
   const activeSelected = selected.filter((key) => filterTags.some((tag) => tag.key === key));
 
   /** API を呼び、成功したらサーバーの値を読み直す。失敗はフォーム上部に出す。 */
@@ -139,46 +144,51 @@ export function GuestResponseBrowser({ caseId, responses, tags, editable }: Prop
         </button>
       </div>
 
-      <fieldset>
-        <legend className="mb-1 text-caption text-text-muted">
-          タグで絞り込む（すべてに当てはまる方）
-        </legend>
-        <div className="flex flex-wrap gap-2">
-          {filterTags.map((tag) => {
-            const on = activeSelected.includes(tag.key);
-            return (
-              <button
-                key={tag.key}
-                type="button"
-                aria-pressed={on}
-                onClick={() =>
-                  setSelected((keys) =>
-                    on ? keys.filter((key) => key !== tag.key) : [...keys, tag.key],
-                  )
-                }
-                className={`min-h-[44px] rounded-full border px-4 py-1 text-caption ${
-                  on
-                    ? 'border-primary bg-primary font-bold text-white'
-                    : tag.kind === 'custom'
-                      ? 'border-primary text-primary-dark'
-                      : 'border-border-mid text-text-secondary'
-                }`}
-              >
-                {on && '✓ '}
-                {tag.label}
+      {filterTags.length > 0 && (
+        <fieldset>
+          <legend className="mb-1 text-caption text-text-muted">
+            タグで絞り込む（すべてに当てはまる方）
+          </legend>
+          <div className="flex flex-wrap gap-2">
+            {filterTags.map((tag) => {
+              const on = activeSelected.includes(tag.key);
+              return (
+                <button
+                  key={tag.key}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() =>
+                    setSelected((keys) =>
+                      on ? keys.filter((key) => key !== tag.key) : [...keys, tag.key],
+                    )
+                  }
+                  className={`min-h-[44px] rounded-full border px-4 py-1 text-caption ${
+                    on
+                      ? 'border-primary bg-primary font-bold text-white'
+                      : tag.kind === 'custom'
+                        ? 'border-primary text-primary-dark'
+                        : 'border-border-mid text-text-secondary'
+                  }`}
+                >
+                  {on && '✓ '}
+                  {tag.label}
+                </button>
+              );
+            })}
+          </div>
+          {activeSelected.length > 0 && (
+            <p
+              className="mt-2 flex items-center gap-2 text-label text-text-secondary"
+              role="status"
+            >
+              {visiblePeople}名が当てはまります
+              <button type="button" className="btn-ghost" onClick={() => setSelected([])}>
+                絞り込みを解除
               </button>
-            );
-          })}
-        </div>
-        {activeSelected.length > 0 && (
-          <p className="mt-2 flex items-center gap-2 text-label text-text-secondary" role="status">
-            {visiblePeople}名が当てはまります
-            <button type="button" className="btn-ghost" onClick={() => setSelected([])}>
-              絞り込みを解除
-            </button>
-          </p>
-        )}
-      </fieldset>
+            </p>
+          )}
+        </fieldset>
+      )}
 
       {editable && <TagManager caseId={caseId} tags={tags} pending={pending} mutate={mutate} />}
 
@@ -494,7 +504,7 @@ function GuestEditor({
       </div>
       <div>
         <label className="field-label" htmlFor={id('title')}>
-          {`肩書き（席次表に載せます。空欄なら「${person.suggestedSeatTitle}」）`}
+          {`席次表の肩書き（お名前の上に載る「新郎友人」などの呼び名。空欄なら「${person.suggestedSeatTitle}」）`}
         </label>
         <input
           id={id('title')}
