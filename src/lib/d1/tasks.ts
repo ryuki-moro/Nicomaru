@@ -389,14 +389,20 @@ export async function pendingSubmissions(db: D1Database, user: Actor, offset: nu
     )
     .bind(user.id)
     .first<{ n: number }>();
+  // resubmitted: 同じやることに「不備あり」で差し戻した前回の提出がある（＝再提出）。一覧で例外として示す（#344）
   const ids = await db
     .prepare(
-      `SELECT s.id FROM task_submissions s JOIN case_tasks t ON t.id=s.case_task_id WHERE ${where} ORDER BY t.due_date,s.submitted_at,s.id LIMIT ? OFFSET ?`,
+      `SELECT s.id,EXISTS(SELECT 1 FROM task_submissions p WHERE p.case_task_id=s.case_task_id AND p.id<>s.id AND p.review_status='needs_fix') AS resubmitted FROM task_submissions s JOIN case_tasks t ON t.id=s.case_task_id WHERE ${where} ORDER BY t.due_date,s.submitted_at,s.id LIMIT ? OFFSET ?`,
     )
     .bind(user.id, LIST_PAGE_SIZE, offset)
-    .all<{ id: string }>();
+    .all<{ id: string; resubmitted: number }>();
   return {
-    data: await Promise.all(ids.results.map((r) => submissionRow(db, user, r.id))),
+    data: await Promise.all(
+      ids.results.map(async (r) => ({
+        ...(await submissionRow(db, user, r.id)),
+        resubmitted: r.resubmitted === 1,
+      })),
+    ),
     count: total!.n,
     error: null,
   };

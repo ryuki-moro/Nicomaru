@@ -3,7 +3,7 @@
  * 見える案件は付録A の範囲（自分の案件）だけ。複数ある場合は M01 と同じく先頭の案件を主とする。
  */
 import { ChatPanel } from '@/components/chat/ChatPanel';
-import { EmptyState } from '@/components/ui/EmptyState';
+import { NoCaseNotice } from '@/components/ui/NoCaseNotice';
 import { requirePageUser } from '@/lib/auth/session';
 import { listCases } from '@/lib/d1/cases';
 import { listMessages, MESSAGE_RETRACT_WINDOW_MS } from '@/lib/d1/messages';
@@ -20,7 +20,7 @@ export default async function CoupleChatPage() {
     return (
       <div className="space-y-4">
         <h1 className="page-title">チャット</h1>
-        <EmptyState message="担当プランナーが準備を進めています。案件の情報が届くまでお待ちください。" />
+        <NoCaseNotice user={user} />
       </div>
     );
   }
