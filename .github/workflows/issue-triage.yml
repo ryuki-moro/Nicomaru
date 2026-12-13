@@ -98,8 +98,8 @@ jobs:
             const isEpic = current.has('epic') || /^\s*\[epic\]/i.test(issue.title);
             if (action === 'opened' && !isEpic) {
               const problems = [];
-              // 「〜する」「〜を書く」「〜を足す」のように動詞の言い切り（う段）で終わるか
-              if (!/[うくぐすずつぬぶむる]$/.test(issue.title.trim())) problems.push('タイトルが「〜する」の形で終わっていません');
+              // 「〜する」「〜を書く」「〜を足す」「〜を出さない」のように動詞の言い切りで終わるか
+              if (!/(?:[うくぐすずつぬぶむる]|ない)$/.test(issue.title.trim())) problems.push('タイトルが「〜する」の形で終わっていません');
               const goals = body.match(/^### 終わりの条件[^\n]*$([\s\S]*?)(?=^### |(?![\s\S]))/m)?.[1] ?? body;
               const goalCount = (goals.match(/^\s*- \[ \]/gm) || []).length;
               if (goalCount > 3) problems.push(`終わりの条件（\`- [ ]\`）が${goalCount}つあります。3つまでにして、多ければIssueを分けてください`);
