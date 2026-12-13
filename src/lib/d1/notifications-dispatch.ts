@@ -161,10 +161,12 @@ export async function dispatchNotificationsD1(db: D1Database) {
   let failed = 0;
   let exhausted = 0;
   let generationFailed = false;
+  const failedCaseIds: string[] = [];
 
   // 生成が途中で失敗しても、すでにある未送信・再試行待ちの送信は止めない。
   // 作成済みの通知は一意制約で保たれ、次の実行は同じ宿題を二重に作らず続きから作る。
-  const processed = await forEachActiveCaseD1(db, async (caseId, venueId) => {
+  // 1件の案件の失敗で他の案件の通知が作られなくならないよう、案件ごとに失敗を閉じ込める。
+  const generateForCase = async (caseId: string, venueId: string) => {
     const settings = await getNotificationSettingsD1(db, venueId);
     const daysBefore = settings.dueReminderDaysBefore;
 
@@ -251,11 +253,20 @@ export async function dispatchNotificationsD1(db: D1Database) {
         if (r.meta.changes) created += 1;
       }
     }
+  };
+  const processed = await forEachActiveCaseD1(db, async (caseId, venueId) => {
+    try {
+      await generateForCase(caseId, venueId);
+    } catch (error) {
+      failedCaseIds.push(caseId);
+      console.error('[d1-dispatch] 案件の通知の生成に失敗しました', caseId, error);
+    }
   }).catch((error: unknown) => {
     generationFailed = true;
     console.error('[d1-dispatch] 通知の生成に失敗しました', error);
     return 0;
   });
+  if (failedCaseIds.length) generationFailed = true;
 
   const now = new Date().toISOString();
   const { results: queued } = await db
@@ -285,6 +296,14 @@ export async function dispatchNotificationsD1(db: D1Database) {
       }
     }
   }
-  const detail = { created, sent, failed, exhausted, generationFailed };
+  const detail = {
+    created,
+    sent,
+    failed,
+    exhausted,
+    generationFailed,
+    failedCases: failedCaseIds.length,
+    firstFailedCaseId: failedCaseIds[0] ?? null,
+  };
   return { targetCount: processed, detail, created, sent, failed, exhausted, generationFailed };
 }
