@@ -300,6 +300,8 @@ export async function issueInvitation(
   recipientEmail?: string,
 ) {
   if (user.role === 'couple') throw forbidden();
+  // 設定の誤りで招待の発行後に失敗しないよう、DBを変える前に読む
+  const baseUrl = appBaseUrl();
   const row = await caseRow(db, user, id);
   if (row.archived_at) throw conflict('アーカイブ済み案件は変更できません');
   if (invitationId) {
@@ -417,7 +419,7 @@ export async function issueInvitation(
             JSON.stringify({
               kind: 'invitation',
               email: recipient,
-              url: buildInvitationUrl(appBaseUrl(), token),
+              url: buildInvitationUrl(baseUrl, token),
               channel,
               expiresAt,
             }),
@@ -442,7 +444,7 @@ export async function issueInvitation(
     {
       caseCode: row.case_code,
       recipientName: partner.full_name,
-      invitationUrl: buildInvitationUrl(appBaseUrl(), token),
+      invitationUrl: buildInvitationUrl(baseUrl, token),
       expiresAt,
     },
   );
