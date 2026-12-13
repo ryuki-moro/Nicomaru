@@ -101,11 +101,6 @@ export function mailTextToHtml(text: string): string {
 const NOT_CONFIGURED_MESSAGE = 'メール送信の設定が未構成のため、送信は行われていません';
 const PROVIDER_ERROR_MESSAGE = 'メールの送信に失敗しました。時間をおいてお試しください';
 
-/** 招待URL・通知URLの生成に使う（表12-2 APP_BASE_URL）。 */
-export function appBaseUrl(): string {
-  return process.env.APP_BASE_URL ?? 'http://localhost:3000';
-}
-
 async function sendViaGmail(
   message: MailMessage,
   user: string,

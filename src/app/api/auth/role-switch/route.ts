@@ -13,6 +13,7 @@ import type { Role } from '@/lib/constants';
 import { clientIp } from '@/lib/d1/mode';
 import { canUseRoleSwitch } from '@/lib/d1/role-switch';
 import { forbidden } from '@/lib/errors';
+import { appBaseUrl } from '@/lib/app-base-url';
 
 const schema = z.object({ userId: z.string().min(1).max(100) });
 
@@ -22,11 +23,11 @@ export const POST = route(async (request) => {
   const { userId } = await parseBody(request, schema);
   const auth = await (await import('@/lib/d1/auth')).d1Auth();
   const result = await auth.handler(
-    new Request(new URL('/api/auth/role-switch', process.env.APP_BASE_URL), {
+    new Request(new URL('/api/auth/role-switch', appBaseUrl()), {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
-        origin: process.env.APP_BASE_URL!,
+        origin: appBaseUrl(),
         cookie: request.headers.get('cookie') ?? '',
         'x-nicomaru-local-ip': clientIp(request.headers),
       },
