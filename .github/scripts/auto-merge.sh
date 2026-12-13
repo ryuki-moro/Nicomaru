@@ -3,6 +3,7 @@
 #
 #   1. 承認待ち（action_required）の bot 更新後CIを承認する（完了は待たない。次の見回りで拾う）
 #   2. 必須チェック（verify・e2e・security）が通ったPRを、古い順にすべてマージする
+#      - PR本文に `先に入れるPR: #番号` があれば、そのPRが開いているあいだは見送る
 #      - main の ruleset は strict（最新の main の取り込み）を求めないため、main の取り込みはしない
 #      - main のCI（push）が落ちている間は、修正PR（ブランチが ci-autofix/ で始まる）だけをマージする
 #   3. main と衝突したPR（DIRTY）は、conflict-fix.yml を起動して Claude に解かせる
@@ -50,11 +51,11 @@ dispatch_main_ci() {
 
 # ---- 対象PRの一覧（古い順） ----
 prs=$(gh pr list --state open --base main --limit 200 \
-  --json number,isDraft,isCrossRepository,labels,mergeStateStatus,headRefName,headRefOid \
+  --json number,isDraft,isCrossRepository,labels,mergeStateStatus,headRefName,headRefOid,body \
   --jq '[.[] | select((.isDraft or .isCrossRepository) | not)
              | select([.labels[].name] | index("マージ保留") | not)]
         | sort_by(.number) | .[]
-        | "\(.number) \(.mergeStateStatus) \(.headRefName) \(.headRefOid) \([.labels[].name] | index("自動修正しない") != null)"')
+        | "\(.number) \(.mergeStateStatus) \(.headRefName) \(.headRefOid) \([.labels[].name] | index("自動修正しない") != null) \([(.body // "") | scan("先に入れるPR[:：][ \t]*([^\n]*)") | .[0] | scan("#([0-9]+)") | .[0]] | unique | join(",") | if . == "" then "-" else . end)"')
 
 read_main_ci
 red=false
@@ -72,8 +73,20 @@ if [ "$last_conclusion" = "failure" ]; then
 fi
 merged_any=false
 
-while read -r num state branch sha no_autofix; do
+while read -r num state branch sha no_autofix deps; do
   [ -n "${num:-}" ] || continue
+
+  # 本文の「先に入れるPR: #番号」が開いているあいだは見送る。本文は外部入力なので、待つ方向にだけ使う
+  # （書式違い・存在しない番号・PRでない番号は無視して通常どおり進める）
+  waiting=""
+  for dep in ${deps//,/ }; do
+    [ "$dep" != "-" ] && [ "$dep" != "$num" ] || continue
+    [ "$(gh pr view "$dep" --json state --jq .state 2>/dev/null || true)" = "OPEN" ] && waiting="$waiting #$dep"
+  done
+  if [ -n "$waiting" ]; then
+    echo "#$num: 先に入れるPR（$waiting ）が開いているため見送り"
+    continue
+  fi
 
   # 一覧では状態が遅延計算され UNKNOWN になりやすいため、取り直す
   for _ in 1 2 3 4 5; do
