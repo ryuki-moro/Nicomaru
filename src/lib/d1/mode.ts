@@ -1,6 +1,4 @@
 /** d1: Cloudflare Workers上の本番。d1-local: ループバック限定のローカル検証（外部送信なし）。 */
-// Cloudflare一本化により常時D1。
-export const usingD1 = () => true;
 export const localD1 = () => process.env.NICOMARU_DB === 'd1-local';
 /** ローカルD1の待受先。3104 は npm run dev:d1、3105 は npm run demo。 */
 export const isLocalD1Origin = (origin: string | undefined) =>
@@ -25,8 +23,6 @@ export const demoMailbox = () =>
 /** 外部送信せず受信箱へ保存する（ローカル検証とデモ受信箱）。 */
 export const captureOnly = () => localD1() || demoMailbox();
 // クライアントではNEXT_PUBLIC_の値がビルド時に埋め込まれる。
-// Cloudflare一本化により常時D1。
-export const publicD1 = () => true;
 export const publicLocalD1 = () => process.env.NEXT_PUBLIC_NICOMARU_DB === 'd1-local';
 export const demoLogin = () => localD1() && process.env.NICOMARU_DEMO_LOGIN === 'true';
 export const publicDemoLogin = () =>
