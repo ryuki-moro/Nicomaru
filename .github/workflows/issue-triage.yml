@@ -5,6 +5,7 @@
 #   2. フォームの「種類」「Agent AI」の回答をラベルにそろえる
 #   3. 待ちの相手がすべて閉じたら、待っていたIssueに「着手できます」とコメントする
 #   4. 「将来候補」ラベルが付いたら「対応しない（not planned）」で閉じ、再オープンされたらラベルを外す
+#   5. 立てられたIssueが書き方に合わなければ、合わない点を並べたコメントを1回だけ付ける（閉じない・ラベルは付けない）
 name: Issue整理
 
 on:
@@ -89,6 +90,28 @@ jobs:
               }
               if (!current.has(want)) {
                 await github.rest.issues.addLabels({ owner, repo, issue_number, labels: [want] });
+              }
+            }
+
+            // ---- 5. 書き方に合わないIssueへコメント（立てられたときだけ・1回だけ）----
+            // 本文とタイトルは外部入力なので、コメントには固定の文と件数だけを書く
+            const isEpic = current.has('epic') || /^\s*\[epic\]/i.test(issue.title);
+            if (action === 'opened' && !isEpic) {
+              const problems = [];
+              // 「〜する」「〜を書く」「〜を足す」のように動詞の言い切り（う段）で終わるか
+              if (!/[うくぐすずつぬぶむる]$/.test(issue.title.trim())) problems.push('タイトルが「〜する」の形で終わっていません');
+              const goals = body.match(/^### 終わりの条件[^\n]*$([\s\S]*?)(?=^### |(?![\s\S]))/m)?.[1] ?? body;
+              const goalCount = (goals.match(/^\s*- \[ \]/gm) || []).length;
+              if (goalCount > 3) problems.push(`終わりの条件（\`- [ ]\`）が${goalCount}つあります。3つまでにして、多ければIssueを分けてください`);
+              const KINDS = ['コード', '資料', '手作業', 'bug'];
+              if (!KINDS.some((k) => current.has(k)) && !groups[0].map[answer('種類')]) problems.push('種類のラベル（コード・資料・手作業・bug）が付いていません。New issue の形式から立てると自動で付きます');
+              const MARK = '<!-- issue-format-check -->';
+              const comments = problems.length ? await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number, per_page: 100 }) : [];
+              if (problems.length && !comments.some((c) => c.body?.includes(MARK))) {
+                await github.rest.issues.createComment({
+                  owner, repo, issue_number,
+                  body: `${MARK}\nIssueの書き方（docs/Issueの立て方.md）に合わない点があります。直せるところを直してください。\n\n${problems.map((p) => `- ${p}`).join('\n')}`,
+                });
               }
             }
 
