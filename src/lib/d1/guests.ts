@@ -8,6 +8,7 @@
 import type { AppUser } from '@/lib/auth/session';
 import { encryptPii } from '@/lib/crypto';
 import { notFound, unprocessable } from '@/lib/errors';
+import { readJson } from '@/lib/json';
 import { GUEST_TAG_MAX_PER_CASE, type GuestCustomTag } from '@/lib/guest-tags';
 import { groupGuestResponses, type GuestBook, type GuestRow } from '@/lib/services/guests';
 import { generateInvitationToken, hashInvitationToken } from '@/lib/services/invitations';
@@ -176,7 +177,7 @@ export async function loadGuestBook(
       (guests.results as unknown as StoredGuest[]).map((row) => ({
         ...row,
         is_companion: row.is_companion === 1,
-        assistance_needs: JSON.parse(row.assistance_needs),
+        assistance_needs: readJson<GuestRow['assistance_needs']>(row.assistance_needs, null),
         case_guest_tag_links: tagIds.get(row.id) ?? [],
       })),
     ),
