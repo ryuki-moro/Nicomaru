@@ -22,7 +22,7 @@ import {
   INPUT_LIMITS,
   type AllowedFileType,
 } from '@/lib/constants';
-import { badRequest, fromPostgresError, notFound, unprocessable } from '@/lib/errors';
+import { badRequest, unprocessable } from '@/lib/errors';
 import { isUuid } from '@/lib/uuid';
 // node:crypto を使うため Edge ではなく Node ランタイムで動かす
 export const runtime = 'nodejs';
@@ -66,24 +66,16 @@ export const POST = route(async (request: Request) => {
   }
   const taskId = form.get('taskId');
   const file = form.get('file');
-  if (typeof taskId !== 'string' || (!isUuid(taskId) && !true)) {
+  if (typeof taskId !== 'string' || !isUuid(taskId)) {
     throw badRequest([{ field: 'taskId', reason: 'やることを特定できませんでした' }]);
   }
   if (!(file instanceof File) || file.size === 0) {
     throw badRequest([{ field: 'file', reason: 'ファイルを選んでください' }]);
   }
-  const d1 = true;
-  const taskResult = {
-    data: await (async () => {
-      const { localDB } = await import('@/lib/d1/runtime');
-      const { taskRow } = await import('@/lib/d1/tasks');
-      return taskRow(await localDB(), user, taskId);
-    })(),
-    error: null,
-  };
-  if (taskResult.error) throw fromPostgresError(taskResult.error);
-  if (!taskResult.data) throw notFound();
-  const task = taskResult.data as CaseTaskRow;
+  const { localDB, localFiles } = await import('@/lib/d1/runtime');
+  const { taskRow } = await import('@/lib/d1/tasks');
+  // 見えない・存在しないやることは taskRow が 404 を投げる
+  const task = (await taskRow(await localDB(), user, taskId)) as CaseTaskRow;
   if (task.status === 'waived') {
     throw unprocessable('このやることは対応不要になっているためファイルを添付できません');
   }
@@ -126,12 +118,6 @@ export const POST = route(async (request: Request) => {
       ]);
     }
   }
-  {
-    const { localDB, localFiles } = await import('@/lib/d1/runtime');
-    const { uploadFile } = await import('@/lib/d1/files');
-    return ok(
-      await uploadFile(await localDB(), await localFiles(), user, taskId, file, bytes),
-      201,
-    );
-  }
+  const { uploadFile } = await import('@/lib/d1/files');
+  return ok(await uploadFile(await localDB(), await localFiles(), user, taskId, file, bytes), 201);
 });
