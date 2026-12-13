@@ -133,6 +133,7 @@ IPが違うものになったときは `npm run demo -- --lan=192.168.1.5` の�
 
 以前の簡易デモ（独自UI・ブラウザ内保存）は `npm run demo:static`（http://127.0.0.1:3100）で起動でき、
 自動検証は `npm run test:demo` で実行できます。
+`npm run test:demo` とチャットの `npm run test:chat` は、CI（`.github/workflows/ci.yml` の verify）でも毎回実行されます。
 
 #### 簡易デモのデモ用AI（プランナー側のみ）
 

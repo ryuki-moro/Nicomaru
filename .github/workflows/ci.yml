@@ -42,6 +42,13 @@ jobs:
       - name: D1 local tests
         run: npm run test:d1
 
+      # 簡易デモ（tests/demo）とチャット（tests/chat）の検証。ブラウザを使う test:demo:browser は含めない。
+      - name: Demo tests
+        run: npm run test:demo
+
+      - name: Chat tests
+        run: npm run test:chat
+
       - name: Core branch coverage
         run: npm run test:coverage
 
