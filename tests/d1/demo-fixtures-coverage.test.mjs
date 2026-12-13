@@ -68,7 +68,7 @@ test('デモの模擬データ: 許可リストにない表は、シード投入
   const db = platform.env.DB;
   const { results } = await db
     .prepare(
-      "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY name",
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' AND name NOT LIKE '\\_cf\\_%' ESCAPE '\\' ORDER BY name",
     )
     .all();
   const tables = results.map((r) => r.name);
@@ -84,6 +84,10 @@ test('デモの模擬データ: 許可リストにない表は、シード投入
     [],
     `デモの模擬データが入っていない表: ${missing.join(', ')}。scripts/d1-demo-fixtures.mjs に足すか、実行時にできる表なら EMPTY_ALLOWED に理由つきで足す`,
   );
-  const stale = Object.keys(EMPTY_ALLOWED).filter((name) => !tables.includes(name));
-  assert.deepEqual(stale, [], `EMPTY_ALLOWED にあるが存在しない表: ${stale.join(', ')}`);
+  const stale = Object.keys(EMPTY_ALLOWED).filter((name) => !empty.includes(name));
+  assert.deepEqual(
+    stale,
+    [],
+    `EMPTY_ALLOWED にあるが空でない（または存在しない）表。許可リストから外す: ${stale.join(', ')}`,
+  );
 });
