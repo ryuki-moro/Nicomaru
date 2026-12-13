@@ -380,6 +380,32 @@ test('生成が失敗しても、作成済みの未送信は送り、失敗を�
   }
 });
 
+test('1件の案件で生成に失敗しても、他の案件の通知は作り、失敗した案件を結果に残す', async () => {
+  await addTask('nd-a');
+  await db
+    .prepare(
+      "INSERT INTO case_tasks(id,case_id,title,due_date,status,importance) VALUES ('nd-b', ?, '宿題 nd-b', '2020-01-01', 'not_started', 'normal')",
+    )
+    .bind(ids.caseB)
+    .run();
+  await db
+    .prepare(
+      `CREATE TRIGGER gen_fail_a BEFORE INSERT ON notifications WHEN NEW.case_id='${ids.caseA}' AND NEW.event_on IS NOT NULL BEGIN SELECT RAISE(ABORT,'failure'); END`,
+    )
+    .run();
+  try {
+    const result = await dispatchNotificationsD1(db);
+    assert.equal(result.generationFailed, true);
+    assert.equal(result.detail.failedCases, 1);
+    assert.equal(result.detail.firstFailedCaseId, ids.caseA);
+    const rows = await notifications();
+    assert.ok(rows.some((n) => n.case_id === ids.caseB && n.task_id === 'nd-b'));
+    assert.ok(!rows.some((n) => n.case_id === ids.caseA && n.task_id === 'nd-a'));
+  } finally {
+    await db.prepare('DROP TRIGGER gen_fail_a').run();
+  }
+});
+
 const manual = (extra = {}) => ({
   caseId: ids.caseA,
   recipientUserId: ids.coupleA,
