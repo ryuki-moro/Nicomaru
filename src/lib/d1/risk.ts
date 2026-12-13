@@ -11,6 +11,7 @@ import type { D1Database } from '@cloudflare/workers-types';
 
 import type { Importance, RiskLevel, TaskStatus } from '@/lib/constants';
 import { notFound } from '@/lib/errors';
+import { readJson } from '@/lib/json';
 import { todayInJst } from '@/lib/format';
 import { calculateRisk, type RiskInput, type RiskResult, type RiskRule } from '@/lib/services/risk';
 import type { IsoDate } from '@/lib/services/schedule';
@@ -50,12 +51,7 @@ export async function loadRiskRulesD1(db: D1Database, venueId: string): Promise<
     (a, b) => (a.venue_id === null ? 0 : 1) - (b.venue_id === null ? 0 : 1),
   );
   for (const row of sorted) {
-    let params: Record<string, unknown> = {};
-    try {
-      params = JSON.parse(row.params) as Record<string, unknown>;
-    } catch {
-      params = {};
-    }
+    const params = readJson<Record<string, unknown>>(row.params, {});
     byKey.set(row.condition_key, {
       id: row.id,
       name: row.name,
@@ -219,12 +215,7 @@ export async function getCurrentRiskD1(
         calculated_at: string;
       }>();
     if (!row) return null;
-    let reasons: RiskResult['reasons'] = [];
-    try {
-      reasons = JSON.parse(row.reasons) as RiskResult['reasons'];
-    } catch {
-      reasons = [];
-    }
+    const reasons = readJson<RiskResult['reasons']>(row.reasons, []);
     return {
       score_value: row.score_value,
       score_level: row.score_level,

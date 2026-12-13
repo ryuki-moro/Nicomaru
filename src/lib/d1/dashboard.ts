@@ -5,6 +5,7 @@ import { RISK_LEVEL_RANK } from '@/lib/constants';
 import type { RiskReasonView } from '@/components/ui/RiskBadge';
 import { readPii } from '@/lib/crypto';
 import { forbidden } from '@/lib/errors';
+import { readJson } from '@/lib/json';
 import { formatCoupleNames, todayInJst } from '@/lib/format';
 import { scope } from './cases';
 import { recalculateCaseRiskD1 } from './risk';
@@ -63,14 +64,14 @@ export async function dashboard(db: D1Database, user: AppUser) {
       caseCode: r.case_code,
       weddingDate: r.wedding_date,
       coupleName: formatCoupleNames(
-        (JSON.parse(r.names) as { partnerRole: string; fullName: string | null }[]).map((p) => ({
+        readJson<{ partnerRole: string; fullName: string | null }[]>(r.names, []).map((p) => ({
           partnerRole: p.partnerRole,
           fullName: readPii(p.fullName),
         })),
       ),
       scoreValue: r.score_value ?? 0,
       scoreLevel: r.score_level!,
-      reasons: JSON.parse(r.reasons ?? '[]') as RiskReasonView[],
+      reasons: readJson<RiskReasonView[]>(r.reasons, []),
       calculatedAt: r.calculated_at,
       isMine: r.primary_planner_id === user.id,
     }))
@@ -106,7 +107,7 @@ export async function dashboard(db: D1Database, user: AppUser) {
   const toWork = (r: TodayWorkRow) => ({
     caseId: r.case_id,
     caseCode: r.case_code,
-    coupleName: (JSON.parse(r.names) as string[]).map(readPii).join('・'),
+    coupleName: readJson<string[]>(r.names, []).map(readPii).join('・'),
     title: r.title,
     dueDate: r.due_date,
   });

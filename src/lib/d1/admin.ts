@@ -12,6 +12,7 @@ import type { AppUser } from '@/lib/auth/session';
 import { LIST_PAGE_SIZE } from '@/lib/constants';
 import { buildTemplateSetDraft, keepExistingTemplates } from '@/lib/ai/template-set';
 import { conflict, forbidden, notFound } from '@/lib/errors';
+import { readJson } from '@/lib/json';
 import type { TemplateForAssign } from '@/lib/services/schedule';
 import type { planTypeSaveSchema, taskTemplateSchema } from '@/lib/validation';
 import { listBatchRuns } from './batches';
@@ -218,14 +219,6 @@ interface StoredTemplate {
   active: number;
 }
 
-const parseJson = <T>(text: string, fallback: T): T => {
-  try {
-    return JSON.parse(text) as T;
-  } catch {
-    return fallback;
-  }
-};
-
 async function planNamesByTemplate(db: D1Database, venueId: string) {
   const { results } = await db
     .prepare(
@@ -248,8 +241,8 @@ const toTemplateRow = (r: StoredTemplate, planNames: string[]): TemplateRowD1 =>
   name: r.name,
   description: r.description,
   submission_format: r.submission_format,
-  allowed_file_types: parseJson<string[]>(r.allowed_file_types, []),
-  default_options: parseJson<Record<string, unknown>>(r.default_options, {}),
+  allowed_file_types: readJson<string[]>(r.allowed_file_types, []),
+  default_options: readJson<Record<string, unknown>>(r.default_options, {}),
   due_offset_days: r.due_offset_days,
   importance: r.importance,
   is_required: Boolean(r.is_required),
@@ -312,8 +305,8 @@ export async function rebuildPlanTemplatesJson(db: D1Database, planTypeId: strin
     title: r.name,
     description: r.description,
     submissionFormat: r.submission_format as TemplateForAssign['submissionFormat'],
-    allowedFileTypes: parseJson<string[]>(r.allowed_file_types, []),
-    options: parseJson<Record<string, unknown>>(r.default_options, {}),
+    allowedFileTypes: readJson<string[]>(r.allowed_file_types, []),
+    options: readJson<Record<string, unknown>>(r.default_options, {}),
     importance: r.importance as TemplateForAssign['importance'],
     dueOffsetDays: r.due_offset_days,
     dueOffsetDaysOverride: r.due_offset_days_override,

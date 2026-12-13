@@ -5,6 +5,7 @@ import type { AllowedFileType, ReviewStatus, SubmissionFormat, TaskStatus } from
 import { LIST_PAGE_SIZE } from '@/lib/constants';
 import { encryptPii, readPii } from '@/lib/crypto';
 import { badRequest, conflict, forbidden, notFound, unprocessable } from '@/lib/errors';
+import { readJson } from '@/lib/json';
 import { phaseNameFor } from '@/lib/services/schedule';
 import { MISSING_ANSWER_REASON } from '@/lib/task-display';
 import {
@@ -56,8 +57,8 @@ interface Submission {
 function decodeTask(row: StoredTask): TaskRow {
   return {
     ...row,
-    options: row.options ? JSON.parse(row.options) : null,
-    allowed_file_types: JSON.parse(row.allowed_file_types),
+    options: readJson<TaskRow['options']>(row.options, null),
+    allowed_file_types: readJson<AllowedFileType[]>(row.allowed_file_types, []),
   };
 }
 export async function taskRole(db: D1Database, user: Actor, couple: boolean) {
