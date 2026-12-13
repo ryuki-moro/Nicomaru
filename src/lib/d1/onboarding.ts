@@ -19,6 +19,7 @@ import type { z } from 'zod';
 import { caseRow, scope } from './cases';
 import { captureOnly } from './mode';
 import { recalculateCaseRiskD1 } from './risk';
+import { appBaseUrl } from '@/lib/app-base-url';
 
 const staffScope = `${scope} AND c.archived_at IS NULL AND EXISTS (SELECT 1 FROM user_profiles w WHERE w.id=? AND w.status='active' AND w.role IN ('planner','admin'))`;
 const existsCase = `EXISTS (SELECT 1 FROM wedding_cases c WHERE c.id=? AND ${staffScope})`;
@@ -42,7 +43,7 @@ const tokenResult = (
   targetPartnerRole: partnerRole,
   channel,
   expiresAt,
-  url: buildInvitationUrl(process.env.APP_BASE_URL!, token),
+  url: buildInvitationUrl(appBaseUrl(), token),
 });
 
 export async function createCase(
@@ -416,7 +417,7 @@ export async function issueInvitation(
             JSON.stringify({
               kind: 'invitation',
               email: recipient,
-              url: buildInvitationUrl(process.env.APP_BASE_URL!, token),
+              url: buildInvitationUrl(appBaseUrl(), token),
               channel,
               expiresAt,
             }),
@@ -441,7 +442,7 @@ export async function issueInvitation(
     {
       caseCode: row.case_code,
       recipientName: partner.full_name,
-      invitationUrl: buildInvitationUrl(process.env.APP_BASE_URL!, token),
+      invitationUrl: buildInvitationUrl(appBaseUrl(), token),
       expiresAt,
     },
   );
