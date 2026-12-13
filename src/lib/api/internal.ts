@@ -34,22 +34,6 @@ export function requireInternalCall(request: Request): void {
   }
 }
 
-export interface BatchOutcome {
-  targetCount: number;
-  detail?: Record<string, unknown>;
-}
-
-/** 部分的に完了した処理を、成功件数を失わず失敗として記録する。 */
-export class BatchFailure extends Error {
-  constructor(
-    message: string,
-    readonly outcome: BatchOutcome,
-  ) {
-    super(message);
-    this.name = 'BatchFailure';
-  }
-}
-
 /** 内部呼び出し（定期処理）の共有シークレット検証（6-5-2）。 */
 export function verifyInternalCronSecret(headerValue: string | null): boolean {
   const expected = process.env.INTERNAL_CRON_SECRET;
