@@ -11,6 +11,7 @@
  *     この記録が無いと失敗を検知できない。
  */
 
+import { safeEqual } from '@/lib/crypto';
 import { unauthenticated } from '@/lib/errors';
 
 /** 6-12 表6-12 の「処理名」。batch_runs.job_type の CHECK と一致させる。 */
@@ -38,11 +39,5 @@ export function requireInternalCall(request: Request): void {
 export function verifyInternalCronSecret(headerValue: string | null): boolean {
   const expected = process.env.INTERNAL_CRON_SECRET;
   if (!expected || !headerValue) return false;
-  // 長さが違えば即座に false。同じなら定数時間で比較する。
-  if (headerValue.length !== expected.length) return false;
-  let diff = 0;
-  for (let i = 0; i < expected.length; i += 1) {
-    diff |= headerValue.charCodeAt(i) ^ expected.charCodeAt(i);
-  }
-  return diff === 0;
+  return safeEqual(headerValue, expected);
 }
