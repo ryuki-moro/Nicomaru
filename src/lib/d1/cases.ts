@@ -12,6 +12,7 @@ import {
 import { encryptPii, readPii } from '@/lib/crypto';
 import { formatCoupleNames, sortPartnersByRole } from '@/lib/format';
 import { badRequest, conflict, forbidden, notFound } from '@/lib/errors';
+import { readJson } from '@/lib/json';
 import { todayInJst } from '@/lib/format';
 import type { CaseListItem } from '@/lib/services/cases';
 import {
@@ -233,12 +234,7 @@ export async function listCases(
           calculated_at: string;
         }>();
       for (const r of results) {
-        let reasons: RiskSnapshotView['reasons'] = [];
-        try {
-          reasons = JSON.parse(r.reasons) as RiskSnapshotView['reasons'];
-        } catch {
-          reasons = [];
-        }
+        const reasons = readJson<RiskSnapshotView['reasons']>(r.reasons, []);
         riskByCase.set(r.case_id, {
           score_value: r.score_value,
           score_level: r.score_level,
@@ -255,7 +251,7 @@ export async function listCases(
     .slice(0, 500)
     .map((row) => {
       const partners = sortPartnersByRole(
-        (JSON.parse(row.partners_json) as { partnerRole: PartnerRole; fullName: string }[]).map(
+        readJson<{ partnerRole: PartnerRole; fullName: string }[]>(row.partners_json, []).map(
           (p) => ({ ...p, fullName: readPii(p.fullName) }),
         ),
       );
@@ -386,6 +382,7 @@ export async function patchCase(
     dueOffsetDays: t.due_offset_days,
   }));
   const changedPlan = input.planTypeId !== undefined && planId !== row.plan_type_id;
+  // プランのやること一覧は壊れていたら止める（空として読むと旧プランのやることを対応不要にしてしまう）
   const templates: TemplateForAssign[] = plan ? JSON.parse(plan.templates_json) : [];
   const changes = changedPlan
     ? previewPlanChange(date, existing, templates)
