@@ -3,7 +3,7 @@ import { ApiError } from '@/lib/errors';
 import type { D1Database, Fetcher, R2Bucket } from '@cloudflare/workers-types';
 
 import { isLocalD1Origin } from './mode';
-export { localD1, usingD1 } from './mode';
+export { localD1 } from './mode';
 
 interface Bindings {
   DB: D1Database;
