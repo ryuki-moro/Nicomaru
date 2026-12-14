@@ -1,8 +1,11 @@
 import type { AppUser } from '@/lib/auth/session';
+import { bgmAnswerProblem, bgmSheetOf, parseBgmAnswer } from '@/lib/bgm-sheet';
+import { linkAnswerOf, linkAnswerProblem } from '@/lib/link-answer';
 import type { AllowedFileType, ReviewStatus, SubmissionFormat, TaskStatus } from '@/lib/constants';
 import { LIST_PAGE_SIZE } from '@/lib/constants';
 import { encryptPii, readPii } from '@/lib/crypto';
 import { badRequest, conflict, forbidden, notFound, unprocessable } from '@/lib/errors';
+import { readJson } from '@/lib/json';
 import { phaseNameFor } from '@/lib/services/schedule';
 import { MISSING_ANSWER_REASON } from '@/lib/task-display';
 import {
@@ -54,8 +57,8 @@ interface Submission {
 function decodeTask(row: StoredTask): TaskRow {
   return {
     ...row,
-    options: row.options ? JSON.parse(row.options) : null,
-    allowed_file_types: JSON.parse(row.allowed_file_types),
+    options: readJson<TaskRow['options']>(row.options, null),
+    allowed_file_types: readJson<AllowedFileType[]>(row.allowed_file_types, []),
   };
 }
 export async function taskRole(db: D1Database, user: Actor, couple: boolean) {
@@ -205,6 +208,20 @@ export async function submitTask(
         reason: MISSING_ANSWER_REASON[task.submission_format],
       },
     ]);
+  // BGMシート（options.bgmSheet）付きのやることは、プランの曲数上限などをサーバーでも確かめる
+  const bgmSheet = text && !body.draft ? bgmSheetOf(task.options) : null;
+  if (bgmSheet) {
+    const answer = parseBgmAnswer(text, bgmSheet);
+    const problem = answer
+      ? bgmAnswerProblem(answer, bgmSheet)
+      : 'シーンごとの曲を選び直してください';
+    if (problem) throw badRequest([{ field: 'textValue', reason: problem }]);
+  }
+  // 共有リンクで受け取るやること（options.linkAnswer）は、URLの形かをサーバーでも確かめる
+  if (text && !body.draft && linkAnswerOf(task.options)) {
+    const problem = linkAnswerProblem(text);
+    if (problem) throw badRequest([{ field: 'textValue', reason: problem }]);
+  }
   if (
     selected &&
     (!Array.isArray(task.options?.choices) || !task.options.choices.includes(selected))

@@ -27,7 +27,7 @@ import { readPii } from '@/lib/crypto';
 import { localDB } from '@/lib/d1/runtime';
 import { coupleNames as d1CoupleNames, pendingSubmissions, submissionRow } from '@/lib/d1/tasks';
 import { fromPostgresError } from '@/lib/errors';
-import { formatDate, formatDateTime, todayInJst } from '@/lib/format';
+import { formatCoupleNames, formatDate, formatDateTime, todayInJst } from '@/lib/format';
 import { resolvePage } from '@/lib/pagination';
 import { isUuid } from '@/lib/uuid';
 import Link from 'next/link';
@@ -115,19 +115,15 @@ export default async function SubmissionsPage({
       error: null,
     };
     if (profileError) throw fromPostgresError(profileError);
+    const profilesByCase = new Map<string, { partnerRole: string; fullName: string }[]>();
     for (const profile of (profiles ?? []) as unknown as CoupleProfileRow[]) {
-      const name = readPii(profile.full_name);
-      if (!name) continue;
-      const current = coupleNames.get(profile.case_id);
-      // 主連絡先を先頭に置く（K03「主連絡先」）
-      coupleNames.set(
-        profile.case_id,
-        current
-          ? profile.is_primary_contact
-            ? `${name}・${current}`
-            : `${current}・${name}`
-          : name,
-      );
+      const list = profilesByCase.get(profile.case_id) ?? [];
+      list.push({ partnerRole: profile.partner_role, fullName: readPii(profile.full_name) });
+      profilesByCase.set(profile.case_id, list);
+    }
+    for (const [caseId, list] of profilesByCase) {
+      const formatted = formatCoupleNames(list);
+      if (formatted) coupleNames.set(caseId, formatted);
     }
   }
   return (
@@ -166,7 +162,7 @@ export default async function SubmissionsPage({
             提出日時の列を畳み、案件番号とカップル名は宿題名の下に出す。
             押す場所は宿題名の1か所にして、行き先（提出物確認）と表示をそろえる。
           */}
-          <table className="table min-w-0 sm:min-w-[640px]">
+          <table className="table submissions-review-list min-w-0 sm:min-w-[640px]">
             <thead>
               <tr>
                 <th scope="col">やること</th>
@@ -210,7 +206,7 @@ export default async function SubmissionsPage({
                       ) : (
                         <Link
                           href={`/submissions?case=${row.case_tasks.case_id}`}
-                          className="text-link underline"
+                          className="inline-flex min-h-[44px] items-center text-link underline"
                           aria-label={`${caseCode}の確認待ちだけを表示`}
                         >
                           {caseCode}

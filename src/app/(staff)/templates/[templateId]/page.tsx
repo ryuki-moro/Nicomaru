@@ -131,6 +131,7 @@ export default async function TemplateEditPage({
     submissionFormat: record?.submission_format ?? 'text',
     allowedFileTypes: record?.allowed_file_types ?? [],
     choices: record?.default_options?.choices ?? [],
+    defaultOptions: (record?.default_options ?? {}) as Record<string, unknown>,
     dueOffsetDays: record
       ? String(record.due_offset_days)
       : /^\d{1,4}$/.test(draft.dueOffsetDays ?? '')

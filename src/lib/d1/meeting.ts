@@ -115,7 +115,7 @@ export async function saveNote(
 
 export async function extractionState(db: D1Database, user: Actor, caseId: string) {
   const [status, job] = await Promise.all([
-    aiAssistStatus(db).catch(() => ({ available: false, lastSeenAt: null })),
+    aiAssistStatus(db).catch(() => ({ available: false })),
     latestJobForCase(db, user, caseId, 'task_extraction').catch(() => null),
   ]);
   return { status, job };

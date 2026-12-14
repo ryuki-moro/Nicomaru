@@ -50,7 +50,7 @@ function RegistrationContent({
       )}
       <div role="status" className="banner-info">
         <span>
-          プランナーからお送りした招待URLです。挙式日やお名前などの情報は登録済みですので、ご連絡先だけご入力ください。パスワードの設定は不要です。
+          プランナーからお送りした招待URLです。挙式日やお名前などの情報は登録済みですので、ご連絡先だけご入力ください。パスワードの設定は不要で、メールに届く6桁のコードで入れます。
         </span>
       </div>
       {hint?.recipientBound && (
@@ -75,7 +75,12 @@ function InvalidInvitation() {
   return (
     <div className="space-y-4">
       <h1 className="page-title">有効期限が切れているか無効です</h1>
-      <p>プランナーへ再発行をご依頼ください。</p>
+      <p>
+        プランナーへ再発行をご依頼ください。すでに登録済みの方は、ログイン画面からお入りください。
+      </p>
+      <Link href="/login" className="btn-secondary">
+        ログイン画面へ
+      </Link>
     </div>
   );
 }

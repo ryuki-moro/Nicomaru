@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 
 import { normalizeNext } from '@/lib/auth/next';
 import { getAppUser, landingPathFor } from '@/lib/auth/session';
+import { VENUE_SUSPENDED_MESSAGE, VENUE_SUSPENDED_NOTICE } from '@/lib/auth/venue-suspended';
 
 import { LoginForm } from '../LoginForm';
 
@@ -22,9 +23,9 @@ export const metadata: Metadata = { title: 'プランナー・管理者のログ
 export default async function StaffLoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string; reset?: string }>;
+  searchParams: Promise<{ next?: string; reset?: string; notice?: string }>;
 }) {
-  const { next, reset } = await searchParams;
+  const { next, reset, notice } = await searchParams;
   const destination = normalizeNext(next);
 
   const user = await getAppUser();
@@ -42,6 +43,12 @@ export default async function StaffLoginPage({
       {reset === 'done' && (
         <div role="status" className="banner-info">
           <span>パスワードの設定が完了しました。新しいパスワードでログインしてください。</span>
+        </div>
+      )}
+
+      {notice === VENUE_SUSPENDED_NOTICE && (
+        <div role="alert" className="banner-warning">
+          <span>{VENUE_SUSPENDED_MESSAGE}</span>
         </div>
       )}
 

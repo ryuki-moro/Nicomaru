@@ -107,15 +107,15 @@ test(
       await stale.goto('/mypage/stage');
 
       // 装花を置いて名前を変え、矢印キーで動かす
-      await page.getByLabel('ピンの種類').selectOption({ label: '装花' });
-      await page.getByRole('button', { name: 'ピンを追加' }).click();
+      await page.getByLabel('目印の種類').selectOption({ label: '装花' });
+      await page.getByRole('button', { name: '目印を追加' }).click();
       await page.getByLabel('名前').fill('高砂の装花');
       const pin = page.getByRole('button', { name: /^装花「高砂の装花」。矢印キー/ });
       await pin.focus();
       for (let i = 0; i < 30; i++) await page.keyboard.press('ArrowUp');
       // 入場ルート（2点）に曲がり角を足す
-      await page.getByLabel('ピンの種類').selectOption({ label: '入場ルート' });
-      await page.getByRole('button', { name: 'ピンを追加' }).click();
+      await page.getByLabel('目印の種類').selectOption({ label: '入場ルート' });
+      await page.getByRole('button', { name: '目印を追加' }).click();
       await page.getByRole('button', { name: '曲がり角を足す' }).click();
       assert.equal(await page.getByRole('button', { name: /^入場ルートの\d番目の点/ }).count(), 2);
 
@@ -137,8 +137,8 @@ test(
       await page.getByText('保存していない変更があります').waitFor({ state: 'hidden' });
 
       // 古い版の画面で保存すると 409 の案内が出る
-      await stale.getByLabel('ピンの種類').selectOption({ label: 'メモ' });
-      await stale.getByRole('button', { name: 'ピンを追加' }).click();
+      await stale.getByLabel('目印の種類').selectOption({ label: 'メモ' });
+      await stale.getByRole('button', { name: '目印を追加' }).click();
       await stale.getByRole('button', { name: '保存する' }).click();
       await stale.getByText('もう一人が先に演出を保存しました').waitFor();
       await stale.close();
@@ -146,7 +146,7 @@ test(
       await page.getByRole('button', { name: '提出する' }).click();
       await page.getByRole('button', { name: '提出する' }).last().click();
       await page.getByText('提出しました。プランナーが確認しています').waitFor();
-      assert.equal(await page.getByRole('button', { name: 'ピンを追加' }).count(), 0);
+      assert.equal(await page.getByRole('button', { name: '目印を追加' }).count(), 0);
 
       // プランナーに通知が届き、案件詳細の「演出」で差し戻す
       const notices = await (await planner.get('/api/notifications')).json();
@@ -173,14 +173,14 @@ test(
       // 新郎新婦は差し戻しを見て直し、もう一度提出する
       await page.reload();
       await page.getByText('スクリーンの位置も入れてください').waitFor();
-      await page.getByLabel('ピンの種類').selectOption({ label: 'スクリーン・映像' });
-      await page.getByRole('button', { name: 'ピンを追加' }).click();
+      await page.getByLabel('目印の種類').selectOption({ label: 'スクリーン・映像' });
+      await page.getByRole('button', { name: '目印を追加' }).click();
       await page.getByRole('button', { name: '提出する' }).click();
       await page.getByRole('button', { name: '提出する' }).last().click();
       await page.getByText('提出しました。プランナーが確認しています').waitFor();
 
       await staff.reload();
-      await section.getByRole('button', { name: '承認して確定' }).click();
+      await section.getByRole('button', { name: '確定する' }).click();
       await section.getByText('確定済み').waitFor();
       await page.reload();
       await page.getByText('演出が確定しました。').waitFor();

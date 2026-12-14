@@ -5,7 +5,7 @@ import { CONTACT_CHANNEL_LABEL, FOLLOW_METHOD_LABEL, FOLLOW_METHODS } from '@/li
 
 /**
  * isoDate が「形式は合っているが存在しない日付」を弾くことの回帰テスト。
- * 引き継ぎ文書（docs/Claudeへの引き継ぎ.md）の既存指摘への対応。
+ * 引き継ぎ文書（docs/archive/Claudeへの引き継ぎ_20261030.md）の既存指摘への対応。
  */
 const baseTask = {
   title: 'テストタスク',

@@ -8,8 +8,8 @@
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "workers_dev": true,
   "preview_urls": false,
-  // UTC 19:00（日本時間04:00）に内部監視APIを実行する。対応表は docs/Cloudflare定期処理.md。
-  "triggers": { "crons": ["0 19 * * *"] },
+  // UTC 18:00（日本時間03:00）に日次集計、10分ごとに監視を実行する。対応表は docs/Cloudflare定期処理.md。
+  "triggers": { "crons": ["0 18 * * *", "*/10 * * * *"] },
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
   // CHAT はチャットWorker(cloudflare/chat)。CHAT_WS_URL・CHAT_TICKET_SECRET はダッシュボードで設定する。
   "services": [
@@ -36,5 +36,7 @@
     },
   ],
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "nicomaru-files" }],
+  // AI補助（分類・下書き・不備チェック等）はアプリ内で Workers AI を呼んで処理する（src/lib/d1/aiRunner.ts）。
+  "ai": { "binding": "AI" },
   "observability": { "enabled": true },
 }

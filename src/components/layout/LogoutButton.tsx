@@ -8,7 +8,7 @@ export function LogoutButton({ to = '/login' }: { to?: string }) {
   return (
     <button
       type="button"
-      className="btn-ghost relative min-h-[36px] shrink-0 whitespace-nowrap px-3 py-1 text-caption after:absolute after:inset-x-0 after:-inset-y-1 after:content-['']"
+      className="btn-ghost relative min-h-[36px] shrink-0 whitespace-nowrap px-3 py-1 text-caption after:absolute after:inset-x-0 after:top-1/2 after:h-11 after:-translate-y-1/2 after:content-['']"
       disabled={pending}
       onClick={async () => {
         setPending(true);

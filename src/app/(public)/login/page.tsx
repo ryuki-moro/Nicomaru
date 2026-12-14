@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation';
 import { loginPathFor, STAFF_LOGIN_PATH } from '@/lib/auth/login-path';
 import { normalizeNext } from '@/lib/auth/next';
 import { getAppUser, landingPathFor } from '@/lib/auth/session';
+import { VENUE_SUSPENDED_MESSAGE, VENUE_SUSPENDED_NOTICE } from '@/lib/auth/venue-suspended';
 
 import { LoginForm } from './LoginForm';
 
@@ -24,9 +25,9 @@ export const metadata: Metadata = { title: '利用者（新郎新婦）のログ
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string; reset?: string; mode?: string }>;
+  searchParams: Promise<{ next?: string; reset?: string; mode?: string; notice?: string }>;
 }) {
-  const { next, reset, mode } = await searchParams;
+  const { next, reset, mode, notice } = await searchParams;
   // 戻り先はパスと許可キーのクエリだけ（src/lib/auth/next.ts）。不正なら役割別の初期画面へ
   const destination = normalizeNext(next);
 
@@ -41,6 +42,7 @@ export default async function LoginPage({
     const query = new URLSearchParams();
     if (destination) query.set('next', destination);
     if (reset === 'done') query.set('reset', 'done');
+    if (notice === VENUE_SUSPENDED_NOTICE) query.set('notice', notice);
     const search = query.toString();
     redirect(search ? `${STAFF_LOGIN_PATH}?${search}` : STAFF_LOGIN_PATH);
   }
@@ -57,6 +59,18 @@ export default async function LoginPage({
               : 'メールアドレスだけでログインできます。届いた6桁の確認コードを入力してください。'}
         </p>
       </div>
+
+      {reset === 'done' && (
+        <div role="status" className="banner-info">
+          <span>パスワードの設定が完了しました。新しいパスワードでログインしてください。</span>
+        </div>
+      )}
+
+      {notice === VENUE_SUSPENDED_NOTICE && (
+        <div role="alert" className="banner-warning">
+          <span>{VENUE_SUSPENDED_MESSAGE}</span>
+        </div>
+      )}
 
       {demoLogin() && (
         <div role="note" className="banner-info">

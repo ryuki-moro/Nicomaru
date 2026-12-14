@@ -3,9 +3,10 @@
  */
 import type { D1Database } from '@cloudflare/workers-types';
 
-import type { BatchOutcome } from '@/lib/api/internal';
 import { todayInJst } from '@/lib/format';
 import { capacityLimit, monitoredJobs } from '@/lib/monitoring/config';
+
+import type { BatchOutcome } from './batches';
 
 const count = async (db: D1Database, sql: string, ...binds: unknown[]) => {
   const row = await db

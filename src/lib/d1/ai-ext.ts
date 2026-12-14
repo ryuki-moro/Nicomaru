@@ -130,7 +130,7 @@ export async function handoverPanelData(db: D1Database, user: Actor, caseId: str
   const [{ fallback }, job, status] = await Promise.all([
     prepareHandover(db, user, caseId),
     latestExtJob(db, user, caseId, 'handover_summary'),
-    aiAssistStatus(db).catch(() => ({ available: false, lastSeenAt: null })),
+    aiAssistStatus(db).catch(() => ({ available: false })),
   ]);
   return {
     fallback,

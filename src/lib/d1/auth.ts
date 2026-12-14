@@ -8,11 +8,16 @@ import { emailOTP } from 'better-auth/plugins';
 import { headers } from 'next/headers';
 import { deliverMail } from './mailbox';
 import { demoLogin } from './mode';
+import { roleSwitchPlugin } from './role-switch-plugin';
 import { localDB } from './runtime';
+import { appBaseUrl } from '@/lib/app-base-url';
+
+/** 式場の停止でログインできないことを route へ伝える印。 */
+export const VENUE_SUSPENDED_CODE = 'VENUE_SUSPENDED';
 
 /** トークンはフラグメントに置き、サーバーのアクセスログとReferer に残さない。 */
 export const passwordLink = (mode: 'reset' | 'invite', token: string) =>
-  `${process.env.APP_BASE_URL}/password?mode=${mode}#token=${encodeURIComponent(token)}`;
+  `${appBaseUrl()}/password?mode=${mode}#token=${encodeURIComponent(token)}`;
 
 // better-auth は初回の要求で全テーブルの列情報を D1 に問い合わせる。要求ごとに作り直すと
 // その問い合わせが毎回走り、画面1つの描画時間の半分近くを占めていたため、接続ごとに使い回す。
@@ -26,11 +31,11 @@ export async function d1Auth() {
 /** メールアドレス＋パスワードで認証する。成功時の応答は Set-Cookie を持つ。 */
 export async function signInD1WithPassword(email: string, password: string, ip: string) {
   return (await d1Auth()).handler(
-    new Request(new URL('/api/auth/sign-in/email', process.env.APP_BASE_URL), {
+    new Request(new URL('/api/auth/sign-in/email', appBaseUrl()), {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
-        origin: process.env.APP_BASE_URL!,
+        origin: appBaseUrl(),
         'x-nicomaru-local-ip': ip,
       },
       body: JSON.stringify({ email, password }),
@@ -41,7 +46,7 @@ export async function signInD1WithPassword(email: string, password: string, ip: 
 export function createD1Auth(db: D1Database) {
   return betterAuth({
     database: db,
-    baseURL: process.env.APP_BASE_URL,
+    baseURL: appBaseUrl(),
     secret: process.env.BETTER_AUTH_SECRET,
     emailAndPassword: {
       enabled: true,
@@ -94,6 +99,7 @@ ${passwordLink('reset', token)}
             console.error('[d1-auth] 確認コードのメール送信に失敗しました');
         },
       }),
+      roleSwitchPlugin(db),
     ],
     // 最後の操作から1時間で切れる。updateAge を既定（1日）のままにすると期限が延びず、
     // 操作中でもログインから1時間で締め出される。DBの期限は更新間隔ごとにしか延びないので、
@@ -129,8 +135,13 @@ ${passwordLink('reset', token)}
               .bind(session.userId)
               .first<{ status: string; role: string; venue_active: number | null }>();
             // 停止中の式場に属する職員・新郎新婦も新規ログインさせない。
-            if (profile?.status !== 'active' || profile.venue_active === 0)
-              throw new APIError('FORBIDDEN');
+            // 式場の停止だけは理由を返す。パスワードが合ったあとの判定なので、在籍の推測には使えない。
+            if (profile?.status === 'active' && profile.venue_active === 0)
+              throw new APIError('FORBIDDEN', {
+                code: VENUE_SUSPENDED_CODE,
+                message: VENUE_SUSPENDED_CODE,
+              });
+            if (profile?.status !== 'active') throw new APIError('FORBIDDEN');
             if (context?.path === '/sign-in/email-otp' && profile.role !== 'couple')
               throw new APIError('FORBIDDEN');
             return { data: session };
@@ -161,7 +172,9 @@ export async function resolveD1User(): Promise<ResolvedUser> {
       venue_active: number | null;
     }>();
   // 利用者の停止に加え、式場の停止でも既存セッションを使えなくする。
-  if (!row || row.status !== 'active' || row.venue_active === 0) return { state: 'inactive' };
+  if (row?.status === 'active' && row.venue_active === 0)
+    return { state: 'inactive', reason: 'venue_suspended' };
+  if (!row || row.status !== 'active') return { state: 'inactive' };
   return {
     state: 'active',
     user: {

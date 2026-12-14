@@ -113,6 +113,11 @@ async function suggestTemplateSet() {
 }
 
 /** 編集対象（?edit=）とページ（?page=）は互いに独立して保つ。 */
+/** 想定人数の下限。未入力のまま保存された古い「0」は未設定として扱う。 */
+function lowerBound(value: number | null | undefined): number | null {
+  return value ? value : null;
+}
+
 function hrefFor(params: { edit?: string; page?: number }): string {
   const query = new URLSearchParams();
   if (params.edit) query.set('edit', params.edit);
@@ -211,8 +216,7 @@ export default async function PlanTypesPage({
   const initial: PlanTypeFormInitial = {
     name: editingRow?.name ?? '',
     description: editingRow?.description ?? '',
-    defaultGuestCountMin:
-      editingRow?.default_guest_count_min == null ? '' : String(editingRow.default_guest_count_min),
+    defaultGuestCountMin: lowerBound(editingRow?.default_guest_count_min)?.toString() ?? '',
     defaultGuestCountMax:
       editingRow?.default_guest_count_max == null ? '' : String(editingRow.default_guest_count_max),
     // 新規は既存の総数＝末尾を既定値にする。ページ内の件数だと2ページ目以降で先頭に割り込む
@@ -237,10 +241,12 @@ export default async function PlanTypesPage({
       : [],
   };
   const guestRange = (row: PlanTypeRow) => {
-    if (row.default_guest_count_min == null && row.default_guest_count_max == null) return '未設定';
-    if (row.default_guest_count_min == null) return `${row.default_guest_count_max}名まで`;
-    if (row.default_guest_count_max == null) return `${row.default_guest_count_min}名以上`;
-    return `${row.default_guest_count_min}〜${row.default_guest_count_max}名`;
+    const min = lowerBound(row.default_guest_count_min);
+    const max = row.default_guest_count_max;
+    if (min == null && max == null) return '未設定';
+    if (min == null) return `${max}名まで`;
+    if (max == null) return `${min}名以上`;
+    return `${min}〜${max}名`;
   };
   return (
     <div className="space-y-4">

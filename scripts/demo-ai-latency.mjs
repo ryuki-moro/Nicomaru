@@ -38,6 +38,7 @@ for (let i = 0; i < runs; i++) {
     await measure(() => button('記録して案を作る').click(), button('起票案を採用する')),
   );
 
+  // 第2幕: 案件詳細の「ゲストの出欠」で回答の一次チェック → 連絡文の下書き
   await page.goto(open(scenes.guests));
   await discardIfShown('下書きを採用する');
   await discardIfShown('このチェックを採用する');
@@ -47,9 +48,9 @@ for (let i = 0; i < runs; i++) {
       button('このチェックを採用する'),
     ),
   );
-  await page.getByRole('radio', { name: '不備あり' }).check();
+  await button('このチェックを採用する').click();
   results.差し戻し文.push(
-    await measure(() => button('AIに文面の下書きを頼む').click(), button('下書きを採用する')),
+    await measure(() => button('AIに連絡文の下書きを頼む').click(), button('下書きを採用する')),
   );
 
   await page.goto(open(scenes.bgm));

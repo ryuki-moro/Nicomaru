@@ -34,7 +34,6 @@ interface Props {
   /** コメント欄の今の内容。新郎新婦へのコメントを訳す対象 */
   comment?: string;
   aiAvailable: boolean;
-  lastSeenAt: string | null;
   onAdopt: (text: string) => void;
   /** 呼び出し側が「AI補助を利用できません」をまとめて案内しているとき、この欄では重ねて出さない */
   hideUnavailableNotice?: boolean;
@@ -47,7 +46,6 @@ export function TranslationPanel({
   taskDescription = '',
   comment = '',
   aiAvailable,
-  lastSeenAt,
   onAdopt,
   hideUnavailableNotice = false,
 }: Props) {
@@ -134,10 +132,7 @@ export function TranslationPanel({
       </AiHeading>
 
       {!aiAvailable && !shown && !hideUnavailableNotice && (
-        <AiUnavailable
-          lastSeenAt={lastSeenAt}
-          fallback="AI翻訳は使えませんが、下の「辞書で翻訳する」で定型表現だけはその場で訳せます。コメントは手入力でも登録できます。"
-        />
+        <AiUnavailable fallback="AI翻訳は使えませんが、下の「辞書で翻訳する」で定型表現だけはその場で訳せます。コメントは手入力でも登録できます。" />
       )}
       {job && (
         <AiJobState

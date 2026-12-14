@@ -125,8 +125,8 @@ test('monitoring: 失敗バッチとAI失敗を検知し、解消で resolved �
   assert.ok(resolved.resolved_at);
 });
 
-test('ai-job-reclaim: 30分滞留は戻し、3回目で failed', async () => {
-  const stale = new Date(Date.now() - 31 * 60_000).toISOString();
+test('ai-job-reclaim: 3分滞留は戻し、3回目で failed', async () => {
+  const stale = new Date(Date.now() - 4 * 60_000).toISOString();
   for (const [id, attempts] of [
     ['ai-stale-1', 1],
     ['ai-stale-3', 3],
@@ -311,6 +311,21 @@ test('templates/plans CRUD: 保存が templates_json へ同期され、利用状
     active: true,
     assignments: [{ taskTemplateId: t1.id, displayOrder: 0, dueOffsetDaysOverride: null }],
   });
+  // 想定人数を空で保存しても「0」にはならず、未設定のまま残る
+  const unsetPlan = await savePlanTypeD1(db, adminA(), 'new', {
+    name: '人数未設定プラン',
+    description: null,
+    defaultGuestCountMin: null,
+    defaultGuestCountMax: null,
+    displayOrder: 10,
+    active: true,
+    assignments: [],
+  });
+  const unsetRow = await db
+    .prepare('SELECT default_guest_count_min AS min FROM plan_types WHERE id=?')
+    .bind(unsetPlan.id)
+    .first();
+  assert.equal(unsetRow.min, null);
   const planRow = await db
     .prepare('SELECT templates_json FROM plan_types WHERE id=?')
     .bind(plan.id)
@@ -383,6 +398,20 @@ test('venue overview: 式場ごとの件数を返し、system_admin 以外は 40
     [],
   );
   await assert.rejects(venueOverviewD1(db, adminA()), { status: 403 });
+});
+
+test('venue overview: 式場管理者が初回設定待ちだけのとき、その人数を別に返す', async () => {
+  const set = (status) =>
+    db.prepare('UPDATE user_profiles SET status=? WHERE id=?').bind(status, ids.adminB).run();
+  await set('invited');
+  try {
+    const b = (await venueOverviewD1(db, system())).find((r) => r.id === ids.venueB);
+    assert.equal(b.adminCount, 0);
+    assert.equal(b.invitedAdminCount, 1);
+    assert.ok(b.invitedCount >= b.invitedAdminCount);
+  } finally {
+    await set('active');
+  }
 });
 
 test('admin setup: 自式場の準備の件数を返し、admin 以外は 403', async () => {

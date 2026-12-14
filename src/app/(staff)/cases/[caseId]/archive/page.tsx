@@ -17,6 +17,7 @@ import { redirect } from 'next/navigation';
 import { Breadcrumbs, DASHBOARD_CRUMB } from '@/components/layout/Breadcrumbs';
 import { getAppUser, requirePageUser } from '@/lib/auth/session';
 import { CASE_RETENTION_DAYS } from '@/lib/constants';
+import { CASE_ARCHIVED_PARAM } from '../../caseListLinks';
 import { caseRow, setCaseArchived } from '@/lib/d1/cases';
 import { localDB } from '@/lib/d1/runtime';
 import { formatDate } from '@/lib/format';
@@ -41,7 +42,7 @@ async function archiveCase(formData: FormData) {
   }
 
   revalidatePath('/cases');
-  redirect('/cases');
+  redirect(`/cases?${CASE_ARCHIVED_PARAM}=1`);
 }
 
 export default async function CaseArchivePage({

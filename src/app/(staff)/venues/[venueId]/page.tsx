@@ -93,7 +93,10 @@ export default async function VenueEditPage({
         ]}
       />
 
-      <h1 className="page-title">{venue?.name ?? '式場の詳細'}</h1>
+      <div className="flex flex-wrap items-center gap-3">
+        <h1 className="page-title">{venue?.name ?? '式場の詳細'}</h1>
+        {venue && !venue.active && <span className="badge-neutral">停止中</span>}
+      </div>
 
       {loadFailed ? (
         <div className="card space-y-3">
@@ -125,7 +128,7 @@ export default async function VenueEditPage({
                   式場管理者を追加
                 </Link>
               </div>
-              <p className="text-caption text-text-muted">
+              <p className="text-label text-text-muted">
                 プランナーの登録は、この式場の式場管理者が行います。
               </p>
               <UserTable rows={staff} showVenue={false} currentUserId={user.id} />
@@ -192,7 +195,9 @@ function VenueSummary({ overview }: { overview: VenueOverviewRow }) {
   ];
   const notes = [
     overview.adminCount === 0 &&
-      '利用中の式場管理者がいません。「式場管理者を追加」から登録してください。',
+      (overview.invitedAdminCount > 0
+        ? '式場管理者は初回設定待ちです。職員の一覧から設定リンクを再送できます。'
+        : '利用中の式場管理者がいません。「式場管理者を追加」から登録してください。'),
     overview.planCount === 0 &&
       'プランがまだありません。式場管理者が「プランとやること」で登録します。',
     overview.emptyPlanCount > 0 &&

@@ -93,7 +93,11 @@ test('D1で案件登録→招待→OTP本人確認→マイページの順に完
       422,
     );
     assert.equal((await couple.post('/api/cases', { data: {} })).status(), 403);
-    assert.equal((await couple.post('/api/auth/otp-request', { data: { email } })).status(), 429);
+    // 再送は60秒に3回まで。押し直しを続ければ上限に当たる。
+    let limited = 0;
+    for (let i = 0; i < 4 && limited !== 429; i++)
+      limited = (await couple.post('/api/auth/otp-request', { data: { email } })).status();
+    assert.equal(limited, 429);
     const unknown = `unknown-${randomUUID()}@example.test`;
     assert.equal(
       (await couple.post('/api/auth/otp-request', { data: { email: unknown } })).status(),

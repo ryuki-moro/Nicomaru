@@ -19,7 +19,13 @@ import { listCommunications, listFollowLogs } from '@/lib/d1/follow';
 import { localDB } from '@/lib/d1/runtime';
 import { sheetData, sheetDraftState } from '@/lib/d1/sheet';
 import { ApiError } from '@/lib/errors';
-import { formatDate, formatDateJp, formatDateTime, todayInJst } from '@/lib/format';
+import {
+  formatCoupleNames,
+  formatDate,
+  formatDateJp,
+  formatDateTime,
+  todayInJst,
+} from '@/lib/format';
 import { weddingDaysLabel } from '@/lib/case-display';
 import { daysBetween } from '@/lib/services/schedule';
 import { PrintButton } from './PrintButton';
@@ -82,16 +88,15 @@ export async function MeetingSheetPageD1({
       }),
   ]);
 
-  const coupleName = target.couple_profiles
-    .slice()
-    .sort((a, b) => Number(b.is_primary_contact) - Number(a.is_primary_contact))
-    .map((p) => p.full_name)
-    .filter(Boolean)
-    .join('・');
+  const coupleName = formatCoupleNames(
+    target.couple_profiles.map((p) => ({ partnerRole: p.partner_role, fullName: p.full_name })),
+  );
   const taskRows = target.case_tasks;
   const done = taskRows.filter((t) => !INCOMPLETE_TASK_STATUSES.includes(t.status));
   // 新郎新婦に渡す紙なので、これから出すもの（未着手・不備あり）だけを並べる。提出済み・確認済みは載せない
   const pending = taskRows.filter((t) => UNSUBMITTED_TASK_STATUSES.includes(t.status));
+  // 提出済みで確認を待っているもの。提出は済んでいるので、「これからご提出」とは別の見出しで載せる
+  const reviewing = taskRows.filter((t) => t.status === 'submitted');
   const sheetTitle = `${coupleName || target.case_code} 様 打ち合わせ前準備シート`;
   // 記録が無いセクションは見出しを立てず、1行にまとめる（#349）。読めなかったときは別扱い。
   const emptyHistories = [
@@ -129,7 +134,6 @@ export async function MeetingSheetPageD1({
           key={draftJob?.id ?? 'none'}
           initialJob={draftJob}
           aiAvailable={aiStatus.available}
-          lastSeenAt={aiStatus.lastSeenAt}
           requestSlot={
             <SheetActionForm
               action={requestSheetDraftAction}
@@ -186,6 +190,33 @@ export async function MeetingSheetPageD1({
                   </thead>
                   <tbody>
                     {pending.map((task) => (
+                      <tr key={task.id}>
+                        <td>{task.title}</td>
+                        <td>{formatDate(task.due_date.slice(0, 10))}</td>
+                        <td>{TASK_STATUS_LABEL[task.status]}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+          {reviewing.length > 0 && (
+            <>
+              <h4 className="mt-3 text-body font-bold text-text-primary">
+                提出済みで確認待ちのもの（{reviewing.length}件）
+              </h4>
+              <div className="mt-1 overflow-x-auto print:overflow-visible">
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th scope="col">やること</th>
+                      <th scope="col">期限</th>
+                      <th scope="col">状態</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {reviewing.map((task) => (
                       <tr key={task.id}>
                         <td>{task.title}</td>
                         <td>{formatDate(task.due_date.slice(0, 10))}</td>

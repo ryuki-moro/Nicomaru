@@ -8,7 +8,7 @@ const TYPE_LABEL = {
   task: 'やること',
   guest: 'ゲスト',
   seating: '席次',
-  stage_pin: '演出ピン',
+  stage_pin: '目印',
 } as const;
 const SEATING_STATUS_LABEL: Record<string, string> = {
   draft: '作成中',
@@ -32,7 +32,7 @@ export function RefCard({ item: view }: { item: RefView }) {
     <>
       <span className="text-label text-text-muted">{TYPE_LABEL[view.type]}</span>
       <span className="block break-words text-body font-bold">
-        {view.title ?? (view.type === 'stage_pin' ? '削除された演出ピン' : '表示できない項目')}
+        {view.title ?? (view.type === 'stage_pin' ? '削除された目印' : '表示できない項目')}
       </span>
       {status && <span className="text-caption text-text-muted">{status}</span>}
     </>

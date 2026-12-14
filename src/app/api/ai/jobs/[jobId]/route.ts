@@ -12,7 +12,7 @@
  */
 import { ok, parseBody, route } from '@/lib/api/route';
 import { requireCaseWorker } from '@/lib/auth/session';
-import { aiAssistStatus, jobRow, reviewJob } from '@/lib/d1/ai';
+import { aiAssistStatus, jobRow, reviewJob, startAiProcessing } from '@/lib/d1/ai';
 import { localDB } from '@/lib/d1/runtime';
 import { aiJobReviewSchema } from '@/lib/validation';
 export const runtime = 'nodejs';
@@ -30,6 +30,9 @@ export const GET = route(
     const db = await localDB();
     // 待っている間にAIが使えなくなったことを画面が知れるよう、判定を添える
     const [job, status] = await Promise.all([jobRow(db, user, jobId), aiAssistStatus(db)]);
+    // 画面は待っている間この状態を問い合わせ続ける。Workers AI の環境では、そのたびに
+    // 残っているジョブ（再試行・取りこぼし）を処理させる。
+    if (job.status === 'queued' || job.status === 'processing') await startAiProcessing();
     return ok({ ...job, ai_available: status.available });
   },
 );

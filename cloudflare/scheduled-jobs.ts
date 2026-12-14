@@ -3,8 +3,10 @@
  * スケジュールはUTC。対応表は docs/Cloudflare定期処理.md に記録する。
  */
 export const scheduledJobs: Readonly<Record<string, string>> = {
-  // 毎日04:00 JST。後続Issueで他の定期処理を追加する。
-  '0 19 * * *': '/api/internal/monitoring',
+  // 毎日03:00 JST。管理画面の容量・利用件数（usage_snapshots）を1日1回記録する。
+  '0 18 * * *': '/api/internal/usage-rollup',
+  // 10分ごと。監視の想定間隔（BATCH_INTERVAL_SECONDS.monitoring = 600秒）に合わせる。
+  '*/10 * * * *': '/api/internal/monitoring',
 };
 
 interface ScheduledController {

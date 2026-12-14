@@ -61,7 +61,7 @@ export function RiskSummary({
     <div>
       <div className="flex items-center gap-2">
         <RiskBadge level={level} reasons={reasons} />
-        <span className="text-caption text-text-muted">スコア {scoreValue}</span>
+        <span className="text-caption text-text-muted">遅れそう度 {scoreValue}点</span>
       </div>
       {reasons.length > 0 && (
         <ul className="mt-2 space-y-1">

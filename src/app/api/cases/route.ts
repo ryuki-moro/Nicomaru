@@ -14,6 +14,7 @@ import { requireCaseWorker, requireRole } from '@/lib/auth/session';
 import { LIST_PAGE_SIZE } from '@/lib/constants';
 import type { listCases } from '@/lib/d1/cases';
 import { forbidden } from '@/lib/errors';
+import { readOffset } from '@/lib/pagination';
 import { caseCreateSchema } from '@/lib/validation';
 export const GET = route(async (request: Request) => {
   const started = performance.now();
@@ -21,7 +22,7 @@ export const GET = route(async (request: Request) => {
   const authenticated = performance.now();
   const params = new URL(request.url).searchParams;
   const limit = Math.min(Number(params.get('limit')) || LIST_PAGE_SIZE, LIST_PAGE_SIZE);
-  const offset = Math.max(Number(params.get('offset')) || 0, 0);
+  const offset = readOffset(params.get('offset'));
   // 一覧の組み立ては K01 画面と同じサービス層を使う。
   // 以前はここに別の実装があり、q（キーワード）を無視してリスクも返していなかった（#18）。
   const load = async (options: Parameters<typeof listCases>[2]) => {

@@ -214,7 +214,7 @@ export function PlanTypeForm({ mode, initial, templates, save, suggest }: Props)
   };
 
   return (
-    <form onSubmit={handleSubmit} noValidate className="card space-y-4">
+    <form method="post" onSubmit={handleSubmit} noValidate className="card space-y-4">
       <ErrorSummary message={summary} />
 
       <div>
@@ -298,8 +298,8 @@ export function PlanTypeForm({ mode, initial, templates, save, suggest }: Props)
         </div>
       </div>
 
-      <fieldset className="space-y-2">
-        <legend className="field-label">割当テンプレート（1件以上）</legend>
+      <fieldset className="min-w-0 space-y-2">
+        <legend className="field-label">このプランのやること（1件以上）</legend>
         <p className="text-label text-text-muted">
           チェックしたやることが、このプラン種別の案件に一括で割り当てられます。
           逆算日数を空欄にすると、やることテンプレート側の日数がそのまま使われます。
@@ -318,7 +318,7 @@ export function PlanTypeForm({ mode, initial, templates, save, suggest }: Props)
                 {templates
                   .filter((t) => t.id in proposal)
                   .map((t) => (
-                    <label key={t.id} className="flex items-center gap-2 text-body">
+                    <label key={t.id} className="check-row">
                       <input
                         type="checkbox"
                         checked={proposal[t.id]}
@@ -357,18 +357,27 @@ export function PlanTypeForm({ mode, initial, templates, save, suggest }: Props)
                   return (
                     <tr key={template.id}>
                       <td>
-                        <input
-                          type="checkbox"
-                          aria-label={`${template.name} を割り当てる`}
-                          checked={state?.selected ?? false}
-                          onChange={(e) =>
-                            patchAssignment(template.id, { selected: e.target.checked })
-                          }
-                        />
+                        <label className="flex h-11 w-11 cursor-pointer items-center justify-center">
+                          <input
+                            id={`assign-${template.id}`}
+                            type="checkbox"
+                            aria-label={`${template.name} を割り当てる`}
+                            checked={state?.selected ?? false}
+                            onChange={(e) =>
+                              patchAssignment(template.id, { selected: e.target.checked })
+                            }
+                          />
+                        </label>
                       </td>
                       <td>
-                        {template.name}
-                        {!template.active && <span className="ml-2 badge-neutral">停止中</span>}
+                        {/* 名前を押してもチェックを切り替えられる */}
+                        <label
+                          htmlFor={`assign-${template.id}`}
+                          className="flex min-h-[44px] cursor-pointer items-center"
+                        >
+                          {template.name}
+                          {!template.active && <span className="ml-2 badge-neutral">停止中</span>}
+                        </label>
                       </td>
                       <td>{template.dueOffsetDays}日前</td>
                       <td>
@@ -413,7 +422,7 @@ export function PlanTypeForm({ mode, initial, templates, save, suggest }: Props)
       </fieldset>
 
       <div>
-        <label className="flex items-center gap-2 text-body">
+        <label className="check-row">
           <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
           利用中にする
         </label>

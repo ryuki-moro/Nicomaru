@@ -4,7 +4,7 @@
  * 正本: 基本設計書 Version 1.2 4-3 表4-20／U04 の記述／6-3-1。
  *   パスワードは本画面では扱わない（本人が P03 から設定・再設定する）。
  *   利用者種別・所属式場は変更不可。
- *   削除は論理削除で、担当案件のある planner は引き継ぎ先の指定が必須。
+ *   削除するとデータベースからも消す（ほかの記録が指していれば個人情報だけを消す）。担当案件のある planner は引き継ぎ先の指定が必須。
  *
  * Auth ユーザーの操作を伴うため、更新・削除は /api/admin/users/{userId} を経由する（6-3-5）。
  */
@@ -17,6 +17,8 @@ import { useState } from 'react';
 import { ErrorSummary, FieldError } from '@/components/ui/ErrorSummary';
 import { api, handleApiError } from '@/lib/api/client';
 import { INPUT_LIMITS, USER_STATUS_LABEL } from '@/lib/constants';
+
+import { USER_DELETED_PARAM } from '../UserDeletedNotice';
 
 /** 表4-20 の「状態」。deleted は U04 の削除でのみ付き、選択肢には出さない。 */
 const EDITABLE_STATUSES = ['active', 'invited', 'suspended'] as const;
@@ -134,7 +136,7 @@ export function UserEditForm({
       await api.del(`/api/admin/users/${userId}`, {
         ...(successorId ? { successorPlannerId: successorId } : {}),
       });
-      router.push('/users');
+      router.push(`/users?${USER_DELETED_PARAM}=1`);
       router.refresh();
     } catch (error) {
       showApiError(error);
@@ -144,7 +146,7 @@ export function UserEditForm({
 
   return (
     <div className="space-y-4">
-      <form onSubmit={handleSubmit} noValidate className="card space-y-4">
+      <form method="post" onSubmit={handleSubmit} noValidate className="card space-y-4">
         <ErrorSummary message={summary} />
         {notice && <p className="banner-info">{notice}</p>}
 
@@ -220,7 +222,10 @@ export function UserEditForm({
           </select>
           {status === 'suspended' && (
             <p className="mt-1 text-label text-text-muted">
-              停止中にすると、この利用者はすぐにログインできなくなります。あとから利用中に戻せます。
+              停止中にすると、この利用者はすぐにログインできなくなります。
+              {neverSetPassword
+                ? `あとから「${USER_STATUS_LABEL.invited}」に戻せます。`
+                : 'あとから利用中に戻せます。'}
             </p>
           )}
           {status === 'suspended' && initial.status !== 'suspended' && assignedCaseCount > 0 && (
@@ -293,7 +298,7 @@ export function UserEditForm({
         ) : !confirmingDelete ? (
           <>
             <p className="text-body text-text-secondary">
-              削除しても記録は残り、ログインだけができなくなります。
+              削除するとログインできなくなり、一覧とデータベースからも消えます。案件のやり取りなどに残る記録は「削除された利用者」として表示されます。
               {assignedCaseCount > 0 &&
                 `担当中の案件が${assignedCaseCount}件あるため、引き継ぎ先の担当者の指定が必要です。`}
             </p>

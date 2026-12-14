@@ -10,6 +10,11 @@ vi.mock('@/lib/d1/runtime', () => ({ localDB: async () => ({}) }));
 vi.mock('@/lib/d1/cases', () => ({ listCases, patchCase: async () => {} }));
 vi.mock('@/lib/d1/messages', () => ({ unreadCounts: async () => ({}) }));
 vi.mock('next/cache', () => ({ revalidatePath: () => {} }));
+vi.mock('next/navigation', () => ({
+  redirect: () => {},
+  usePathname: () => '/cases',
+  useSearchParams: () => new URLSearchParams(),
+}));
 
 import CaseListPage from '@/app/(staff)/cases/page';
 import { caseProgressLabel } from '@/lib/case-display';

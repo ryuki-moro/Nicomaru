@@ -384,7 +384,7 @@ test('席次の提出・差し戻し・確定がシステムメッセージと�
     ['seating_submitted', 'seating_returned', 'seating_submitted', 'seating_approved'],
   );
   assert.ok(system.every((m) => m.refs[0].type === 'seating' && m.refs[0].title === '席次表'));
-  assert.equal(system[1].body, 'plannerAさんが席次の修正を依頼しました');
+  assert.equal(system[1].body, 'plannerAさんが席次の修正をお願いしました');
   assert.equal(system[3].body, 'plannerAさんが席次を確定しました');
 });
 

@@ -521,14 +521,39 @@ test('OTP発行後にスタッフへ変更された利用者はOTPでセッシ�
     0,
   );
 });
-test('再送60秒・1時間5回・検証20回の制限をD1で保持', async () => {
+test('再送は60秒に3回・1時間5回・検証20回の制限をD1で保持し、待ち時間を案内する', async (t) => {
   const email = `limit-${randomUUID()}@example.test`;
-  await authLimit(db, 'otp_request', email);
-  await assert.rejects(authLimit(db, 'otp_request', email), { code: 'RATE_LIMITED' });
-  for (let i = 0; i < 4; i++)
-    await assert.rejects(authLimit(db, 'otp_request', email), { code: 'RATE_LIMITED' });
+  let now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  // 正当な再送（押し直しを含む）2回までは止めない。4回目は60秒待つよう案内する。
+  for (let i = 0; i < 3; i++) await authLimit(db, 'otp_request', email);
+  await assert.rejects(authLimit(db, 'otp_request', email), (e) => {
+    assert.equal(e.code, 'RATE_LIMITED');
+    assert.match(e.message, /1分ほど待ってからもう一度お試しください/);
+    return true;
+  });
+  // 60秒後にあと2回送れ（計5回）、6回目は1時間の上限に当たり残り時間を分で示す。
+  now += 61_000;
+  for (let i = 0; i < 2; i++) await authLimit(db, 'otp_request', email);
+  await assert.rejects(authLimit(db, 'otp_request', email), (e) => {
+    assert.match(e.message, /(5\d|60)分ほど待ってからもう一度お試しください/);
+    return true;
+  });
   for (let i = 0; i < 20; i++) await authLimit(db, 'otp_verify', email);
   await assert.rejects(authLimit(db, 'otp_verify', email), { code: 'RATE_LIMITED' });
   // 他の接続元からの誤入力では本人の検証を締め出さない。
   await authLimit(db, 'otp_verify', email, '198.51.100.7');
+});
+test('60秒以内の再送の連打では1時間5回の枠を減らさない', async (t) => {
+  const email = `resend-${randomUUID()}@example.test`;
+  let now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  for (let i = 0; i < 3; i++) await authLimit(db, 'otp_request', email);
+  for (let i = 0; i < 4; i++)
+    await assert.rejects(authLimit(db, 'otp_request', email), { code: 'RATE_LIMITED' });
+  // 断られた連打は送られていないので、60秒後からあと2回発行でき、6回目で1時間の上限に当たる。
+  now += 61_000;
+  for (let i = 0; i < 2; i++) await authLimit(db, 'otp_request', email);
+  now += 61_000;
+  await assert.rejects(authLimit(db, 'otp_request', email), { code: 'RATE_LIMITED' });
 });

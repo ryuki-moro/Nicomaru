@@ -9,7 +9,7 @@ import { GuestResponseList } from '@/components/guests/GuestResponseList';
 import { NoCaseNotice } from '@/components/ui/NoCaseNotice';
 import { requirePageUser } from '@/lib/auth/session';
 import { decryptPii } from '@/lib/crypto';
-import { appBaseUrl } from '@/lib/notify/mailer';
+import { appBaseUrl } from '@/lib/app-base-url';
 import { buildGuestFormUrl, type GuestBook } from '@/lib/services/guests';
 import Link from 'next/link';
 import { GuestFormLink } from './GuestFormLink';
@@ -77,7 +77,7 @@ function GuestsView({
         <h2 className="text-body font-bold text-text-primary">回答URL</h2>
         <p className="text-label text-text-secondary">
           {'ゲストの皆さまにこのURLをお送りください。ゲストはログインせずに、ご出欠・年齢区分・性別・' +
-            'おふたりとのご関係・アレルギーや身体的なご事情を回答できます。ご家族などは同伴者としてまとめて回答できます。'}
+            'おふたりとのご関係・ご住所・アレルギーや身体的なご事情を回答できます。ご家族などは同伴者としてまとめて回答できます。'}
         </p>
         <GuestFormLink caseId={caseId} url={url} />
       </section>

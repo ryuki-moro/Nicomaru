@@ -16,7 +16,7 @@ const TYPE_LABEL: Record<RefType, string> = {
   task: 'やること',
   guest: 'ゲスト',
   seating: '席次',
-  stage_pin: '演出ピン',
+  stage_pin: '目印',
 };
 
 interface Candidate {
@@ -188,6 +188,7 @@ export function ChatComposer({
 
   return (
     <form
+      method="post"
       className="mt-3"
       noValidate
       onSubmit={(event) => {

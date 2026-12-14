@@ -19,6 +19,7 @@ import type { z } from 'zod';
 import { caseRow, scope } from './cases';
 import { captureOnly } from './mode';
 import { recalculateCaseRiskD1 } from './risk';
+import { appBaseUrl } from '@/lib/app-base-url';
 
 const staffScope = `${scope} AND c.archived_at IS NULL AND EXISTS (SELECT 1 FROM user_profiles w WHERE w.id=? AND w.status='active' AND w.role IN ('planner','admin'))`;
 const existsCase = `EXISTS (SELECT 1 FROM wedding_cases c WHERE c.id=? AND ${staffScope})`;
@@ -42,7 +43,7 @@ const tokenResult = (
   targetPartnerRole: partnerRole,
   channel,
   expiresAt,
-  url: buildInvitationUrl(process.env.APP_BASE_URL!, token),
+  url: buildInvitationUrl(appBaseUrl(), token),
 });
 
 export async function createCase(
@@ -299,6 +300,8 @@ export async function issueInvitation(
   recipientEmail?: string,
 ) {
   if (user.role === 'couple') throw forbidden();
+  // 設定の誤りで招待の発行後に失敗しないよう、DBを変える前に読む
+  const baseUrl = appBaseUrl();
   const row = await caseRow(db, user, id);
   if (row.archived_at) throw conflict('アーカイブ済み案件は変更できません');
   if (invitationId) {
@@ -416,7 +419,7 @@ export async function issueInvitation(
             JSON.stringify({
               kind: 'invitation',
               email: recipient,
-              url: buildInvitationUrl(process.env.APP_BASE_URL!, token),
+              url: buildInvitationUrl(baseUrl, token),
               channel,
               expiresAt,
             }),
@@ -432,7 +435,7 @@ export async function issueInvitation(
       ...tokenResult(invitation, role, channel, expiresAt, token),
       sentAt: send && captureOnly() ? now : null,
       delivered: false,
-      skippedReason: send ? '外部送信なし。ローカル受信箱に保存した。' : null,
+      skippedReason: send ? 'デモのため送らずに受信箱に保存しました。' : null,
     };
   // 発行は確定済み。送信に失敗しても平文URLを応答で返し、発行を巻き戻さない（6-3-6）。
   const sent = await sendInvitation(
@@ -441,7 +444,7 @@ export async function issueInvitation(
     {
       caseCode: row.case_code,
       recipientName: partner.full_name,
-      invitationUrl: buildInvitationUrl(process.env.APP_BASE_URL!, token),
+      invitationUrl: buildInvitationUrl(baseUrl, token),
       expiresAt,
     },
   );

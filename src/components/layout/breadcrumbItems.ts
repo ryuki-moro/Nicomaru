@@ -2,7 +2,6 @@
  * パンくず（Breadcrumbs）の項目と起点。JSX を持たないので単体テストから直接読める。
  */
 import type { Role } from '@/lib/constants';
-import { publicD1 } from '@/lib/d1/mode';
 
 export interface Crumb {
   label: string;
@@ -38,5 +37,5 @@ export function visibleCrumbs(items: readonly Crumb[]): readonly Crumb[] {
 
 /** パンくずの起点。ロールの着地点（landingPathFor）と同じ画面にする。 */
 export function homeCrumbFor(role: Role): Crumb {
-  return (publicD1() ? d1HomeCrumbFor(role) : undefined) ?? DASHBOARD_CRUMB;
+  return d1HomeCrumbFor(role) ?? DASHBOARD_CRUMB;
 }
