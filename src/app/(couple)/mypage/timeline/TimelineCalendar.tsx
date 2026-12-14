@@ -2,6 +2,7 @@ import { taskDetailHref } from '@/app/(couple)/mypage/tasks/taskLinks';
 import { SelectedDaySection } from '@/app/(couple)/mypage/timeline/SelectedDaySection';
 import { TaskStatusBadge } from '@/components/ui/StatusBadge';
 import { formatDateJp } from '@/lib/format';
+import { holidayName } from '@/lib/holidays';
 import { UNSUBMITTED_TASK_STATUSES, type TaskStatus } from '@/lib/constants';
 import { daysUntilWedding, type IsoDate } from '@/lib/services/schedule';
 import Link from 'next/link';
@@ -16,6 +17,12 @@ export interface TimelineRow {
 }
 
 const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'];
+
+// 日曜と祝日は赤、土曜は青（打合せの日を考えやすくする。期限の遅れとは無関係な色）
+function dayColor(dayIndex: number, holiday: string | null): string {
+  if (dayIndex === 0 || holiday) return 'text-danger';
+  return dayIndex === 6 ? 'text-link' : '';
+}
 
 /**
  * 日付の下に出す札。以前は状態ごとの色の点（最大3つ）だったが、6px の点では
@@ -100,6 +107,7 @@ export function TimelineCalendar({
   const nextMonthDate = month === 12 ? monthTarget(year + 1, 1) : monthTarget(year, month + 1);
   const monthHasTasks = tasks.some((task) => task.due_date.startsWith(selectedDate.slice(0, 7)));
   const isWeddingSelected = selectedDate === weddingDate;
+  const selectedHoliday = holidayName(selectedDate);
 
   return (
     <section aria-label="月間カレンダー" className="flex flex-col gap-4">
@@ -163,7 +171,7 @@ export function TimelineCalendar({
             {WEEKDAYS.map((day, index) => (
               <div
                 key={day}
-                className={`py-2 text-center text-label ${index === 0 ? 'text-danger' : 'text-text-muted'}`}
+                className={`py-2 text-center text-label ${dayColor(index, null) || 'text-text-muted'}`}
               >
                 {day}
               </div>
@@ -184,8 +192,10 @@ export function TimelineCalendar({
                 const statuses = statusesByDate.get(dateKey) ?? [];
                 const mark = dayMark(statuses);
                 const isWedding = dateKey === weddingDate;
+                const holiday = holidayName(dateKey);
                 const label = [
                   `${formatDateJp(dateKey)}（${weekday(dateKey)}）`,
+                  holiday ?? '',
                   mark?.label ?? '',
                   isWedding ? '挙式日' : '',
                   isSelected ? '選択中' : '',
@@ -209,7 +219,7 @@ export function TimelineCalendar({
                     ].join(' ')}
                   >
                     <span
-                      className={`leading-5 ${isCurrentMonth ? '' : 'text-text-muted opacity-50'}`}
+                      className={`leading-5 ${dayColor(dayIndex, holiday) || (isCurrentMonth ? '' : 'text-text-muted')} ${isCurrentMonth ? '' : 'opacity-50'}`}
                     >
                       {date.getDate()}
                     </span>
@@ -271,6 +281,9 @@ export function TimelineCalendar({
         <div className="mb-2 flex items-baseline justify-between gap-2">
           <h2 className="text-body font-bold text-text-primary">
             {formatDateJp(selectedDate)}（{weekday(selectedDate)}）
+            {selectedHoliday && (
+              <span className="ml-2 text-label text-danger">{selectedHoliday}</span>
+            )}
           </h2>
           <span className="text-label text-text-secondary">やること {selectedTasks.length}件</span>
         </div>
