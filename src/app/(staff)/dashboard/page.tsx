@@ -18,7 +18,8 @@
 import Link from 'next/link';
 
 import { RiskBadge } from '@/components/ui/RiskBadge';
-import { requireStaff } from '@/lib/auth/session';
+import { requirePageUser } from '@/lib/auth/session';
+import { STAFF_ROLES } from '@/lib/constants';
 import { dashboard } from '@/lib/d1/dashboard';
 import { localDB } from '@/lib/d1/runtime';
 import { formatDate } from '@/lib/format';
@@ -33,7 +34,7 @@ interface CaseIdRow {
 }
 
 export default async function PlannerDashboardPage() {
-  const user = await requireStaff();
+  const user = await requirePageUser(...STAFF_ROLES);
   // system_admin は案件を担当しないので、式場と職員の運営状況を出す
   if (user.role === 'system_admin') return <SystemDashboard user={user} />;
   const {

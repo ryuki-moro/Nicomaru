@@ -29,8 +29,9 @@ import { ReviewStatusBadge } from '@/components/ui/StatusBadge';
 import { adoptedOutput, type AiJobStatus } from '@/lib/ai/assist';
 import type { DefectFinding } from '@/lib/ai/defectCheck';
 import { csvSchemaOf } from '@/lib/ai/submissionCheck';
-import { requireStaff } from '@/lib/auth/session';
+import { requirePageUser } from '@/lib/auth/session';
 import {
+  STAFF_ROLES,
   SUBMISSION_FORMAT_LABEL,
   type ReviewStatus,
   type SubmissionFormat,
@@ -98,7 +99,7 @@ export default async function SubmissionReviewPage({
   }>;
 }) {
   const { submissionId } = await params;
-  const user = await requireStaff();
+  const user = await requirePageUser(...STAFF_ROLES);
   const { data, error } = {
     data: await submissionRow(await localDB(), user, submissionId).catch((error: unknown) => {
       if (error && typeof error === 'object' && 'status' in error && error.status === 404)

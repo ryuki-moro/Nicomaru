@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 const {
   getAppUser,
-  requireStaff,
+  requirePageUser,
   dashboard,
   venueOverviewD1,
   listVenuesAdmin,
@@ -12,7 +12,7 @@ const {
   listBatchRuns,
 } = vi.hoisted(() => ({
   getAppUser: vi.fn(),
-  requireStaff: vi.fn(),
+  requirePageUser: vi.fn(),
   dashboard: vi.fn(),
   venueOverviewD1: vi.fn(),
   listVenuesAdmin: vi.fn(),
@@ -20,7 +20,7 @@ const {
   listBatchRuns: vi.fn(),
 }));
 
-vi.mock('@/lib/auth/session', () => ({ getAppUser, requireStaff }));
+vi.mock('@/lib/auth/session', () => ({ getAppUser, requirePageUser }));
 vi.mock('@/lib/d1/runtime', () => ({ localDB: async () => ({}) }));
 vi.mock('@/lib/d1/dashboard', () => ({ dashboard }));
 vi.mock('@/lib/d1/admin', () => ({ venueOverviewD1, listVenuesAdmin }));
@@ -84,7 +84,7 @@ describe('管理者画面の見出し・文言・式場一覧（#455）', () => 
       followUps: [],
     });
 
-    requireStaff.mockResolvedValueOnce({
+    requirePageUser.mockResolvedValueOnce({
       id: 'admin-1',
       authUserId: 'auth-admin',
       role: 'admin',
@@ -96,7 +96,7 @@ describe('管理者画面の見出し・文言・式場一覧（#455）', () => 
     expect(adminHtml).toContain('式場全体の状況です。');
     expect(adminHtml).not.toContain('担当状況です。');
 
-    requireStaff.mockResolvedValueOnce({
+    requirePageUser.mockResolvedValueOnce({
       id: 'planner-1',
       authUserId: 'auth-planner',
       role: 'planner',

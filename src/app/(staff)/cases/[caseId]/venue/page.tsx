@@ -9,7 +9,8 @@ import Link from 'next/link';
 import { Breadcrumbs, DASHBOARD_CRUMB } from '@/components/layout/Breadcrumbs';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { SeatingTour } from '@/components/venue/SeatingTour';
-import { requireStaff } from '@/lib/auth/session';
+import { requirePageUser } from '@/lib/auth/session';
+import { STAFF_ROLES } from '@/lib/constants';
 import { caseRow } from '@/lib/d1/cases';
 import { loadCaseTour, loadSeatingOverlays } from '@/lib/d1/panoramas';
 import { localDB } from '@/lib/d1/runtime';
@@ -25,7 +26,7 @@ export default async function CaseVenuePage({
 }) {
   const { caseId } = await params;
   const { layout, table } = await searchParams;
-  const user = await requireStaff();
+  const user = await requirePageUser(...STAFF_ROLES);
   const db = await localDB();
   const weddingCase = await caseRow(db, user, caseId);
   const [tour, seating] = await Promise.all([

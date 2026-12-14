@@ -16,8 +16,9 @@
  */
 import { Breadcrumbs, DASHBOARD_CRUMB } from '@/components/layout/Breadcrumbs';
 import { EmptyState } from '@/components/ui/EmptyState';
-import { requireStaff } from '@/lib/auth/session';
+import { requirePageUser } from '@/lib/auth/session';
 import {
+  STAFF_ROLES,
   LIST_PAGE_SIZE,
   REVIEW_STATUS_LABEL,
   type ReviewStatus,
@@ -65,7 +66,7 @@ interface CoupleProfileRow {
   is_primary_contact: boolean;
 }
 async function reviewedD1Notice(
-  user: Awaited<ReturnType<typeof requireStaff>>,
+  user: Awaited<ReturnType<typeof requirePageUser>>,
   submissionId: string | undefined,
 ): Promise<string | null> {
   if (!isUuid(submissionId)) return null;
@@ -98,7 +99,7 @@ export default async function SubmissionsPage({
   // 4-3 一覧画面共通: 既定の表示件数は50件、以降はページングとする
   const currentPage = resolvePage(page);
   const offset = (currentPage - 1) * LIST_PAGE_SIZE;
-  const user = await requireStaff();
+  const user = await requirePageUser(...STAFF_ROLES);
   const notice = await reviewedD1Notice(user, reviewed);
   const { data, error, count } = await pendingSubmissions(await localDB(), user, offset, caseId);
   if (error) throw fromPostgresError(error);
