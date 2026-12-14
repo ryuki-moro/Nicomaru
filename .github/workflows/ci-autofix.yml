@@ -352,6 +352,10 @@ jobs:
                 --body "$(printf '%s のCIが失敗したため、Claudeが修正しました。\n\n%s\n\n失敗した実行: %s' "$BRANCH" "$summary" "$run_url")"
             fi
             echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          elif [ -n "$PR" ] && [ "$RAN_ATTEMPTS" = "1" ] && [ "$(gh pr view "$PR" --json headRefOid --jq .headRefOid)" != "$HEAD_SHA" ]; then
+            # 調べている間にPRへ新しいコミットが積まれた。古い実行を再実行すると、同じ concurrency グループの
+            # 新しいコミットの実行を取り消してしまうため、再実行せず新しい実行の結果に任せる
+            echo "#$PR は新しいコミットがあるため再実行を見送り"
           elif [ "$RAN_ATTEMPTS" = "1" ]; then
             gh run rerun "$RUN_ID" --failed
             notify "$(printf 'CIの失敗を調べましたが、コードに直す箇所はありませんでした。失敗したジョブを1回だけ再実行します。\n\n%s\n\n失敗した実行: %s' "$summary" "$run_url")"
