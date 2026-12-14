@@ -190,6 +190,37 @@ export function recordApiPerformance(
   }
 }
 
+export interface ApiUnhandledErrorEvent {
+  event: 'api_unhandled_error';
+  route: string;
+  method: string;
+  errorName: string;
+}
+
+/** 例外の種別名だけを取り出す。自作の name に本文を詰められても残さないよう、識別子の形に限る。 */
+function errorKind(error: unknown): string {
+  if (!(error instanceof Error)) return 'NonError';
+  return /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(error.name) ? error.name : 'Error';
+}
+
+/**
+ * 想定外の例外（ApiError 以外）を1行のJSONで残す。どのAPIで何の種類の例外かだけを出し、
+ * 例外本文・URL・クエリ・ID・メールアドレスは含めない（DB等の例外本文にはPIIが含まれ得る）。
+ */
+export function recordApiUnhandledError(request: Request, error: unknown): void {
+  try {
+    const event: ApiUnhandledErrorEvent = {
+      event: 'api_unhandled_error',
+      route: performanceRouteName(new URL(request.url).pathname),
+      method: METHODS.includes(request.method) ? request.method : 'OTHER',
+      errorName: errorKind(error),
+    };
+    console.error(JSON.stringify(event));
+  } catch {
+    // ログ出力の失敗で 500 応答そのものを変えない。
+  }
+}
+
 const WEB_VITALS = ['FCP', 'LCP', 'TTFB', 'INP', 'CLS'] as const;
 
 /** Metric の id/entries/attribution はDOMやURLを含み得るため受け取らない。 */
