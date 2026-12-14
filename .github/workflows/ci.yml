@@ -82,7 +82,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # app-N は walk 以外を node --test --test-shard で N/2 に分けたもの（ファイルを渡した順に交互に振る）
+        # app-1／app-2 は walk 以外の一覧の前半／後半。交互に振ると並びが変わり、ログインの回数制限
+        # （送信元IPごとに60秒10回。テストは全部 127.0.0.1）に当たるため、一覧の並びを保ったまま半分に切る
         part: [app-1, app-2, walk]
     steps:
       - uses: actions/checkout@v7
@@ -120,15 +121,15 @@ jobs:
           all=$(node -p "require('./package.json').scripts['test:d1:browser']" | grep -oE 'tests/d1/[^ ]+\.mjs')
           walk='tests/d1/walk.browser.mjs'
           grep -qxF "$walk" <<< "$all" || { echo "::error::$walk が test:d1:browser に無い"; exit 1; }
-          shard=()
           if [ "$PART" = walk ]; then
             files="$walk"
           else
-            files=$(grep -vxF "$walk" <<< "$all")
-            shard=("--test-shard=${PART#app-}/2")
+            rest=$(grep -vxF "$walk" <<< "$all")
+            half=$(( ($(wc -l <<< "$rest") + 1) / 2 ))
+            if [ "$PART" = app-1 ]; then files=$(head -n "$half" <<< "$rest"); else files=$(tail -n +"$((half + 1))" <<< "$rest"); fi
           fi
           # shellcheck disable=SC2086
-          node --test --test-concurrency=1 "${shard[@]}" $files
+          node --test --test-concurrency=1 $files
 
       - name: Upload D1 evidence
         if: always()
