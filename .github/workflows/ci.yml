@@ -74,9 +74,15 @@ jobs:
   # 12-2 結合テスト。本番と同じD1経路をローカルD1（wrangler）で立て、
   # 4ロールの権限・案件登録〜招待〜初回登録・宿題の提出〜確認をChromiumで通しで操作する（tests/d1/*.browser.mjs）。
   # 必須チェック名に合わせてジョブ名は e2e のままにする。
-  e2e:
+  # ブラウザテストは直列で15分近くかかり、その半分弱が「3Dで歩く」1本（GPU の無い環境で splat をソフトウェア描画する）。
+  # それを別のランナーに分けて並列に走らせる。必須チェックの名前は下の e2e ジョブが引き継ぐ。
+  e2e-run:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [app, walk]
     steps:
       - uses: actions/checkout@v7
 
@@ -103,19 +109,45 @@ jobs:
           cat d1-server.log
           exit 1
 
+      # 一覧は package.json の test:d1:browser を正とし、walk だけを抜き出す／除く
       - name: D1 browser tests
-        run: npm run test:d1:browser
+        shell: bash
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          set -euo pipefail
+          all=$(node -p "require('./package.json').scripts['test:d1:browser']" | grep -oE 'tests/d1/[^ ]+\.mjs')
+          walk='tests/d1/walk.browser.mjs'
+          grep -qxF "$walk" <<< "$all" || { echo "::error::$walk が test:d1:browser に無い"; exit 1; }
+          if [ "$PART" = walk ]; then files="$walk"; else files=$(grep -vxF "$walk" <<< "$all"); fi
+          # shellcheck disable=SC2086
+          node --test --test-concurrency=1 $files
 
       - name: Upload D1 evidence
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: d1-browser-evidence
+          name: d1-browser-evidence-${{ matrix.part }}
           path: |
             .wrangler/app-local/evidence/
             d1-server.log
           include-hidden-files: true
           retention-days: 14
+
+  # 必須チェック「e2e」。上の e2e-run の全部が成功したときだけ成功にする
+  # （スキップされた必須チェックは通過扱いになるため、always() で必ず走らせて結果を確かめる）
+  e2e:
+    needs: e2e-run
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check e2e-run
+        env:
+          RESULT: ${{ needs.e2e-run.result }}
+        run: |
+          echo "e2e-run: $RESULT"
+          [ "$RESULT" = success ]
 
   security:
     runs-on: ubuntu-latest
