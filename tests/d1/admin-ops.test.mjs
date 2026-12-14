@@ -147,6 +147,29 @@ test('ai-job-reclaim: 3分滞留は戻し、3回目で failed', async () => {
   assert.equal(three.status, 'failed');
 });
 
+test('ai-job-reclaim: 3分以内の処理中は触らず、3分を超えると戻す', async () => {
+  const lockedAt = new Date('2026-01-01T00:00:00.000Z');
+  await db
+    .prepare(
+      "INSERT INTO ai_jobs(id,venue_id,case_id,job_type,input_ref,status,attempts,locked_by,locked_at,created_at,updated_at) VALUES ('ai-edge', ?, ?, 'draft', 'x', 'processing', 2, 'gpu-1', ?, ?, ?)",
+    )
+    .bind(
+      ids.venueA,
+      ids.caseA,
+      lockedAt.toISOString(),
+      lockedAt.toISOString(),
+      lockedAt.toISOString(),
+    )
+    .run();
+  const within = await reclaimStalledAiJobs(db, new Date(lockedAt.getTime() + 3 * 60_000));
+  assert.deepEqual(within, { requeued: 0, failed: 0 });
+  const over = await reclaimStalledAiJobs(db, new Date(lockedAt.getTime() + 3 * 60_000 + 1));
+  assert.deepEqual(over, { requeued: 1, failed: 0 });
+  const row = await db.prepare("SELECT status,locked_at FROM ai_jobs WHERE id='ai-edge'").first();
+  assert.equal(row.status, 'queued');
+  assert.equal(row.locked_at, null);
+});
+
 test('notifications-dispatch: 期限N日前の未提出に in_app 通知を作り二重作成しない', async () => {
   // 既定の通知設定は「7日前」。caseA の bride (coupleA) が宛先
   const due = new Date(`${todayInJst()}T00:00:00Z`);
