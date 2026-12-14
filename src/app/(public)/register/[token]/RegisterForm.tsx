@@ -8,6 +8,7 @@ import { Modal } from '@/components/ui/Modal';
 import { api, ApiCallError } from '@/lib/api/client';
 import { navigateAfterSessionChange } from '@/lib/auth/navigate';
 import { INPUT_LIMITS, OTP } from '@/lib/constants';
+import { spamFolderHint } from '@/lib/spam-folder-hint';
 
 /** /api/auth/initial-register の応答（6-6-1）。 */
 type RegisterResponse =
@@ -103,8 +104,8 @@ export function RegisterForm({ token }: { token: string }) {
     setResendIn(OTP.resendIntervalSeconds);
     setNotice(
       purpose === 'verify'
-        ? `${email} 宛に確認コードをお送りしました。ご本人さま確認のため、6桁のコードをご入力ください。`
-        : `${email} 宛にログイン用の6桁のコードをお送りしました。`,
+        ? `${email} 宛に確認コードをお送りしました。ご本人さま確認のため、6桁のコードをご入力ください。${spamFolderHint()}`
+        : `${email} 宛にログイン用の6桁のコードをお送りしました。${spamFolderHint()}`,
     );
   };
 
