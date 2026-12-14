@@ -15,7 +15,7 @@ import { TaskFilterTabs } from '@/app/(couple)/mypage/tasks/TaskFilterTabs';
 import { taskDetailHref, taskListHref } from '@/app/(couple)/mypage/tasks/taskLinks';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { TaskStatusBadge } from '@/components/ui/StatusBadge';
-import { requireRole } from '@/lib/auth/session';
+import { requirePageUser } from '@/lib/auth/session';
 import {
   LIST_PAGE_SIZE,
   TASK_FILTER_TABS,
@@ -46,7 +46,7 @@ function resolveTab(raw: string | undefined) {
 }
 async function submittedD1Notice(taskId: string | undefined): Promise<string | null> {
   if (!isUuid(taskId)) return null;
-  const user = await requireRole('couple');
+  const user = await requirePageUser('couple');
   try {
     const task = await taskRow(await localDB(), user, taskId);
     if (task.status !== 'submitted') return null;
@@ -76,7 +76,7 @@ export default async function TaskListPage({
   // 既定の表示件数は50件、以降はページング（4-3 一覧画面共通）。
   // 1件多く取り、次ページの有無を件数の追加問い合わせなしで判定する。
   const from = (page - 1) * LIST_PAGE_SIZE;
-  const user = await requireRole('couple');
+  const user = await requirePageUser('couple');
   const { data, error } = {
     data: await taskList(await localDB(), user, statuses, from),
     error: null,

@@ -21,6 +21,11 @@ vi.mock('@/lib/auth/session', () => ({
   getAppUser: m.getAppUser,
   requirePageUser: m.requirePageUser,
 }));
+vi.mock('@/lib/auth/login-redirect', () => ({
+  redirectToLogin: () => {
+    throw new Error('REDIRECT:/login');
+  },
+}));
 vi.mock('@/lib/d1/runtime', () => ({ localDB: async () => ({}) }));
 vi.mock('@/lib/d1/cases', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/d1/cases')>()),

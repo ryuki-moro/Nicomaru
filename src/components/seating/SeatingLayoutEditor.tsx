@@ -8,7 +8,7 @@
  *   - 変更はAPIで保存したあと router.refresh() でサーバーの値を読み直す
  */
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { HallMap } from '@/components/seating/HallMap';
 import { ErrorSummary } from '@/components/ui/ErrorSummary';
@@ -635,6 +635,11 @@ function LayoutPanel({
     if (succeeded) setDone(message);
     return result;
   };
+  // 知らせはボタンの下に出る。PCでボタンが画面の下端にあると見えないので、出たら見える位置へ寄せる
+  const doneRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (done) doneRef.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [done]);
 
   const save = () =>
     run('保存しました', () =>
@@ -650,9 +655,6 @@ function LayoutPanel({
   return (
     <div className="flex flex-col gap-3">
       <ErrorSummary message={error} />
-      {/* 読み上げられるよう、知らせの枠は常に置き、中身だけを出し入れする */}
-      <div role="status">{done && !dirty && !error && <p className="banner-info">{done}</p>}</div>
-
       <div className="flex flex-wrap items-center gap-2">
         <span className="badge badge-neutral">{HALL_SHAPE_LABEL[layout.hallShape]}</span>
         {offered && <span className="badge badge-success">送付済み</span>}
@@ -861,6 +863,11 @@ function LayoutPanel({
                 先に「保存する」を押してください。
               </span>
             )}
+          </div>
+
+          {/* ボタンのすぐ下に出す。読み上げられるよう、枠は常に置き、中身だけを出し入れする */}
+          <div role="status" ref={doneRef}>
+            {done && !dirty && !error && <p className="banner-info">{done}</p>}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">

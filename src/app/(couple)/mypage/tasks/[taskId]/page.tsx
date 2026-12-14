@@ -14,7 +14,7 @@ import { SubmitForm } from '@/app/(couple)/mypage/tasks/[taskId]/SubmitForm';
 import { taskBackHref, type TaskBackQuery } from '@/app/(couple)/mypage/tasks/taskLinks';
 import { ChoiceDetailView } from '@/components/tasks/ChoiceDetailView';
 import { TaskStatusBadge } from '@/components/ui/StatusBadge';
-import { requireRole } from '@/lib/auth/session';
+import { requirePageUser } from '@/lib/auth/session';
 import { bgmSheetOf } from '@/lib/bgm-sheet';
 import { choiceDetailsOf } from '@/lib/choice-details';
 import { linkAnswerOf } from '@/lib/link-answer';
@@ -96,7 +96,7 @@ export default async function TaskDetailPage({
 }) {
   const { taskId } = await params;
   const backHref = taskBackHref(await searchParams);
-  const user = await requireRole('couple');
+  const user = await requirePageUser('couple');
   const taskResult = {
     data: await taskRow(await localDB(), user, taskId).catch((error: unknown) => {
       if (error && typeof error === 'object' && 'status' in error && error.status === 404)

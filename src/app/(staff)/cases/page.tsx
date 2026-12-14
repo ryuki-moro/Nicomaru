@@ -270,15 +270,19 @@ export default async function CaseListPage({ searchParams }: Props) {
                 <dd>{formatDate(row.weddingDate)}</dd>
                 <dt className="text-caption text-text-muted">やることの進捗</dt>
                 <dd>{caseProgressLabel(row.done, row.total)}</dd>
-                <dt className="text-caption text-text-muted">遅れの度合い</dt>
-                <dd>
-                  {/* カードでは「—」だけだと何もないのか読めないため、未算出を文字で出す */}
-                  {row.risk ? (
-                    <RiskBadge level={row.risk.score_level} reasons={row.risk.reasons ?? []} />
-                  ) : (
-                    <span className="text-text-muted">未算出</span>
-                  )}
-                </dd>
+                {scope !== 'archived' && (
+                  <>
+                    <dt className="text-caption text-text-muted">遅れの度合い</dt>
+                    <dd>
+                      {/* カードでは「—」だけだと何もないのか読めないため、未算出を文字で出す */}
+                      {row.risk ? (
+                        <RiskBadge level={row.risk.score_level} reasons={row.risk.reasons ?? []} />
+                      ) : (
+                        <span className="text-text-muted">未算出</span>
+                      )}
+                    </dd>
+                  </>
+                )}
               </dl>
               {scope === 'archived' && canSeeArchived && (
                 <form action={restoreCase}>
@@ -308,7 +312,7 @@ export default async function CaseListPage({ searchParams }: Props) {
                 <th scope="col">プラン種別</th>
                 {scope === 'orphan' && <th scope="col">担当者</th>}
                 <th scope="col">やることの進捗</th>
-                <th scope="col">遅れの度合い</th>
+                {scope !== 'archived' && <th scope="col">遅れの度合い</th>}
                 {(scope === 'archived' || scope === 'after') && <th scope="col">操作</th>}
               </tr>
             </thead>
@@ -331,15 +335,17 @@ export default async function CaseListPage({ searchParams }: Props) {
                   <td>{row.planTypeName}</td>
                   {scope === 'orphan' && <td>{row.plannerName ?? '未設定'}</td>}
                   <td>{caseProgressLabel(row.done, row.total)}</td>
-                  <td>
-                    {/* 6-8: 現在値を読むだけ。ここでは再計算しない。
+                  {scope !== 'archived' && (
+                    <td>
+                      {/* 6-8: 現在値を読むだけ。ここでは再計算しない。
                     未算出を空欄にすると「リスクが低い」と読まれるため明示する */}
-                    {row.risk ? (
-                      <RiskBadge level={row.risk.score_level} reasons={row.risk.reasons ?? []} />
-                    ) : (
-                      <RiskNotCalculated />
-                    )}
-                  </td>
+                      {row.risk ? (
+                        <RiskBadge level={row.risk.score_level} reasons={row.risk.reasons ?? []} />
+                      ) : (
+                        <RiskNotCalculated />
+                      )}
+                    </td>
+                  )}
                   {scope === 'archived' && canSeeArchived && (
                     <td>
                       <form action={restoreCase}>
