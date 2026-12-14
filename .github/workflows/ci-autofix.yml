@@ -8,6 +8,7 @@
 #   - 自動修正のコミットは件名に [ci-autofix] を付ける。PR内に3件たまったら止めて人に返す
 #   - 直す箇所がない（一過性の失敗と判断した）ときは、初回だけ失敗ジョブを再実行する
 #   - e2e だけが待ち時間切れ（Timeout）で落ちた初回は、Claude を呼ばずに e2e を1回だけ再実行する（retry ジョブ）。
+#     e2e は e2e-run（app・walk に分けて並列）とその結果をまとめる e2e からなる。落ちた e2e-run の全部が時間切れのときに再実行する
 #     e2e の開発用サーバーは画面を初めて開くときに組み立てるため、混み具合でコードと関係なく時間切れになることがある
 #   - security ジョブ（依存の脆弱性・秘密情報の検出）の失敗は直さない。鍵の取り替えなど人の判断が要るため、
 #     それだけが落ちたときはPRにコメントして止める
@@ -101,11 +102,18 @@ jobs:
               if jq -e '[.labels[].name] | index("自動修正しない")' <<< "$pr" >/dev/null; then echo "#$num は自動修正しないラベル付き"; exit 0; fi
               ;;
           esac
-          failed=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/jobs?filter=latest&per_page=100" --jq '[.jobs[] | select(.conclusion == "failure") | .name] | join(" ")')
+          jobs=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/jobs?filter=latest&per_page=100")
+          # e2e は e2e-run の結果をまとめるだけのジョブなので、失敗の一覧からは除き、e2e-run の失敗を e2e として扱う
+          failed=$(jq -r '[.jobs[] | select(.conclusion == "failure" and .name != "e2e") | if (.name | startswith("e2e-run")) then "e2e" else .name end] | unique | join(" ")' <<< "$jobs")
           echo "失敗したジョブ: $failed"
           if [ "$failed" = "e2e" ] && [ "$RAN_ATTEMPTS" = "1" ]; then
-            e2e_job=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/jobs?filter=latest&per_page=100" --jq '[.jobs[] | select(.name == "e2e")][0].id')
-            if gh api "repos/$GH_REPO/actions/jobs/$e2e_job/logs" | grep -qE 'TimeoutError|testTimeoutFailure|Timeout [0-9]+ms exceeded'; then
+            all_timeout=true
+            for e2e_job in $(jq -r '.jobs[] | select(.conclusion == "failure" and (.name | startswith("e2e-run"))) | .id' <<< "$jobs"); do
+              if ! gh api "repos/$GH_REPO/actions/jobs/$e2e_job/logs" | grep -qE 'TimeoutError|testTimeoutFailure|Timeout [0-9]+ms exceeded'; then
+                all_timeout=false
+              fi
+            done
+            if [ "$all_timeout" = true ]; then
               echo "e2e の待ち時間切れのため、Claude を呼ばずに1回だけ再実行する"
               { echo "retry=true"; echo "pr=$num"; } >> "$GITHUB_OUTPUT"
               exit 0
