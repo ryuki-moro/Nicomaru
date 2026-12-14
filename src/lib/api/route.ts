@@ -8,7 +8,7 @@ import { NextResponse } from 'next/server';
 import type { z } from 'zod';
 
 import { ApiError, badRequest } from '@/lib/errors';
-import { recordApiPerformance } from '@/lib/observability/performance';
+import { recordApiPerformance, recordApiUnhandledError } from '@/lib/observability/performance';
 import { toErrorDetails } from '@/lib/validation';
 
 import { requireInternalCall } from './internal';
@@ -71,8 +71,8 @@ export function route<Args extends unknown[]>(
           ? error.toResponse()
           : new ApiError('INTERNAL_ERROR').toResponse();
       status = response.status;
-      // DB等の例外本文にはPIIが含まれ得る。共通ログに原文を渡さない。
-      if (!(error instanceof ApiError)) console.error('[api] unhandled error');
+      // DB等の例外本文にはPIIが含まれ得る。共通ログには経路名・メソッド・種別名だけを渡す。
+      if (!(error instanceof ApiError)) recordApiUnhandledError(request, error);
       return response;
     } finally {
       recordApiPerformance(request, startedAt, startedMono, status);
