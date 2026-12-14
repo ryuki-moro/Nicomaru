@@ -3,6 +3,7 @@
 #
 #   1. 承認待ち（action_required）の bot 更新後CIを承認する（完了は待たない。次の見回りで拾う）
 #   2. 必須チェック（verify・e2e・security）が通ったPRを、古い順にすべてマージする
+#      - マージしたPRの作業ブランチは消す（ほかの開いたPRの土台になっているものは残す）
 #      - PR本文に `先に入れるPR: #番号` があれば、そのPRが開いているあいだは見送る
 #      - main の ruleset は strict（最新の main の取り込み）を求めないため、main の取り込みはしない
 #      - main のCI（push）が落ちている間は、修正PR（ブランチが ci-autofix/ で始まる）だけをマージする
@@ -25,6 +26,26 @@ close_linked_issues() {
         || echo "::warning::#$issue を閉じられませんでした"
     fi
   done
+}
+
+# マージしたPRの作業ブランチを消す（リポジトリの delete_branch_on_merge は無効で、放っておくと溜まるため）
+#   - main と、ほかの開いたPRの土台（base）になっているブランチは消さない
+#     （土台のブランチを消すと、GitHub がそのPRを閉じてしまう）
+#   - 土台かどうかを確かめられないときも消さない（消し損ねは #338 の整理で拾える）
+delete_merged_branch() {
+  local num="$1" branch="$2" dependents
+  [ -n "$branch" ] && [ "$branch" != "main" ] || return 0
+  if ! dependents=$(gh pr list --state open --base "$branch" --limit 200 --json number --jq 'map("#\(.number)") | join(" ")'); then
+    echo "::warning::#$num のブランチ $branch を土台にするPRを確かめられないため、消さずに残します"
+    return 0
+  fi
+  if [ -n "$dependents" ]; then
+    echo "#$num のブランチ $branch は $dependents の土台のため残します"
+    return 0
+  fi
+  gh api -X DELETE "repos/$GH_REPO/git/refs/heads/$branch" >/dev/null 2>&1 \
+    && echo "#$num のブランチ $branch を消しました" \
+    || echo "::warning::#$num のブランチ $branch を消せませんでした"
 }
 
 # main のCI（push か workflow_dispatch）の状態を読む
@@ -135,6 +156,7 @@ while read -r num state branch sha no_autofix deps; do
     echo "::notice::#$num をマージしました"
     merged_any=true
     close_linked_issues "$num"
+    delete_merged_branch "$num" "$branch"
   else
     echo "::warning::#$num のマージに失敗しました"
   fi
