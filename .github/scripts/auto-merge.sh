@@ -33,9 +33,10 @@ close_linked_issues() {
 #   - ほかの開いたPRの土台（base）か作業ブランチ（head）になっているブランチは消さない
 #     （どちらも、ブランチを消すと GitHub がそのPRを閉じてしまう）
 #   - `#` `%` `?` を含む名前は消さない（API の URL でそのまま使うと、別のブランチを指しうるため）
+#   - マージ後に追加のコミットが積まれたブランチは消さない（マージしたコミットと先端が違うとき）
 #   - 確かめられないときも消さない（消し損ねは #338 の整理で拾える）
 delete_merged_branch() {
-  local num="$1" branch="$2" dependents protected
+  local num="$1" branch="$2" merged_sha="$3" dependents protected head
   [ -n "$branch" ] || return 0
   case "$branch" in
     main | develop) return 0 ;;
@@ -58,6 +59,11 @@ delete_merged_branch() {
   fi
   if [ "$protected" != "false" ]; then
     echo "#$num のブランチ $branch は保護されているため残します"
+    return 0
+  fi
+  if ! head=$(gh api "repos/$GH_REPO/git/ref/heads/$branch" --jq .object.sha 2>/dev/null) ||
+    [ "$head" != "$merged_sha" ]; then
+    echo "#$num のブランチ $branch はマージ後にコミットが積まれたか先端を確かめられないため残します"
     return 0
   fi
   gh api -X DELETE "repos/$GH_REPO/git/refs/heads/$branch" >/dev/null 2>&1 \
@@ -173,7 +179,7 @@ while read -r num state branch sha no_autofix deps; do
     echo "::notice::#$num をマージしました"
     merged_any=true
     close_linked_issues "$num"
-    delete_merged_branch "$num" "$branch"
+    delete_merged_branch "$num" "$branch" "$sha"
   else
     echo "::warning::#$num のマージに失敗しました"
   fi

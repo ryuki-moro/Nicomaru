@@ -12,8 +12,9 @@ on:
 
 # 同じPRに新しいコミットが積まれたら、まだ走っている古い pull_request の実行を止めて最新のコミットだけ動かす。
 # main・develop への push と手動実行（workflow_dispatch）は実行ごとに別グループ（run_id）にして止めない。
-# 止めた実行の結論は cancelled になり、失敗扱いにはならない。ci-autofix は conclusion == 'failure'、
-# auto-merge は conclusion == 'success' のときだけ動き、下の hand-off も !cancelled() で止まるので、どれも誤作動しない。
+# 止めた実行の結論は cancelled になり、失敗扱いにはならない。ci-autofix は conclusion == 'failure' のときだけ動き、
+# 下の hand-off も !cancelled() で止まる。hand-off は失敗時も auto-merge.yml を起動するが、
+# auto-merge.sh は必須チェックが通ったPR（mergeStateStatus）しかマージしないので、どれも誤作動しない。
 # 必須チェックはPRの最新コミットの実行結果で判定されるため、古い実行の中止はマージ判定に影響しない。
 concurrency:
   group: ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
