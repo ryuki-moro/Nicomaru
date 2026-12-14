@@ -3,7 +3,7 @@
 #
 #   1. 承認待ち（action_required）の bot 更新後CIを承認する（完了は待たない。次の見回りで拾う）
 #   2. 必須チェック（verify・e2e・security）が通ったPRを、古い順にすべてマージする
-#      - マージしたPRの作業ブランチは消す（ほかの開いたPRの土台になっているものは残す）
+#      - マージしたPRの作業ブランチは消す（ほかの開いたPRが使っているもの・保護ブランチは残す）
 #      - PR本文に `先に入れるPR: #番号` があれば、そのPRが開いているあいだは見送る
 #      - main の ruleset は strict（最新の main の取り込み）を求めないため、main の取り込みはしない
 #      - main のCI（push）が落ちている間は、修正PR（ブランチが ci-autofix/ で始まる）だけをマージする
@@ -29,18 +29,35 @@ close_linked_issues() {
 }
 
 # マージしたPRの作業ブランチを消す（リポジトリの delete_branch_on_merge は無効で、放っておくと溜まるため）
-#   - main と、ほかの開いたPRの土台（base）になっているブランチは消さない
-#     （土台のブランチを消すと、GitHub がそのPRを閉じてしまう）
-#   - 土台かどうかを確かめられないときも消さない（消し損ねは #338 の整理で拾える）
+#   - main・develop・保護ブランチは消さない
+#   - ほかの開いたPRの土台（base）か作業ブランチ（head）になっているブランチは消さない
+#     （どちらも、ブランチを消すと GitHub がそのPRを閉じてしまう）
+#   - `#` `%` `?` を含む名前は消さない（API の URL でそのまま使うと、別のブランチを指しうるため）
+#   - 確かめられないときも消さない（消し損ねは #338 の整理で拾える）
 delete_merged_branch() {
-  local num="$1" branch="$2" dependents
-  [ -n "$branch" ] && [ "$branch" != "main" ] || return 0
-  if ! dependents=$(gh pr list --state open --base "$branch" --limit 200 --json number --jq 'map("#\(.number)") | join(" ")'); then
-    echo "::warning::#$num のブランチ $branch を土台にするPRを確かめられないため、消さずに残します"
+  local num="$1" branch="$2" dependents protected
+  [ -n "$branch" ] || return 0
+  case "$branch" in
+    main | develop) return 0 ;;
+    *'#'* | *'%'* | *'?'*)
+      echo "#$num のブランチ $branch は名前に # % ? を含むため、消さずに残します"
+      return 0
+      ;;
+  esac
+  if ! dependents=$({
+    gh pr list --state open --base "$branch" --limit 200 --json number --jq '.[].number' &&
+      gh pr list --state open --head "$branch" --limit 200 --json number --jq '.[].number'
+  } | sort -un | sed 's/^/#/' | paste -sd' ' -) ||
+    ! protected=$(gh api "repos/$GH_REPO/branches/$branch" --jq .protected 2>/dev/null); then
+    echo "::warning::#$num のブランチ $branch を使うPRや保護の有無を確かめられないため、消さずに残します"
     return 0
   fi
   if [ -n "$dependents" ]; then
-    echo "#$num のブランチ $branch は $dependents の土台のため残します"
+    echo "#$num のブランチ $branch は $dependents が使っているため残します"
+    return 0
+  fi
+  if [ "$protected" != "false" ]; then
+    echo "#$num のブランチ $branch は保護されているため残します"
     return 0
   fi
   gh api -X DELETE "repos/$GH_REPO/git/refs/heads/$branch" >/dev/null 2>&1 \
