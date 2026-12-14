@@ -12,6 +12,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { HallMap } from '@/components/seating/HallMap';
 import { ErrorSummary } from '@/components/ui/ErrorSummary';
+import { UnsavedLeaveGuard } from '@/components/ui/UnsavedLeaveGuard';
 import { api, handleApiError } from '@/lib/api/client';
 import type { SeatingChartStatus, SeatingLayout } from '@/lib/d1/seating';
 import {
@@ -41,7 +42,6 @@ import {
   type SeatingTable,
   type TableShape,
 } from '@/lib/seating/layout';
-import { useUnsavedGuard } from '@/lib/use-unsaved-guard';
 
 export interface SeatingTagOption {
   /** タグのキー（side:・relationship:・tag: など） */
@@ -114,7 +114,6 @@ export function SeatingLayoutEditor({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [dirty, setDirty] = useState(false);
-  useUnsavedGuard(dirty);
   const [notice, setNotice] = useState<string | null>(null);
 
   const current = selectedId
@@ -134,6 +133,7 @@ export function SeatingLayoutEditor({
 
   return (
     <div className="flex flex-col gap-3">
+      <UnsavedLeaveGuard dirty={dirty} />
       {layouts.length === 0 && !creating && (
         <p className="text-body text-text-muted">
           まだ配置パターンはありません。
