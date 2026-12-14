@@ -7,12 +7,12 @@ import { ok, parseBody, route } from '@/lib/api/route';
 import { requireRole } from '@/lib/auth/session';
 import { FAQ_NO_ANSWER_MESSAGE } from '@/lib/ai/faq';
 import { askFaq } from '@/lib/d1/faq';
-import { localDB } from '@/lib/d1/runtime';
+import { localDB, workersAi } from '@/lib/d1/runtime';
 import { faqAskSchema } from '@/lib/validation';
 export const runtime = 'nodejs';
 export const POST = route(async (request: Request) => {
   const user = await requireRole('couple', 'planner', 'admin');
   const { caseId, question } = await parseBody(request, faqAskSchema);
-  const result = await askFaq(await localDB(), user, caseId, question);
+  const result = await askFaq(await localDB(), user, caseId, question, await workersAi());
   return ok({ ...result, message: result.answer ? null : FAQ_NO_ANSWER_MESSAGE });
 });
