@@ -25,8 +25,13 @@ const VALIDATION_TRIES = 2;
 /** 1回の起動で処理する件数 */
 const JOBS_PER_RUN = 2;
 /** 1件処理する。処理したら true、キューが空なら false。 */
-async function runOne(db: D1Database, ai: WorkersAiBinding, worker: string): Promise<boolean> {
-  const job = await workerClaim(db, worker, AI_JOB_TYPES);
+async function runOne(
+  db: D1Database,
+  ai: WorkersAiBinding,
+  worker: string,
+  jobTypes: readonly string[],
+): Promise<boolean> {
+  const job = await workerClaim(db, worker, jobTypes);
   if (!job) return false;
   const model = workersAiModel(job.model_name);
   // プロンプトは ai_prompt_templates（DB管理）から来る。無ければ設定漏れとして失敗させる（7-6）。
@@ -62,15 +67,16 @@ async function runOne(db: D1Database, ai: WorkersAiBinding, worker: string): Pro
   return true;
 }
 
-/** 待っているジョブを Workers AI で処理する。 */
+/** 待っているジョブを Workers AI で処理する。jobTypes で処理する種別を絞れる。 */
 export async function runAiJobs(
   db: D1Database,
   ai: WorkersAiBinding,
   limit = JOBS_PER_RUN,
+  jobTypes: readonly string[] = AI_JOB_TYPES,
 ): Promise<number> {
   const worker = `${WORKERS_AI_WORKER}:${randomUUID()}`;
   let processed = 0;
-  while (processed < limit && (await runOne(db, ai, worker))) processed++;
+  while (processed < limit && (await runOne(db, ai, worker, jobTypes))) processed++;
   return processed;
 }
 

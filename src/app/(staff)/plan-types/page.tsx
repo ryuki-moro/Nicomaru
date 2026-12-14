@@ -15,12 +15,13 @@ import { PlanSetupTabs } from '@/components/layout/PlanSetupTabs';
 import { Breadcrumbs, DASHBOARD_CRUMB } from '@/components/layout/Breadcrumbs';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { getAppUser, requirePageUser } from '@/lib/auth/session';
-import { LIST_PAGE_SIZE } from '@/lib/constants';
+import { INPUT_LIMITS, LIST_PAGE_SIZE } from '@/lib/constants';
 import { ApiError, fromPostgresError } from '@/lib/errors';
 import { resolvePage } from '@/lib/pagination';
 import { planTypeSaveSchema, toErrorDetails } from '@/lib/validation';
 import { revalidatePath } from 'next/cache';
 import Link from 'next/link';
+import { z } from 'zod';
 import {
   PlanTypeForm,
   type PlanTypeFormInitial,
@@ -103,13 +104,23 @@ async function savePlanType(planTypeId: string, values: unknown): Promise<SavePl
   }
 }
 /** AIによるテンプレートセット案の依頼。案を返すだけで保存しない（取捨選択後に通常の保存へ進む）。 */
-async function suggestTemplateSet() {
+async function suggestTemplateSet(planType: { name: string; description: string }) {
   'use server';
   const user = await getAppUser();
   if (!user || user.role !== 'admin' || !user.venueId) return null;
-  const { localDB } = await import('@/lib/d1/runtime');
+  const input = z
+    .object({
+      name: z.string().max(INPUT_LIMITS.shortText),
+      description: z.string().max(INPUT_LIMITS.templateDescription),
+    })
+    .safeParse(planType);
+  if (!input.success) return null;
+  const { localDB, workersAi } = await import('@/lib/d1/runtime');
   const { suggestTemplateSetD1 } = await import('@/lib/d1/admin');
-  return suggestTemplateSetD1(await localDB(), user);
+  return suggestTemplateSetD1(await localDB(), user, {
+    ai: await workersAi(),
+    planType: input.data,
+  });
 }
 
 /** 編集対象（?edit=）とページ（?page=）は互いに独立して保つ。 */

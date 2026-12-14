@@ -52,7 +52,7 @@ interface Props {
   templates: TemplateChoice[];
   save: (values: unknown) => Promise<SavePlanTypeResult>;
   /** AIにテンプレートセット案を依頼する。案を返すだけで保存はしない。 */
-  suggest?: () => Promise<TemplateSetPick[] | null>;
+  suggest?: (planType: { name: string; description: string }) => Promise<TemplateSetPick[] | null>;
 }
 
 interface AssignmentState {
@@ -103,7 +103,7 @@ export function PlanTypeForm({ mode, initial, templates, save, suggest }: Props)
   const requestSuggestion = async () => {
     setSummary(null);
     try {
-      const picks = await suggest?.();
+      const picks = await suggest?.({ name, description });
       if (!picks) throw new Error('no suggestion');
       setProposal(Object.fromEntries(picks.map((p) => [p.taskTemplateId, true])));
     } catch {
