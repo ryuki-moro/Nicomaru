@@ -182,7 +182,7 @@ test(
       await couple.getByLabel('お名前', { exact: true }).fill('本人確認 花子');
       await couple.getByRole('checkbox').check();
       await couple.getByRole('button', { name: '登録してマイページへ', exact: true }).click();
-      await couple.getByLabel(/コード（6桁）/).waitFor();
+      await couple.getByText(`${email} 宛に確認コードをお送りしました`, { exact: false }).waitFor();
       const otp = (
         await (await staff.request.get(origin + '/api/dev/mailbox')).json()
       ).messages.find((m) => m.kind === 'otp' && m.email === email).code;
