@@ -314,6 +314,19 @@ const STAGE_DEMO = {
   },
 };
 
+// 模擬データの版。デモの案件・やること・アカウントなど、投入する中身を変えたら1つ上げる。
+// 手元のデモDBが古い版のままなら、--reset なしの起動時に作り直しを促す（credentials.json の dataVersion と比べる）。
+export const DEMO_DATA_VERSION = 1;
+
+/** 手元のデモデータ（credentials.json の中身）が今の模擬データと合わなければ、作り直しの案内文を返す。合えば null */
+export function demoResetMessage(credentials) {
+  if (credentials?.dataVersion !== DEMO_DATA_VERSION)
+    return `手元のデモデータが古い版です（記録: ${credentials?.dataVersion ?? 'なし'}、今: ${DEMO_DATA_VERSION}）。npm run demo -- --reset で作り直してください。`;
+  if (!(credentials.admin && credentials.systemAdmin))
+    return '既存のデモデータに式場管理者・システム管理者がありません。npm run demo -- --reset で作り直してください。';
+  return null;
+}
+
 export async function seedDemoFixtures(db, encode, password, files) {
   const hash = await hashPassword(password);
   // 提出済みの添付（scenario の file）。アプリの保存（src/lib/d1/files.ts）と同じく object_path は id
@@ -803,6 +816,7 @@ export async function seedDemoFixtures(db, encode, password, files) {
   await Promise.all(uploads);
   await db.batch(statements);
   return {
+    dataVersion: DEMO_DATA_VERSION,
     planner: DEMO_PLANNER.email,
     couple: coupleEmail,
     admin: DEMO_ADMIN.email,
