@@ -219,6 +219,62 @@ describe('groupGuestResponses／summarizeGuestResponses', () => {
   });
 });
 
+describe('同じ方の重なった回答（#726）', () => {
+  const dup = (id: string, group: string, at: string, overrides: Partial<GuestRow> = {}) =>
+    row({
+      id,
+      response_group_id: group,
+      full_name: '田中 美穂',
+      kana: 'たなか みほ',
+      responded_at: at,
+      created_at: at,
+      ...overrides,
+    });
+
+  it('氏名・ふりがなが同じなら新しい回答だけを人数に数える（空白・全角半角の差は同じ）', () => {
+    const responses = groupGuestResponses([
+      dup('a', 'r1', '2026-10-01T00:00:00Z'),
+      dup('b', 'r2', '2026-10-02T00:00:00Z', { full_name: '田中美穂', kana: 'たなか　みほ' }),
+    ]);
+    expect(responses.map((r) => [r.id, r.duplicateOf])).toEqual([
+      ['r2', null],
+      ['r1', 'r2'],
+    ]);
+    const summary = summarizeGuestResponses(responses);
+    expect(summary.attendingPeople).toBe(1);
+    expect(summary.responses).toBe(1);
+  });
+
+  it('出席から欠席に変えた重なりも、新しい欠席だけを数える', () => {
+    const summary = summarizeGuestResponses(
+      groupGuestResponses([
+        dup('a', 'r1', '2026-10-01T00:00:00Z'),
+        dup('b', 'r2', '2026-10-02T00:00:00Z', { invitation_status: 'reply_no' }),
+      ]),
+    );
+    expect([summary.attendingPeople, summary.declinedPeople]).toEqual([0, 1]);
+  });
+
+  it('お名前が違う、ふりがなが食い違う、まとめた回答は重なりとみなさない', () => {
+    const responses = groupGuestResponses([
+      dup('a', 'r1', '2026-10-01T00:00:00Z'),
+      dup('b', 'r2', '2026-10-02T00:00:00Z', { full_name: '田中 美咲' }),
+      dup('c', 'r3', '2026-10-03T00:00:00Z', { kana: 'たなか みお' }),
+      dup('d', 'r4', '2026-10-04T00:00:00Z', { merged_at: '2026-10-05T00:00:00Z' }),
+    ]);
+    expect(responses.map((r) => r.duplicateOf)).toEqual([null, null, null, null]);
+    expect(responses.find((r) => r.id === 'r4')?.mergedAt).toBe('2026-10-05T00:00:00Z');
+  });
+
+  it('ふりがなが片方だけ空なら、お名前が同じで重なりとみなす', () => {
+    const responses = groupGuestResponses([
+      dup('a', 'r1', '2026-10-01T00:00:00Z', { kana: null }),
+      dup('b', 'r2', '2026-10-02T00:00:00Z'),
+    ]);
+    expect(responses.find((r) => r.id === 'r1')?.duplicateOf).toBe('r2');
+  });
+});
+
 describe('buildGuestFormUrl', () => {
   it('末尾のスラッシュを重ねない', () => {
     expect(buildGuestFormUrl('https://example.test/', 'abc')).toBe('https://example.test/rsvp/abc');

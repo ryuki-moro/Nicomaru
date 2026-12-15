@@ -58,6 +58,8 @@ export interface GuestRow {
   /** 送付先（暗号文）。回答者本人の行にだけ入る。住所欄を足す前の回答は無い */
   postal_code?: string | null;
   address?: string | null;
+  /** 新郎新婦が「まとめた回答」にした時刻（#726）。まとめていなければ null／省略 */
+  merged_at?: string | null;
   /** 自由タグの対応（埋め込み select）。読まない場合は省略される */
   case_guest_tag_links?: { tag_id: string }[];
 }
@@ -99,6 +101,13 @@ export interface GuestResponse {
   /** 回答者本人の送付先。住所欄を足す前の回答は空文字 */
   postalCode: string;
   address: string;
+  /** 「まとめた回答」にした時刻（#726）。まとめていなければ null */
+  mergedAt: string | null;
+  /**
+   * 同じ方の、より新しい回答のID（氏名とふりがなが同じ）。あれば重なっている疑いがあり、
+   * 人数の集計には数えない（新しい回答を数える）。まとめた回答は対象外（#726）
+   */
+  duplicateOf: string | null;
   people: GuestPerson[];
 }
 
@@ -118,6 +127,20 @@ export interface GuestSummary {
 const effectiveRelationship = (row: GuestRow) =>
   (row.relationship_override ?? row.relationship) as GuestRelationship | null;
 
+/** 氏名・ふりがなの比べ方: 全角半角・空白・大文字小文字の違いは同じとみなす。 */
+const sameKey = (value: string) => value.normalize('NFKC').replace(/\s+/g, '').toLowerCase();
+
+/** 回答者本人（先頭の人）の氏名とふりがなが同じか。ふりがなはどちらかが空なら比べない。 */
+function sameRespondent(a: GuestResponse, b: GuestResponse): boolean {
+  const [x, y] = [a.people[0], b.people[0]];
+  if (!x || !y || !sameKey(x.fullName) || sameKey(x.fullName) !== sameKey(y.fullName)) return false;
+  return !sameKey(x.kana) || !sameKey(y.kana) || sameKey(x.kana) === sameKey(y.kana);
+}
+
+/** 人数に数える回答（重なっている疑いのある古い回答を除く）。 */
+export const countedResponses = (responses: GuestResponse[]) =>
+  responses.filter((response) => !response.duplicateOf);
+
 /**
  * 回答単位に束ね、新しい回答を先に並べる。
  * 回答URLを経由せず登録された行（response_group_id が無い）は1人1回答として扱う。
@@ -128,7 +151,7 @@ export function groupGuestResponses(rows: GuestRow[]): GuestResponse[] {
     const key = row.response_group_id ?? row.id;
     groups.set(key, [...(groups.get(key) ?? []), row]);
   }
-  return [...groups.entries()]
+  const responses = [...groups.entries()]
     .map(([id, members]) => {
       // 本人を先頭に、同伴者は登録順
       const sorted = [...members].sort(
@@ -153,6 +176,8 @@ export function groupGuestResponses(rows: GuestRow[]): GuestResponse[] {
         respondedAt: head.responded_at ?? head.created_at,
         postalCode: readPii(head.postal_code),
         address: readPii(head.address),
+        mergedAt: head.merged_at ?? null,
+        duplicateOf: null as string | null,
         // 氏名・ふりがな・アレルギー・ご事情の補足は暗号化列（13-1）。読めない値で画面を落とさない
         people: sorted.map((row) => ({
           id: row.id,
@@ -177,10 +202,21 @@ export function groupGuestResponses(rows: GuestRow[]): GuestResponse[] {
       };
     })
     .sort((a, b) => b.respondedAt.localeCompare(a.respondedAt) || a.id.localeCompare(b.id));
+  // 新しい順に見て、より新しい回答と同じ方なら重なっている疑いにする
+  responses.forEach((response, index) => {
+    if (response.mergedAt) return;
+    response.duplicateOf =
+      responses.slice(0, index).find((newer) => !newer.mergedAt && sameRespondent(newer, response))
+        ?.id ?? null;
+  });
+  return responses;
 }
 
 export interface GuestBook {
+  /** まとめていない回答。人数・席次・一覧はこれだけを使う */
   responses: GuestResponse[];
+  /** 新郎新婦が「まとめた回答」にしたもの（#726）。残してあり、元に戻せる */
+  merged: GuestResponse[];
   /** 案件の自由タグ（作成順）。絞り込みと付け外しの候補になる */
   tags: GuestCustomTag[];
 }
@@ -195,7 +231,8 @@ export function summarizeGuestResponses(responses: GuestResponse[]): GuestSummar
   let allergyPeople = 0;
   let assistancePeople = 0;
   let pendingPeople = 0;
-  for (const response of responses) {
+  const counted = countedResponses(responses);
+  for (const response of counted) {
     if (!response.attending) {
       declinedPeople += response.people.length;
       continue;
@@ -209,7 +246,7 @@ export function summarizeGuestResponses(responses: GuestResponse[]): GuestSummar
     }
   }
   return {
-    responses: responses.length,
+    responses: counted.length,
     attendingPeople,
     declinedPeople,
     byAge,

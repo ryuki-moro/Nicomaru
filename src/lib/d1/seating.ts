@@ -481,7 +481,7 @@ async function guestKeysById(db: D1Database, caseId: string): Promise<Map<string
 async function eligibleGuestIds(db: D1Database, caseId: string): Promise<Set<string>> {
   const rows = await db
     .prepare(
-      `SELECT id FROM case_guests WHERE case_id=? AND invitation_status='reply_yes' AND checked_at IS NOT NULL`,
+      `SELECT id FROM case_guests WHERE case_id=? AND invitation_status='reply_yes' AND checked_at IS NOT NULL AND merged_at IS NULL`,
     )
     .bind(caseId)
     .all<{ id: string }>();
