@@ -247,6 +247,8 @@ export async function listCases(
       riskByCase.clear();
     }
   }
+  // 挙式日を過ぎた案件には遅れの度合いを付けない（ダッシュボードと同じ。並び替えでも先頭に来ない）
+  const today = todayInJst();
   const items: CaseListItem[] = found.results
     .slice(0, 500)
     .map((row) => {
@@ -255,7 +257,7 @@ export async function listCases(
           (p) => ({ ...p, fullName: readPii(p.fullName) }),
         ),
       );
-      const snap = riskByCase.get(row.id);
+      const snap = row.wedding_date >= today ? riskByCase.get(row.id) : undefined;
       return {
         id: row.id,
         caseCode: row.case_code,

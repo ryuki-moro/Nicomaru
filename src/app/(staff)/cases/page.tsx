@@ -278,7 +278,9 @@ export default async function CaseListPage({ searchParams }: Props) {
                       {row.risk ? (
                         <RiskBadge level={row.risk.score_level} reasons={row.risk.reasons ?? []} />
                       ) : (
-                        <span className="text-text-muted">未算出</span>
+                        <span className="text-text-muted">
+                          {isPostWedding(row.weddingDate) ? '式後' : '未算出'}
+                        </span>
                       )}
                     </dd>
                   </>
@@ -341,6 +343,8 @@ export default async function CaseListPage({ searchParams }: Props) {
                     未算出を空欄にすると「リスクが低い」と読まれるため明示する */}
                       {row.risk ? (
                         <RiskBadge level={row.risk.score_level} reasons={row.risk.reasons ?? []} />
+                      ) : isPostWedding(row.weddingDate) ? (
+                        <span className="badge-neutral">式後</span>
                       ) : (
                         <RiskNotCalculated />
                       )}
