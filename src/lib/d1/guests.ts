@@ -189,7 +189,7 @@ export async function loadGuestBook(
 
 /**
  * 重なった回答（本人＋同伴者）を「まとめた回答」にする／元に戻す（#726）。回答は消さない。
- * まとめるときは席次の割り当ても外す（まとめた回答の方は席次に出さないため）。
+ * 席次の割り当ては消さない（席次側が、まとめた回答を表示・人数・提出の対象から外す）。
  */
 export async function mergeGuestResponse(
   db: D1Database,
@@ -200,20 +200,10 @@ export async function mergeGuestResponse(
 ) {
   await assertEditable(db, user, caseId, '回答');
   const group = `COALESCE(response_group_id,id)=?`;
-  const [update] = await db.batch([
-    db
-      .prepare(`UPDATE case_guests SET merged_at=? WHERE case_id=? AND ${group} AND ${editable}`)
-      .bind(merged ? new Date().toISOString() : null, caseId, responseId, caseId, user.id),
-    ...(merged
-      ? [
-          db
-            .prepare(
-              `DELETE FROM seating_assignments WHERE guest_id IN (SELECT id FROM case_guests WHERE case_id=? AND ${group}) AND ${editable}`,
-            )
-            .bind(caseId, responseId, caseId, user.id),
-        ]
-      : []),
-  ]);
+  const update = await db
+    .prepare(`UPDATE case_guests SET merged_at=? WHERE case_id=? AND ${group} AND ${editable}`)
+    .bind(merged ? new Date().toISOString() : null, caseId, responseId, caseId, user.id)
+    .run();
   if (!update.meta.changes) throw notFound('回答が見つかりません');
 }
 

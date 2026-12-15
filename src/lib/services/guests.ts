@@ -202,11 +202,14 @@ export function groupGuestResponses(rows: GuestRow[]): GuestResponse[] {
       };
     })
     .sort((a, b) => b.respondedAt.localeCompare(a.respondedAt) || a.id.localeCompare(b.id));
-  // 新しい順に見て、より新しい回答と同じ方なら重なっている疑いにする
+  // 新しい順に見て、人数に数えている新しい回答と同じ方なら重なっている疑いにする。
+  // 相手を数えている回答に限るのは、ふりがなが空の回答を介して、ふりがなの違う回答が次々に外れないため
   responses.forEach((response, index) => {
     if (response.mergedAt) return;
     response.duplicateOf =
-      responses.slice(0, index).find((newer) => !newer.mergedAt && sameRespondent(newer, response))
+      responses
+        .slice(0, index)
+        .find((newer) => !newer.mergedAt && !newer.duplicateOf && sameRespondent(newer, response))
         ?.id ?? null;
   });
   return responses;

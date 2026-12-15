@@ -275,6 +275,31 @@ describe('同じ方の重なった回答（#726）', () => {
   });
 });
 
+describe('ふりがなが空の回答を介した連鎖（#726）', () => {
+  it('同名でふりがなA・空・Bの順なら、空だけが重なり扱いでAとBは両方数える', () => {
+    const mk = (id: string, at: string, kana: string | null) =>
+      row({
+        id,
+        response_group_id: id,
+        full_name: '田中 美穂',
+        kana,
+        responded_at: at,
+        created_at: at,
+      });
+    const responses = groupGuestResponses([
+      mk('a', '2026-10-03T00:00:00Z', 'たなか みほ'),
+      mk('b', '2026-10-02T00:00:00Z', null),
+      mk('c', '2026-10-01T00:00:00Z', 'たなか みお'),
+    ]);
+    expect(responses.map((r) => [r.id, r.duplicateOf])).toEqual([
+      ['a', null],
+      ['b', 'a'],
+      ['c', null],
+    ]);
+    expect(summarizeGuestResponses(responses).attendingPeople).toBe(2);
+  });
+});
+
 describe('buildGuestFormUrl', () => {
   it('末尾のスラッシュを重ねない', () => {
     expect(buildGuestFormUrl('https://example.test/', 'abc')).toBe('https://example.test/rsvp/abc');
