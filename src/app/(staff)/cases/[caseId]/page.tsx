@@ -40,6 +40,8 @@ import { readPii } from '@/lib/crypto';
 import { demoLogin } from '@/lib/d1/mode';
 import { formatCoupleNames, formatDate, sortPartnersByRole, todayInJst } from '@/lib/format';
 import { AUTO_GUEST_TAGS, customTagKey } from '@/lib/guest-tags';
+import { compareGuestCount } from '@/lib/guest-count';
+import { summarizeGuestResponses } from '@/lib/services/guests';
 import { seatGuestsFromBook } from '@/lib/seating/guests';
 import { needsFrom } from '@/lib/seating/layout';
 import { redirect } from 'next/navigation';
@@ -413,6 +415,9 @@ export default async function CaseDetailPage({
   const attendingPeople = (guestBook?.responses ?? [])
     .filter((r) => r.attending)
     .reduce((sum, r) => sum + r.people.length, 0);
+  const guestCountCompare = guestBook
+    ? compareGuestCount(row.guest_count, summarizeGuestResponses(guestBook.responses))
+    : null;
   const seatingTagOptions = [
     ...AUTO_GUEST_TAGS.filter(
       (tag) => tag.key.startsWith('side:') || tag.key.startsWith('relationship:'),
@@ -541,6 +546,8 @@ export default async function CaseDetailPage({
               {
                 label: '人数',
                 value: row.guest_count == null ? '未設定' : `${row.guest_count}名`,
+                note: guestCountCompare?.attending,
+                warn: guestCountCompare?.mismatch ?? undefined,
                 essential: true,
               },
               { label: '連絡手段', value: CONTACT_CHANNEL_LABEL[row.contact_channel] },
