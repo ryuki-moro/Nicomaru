@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
 import { readFile, writeFile, mkdir, rm } from 'node:fs/promises';
 import { getPlatformProxy } from 'wrangler';
 import { seedAppFixtures } from './d1-fixtures.mjs';
-import { seedDemoFixtures } from './d1-demo-fixtures.mjs';
+import { seedDemoFixtures, demoResetMessage } from './d1-demo-fixtures.mjs';
 import { renameAppliedMigrations } from './d1-renamed-migrations.mjs';
 
 // --demo: ログイン不要デモ（架空の5案件・ログイン素通り）。--reset でデモのデータを作り直す。
@@ -184,10 +184,9 @@ try {
   await platform.dispose();
 }
 const demoLogin = demo ? JSON.parse(await readFile(`${dir}/credentials.json`, 'utf8')) : null;
-if (demoLogin && !(demoLogin.admin && demoLogin.systemAdmin)) {
-  console.error(
-    '既存のデモデータに式場管理者・システム管理者がありません。npm run demo -- --reset で作り直してください。',
-  );
+const resetMessage = demoLogin && demoResetMessage(demoLogin);
+if (resetMessage) {
+  console.error(resetMessage);
   process.exit(1);
 }
 if (workersAi)
