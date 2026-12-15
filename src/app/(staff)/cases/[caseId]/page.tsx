@@ -23,12 +23,10 @@ import type { RiskReasonView } from '@/components/ui/RiskBadge';
 import { requirePageUser } from '@/lib/auth/session';
 import {
   CASE_STATUS_LABEL,
-  CONTACT_CHANNEL_LABEL,
   COUPLE_PROFILE_COLUMNS,
   INCOMPLETE_TASK_STATUSES,
   PARTNER_ROLE_LABEL,
   type CaseStatus,
-  type ContactChannel,
   type Importance,
   type PartnerRole,
   type RiskLevel,
@@ -74,7 +72,6 @@ interface CaseRow {
   case_code: string;
   wedding_date: string;
   wedding_time: string | null;
-  contact_channel: ContactChannel;
   status: CaseStatus;
   guest_count: number | null;
   hall_name: string | null;
@@ -550,7 +547,6 @@ export default async function CaseDetailPage({
                 warn: guestCountCompare?.mismatch ?? undefined,
                 essential: true,
               },
-              { label: '連絡手段', value: CONTACT_CHANNEL_LABEL[row.contact_channel] },
               { label: '担当プランナー', value: row.user_profiles?.display_name ?? '未設定' },
               {
                 label: 'やることの進捗',
