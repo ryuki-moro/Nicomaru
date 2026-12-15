@@ -443,6 +443,9 @@ export const guestTagAssignmentSchema = z.object({
   tagIds: z.array(z.string().uuid()).max(GUEST_TAG_MAX_PER_CASE),
 });
 
+/** 回答（本人＋同伴者）を「まとめた回答」にする／元に戻す（#726）。 */
+export const guestResponseMergeSchema = z.object({ merged: z.boolean() });
+
 /**
  * ゲスト1人の確認・修正（#179）。送った項目だけを更新する。
  * seatRole／seatTitle は null で「なし」「自動の候補に戻す」。

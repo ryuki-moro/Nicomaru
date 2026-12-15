@@ -172,17 +172,39 @@ export async function loadGuestBook(
   const tagIds = new Map<string, { tag_id: string }[]>();
   for (const link of links.results as { guest_id: string; tag_id: string }[])
     tagIds.set(link.guest_id, [...(tagIds.get(link.guest_id) ?? []), { tag_id: link.tag_id }]);
+  const all = groupGuestResponses(
+    (guests.results as unknown as StoredGuest[]).map((row) => ({
+      ...row,
+      is_companion: row.is_companion === 1,
+      assistance_needs: readJson<GuestRow['assistance_needs']>(row.assistance_needs, null),
+      case_guest_tag_links: tagIds.get(row.id) ?? [],
+    })),
+  );
   return {
-    responses: groupGuestResponses(
-      (guests.results as unknown as StoredGuest[]).map((row) => ({
-        ...row,
-        is_companion: row.is_companion === 1,
-        assistance_needs: readJson<GuestRow['assistance_needs']>(row.assistance_needs, null),
-        case_guest_tag_links: tagIds.get(row.id) ?? [],
-      })),
-    ),
+    responses: all.filter((response) => !response.mergedAt),
+    merged: all.filter((response) => response.mergedAt),
     tags: tags.results as unknown as GuestCustomTag[],
   };
+}
+
+/**
+ * 重なった回答（本人＋同伴者）を「まとめた回答」にする／元に戻す（#726）。回答は消さない。
+ * 席次の割り当ては消さない（席次側が、まとめた回答を表示・人数・提出の対象から外す）。
+ */
+export async function mergeGuestResponse(
+  db: D1Database,
+  user: Actor,
+  caseId: string,
+  responseId: string,
+  merged: boolean,
+) {
+  await assertEditable(db, user, caseId, '回答');
+  const group = `COALESCE(response_group_id,id)=?`;
+  const update = await db
+    .prepare(`UPDATE case_guests SET merged_at=? WHERE case_id=? AND ${group} AND ${editable}`)
+    .bind(merged ? new Date().toISOString() : null, caseId, responseId, caseId, user.id)
+    .run();
+  if (!update.meta.changes) throw notFound('回答が見つかりません');
 }
 
 const duplicateTag = (error: unknown) =>

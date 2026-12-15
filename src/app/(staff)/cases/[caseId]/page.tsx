@@ -41,6 +41,7 @@ import { AUTO_GUEST_TAGS, customTagKey } from '@/lib/guest-tags';
 import { compareGuestCount } from '@/lib/guest-count';
 import { summarizeGuestResponses } from '@/lib/services/guests';
 import { seatGuestsFromBook } from '@/lib/seating/guests';
+import { countedResponses } from '@/lib/services/guests';
 import { needsFrom } from '@/lib/seating/layout';
 import { redirect } from 'next/navigation';
 import {
@@ -402,14 +403,14 @@ export default async function CaseDetailPage({
   const seating = await loadD1Seating(user, row.id);
   const stage = await loadD1Stage(user, row.id);
   const seatingNeeds = needsFrom(
-    (guestBook?.responses ?? []).map((r) => ({
+    countedResponses(guestBook?.responses ?? []).map((r) => ({
       attending: r.attending,
       guestSide: r.guestSide,
       relationship: r.relationship,
       people: r.people.length,
     })),
   );
-  const attendingPeople = (guestBook?.responses ?? [])
+  const attendingPeople = countedResponses(guestBook?.responses ?? [])
     .filter((r) => r.attending)
     .reduce((sum, r) => sum + r.people.length, 0);
   const guestCountCompare = guestBook

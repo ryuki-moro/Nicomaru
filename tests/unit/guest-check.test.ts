@@ -35,6 +35,8 @@ const response = (
   respondedAt: '2026-11-01T00:00:00Z',
   postalCode: address ? '100-0005' : '',
   address,
+  mergedAt: null,
+  duplicateOf: null,
   people,
 });
 

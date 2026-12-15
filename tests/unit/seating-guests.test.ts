@@ -31,12 +31,15 @@ const response = (id: string, overrides: Partial<GuestResponse> = {}): GuestResp
   respondedAt: '2026-11-01T00:00:00Z',
   postalCode: '',
   address: '',
+  mergedAt: null,
+  duplicateOf: null,
   people: [person(`${id}-1`)],
   ...overrides,
 });
 
 const book = (responses: GuestResponse[]): GuestBook => ({
   responses,
+  merged: [],
   tags: [{ id: '11111111-1111-4111-8111-111111111111', name: '同級生' }],
 });
 
