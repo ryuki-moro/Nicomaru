@@ -93,6 +93,8 @@ export interface BasicInfoItem {
   value: string;
   /** 値の後ろに薄く添える補足（メールアドレスなど） */
   note?: string;
+  /** 値の下に出す注意（登録した人数と出欠回答の食い違いなど） */
+  warn?: string;
   /** スマートフォンでも最初から出す項目 */
   essential?: boolean;
 }
@@ -120,6 +122,11 @@ export function CaseBasicInfo({ items }: { items: BasicInfoItem[] }) {
             <dd className="[overflow-wrap:anywhere]">
               {item.value}
               {item.note ? <span className="text-text-muted">　{item.note}</span> : null}
+              {item.warn ? (
+                <span role="status" className="badge-warning ml-2">
+                  {item.warn}
+                </span>
+              ) : null}
             </dd>
           </div>
         ))}
