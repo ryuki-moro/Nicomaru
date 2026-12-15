@@ -19,6 +19,7 @@ import { randomUUID } from 'node:crypto';
 import type { z } from 'zod';
 import { scope } from './cases';
 import { logCommunication } from './follow';
+import { recalculateCaseRiskD1 } from './risk';
 import { announceSystemMessage } from './system-messages';
 
 type Actor = Pick<AppUser, 'id'>;
@@ -169,6 +170,9 @@ async function commit(
   if (!results.at(-1)?.meta.changes)
     throw conflict('やることの内容が更新されました。開き直してください');
 }
+/** 提出・確認で状態が変わったあとに遅れの度合いを計算し直す。失敗しても提出・確認は取り消さない。 */
+const recalculateRisk = (db: D1Database, caseId: string) =>
+  recalculateCaseRiskD1(db, caseId).catch(() => console.warn('[risk] 再計算できませんでした'));
 export async function submitTask(
   db: D1Database,
   user: Actor,
@@ -301,6 +305,7 @@ export async function submitTask(
       [{ type: 'task', id }],
       user.id,
     );
+    await recalculateRisk(db, task.case_id);
   }
   return { id: submissionId, reviewStatus: status, submittedAt };
 }
@@ -417,6 +422,7 @@ export async function reviewSubmission(
     [{ type: 'task', id: task.id }],
     user.id,
   );
+  await recalculateRisk(db, task.case_id);
   return { id, caseId: task.case_id, caseTaskId: task.id, reviewStatus: input.decision };
 }
 /** D02 確認待ち一覧。急ぐものから確認できるよう、宿題の期限が近い順（同じ期限は提出の早い順）に返す。 */
