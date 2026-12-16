@@ -343,6 +343,10 @@ jobs:
             git commit -q -m "CIの失敗を自動修正する [ci-autofix]" -m "$summary" -m "失敗した実行: $run_url"
             remote="https://x-access-token:${GH_TOKEN}@github.com/${GH_REPO}.git"
             if [ -n "$PR" ]; then
+              # 直している間にマージされていたら push しない（消えた作業ブランチを作り直してしまうため）
+              if [ "$(gh pr view "$PR" --json state --jq .state)" != "OPEN" ]; then
+                echo "::notice::PR #$PR が閉じたため push しません"; exit 0
+              fi
               git push "$remote" "HEAD:$BRANCH"
               gh pr comment "$PR" --body "$(printf 'CIの失敗をClaudeが自動修正しました（%s）。\n\n%s\n\n失敗した実行: %s' "$(git rev-parse --short HEAD)" "$summary" "$run_url")"
             else
