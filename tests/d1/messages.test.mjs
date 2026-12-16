@@ -316,6 +316,26 @@ test('既読は戻らず、未読数は自分の発言・取り消し済み・�
   assert.ok(sent.id);
 });
 
+test('未読数は自動のお知らせ行を数えない（両側とも）', async () => {
+  await clearMessages();
+  const t = Date.UTC(2027, 0, 1);
+  await insertRaw(ids.caseA, 1, ids.plannerA, iso(t));
+  await db
+    .prepare(
+      `INSERT INTO case_messages(id,case_id,kind,event_type,actor_user_id,created_at) VALUES (?,?,'system','task_submitted',?,?)`,
+    )
+    .bind(uuid(2), ids.caseA, ids.coupleA, iso(t + 1000))
+    .run();
+  await db
+    .prepare(
+      `INSERT INTO case_messages(id,case_id,kind,event_type,actor_user_id,created_at) VALUES (?,?,'system','task_approved',?,?)`,
+    )
+    .bind(uuid(3), ids.caseA, ids.plannerA, iso(t + 2000))
+    .run();
+  assert.deepEqual(await unreadCounts(db, bride(), [ids.caseA]), { [ids.caseA]: 1 });
+  assert.deepEqual(await unreadCounts(db, planner(), [ids.caseA]), { [ids.caseA]: 0 });
+});
+
 test('同じミリ秒の発言も、既読位置より cursor が後ろなら未読として数える', async () => {
   await clearMessages();
   const t = iso(Date.UTC(2027, 0, 1));

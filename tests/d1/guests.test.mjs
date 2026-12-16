@@ -11,6 +11,7 @@ import {
   createGuestTag,
   deleteGuestTag,
   loadGuestBook,
+  mergeGuestResponse,
   peekGuestForm,
   reissueGuestForm,
   renameGuestTag,
@@ -18,6 +19,7 @@ import {
   setGuestTags,
   submitGuestResponse,
 } from '../../src/lib/d1/guests.ts';
+import { summarizeGuestResponses } from '../../src/lib/services/guests.ts';
 import { hashInvitationToken } from '../../src/lib/services/invitations.ts';
 
 let platform, db;
@@ -41,6 +43,8 @@ const response = (guests, attending = true) => ({
   attending,
   guestSide: 'bride',
   relationship: 'friend',
+  postalCode: '100-0005',
+  address: '東京都千代田区丸の内1-1-1',
   guests,
 });
 
@@ -102,6 +106,15 @@ test('回答URLの発行・切り替え・回答の登録と一覧（暗号化�
   );
   const stored = await db.prepare('SELECT * FROM case_guests WHERE is_companion=0').all();
   assert.ok(stored.results.every((row) => row.full_name !== '本人' && row.full_name !== '欠席者'));
+  // 送付先は暗号化して、ご出席の本人の行にだけ入る（ご欠席の回答では送られても保存しない）
+  const [present, absent] = [true, false].map((yes) =>
+    stored.results.filter((row) => (row.invitation_status === 'reply_yes') === yes),
+  );
+  assert.ok(present.length > 0 && absent.length > 0);
+  assert.ok(present.every((row) => row.address && !row.address.includes('丸の内')));
+  assert.ok(absent.every((row) => row.address === null && row.postal_code === null));
+  const companions = await db.prepare('SELECT * FROM case_guests WHERE is_companion=1').all();
+  assert.ok(companions.results.every((row) => row.address === null && row.postal_code === null));
 
   const book = await loadGuestBook(db, plannerA, ids.caseA);
   assert.equal(book.responses.length, 2);
@@ -112,6 +125,8 @@ test('回答URLの発行・切り替え・回答の登録と一覧（暗号化�
   );
   assert.equal(attending.people[0].allergyNote, 'えび');
   assert.deepEqual(attending.people[0].assistanceNeeds, ['mobility']);
+  assert.equal(attending.postalCode, '100-0005');
+  assert.equal(attending.address, '東京都千代田区丸の内1-1-1');
   const declined = book.responses.find((r) => !r.attending);
   // 欠席の回答ではアレルギーを保存しない
   assert.equal(declined.people[0].allergyNote, '');
@@ -224,4 +239,59 @@ test('他式場・担当外は参照も変更もできず、アーカイブ済�
     false,
   );
   await assert.rejects(loadGuestBook(db, coupleA, ids.caseA), { code: 'NOT_FOUND' });
+});
+
+test('同じ方の重なった回答は新しい方だけ数え、まとめても残り、元に戻せる（#726）', async () => {
+  const hash = hashInvitationToken(await reissueGuestForm(db, coupleB, ids.caseB));
+  const miho = (extra = {}) => person('重なり 美穂', { kana: 'かさなり みほ', ...extra });
+  assert.equal(await submitGuestResponse(db, hash, response([miho()])), true);
+  assert.equal(await submitGuestResponse(db, hash, response([miho()], false)), true);
+
+  let book = await loadGuestBook(db, coupleB, ids.caseB);
+  const mine = book.responses.filter((r) => r.people[0].fullName === '重なり 美穂');
+  assert.equal(mine.length, 2);
+  const [newer, older] = mine.sort((a, b) => b.respondedAt.localeCompare(a.respondedAt));
+  assert.equal(newer.duplicateOf, null);
+  assert.equal(older.duplicateOf, newer.id);
+  // 出席→欠席に直した重なり: 古い出席は数えず、新しい欠席だけを数える
+  assert.equal(older.attending, true);
+  const before = summarizeGuestResponses(book.responses);
+  assert.equal(before.declinedPeople, 1);
+  const attendingBefore = before.attendingPeople;
+
+  // 権限: 担当外・他案件は触れない
+  await assert.rejects(mergeGuestResponse(db, plannerA, ids.caseB, older.id, true), {
+    code: 'NOT_FOUND',
+  });
+  await assert.rejects(mergeGuestResponse(db, coupleA, ids.caseB, older.id, true), {
+    code: 'NOT_FOUND',
+  });
+  // 案件と回答の所属が食い違う指定は存在しない扱い
+  await assert.rejects(mergeGuestResponse(db, coupleA, ids.caseA, older.id, true), {
+    code: 'NOT_FOUND',
+  });
+  await assert.rejects(mergeGuestResponse(db, coupleB, ids.caseB, 'no-such-response', true), {
+    code: 'NOT_FOUND',
+  });
+
+  await mergeGuestResponse(db, coupleB, ids.caseB, older.id, true);
+  book = await loadGuestBook(db, coupleB, ids.caseB);
+  assert.ok(!book.responses.some((r) => r.id === older.id));
+  assert.deepEqual(
+    book.merged.map((r) => r.id),
+    [older.id],
+  );
+  assert.equal(summarizeGuestResponses(book.responses).attendingPeople, attendingBefore);
+  // 消えてはいない
+  const kept = await db
+    .prepare('SELECT count(*) AS n FROM case_guests WHERE response_group_id=?')
+    .bind(older.id)
+    .first();
+  assert.equal(kept.n, 1);
+  assert.equal(book.responses.find((r) => r.id === newer.id).duplicateOf, null);
+
+  await mergeGuestResponse(db, plannerB, ids.caseB, older.id, false);
+  book = await loadGuestBook(db, coupleB, ids.caseB);
+  assert.equal(book.merged.length, 0);
+  assert.equal(book.responses.find((r) => r.id === older.id).duplicateOf, newer.id);
 });

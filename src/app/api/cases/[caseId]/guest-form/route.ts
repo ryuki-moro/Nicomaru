@@ -6,9 +6,9 @@
  * 回答URLは新郎新婦があとから再表示できるよう暗号化して保存する（初回登録URLとは扱いが異なる）。
  */
 import { ok, route } from '@/lib/api/route';
+import { appBaseUrl } from '@/lib/app-base-url';
 import { requireRole } from '@/lib/auth/session';
 import { buildGuestFormUrl } from '@/lib/services/guests';
-import { appBaseUrl } from '../../../auth/shared';
 export const POST = route(
   async (
     request: Request,
@@ -24,7 +24,7 @@ export const POST = route(
       const { localDB } = await import('@/lib/d1/runtime');
       const { reissueGuestForm } = await import('@/lib/d1/guests');
       const token = await reissueGuestForm(await localDB(), user, caseId);
-      return ok({ url: buildGuestFormUrl(appBaseUrl(request), token) }, 201);
+      return ok({ url: buildGuestFormUrl(appBaseUrl(), token) }, 201);
     }
   },
 );

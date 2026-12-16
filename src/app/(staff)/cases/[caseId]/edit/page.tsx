@@ -9,7 +9,7 @@
  */
 import { Breadcrumbs, DASHBOARD_CRUMB } from '@/components/layout/Breadcrumbs';
 import { requirePageUser } from '@/lib/auth/session';
-import { type ContactChannel, type PartnerRole } from '@/lib/constants';
+import { type PartnerRole } from '@/lib/constants';
 import { readPii } from '@/lib/crypto';
 import { redirect } from 'next/navigation';
 import {
@@ -26,7 +26,6 @@ interface CaseRow {
   case_code: string;
   wedding_date: string;
   wedding_time: string | null;
-  contact_channel: ContactChannel;
   guest_count: number | null;
   plan_type_id: string | null;
   primary_planner_id: string;
@@ -74,7 +73,7 @@ export default async function CaseEditPage({
     null;
   {
     const { localDB } = await import('@/lib/d1/runtime');
-    const { caseRow } = await import('@/lib/d1/cases');
+    const { caseRow, plannerChoices } = await import('@/lib/d1/cases');
     const db = await localDB();
     let venueId: string;
     try {
@@ -115,17 +114,7 @@ export default async function CaseEditPage({
         }>()
     ).results;
     if (user.role === 'admin' || user.role === 'system_admin')
-      planners = (
-        await db
-          .prepare(
-            "SELECT p.id,u.name AS displayName FROM user_profiles p JOIN user u ON u.id=p.id WHERE p.venue_id=? AND p.role='planner' AND p.status='active' ORDER BY u.name",
-          )
-          .bind(venueId)
-          .all<{
-            id: string;
-            displayName: string;
-          }>()
-      ).results;
+      planners = await plannerChoices(db, venueId, row.primary_planner_id);
     // 担当を変えるのは admin だけ。引継ぎサマリーの下書きもここから依頼する（9-9）。
     if (planners) {
       const { handoverPanelData } = await import('@/lib/d1/ai-ext');
@@ -145,7 +134,6 @@ export default async function CaseEditPage({
     brideName: readPii(bride?.full_name),
     contactEmail: readPii(primary?.email),
     primaryContact: primary?.partner_role ?? 'bride',
-    contactChannel: row.contact_channel,
     guestCount: row.guest_count === null ? '' : String(row.guest_count),
     planTypeId: row.plan_type_id ?? '',
     hallId: row.hall_id ?? '',

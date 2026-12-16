@@ -101,11 +101,6 @@ export function mailTextToHtml(text: string): string {
 const NOT_CONFIGURED_MESSAGE = 'メール送信の設定が未構成のため、送信は行われていません';
 const PROVIDER_ERROR_MESSAGE = 'メールの送信に失敗しました。時間をおいてお試しください';
 
-/** 招待URL・通知URLの生成に使う（表12-2 APP_BASE_URL）。 */
-export function appBaseUrl(): string {
-  return process.env.APP_BASE_URL ?? 'http://localhost:3000';
-}
-
 async function sendViaGmail(
   message: MailMessage,
   user: string,
@@ -220,6 +215,8 @@ interface PasswordSetupMailParams {
   to: string;
   displayName: string;
   roleLabel: string;
+  /** 式場管理者宛ての再送は運営（システム管理者）へ、それ以外は式場管理者へ頼む */
+  isAdmin?: boolean;
   venueName?: string | null;
   actionLink: string;
   isResend?: boolean;
@@ -241,7 +238,7 @@ export function passwordSetupMessage(params: PasswordSetupMailParams): MailMessa
     '',
     `・リンクの有効期限は約${INVITE_LINK_TTL_HOURS}時間です。`,
     `・パスワードは${PASSWORD_MIN_LENGTH}文字以上で設定してください。`,
-    '・期限が切れた場合は、式場の管理者に再送を依頼してください。',
+    `・期限が切れた場合は、ログイン画面の「パスワードをお忘れの方」から再設定するか、${params.isAdmin ? '運営（システム管理者）' : '式場の管理者'}に再送を依頼してください。`,
     '',
     'お心当たりのない場合は、このメールは破棄していただいて差し支えありません。',
   ].join('\n');

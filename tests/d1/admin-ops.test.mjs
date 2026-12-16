@@ -53,12 +53,15 @@ const MIGRATIONS = [
   '0010_ai.sql',
   '0011_batch.sql',
   '0013_notifications_extra.sql',
+  '0014_sheet.sql',
   '0020_usage.sql',
   '0021_admin.sql',
   '0022_follow.sql',
   '0028_case_messages.sql',
   '0029_chat_links.sql',
   '0030_notification_delivery.sql',
+  '0033_venue_halls.sql',
+  '0041_template_set_ai.sql',
 ];
 
 before(async () => {
@@ -124,8 +127,8 @@ test('monitoring: 失敗バッチとAI失敗を検知し、解消で resolved �
   assert.ok(resolved.resolved_at);
 });
 
-test('ai-job-reclaim: 30分滞留は戻し、3回目で failed', async () => {
-  const stale = new Date(Date.now() - 31 * 60_000).toISOString();
+test('ai-job-reclaim: 3分滞留は戻し、3回目で failed', async () => {
+  const stale = new Date(Date.now() - 4 * 60_000).toISOString();
   for (const [id, attempts] of [
     ['ai-stale-1', 1],
     ['ai-stale-3', 3],
@@ -144,6 +147,29 @@ test('ai-job-reclaim: 30分滞留は戻し、3回目で failed', async () => {
   const three = await db.prepare("SELECT status FROM ai_jobs WHERE id='ai-stale-3'").first();
   assert.equal(one.status, 'queued');
   assert.equal(three.status, 'failed');
+});
+
+test('ai-job-reclaim: 3分以内の処理中は触らず、3分を超えると戻す', async () => {
+  const lockedAt = new Date('2026-01-01T00:00:00.000Z');
+  await db
+    .prepare(
+      "INSERT INTO ai_jobs(id,venue_id,case_id,job_type,input_ref,status,attempts,locked_by,locked_at,created_at,updated_at) VALUES ('ai-edge', ?, ?, 'draft', 'x', 'processing', 2, 'gpu-1', ?, ?, ?)",
+    )
+    .bind(
+      ids.venueA,
+      ids.caseA,
+      lockedAt.toISOString(),
+      lockedAt.toISOString(),
+      lockedAt.toISOString(),
+    )
+    .run();
+  const within = await reclaimStalledAiJobs(db, new Date(lockedAt.getTime() + 3 * 60_000));
+  assert.deepEqual(within, { requeued: 0, failed: 0 });
+  const over = await reclaimStalledAiJobs(db, new Date(lockedAt.getTime() + 3 * 60_000 + 1));
+  assert.deepEqual(over, { requeued: 1, failed: 0 });
+  const row = await db.prepare("SELECT status,locked_at FROM ai_jobs WHERE id='ai-edge'").first();
+  assert.equal(row.status, 'queued');
+  assert.equal(row.locked_at, null);
 });
 
 test('notifications-dispatch: 期限N日前の未提出に in_app 通知を作り二重作成しない', async () => {
@@ -310,6 +336,21 @@ test('templates/plans CRUD: 保存が templates_json へ同期され、利用状
     active: true,
     assignments: [{ taskTemplateId: t1.id, displayOrder: 0, dueOffsetDaysOverride: null }],
   });
+  // 想定人数を空で保存しても「0」にはならず、未設定のまま残る
+  const unsetPlan = await savePlanTypeD1(db, adminA(), 'new', {
+    name: '人数未設定プラン',
+    description: null,
+    defaultGuestCountMin: null,
+    defaultGuestCountMax: null,
+    displayOrder: 10,
+    active: true,
+    assignments: [],
+  });
+  const unsetRow = await db
+    .prepare('SELECT default_guest_count_min AS min FROM plan_types WHERE id=?')
+    .bind(unsetPlan.id)
+    .first();
+  assert.equal(unsetRow.min, null);
   const planRow = await db
     .prepare('SELECT templates_json FROM plan_types WHERE id=?')
     .bind(plan.id)
@@ -384,6 +425,20 @@ test('venue overview: 式場ごとの件数を返し、system_admin 以外は 40
   await assert.rejects(venueOverviewD1(db, adminA()), { status: 403 });
 });
 
+test('venue overview: 式場管理者が初回設定待ちだけのとき、その人数を別に返す', async () => {
+  const set = (status) =>
+    db.prepare('UPDATE user_profiles SET status=? WHERE id=?').bind(status, ids.adminB).run();
+  await set('invited');
+  try {
+    const b = (await venueOverviewD1(db, system())).find((r) => r.id === ids.venueB);
+    assert.equal(b.adminCount, 0);
+    assert.equal(b.invitedAdminCount, 1);
+    assert.ok(b.invitedCount >= b.invitedAdminCount);
+  } finally {
+    await set('active');
+  }
+});
+
 test('admin setup: 自式場の準備の件数を返し、admin 以外は 403', async () => {
   const s = await adminSetupD1(db, adminA());
   for (const key of [
@@ -392,6 +447,8 @@ test('admin setup: 自式場の準備の件数を返し、admin 以外は 403', 
     'emptyPlanCount',
     'plannerCount',
     'invitedCount',
+    'hallCount',
+    'orphanCaseCount',
   ])
     assert.equal(typeof s[key], 'number');
   assert.ok(s.plannerCount >= 1);
@@ -456,4 +513,101 @@ test('template-set suggestion: 自式場の利用中テンプレートだけを�
     before.n,
   );
   await assert.rejects(suggestTemplateSetD1(db, plannerA()));
+});
+
+test('template-set suggestion (LLM): 案件に紐づかないジョブで案を作り、存在しない・停止中・他式場のテンプレートは落とす', async () => {
+  const mk = (a, name, dueOffsetDays, active = true) =>
+    saveTemplateD1(db, a, 'new', {
+      name,
+      description: null,
+      submissionFormat: 'text',
+      allowedFileTypes: [],
+      defaultOptions: {},
+      dueOffsetDays,
+      importance: 'normal',
+      isRequired: true,
+      active,
+    });
+  const a1 = await mk(adminA(), 'LLM案テストA', 20);
+  const a2 = await mk(adminA(), 'LLM案テストB', 80);
+  const stopped = await mk(adminA(), 'LLM案テスト停止', 50, false);
+  const other = await mk(actor('admin', ids.adminB, ids.venueB), 'LLM案テスト他式場', 30);
+  const seen = [];
+  const fakeAi = (templateIds) => ({
+    run: async (model, input) => {
+      seen.push(input.messages);
+      return { response: JSON.stringify({ template_ids: templateIds }) };
+    },
+  });
+
+  // LLM の並びを使う。存在しない・停止中・他式場・重複の id は落とし、表示順は詰める
+  const picks = await suggestTemplateSetD1(db, adminA(), {
+    ai: fakeAi([a1.id, 'ghost', stopped.id, other.id, a2.id, a1.id]),
+    planType: { name: '少人数プラン', description: '家族だけ' },
+  });
+  assert.deepEqual(picks, [
+    { taskTemplateId: a1.id, displayOrder: 0 },
+    { taskTemplateId: a2.id, displayOrder: 1 },
+  ]);
+  // LLM には自式場の利用中テンプレートだけを渡す
+  const prompt = seen[0][1].content;
+  assert.ok(prompt.includes('少人数プラン') && prompt.includes(a1.id));
+  assert.ok(!prompt.includes(stopped.id) && !prompt.includes(other.id));
+  const job = await db
+    .prepare("SELECT venue_id,case_id,status FROM ai_jobs WHERE job_type='template_set'")
+    .first();
+  assert.deepEqual({ ...job }, { venue_id: ids.venueA, case_id: null, status: 'done' });
+
+  // 使えない環境・失敗・形式違い・使えるテンプレートが残らない出力は、ルール版（遠い順）に戻る
+  const rule = (await suggestTemplateSetD1(db, adminA())).map((p) => p.taskTemplateId);
+  assert.ok(rule.indexOf(a2.id) >= 0 && rule.indexOf(a2.id) < rule.indexOf(a1.id));
+  assert.ok(!rule.includes(stopped.id) && !rule.includes(other.id));
+  const throwing = {
+    run: async () => {
+      throw new Error('down');
+    },
+  };
+  for (const ai of [
+    throwing,
+    { run: async () => ({ response: 'not json' }) },
+    { run: async () => ({ response: JSON.stringify({ template_ids: 'x' }) }) },
+    fakeAi(['ghost', stopped.id, other.id]),
+  ]) {
+    const result = await suggestTemplateSetD1(db, adminA(), { ai });
+    assert.deepEqual(
+      result.map((p) => p.taskTemplateId),
+      rule,
+    );
+  }
+  // 失敗したジョブは取り下げられ、あとから処理されない
+  const left = await db
+    .prepare(
+      "SELECT COUNT(*) n FROM ai_jobs WHERE job_type='template_set' AND status IN ('queued','processing')",
+    )
+    .first();
+  assert.equal(left.n, 0);
+  await assert.rejects(suggestTemplateSetD1(db, plannerA(), { ai: fakeAi([a1.id]) }));
+});
+
+test('admin setup: 会場の登録数と、停止・削除済みの担当者の案件数（アーカイブ済みは除く）を数える', async () => {
+  const before = await adminSetupD1(db, adminA());
+  assert.equal(before.hallCount, 0);
+  await db
+    .prepare(
+      "INSERT INTO venue_halls(id,venue_id,name,hall_shape,width_m,depth_m) VALUES ('hall-setup',?,'本館','wide',20,10)",
+    )
+    .bind(ids.venueA)
+    .run();
+  await db
+    .prepare("UPDATE user_profiles SET status='suspended' WHERE id=?")
+    .bind(ids.plannerA2)
+    .run();
+  const after = await adminSetupD1(db, adminA());
+  assert.equal(after.hallCount, 1);
+  assert.equal(after.orphanCaseCount, before.orphanCaseCount + 1);
+  await db
+    .prepare('UPDATE wedding_cases SET archived_at=CURRENT_TIMESTAMP WHERE id=?')
+    .bind(ids.caseA2)
+    .run();
+  assert.equal((await adminSetupD1(db, adminA())).orphanCaseCount, before.orphanCaseCount);
 });

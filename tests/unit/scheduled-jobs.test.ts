@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { runScheduledJob, scheduled, scheduledJobs } from '../../cloudflare/scheduled-jobs';
@@ -8,23 +11,84 @@ afterEach(() => vi.restoreAllMocks());
 
 describe('Cloudflare scheduled handler', () => {
   it('UTCのCronを定期処理一覧へ登録する', () => {
-    expect(scheduledJobs['0 19 * * *']).toBe('/api/internal/monitoring');
+    expect(scheduledJobs['0 18 * * *']).toEqual(['/api/internal/usage-rollup']);
+    expect(scheduledJobs['*/10 * * * *']).toEqual([
+      '/api/internal/monitoring',
+      '/api/internal/ai-job-reclaim',
+    ]);
   });
 
-  it('共有シークレット付きPOSTをWorker自身の内部APIへ送る', async () => {
-    const fetch = vi.fn(async (request: Request) => {
-      expect(request.url).toBe('https://nicomaru/api/internal/monitoring');
-      expect(request.method).toBe('POST');
-      expect(request.headers.get('x-internal-cron-secret')).toBe(secret);
-      return new Response(null, { status: 200 });
-    });
+  it('wrangler.jsoncのCron Triggersと定期処理一覧が一致する', () => {
+    const config = readFileSync(resolve(__dirname, '../../wrangler.jsonc'), 'utf8');
+    const crons = config.match(/"crons":\s*\[([^\]]*)\]/)?.[1];
+    expect(crons).toBeDefined();
+    const listed = [...(crons ?? '').matchAll(/"([^"]+)"/g)].map((m) => m[1]).sort();
+    expect(listed).toEqual(Object.keys(scheduledJobs).sort());
+  });
+
+  it('日次集計のCronでは集計APIを呼ぶ', async () => {
+    const fetch = vi.fn(async () => new Response(null, { status: 200 }));
+    vi.spyOn(console, 'info').mockImplementation(() => undefined);
 
     await runScheduledJob(
-      { cron: '0 19 * * *' },
+      { cron: '0 18 * * *' },
       { INTERNAL_CRON_SECRET: secret, WORKER_SELF_REFERENCE: { fetch } },
     );
 
     expect(fetch).toHaveBeenCalledTimes(1);
+    expect((fetch.mock.calls[0] as unknown as [Request])[0].url).toBe(
+      'https://nicomaru/api/internal/usage-rollup',
+    );
+  });
+
+  it('10分ごとのCronでは監視とAIジョブの滞留回収を順に呼ぶ', async () => {
+    const fetch = vi.fn<(request: Request) => Promise<Response>>(
+      async () => new Response(null, { status: 200 }),
+    );
+    vi.spyOn(console, 'info').mockImplementation(() => undefined);
+
+    await runScheduledJob(
+      { cron: '*/10 * * * *' },
+      { INTERNAL_CRON_SECRET: secret, WORKER_SELF_REFERENCE: { fetch } },
+    );
+
+    expect(fetch.mock.calls.map(([request]) => request.url)).toEqual([
+      'https://nicomaru/api/internal/monitoring',
+      'https://nicomaru/api/internal/ai-job-reclaim',
+    ]);
+  });
+
+  it('共有シークレット付きPOSTをWorker自身の内部APIへ送る', async () => {
+    const fetch = vi.fn(async (request: Request) => {
+      expect(request.method).toBe('POST');
+      expect(request.headers.get('x-internal-cron-secret')).toBe(secret);
+      return new Response(null, { status: 200 });
+    });
+    vi.spyOn(console, 'info').mockImplementation(() => undefined);
+
+    await runScheduledJob(
+      { cron: '*/10 * * * *' },
+      { INTERNAL_CRON_SECRET: secret, WORKER_SELF_REFERENCE: { fetch } },
+    );
+
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('同じCronの1つが失敗しても残りを呼び、最後に失敗として扱う', async () => {
+    const fetch = vi.fn(
+      async (request: Request) =>
+        new Response(null, { status: request.url.endsWith('/monitoring') ? 500 : 200 }),
+    );
+    vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    await expect(
+      runScheduledJob(
+        { cron: '*/10 * * * *' },
+        { INTERNAL_CRON_SECRET: secret, WORKER_SELF_REFERENCE: { fetch } },
+      ),
+    ).rejects.toThrow('/api/internal/monitoring returned HTTP 500');
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
 
   it('未知のCronでは内部APIを呼ばない', async () => {
@@ -40,9 +104,10 @@ describe('Cloudflare scheduled handler', () => {
   });
 
   it('失敗応答をエラーとして扱う', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
     await expect(
       runScheduledJob(
-        { cron: '0 19 * * *' },
+        { cron: '*/10 * * * *' },
         {
           INTERNAL_CRON_SECRET: secret,
           WORKER_SELF_REFERENCE: { fetch: async () => new Response(null, { status: 500 }) },
@@ -56,7 +121,7 @@ describe('Cloudflare scheduled handler', () => {
     const fetch = vi.fn(async () => new Response(null, { status: 200 }));
 
     scheduled(
-      { cron: '0 19 * * *' },
+      { cron: '*/10 * * * *' },
       { INTERNAL_CRON_SECRET: secret, WORKER_SELF_REFERENCE: { fetch } },
       { waitUntil },
     );

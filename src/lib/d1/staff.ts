@@ -59,7 +59,7 @@ export async function listStaff(
   const page = Math.max(options.page ?? 1, 1);
   const result = await db
     .prepare(
-      `${select} WHERE ${visible} AND (?='' OR u.name LIKE ? ESCAPE '\\' OR u.email LIKE ? ESCAPE '\\')
+      `${select} WHERE ${visible} AND t.status<>'deleted' AND (?='' OR u.name LIKE ? ESCAPE '\\' OR u.email LIKE ? ESCAPE '\\')
       AND (? IS NULL OR t.venue_id=?) ORDER BY t.role,u.name,t.id LIMIT ? OFFSET ?`,
     )
     .bind(
@@ -75,6 +75,36 @@ export async function listStaff(
     .all<Stored>();
   const rows = result.results.map(toRow);
   return { rows: rows.slice(0, LIST_PAGE_SIZE), hasNext: rows.length > LIST_PAGE_SIZE };
+}
+
+/** 本人がパスワードを一度でも設定したか（credential の account があるか）。 */
+export async function hasPasswordSet(db: D1Database, userId: string) {
+  const row = await db
+    .prepare(
+      "SELECT 1 AS ok FROM account WHERE userId=? AND providerId='credential' AND password IS NOT NULL",
+    )
+    .bind(userId)
+    .first();
+  return row !== null;
+}
+
+/** 初回設定待ちの人ごとに、設定リンクが期限切れか返す。リンクが残っていない人も期限切れ。 */
+export async function expiredInviteIds(db: D1Database, userIds: string[]) {
+  if (userIds.length === 0) return new Set<string>();
+  const marks = userIds.map(() => '?').join(',');
+  const { results } = await db
+    .prepare(
+      `SELECT value AS user_id,expiresAt FROM verification WHERE identifier LIKE '${RESET_PREFIX}%' AND value IN (${marks})`,
+    )
+    .bind(...userIds)
+    .all<{ user_id: string; expiresAt: string | number }>();
+  const now = Date.now();
+  const valid = new Set(
+    results
+      .filter(({ expiresAt }) => new Date(Number(expiresAt) || expiresAt).getTime() > now)
+      .map((row) => row.user_id),
+  );
+  return new Set(userIds.filter((id) => !valid.has(id)));
 }
 
 export async function listVenues(db: D1Database) {
@@ -167,13 +197,15 @@ async function sendSetupLink(
     to: target.email,
     displayName: target.displayName,
     roleLabel: ROLE_LABEL[target.role],
+    isAdmin: target.role === 'admin',
     venueName: await venueName(db, target.venueId),
     actionLink: url,
     isResend,
   });
   const sent = await deliverMail(db, { kind: 'password', email: target.email, url, ...message });
   // ローカル検証・デモでは受信箱への保存を送れたものとして扱う（/dev/mailbox で読める）。
-  return sent.delivered || sent.skippedReason === LOCAL_CAPTURED;
+  const captured = !sent.delivered && sent.skippedReason === LOCAL_CAPTURED;
+  return { delivered: sent.delivered || captured, captured };
 }
 
 export async function createStaff(
@@ -188,8 +220,23 @@ export async function createStaff(
   if (!venueId) throw unprocessable('所属式場が特定できません', venueField);
   if (!(await venueName(db, venueId))) throw unprocessable('所属式場が特定できません', venueField);
   const email = normalizeEmail(input.email);
-  const duplicate = () => db.prepare('SELECT 1 FROM "user" WHERE email=?').bind(email).first();
-  if (await duplicate()) throw conflict('このメールアドレスは既に登録されています');
+  const duplicate = () =>
+    db
+      .prepare(
+        'SELECT p.status FROM "user" u LEFT JOIN user_profiles p ON p.id=u.id WHERE u.email=?',
+      )
+      .bind(email)
+      .first<{ status: string | null }>();
+  const duplicated = async () => {
+    const found = await duplicate();
+    if (!found) return;
+    throw conflict(
+      found.status === 'deleted'
+        ? 'このメールアドレスは削除済みの利用者が使っているため、別のメールアドレスで登録してください'
+        : 'このメールアドレスは既に登録されています',
+    );
+  };
+  await duplicated();
   const id = crypto.randomUUID(),
     now = Date.now();
   const permitted = `EXISTS (SELECT 1 FROM user_profiles a WHERE a.id=? AND a.status='active'
@@ -209,17 +256,18 @@ export async function createStaff(
     audit(db, actor.id, 'user.create', id, { role, venue_id: venueId }, created, [id]),
   ]);
   if (!results[0].results.length) {
-    if (await duplicate()) throw conflict('このメールアドレスは既に登録されています');
+    await duplicated();
     throw forbidden();
   }
-  const mailDelivered = await sendSetupLink(
+  const sent = await sendSetupLink(
     db,
     { id, email, displayName: input.displayName, role, venueId },
     false,
   );
   return {
     user: { id, displayName: input.displayName, email, role, status: 'invited' as const },
-    mailDelivered,
+    mailDelivered: sent.delivered,
+    mailCaptured: sent.captured,
   };
 }
 
@@ -231,7 +279,17 @@ export async function updateStaff(
 ) {
   const target = await managedStaff(db, actor, id);
   if (target.status === 'deleted') throw notFound();
-  const status = input.status ?? target.status;
+  let status = input.status ?? target.status;
+  // パスワードを一度も設定していない停止中の人だけは、初回設定待ちに戻せる。
+  const neverSetPassword = target.status === 'suspended' && !(await hasPasswordSet(db, id));
+  // 設定済みのパスワードと状態が食い違うため、それ以外の人を「初回設定待ち」に変えない。
+  if (status === 'invited' && target.status !== 'invited' && !neverSetPassword)
+    throw unprocessable('初回設定待ち以外の利用者を、初回設定待ちに変えることはできません');
+  // 利用中になるのは、本人がパスワードを設定したときだけ。管理側からは変えられない。
+  if (status === 'active' && target.status === 'invited')
+    throw unprocessable('初回設定待ちの人は、本人がパスワードを設定するまで利用中にできません');
+  // パスワードの無い利用中アカウントを作らない。停止を解くときは初回設定待ちに戻す。
+  if (status === 'active' && neverSetPassword) status = 'invited';
   // 書き込み前に判定し、途中まで反映してから422を返さない。
   if (input.resendInviteLink && status !== 'invited')
     throw unprocessable(
@@ -297,11 +355,13 @@ export async function updateStaff(
   }
   if (!results.at(-1)!.results.length) throw conflict();
   const mailDelivered = input.resendInviteLink
-    ? await sendSetupLink(
-        db,
-        { id, email, displayName, role: target.role, venueId: target.venue_id },
-        true,
-      )
+    ? (
+        await sendSetupLink(
+          db,
+          { id, email, displayName, role: target.role, venueId: target.venue_id },
+          true,
+        )
+      ).delivered
     : null;
   return { id, status, mailDelivered };
 }
@@ -370,6 +430,46 @@ export async function deleteStaff(
   const results = await db.batch(statements);
   if (!results[deleteIndex].results.length)
     throw conflict('担当している案件が増えたため削除できませんでした。画面を開き直してください');
+  await purgeDeletedStaff(db, id);
+}
+
+/**
+ * 削除した職員をデータベースからも消す。
+ * 本人だけの記録（自分宛ての通知・既読の位置）を消してから、プロフィールと Auth ユーザーを物理削除する
+ * （session・account は "user" の削除に連なって消える）。
+ * 発言・確認・打ち合わせ記録など、ほかの人の記録がまだこの職員を指しているときは、外部キーで削除が止まる。
+ * その場合は記録を壊さないよう行は残し、氏名・メールアドレス・電話番号・パスワードを消して誰か分からない形にする。
+ * メールアドレスを空けるので、同じアドレスで登録し直せる。監査ログは消さない。
+ */
+async function purgeDeletedStaff(db: D1Database, id: string) {
+  const isDeleted = "EXISTS (SELECT 1 FROM user_profiles WHERE id=? AND status='deleted')";
+  try {
+    await db.batch([
+      db
+        .prepare(`DELETE FROM notifications WHERE recipient_user_id=? AND ${isDeleted}`)
+        .bind(id, id),
+      db.prepare(`DELETE FROM case_message_reads WHERE user_id=? AND ${isDeleted}`).bind(id, id),
+      db.prepare("DELETE FROM user_profiles WHERE id=? AND status='deleted'").bind(id),
+      db
+        .prepare(
+          'DELETE FROM "user" WHERE id=? AND NOT EXISTS (SELECT 1 FROM user_profiles WHERE id=?)',
+        )
+        .bind(id, id),
+    ]);
+    return;
+  } catch {
+    // ほかの記録から参照されている。下で個人情報だけを消す
+  }
+  await db.batch([
+    db
+      .prepare(
+        `UPDATE "user" SET name='削除された利用者',email=?,image=NULL,emailVerified=0,updatedAt=? WHERE id=? AND ${isDeleted}`,
+      )
+      .bind(`deleted-${id}@deleted.invalid`, Date.now(), id, id),
+    db.prepare(`DELETE FROM account WHERE userId=? AND ${isDeleted}`).bind(id, id),
+    db.prepare(`DELETE FROM session WHERE userId=? AND ${isDeleted}`).bind(id, id),
+    db.prepare("UPDATE user_profiles SET phone=NULL WHERE id=? AND status='deleted'").bind(id),
+  ]);
 }
 
 /** P03: パスワード再設定の対象は職員のみ。存否は応答で区別しない。 */

@@ -3,7 +3,7 @@
  *
  * 正本: 基本設計書 Version 1.2 4-3 S03／第9章「CSV出力対策」。
  *
- *   出力列: 日時／式場／案件番号／チャネル／種別／送信結果／プロバイダ側メッセージID
+ *   出力列: 日時／式場／案件番号／チャネル／種別／送信結果／送信サービスのメッセージ番号
  *   文字コード: UTF-8（BOM付き）、最大10,000件（超過分は期間を絞る）
  *   **通知本文・氏名など個人情報を含む列は出力対象外**
  *   先頭が = + - @ タブ CR の値をエスケープする
@@ -32,7 +32,7 @@ export const GET = route(async (request: Request) => {
     rows = d1Rows as unknown as NotificationLogExportRow[];
   }
   const csv = buildCsv(
-    ['日時', '式場', '案件番号', 'チャネル', '種別', '送信結果', 'プロバイダ側メッセージID'],
+    ['日時', '式場', '案件番号', 'チャネル', '種別', '送信結果', '送信サービスのメッセージ番号'],
     rows.map((row) => [
       formatDateTime(row.created_at),
       row.notifications?.venues?.name ?? '',

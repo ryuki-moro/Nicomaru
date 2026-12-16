@@ -15,6 +15,7 @@ import { caseRow } from '@/lib/d1/cases';
 import { extractionState, listNotes, saveNote } from '@/lib/d1/meeting';
 import { localDB } from '@/lib/d1/runtime';
 import { formatDate, formatDateTime, todayInJst } from '@/lib/format';
+import { meetingNoteCopy } from './meetingNoteCopy';
 import { TaskProposalPanel } from './TaskProposalPanel';
 
 export const dynamic = 'force-dynamic';
@@ -63,6 +64,8 @@ export async function MeetingNotesPageD1({
     extractionState(db, actor, caseId),
   ]);
   const archived = t.archived_at !== null;
+  const aiAvailable = aiStatus.available;
+  const copy = meetingNoteCopy(aiAvailable);
 
   return (
     <div className="space-y-5">
@@ -83,10 +86,7 @@ export async function MeetingNotesPageD1({
       ) : (
         <section className="card">
           <h2 className="text-body font-bold text-text-primary">打ち合わせの記録</h2>
-          <p className="mb-3 mt-1 text-label text-text-muted">
-            決まったこと・やることになりそうなことを書いてください。
-            保存すると、AIがやることの案を作ります。
-          </p>
+          <p className="mb-3 mt-1 text-label text-text-muted">{copy.hint}</p>
           <form action={saveMeetingNoteAction} className="space-y-3">
             <input type="hidden" name="caseId" value={caseId} />
             <div className="grid gap-3 sm:grid-cols-2">
@@ -132,7 +132,7 @@ export async function MeetingNotesPageD1({
               />
             </div>
             <button type="submit" className="btn-primary sm:w-48">
-              記録して案を作る
+              {copy.submitLabel}
             </button>
           </form>
         </section>
@@ -143,8 +143,7 @@ export async function MeetingNotesPageD1({
         key={latestJob?.id ?? 'none'}
         caseId={caseId}
         initialJob={latestJob}
-        aiAvailable={aiStatus.available}
-        lastSeenAt={aiStatus.lastSeenAt}
+        aiAvailable={aiAvailable}
       />
 
       <section className="card">

@@ -15,8 +15,13 @@ import Link from 'next/link';
 import { FollowForm } from '@/app/(staff)/cases/[caseId]/follow/FollowForm';
 import { Breadcrumbs, DASHBOARD_CRUMB } from '@/components/layout/Breadcrumbs';
 import { EmptyState } from '@/components/ui/EmptyState';
-import { requireStaff } from '@/lib/auth/session';
-import { FOLLOW_METHOD_LABEL, LIST_PAGE_SIZE, type FollowMethod } from '@/lib/constants';
+import { requirePageUser } from '@/lib/auth/session';
+import {
+  FOLLOW_METHOD_LABEL,
+  LIST_PAGE_SIZE,
+  type FollowMethod,
+  STAFF_ROLES,
+} from '@/lib/constants';
 import { caseRow } from '@/lib/d1/cases';
 import { listFollowLogs } from '@/lib/d1/follow';
 import { localDB } from '@/lib/d1/runtime';
@@ -32,7 +37,7 @@ export default async function FollowLogPage({
 }) {
   const { caseId } = await params;
   const page = resolvePage((await searchParams).page);
-  const user = await requireStaff();
+  const user = await requirePageUser(...STAFF_ROLES);
   const db = await localDB();
   const weddingCase = await caseRow(db, user, caseId);
   const coupleName = weddingCase.couple_profiles.map((p) => p.full_name).join('・');

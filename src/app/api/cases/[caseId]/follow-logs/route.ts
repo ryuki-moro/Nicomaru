@@ -14,6 +14,7 @@ import { LIST_PAGE_SIZE } from '@/lib/constants';
 import { createFollowLog, listFollowLogs } from '@/lib/d1/follow';
 import { localDB } from '@/lib/d1/runtime';
 import { badRequest, notFound } from '@/lib/errors';
+import { readOffset } from '@/lib/pagination';
 import { isUuid } from '@/lib/uuid';
 import { followLogSchema } from '@/lib/validation';
 
@@ -26,15 +27,10 @@ const SELECT_COLUMNS = 'id, case_id, planner_id, method, note, followed_at, crea
  */
 function readPaging(request: Request): { offset: number; limit: number } {
   const params = new URL(request.url).searchParams;
-  const rawOffset = params.get('offset');
+  const offset = readOffset(params.get('offset'));
   const rawLimit = params.get('limit');
 
   // Number('') は 0 になるため、未指定と空文字を先に既定値へ寄せる
-  const offset = rawOffset === null || rawOffset === '' ? 0 : Number(rawOffset);
-  if (!Number.isInteger(offset) || offset < 0) {
-    throw badRequest([{ field: 'offset', reason: '0以上の整数を指定してください' }]);
-  }
-
   const limit = rawLimit === null || rawLimit === '' ? LIST_PAGE_SIZE : Number(rawLimit);
   if (!Number.isInteger(limit) || limit < 1 || limit > LIST_PAGE_SIZE) {
     throw badRequest([

@@ -192,7 +192,7 @@ test('システムメッセージ（発言者なし）は未読に数え、取�
   assert.equal(sys.body, 'coupleAさんが『出席者の確認』を提出しました');
   await assert.rejects(retractMessage(db, admin(), sysId), { status: 404 });
   await assert.rejects(retractMessage(db, bride(), sysId), { status: 404 });
-  // 操作した新婦の分は数えず、スタッフには数える。発言者なしのバッチ起点は両方に数える
+  // 自動のお知らせ行は、誰の操作でもバッチ起点でも未読に数えない
   const brideBefore = await unread(bride());
   const plannerBefore = await unread(planner());
   await db
@@ -201,16 +201,16 @@ test('システムメッセージ（発言者なし）は未読に数え、取�
     )
     .bind(crypto.randomUUID(), ids.caseA, new Date().toISOString())
     .run();
-  assert.equal(await unread(bride()), brideBefore + 1);
-  assert.equal(await unread(planner()), plannerBefore + 1);
+  assert.equal(await unread(bride()), brideBefore);
+  assert.equal(await unread(planner()), plannerBefore);
   await db
     .prepare(
       `INSERT INTO case_messages(id,case_id,kind,event_type,actor_user_id,created_at) VALUES (?,?,'system','task_submitted',?,?)`,
     )
     .bind(crypto.randomUUID(), ids.caseA, ids.coupleA, new Date().toISOString())
     .run();
-  assert.equal(await unread(bride()), brideBefore + 1);
-  assert.equal(await unread(planner()), plannerBefore + 2);
+  assert.equal(await unread(bride()), brideBefore);
+  assert.equal(await unread(planner()), plannerBefore);
 });
 
 test('添付の候補は閲覧者の範囲だけで、検索語で絞れる', async () => {

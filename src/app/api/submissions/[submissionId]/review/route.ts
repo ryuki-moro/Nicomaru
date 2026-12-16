@@ -14,7 +14,7 @@
  * RLS（task_submissions_review_planner の WITH CHECK）が submitted への差し戻しを
  * 禁じているため、アプリ側から巻き戻せない。
  *
- * 通知（7-1／7-2）は notifications 側の仕組みに任せ、ここでは作らない。
+ * 新郎新婦へのお知らせ（notifications）は reviewSubmission が確認結果と同じ書込みで作る。
  * 6-7 の「3・4・5 の各時点で communication_logs に自動記録」に従い、
  * source='review' の連絡履歴だけをトランザクションの外で残す。
  * 連絡履歴は参考情報であって確認結果そのものではないため、
