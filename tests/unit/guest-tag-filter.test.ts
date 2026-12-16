@@ -64,3 +64,16 @@ describe('絞り込みタグ', () => {
     expect(render([])).not.toContain('タグで絞り込む');
   });
 });
+
+describe('確認待ちの人数', () => {
+  it('重なっている古い回答は、人数の集計と同じく数えない（#726）', () => {
+    const older: GuestResponse = {
+      ...response,
+      id: 'r0',
+      respondedAt: '2026-11-01T00:00:00.000Z',
+      duplicateOf: 'r1',
+      people: [{ ...response.people[0], id: 'p0' }],
+    };
+    expect(render([response, older])).toContain('確認待ちのご出席が1名います');
+  });
+});

@@ -90,13 +90,15 @@ export function GuestResponseBrowser({ caseId, responses, merged, tags, editable
       people: entry.people.filter(
         (p) =>
           matchesAllTags(p.tags, selected) &&
-          (!pendingOnly || (entry.response.attending && !p.person.checked)),
+          (!pendingOnly ||
+            (entry.response.attending && !entry.response.duplicateOf && !p.person.checked)),
       ),
     }))
     .filter((entry) => entry.people.length > 0);
   const visiblePeople = visible.reduce((sum, entry) => sum + entry.people.length, 0);
+  // 人数の集計（summarizeGuestResponses）と同じく、重なっている古い回答は数えない
   const pendingCount = responses
-    .filter((r) => r.attending)
+    .filter((r) => r.attending && !r.duplicateOf)
     .reduce((sum, r) => sum + r.people.filter((p) => !p.checked).length, 0);
 
   // 選択中の自由タグが消された場合に、絞り込みが空振りし続けないようにする
