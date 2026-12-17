@@ -23,6 +23,7 @@ import {
   PARTNER_ROLES,
   PASSWORD_MIN_LENGTH,
   REVIEW_DECISIONS,
+  REVIEW_STATUSES,
   SENDABLE_CHANNELS,
   SUBMISSION_FORMATS,
 } from '@/lib/constants';
@@ -319,11 +320,15 @@ export const submitTaskSchema = z.object({
   draft: z.boolean().default(false),
   /** 開いたときの最新提出の submitted_at（無ければ null）。省略すると競合を確認しない */
   baseSubmittedAt: z.string().nullable().optional(),
+  /** 開いたときの最新提出の review_status（無ければ null）。確認・差し戻しは submitted_at を変えないため別に比べる */
+  baseReviewStatus: z.enum(REVIEW_STATUSES).nullable().optional(),
 });
 
 /** D02 提出物確認（表4-15）。不備あり時はコメント必須。 */
 export const reviewSubmissionSchema = z
   .object({
+    /** 確認画面に表示していた提出の submitted_at。出し直されていたら 409 にする */
+    baseSubmittedAt: z.string(),
     decision: z.enum(REVIEW_DECISIONS),
     comment: z.string().trim().max(INPUT_LIMITS.textArea).optional().nullable(),
   })

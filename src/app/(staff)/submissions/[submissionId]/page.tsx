@@ -343,6 +343,7 @@ export default async function SubmissionReviewPage({
           </p>
           <ReviewForm
             submissionId={submission.id}
+            submittedAt={submission.submitted_at}
             caseId={task.case_id}
             taskId={task.id}
             taskTitle={task.title}
