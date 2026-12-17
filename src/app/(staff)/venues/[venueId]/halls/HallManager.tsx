@@ -69,6 +69,20 @@ export function HallManager({ venueId, halls }: Props) {
 
   return (
     <div className="space-y-3">
+      {open !== 'new' && (
+        <div className="flex justify-end">
+          <button
+            type="button"
+            className="btn-primary w-auto px-5"
+            onClick={() => {
+              setNotice(null);
+              setOpen('new');
+            }}
+          >
+            会場を追加
+          </button>
+        </div>
+      )}
       {notice && (
         <p role="status" className="banner-info">
           {notice}
@@ -126,7 +140,7 @@ export function HallManager({ venueId, halls }: Props) {
           </li>
         ))}
       </ul>
-      {open === 'new' ? (
+      {open === 'new' && (
         <div className="card">
           <HallForm
             venueId={venueId}
@@ -134,17 +148,6 @@ export function HallManager({ venueId, halls }: Props) {
             onSaved={(name) => done(`「${name}」を登録しました。`)}
           />
         </div>
-      ) : (
-        <button
-          type="button"
-          className="btn-primary w-auto px-5"
-          onClick={() => {
-            setNotice(null);
-            setOpen('new');
-          }}
-        >
-          会場を追加
-        </button>
       )}
     </div>
   );
