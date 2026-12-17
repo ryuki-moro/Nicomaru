@@ -188,6 +188,7 @@ export default async function TaskDetailPage({
       resubmission={isResubmission(latest?.review_status)}
       canSaveDraft={latest?.review_status !== 'submitted'}
       baseSubmittedAt={latest?.submitted_at ?? null}
+      baseReviewStatus={latest?.review_status ?? null}
       backHref={backHref}
     />
   );

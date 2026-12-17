@@ -35,6 +35,7 @@ const REVIEW_STATE = {
   pending: 2,
   summaryError: 3,
   fieldErrors: 4,
+  baseSubmittedAt: 5,
 } as const;
 
 let overrides: Partial<Record<number, unknown>> = {};
@@ -48,7 +49,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   let index = 0;
   vi.mocked(React.useState).mockImplementation(((initial: unknown) => {
-    const i = index++ % 5;
+    const i = index++ % 6;
     const value =
       i in overrides ? overrides[i] : typeof initial === 'function' ? initial() : initial;
     const set = vi.fn();
@@ -65,6 +66,7 @@ afterEach(() => {
 });
 
 const reviewProps = {
+  submittedAt: '2026-12-17T00:00:00.000Z',
   submissionId: 'sub-1',
   caseId: 'case-1',
   taskId: 'task-1',
@@ -156,6 +158,22 @@ describe('ReviewForm（提出物確認フォーム）', () => {
       current: Record<string, string>,
     ) => Record<string, string>;
     expect(updater({ comment: '直していただきたい点を入力してください' })).toEqual({});
+  });
+
+  it('確定時は、画面を開いたときの提出日時を送る（描き直されても変えない #743）', async () => {
+    const fetchMock = vi.fn(async () => Response.json({ ok: true }));
+    vi.stubGlobal('fetch', fetchMock);
+    overrides[REVIEW_STATE.decision] = 'confirmed';
+    overrides[REVIEW_STATE.baseSubmittedAt] = '開いたときの日時';
+    const tree = ReviewForm(reviewProps);
+    const formProps = findProps(tree, (p) => typeof p.onSubmit === 'function')!;
+    (formProps.onSubmit as (e: unknown) => void)({ preventDefault: () => {} });
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(init.body as string)).toMatchObject({
+      baseSubmittedAt: '開いたときの日時',
+      decision: 'confirmed',
+    });
   });
 
   it('確認済に切り替えると確認結果とコメントのエラーを解除する', () => {

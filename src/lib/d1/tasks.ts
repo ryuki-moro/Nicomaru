@@ -246,6 +246,13 @@ export async function submitTask(
   // 開いた後にパートナーが保存・提出していたら、入力中の内容を上書きせず知らせる
   if (body.baseSubmittedAt !== undefined && (latest?.submitted_at ?? null) !== body.baseSubmittedAt)
     throw conflict('パートナーが先に保存・提出しました。内容を確認して、開き直してください');
+  if (
+    body.baseReviewStatus !== undefined &&
+    (latest?.review_status ?? null) !== body.baseReviewStatus
+  )
+    throw conflict(
+      'プランナーの確認が済みました。入力中の内容を控えてから、開き直して結果をご確認ください',
+    );
   if (body.draft && latest?.review_status === 'submitted')
     throw unprocessable('提出済みの内容は一時保存に戻せません');
   const overwrite = latest && ['draft', 'submitted'].includes(latest.review_status);
@@ -361,6 +368,9 @@ export async function reviewSubmission(
     task = row.case_tasks;
   if (row.task_version !== task.version || !row.is_latest || row.review_status !== 'submitted')
     throw conflict('この提出は確認できる状態ではありません');
+  // 画面を開いた後に新郎新婦が出し直していたら、見ていない内容を確定させない
+  if (row.submitted_at !== input.baseSubmittedAt)
+    throw conflict('提出内容が変わりました。画面を開き直して、新しい内容をご確認ください');
   if (task.status === 'waived') throw unprocessable('このやることは対応不要です');
   const g = guard(task, user, false);
   const now = new Date().toISOString();

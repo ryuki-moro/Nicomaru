@@ -26,10 +26,12 @@ export async function AdminSetupChecklist({ user }: { user: AppUser }) {
       href: '/plan-types',
       text: `利用中のやることが1件も無いプランが${setup.emptyPlanCount}種類あります`,
     },
-    setup.plannerCount === 0 && {
-      href: '/users/new',
-      text: '利用中のプランナーがいません。プランナーを登録してください',
-    },
+    // 招待済みで初回設定を待っているだけなら、下の「初回設定を待っている」行で案内する（#777）
+    setup.plannerCount === 0 &&
+      setup.invitedCount === 0 && {
+        href: '/users/new',
+        text: '利用中のプランナーがいません。プランナーを登録してください',
+      },
     setup.hallCount === 0 && {
       href: '/halls',
       text: '会場（ホール）が登録されていません。案件の会場を選べるよう登録してください',
