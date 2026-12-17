@@ -14,6 +14,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { useState } from 'react';
 
 import { AiHeading, AiJobState, AiUnavailable } from '@/components/ai/AiNotice';
@@ -298,9 +299,9 @@ export default function CaseAiPanelsBody(props: CaseAiPanelsProps) {
                     <td data-label="期限の目安">挙式{t.due_offset_days}日前</td>
                     <td className="stack-end">
                       {props.canRegisterTemplate ? (
-                        <a className="btn-ghost" href="/templates/new">
+                        <Link className="btn-ghost" href="/templates/new">
                           テンプレート登録へ
-                        </a>
+                        </Link>
                       ) : (
                         <span className="text-label text-text-muted">管理者に依頼</span>
                       )}

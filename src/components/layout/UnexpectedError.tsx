@@ -48,6 +48,7 @@ export function UnexpectedError({
           もう一度試す
         </button>
         {/* 画面の状態が壊れている可能性があるので、Link でなく読み込み直しで移る */}
+        {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- 上の理由で意図的に <a> を使う */}
         <a href="/" className="btn-secondary text-center">
           トップへ戻る
         </a>
