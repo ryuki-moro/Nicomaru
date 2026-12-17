@@ -129,6 +129,19 @@ export async function latestSubmission(db: D1Database, user: Actor, id: string) 
     ? { ...row, comment: readPii(row.comment), planner_feedback: readPii(row.planner_feedback) }
     : null;
 }
+/** 最後に確認（差し戻し・確認済み）された提出。出し直しの下書きが最新のあいだ、そのコメントと回答を見せるために使う。 */
+export async function lastReviewedSubmission(db: D1Database, user: Actor, id: string) {
+  await taskRow(db, user, id);
+  const row = await db
+    .prepare(
+      `SELECT * FROM task_submissions WHERE case_task_id=? AND review_status IN ('needs_fix','confirmed') ORDER BY submitted_at DESC LIMIT 1`,
+    )
+    .bind(id)
+    .first<Submission>();
+  return row
+    ? { ...row, comment: readPii(row.comment), planner_feedback: readPii(row.planner_feedback) }
+    : null;
+}
 // 全文の書込みを同じtask.versionとDB現在値で囲み、最後のversion更新までbatchで原子的に行う。
 function guard(task: TaskRow, user: Actor, couple: boolean) {
   return {
@@ -322,7 +335,9 @@ export async function submitTask(
     );
     await recalculateRisk(db, task.case_id);
   }
-  return { id: submissionId, reviewStatus: status, submittedAt };
+  // 上書きで外れた添付。呼び出し側が removeReplacedFile へ渡して消す（#745）
+  const replacedFileId = overwrite && latest.file_id !== file ? latest.file_id : null;
+  return { id: submissionId, reviewStatus: status, submittedAt, replacedFileId };
 }
 export async function submissionRow(db: D1Database, user: Actor, id: string) {
   await taskRole(db, user, false);

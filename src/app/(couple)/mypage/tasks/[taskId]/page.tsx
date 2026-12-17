@@ -31,7 +31,7 @@ import {
 import { isEncrypted, readPii } from '@/lib/crypto';
 import { confirmedTranslations } from '@/lib/d1/ai';
 import { localDB } from '@/lib/d1/runtime';
-import { latestSubmission, taskRow } from '@/lib/d1/tasks';
+import { lastReviewedSubmission, latestSubmission, taskRow } from '@/lib/d1/tasks';
 import { formatDateJp, formatDateTime } from '@/lib/format';
 import { type IsoDate } from '@/lib/services/schedule';
 import {
@@ -115,40 +115,34 @@ export default async function TaskDetailPage({
   // 最新提出。draft は本人にしか見えない（付録A task_submissions_hide_draft）。
   const submissionResult = { data: await latestSubmission(await localDB(), user, taskId) };
   const latest = (submissionResult.data ?? null) as SubmissionRow | null;
-  let attachedFileName: string | null = null;
-  if (latest?.file_id) {
-    const fileResult = {
-      data: await (
-        await localDB()
-      )
-        .prepare('SELECT original_filename FROM storage_files WHERE id=? AND case_id=?')
-        .bind(
-          latest.file_id,
-          (
-            taskResult.data as {
-              case_id?: string;
-            }
-          ).case_id ?? '',
-        )
-        .first(),
-    };
-    attachedFileName =
-      (
-        fileResult.data as {
-          original_filename: string | null;
-        } | null
-      )?.original_filename ?? null;
-  }
+  // 差し戻し・確認済みのあとに一時保存すると、最新は未提出の下書きになる。
+  // プランナーのコメントと確認済みの回答は、下書きではなく確認された提出から出す（#744）
+  const reviewed =
+    latest?.review_status === 'draft'
+      ? ((await lastReviewedSubmission(await localDB(), user, taskId)) as SubmissionRow | null)
+      : latest;
+  const fileNameOf = async (fileId: string | null | undefined) =>
+    fileId
+      ? ((
+          await (
+            await localDB()
+          )
+            .prepare('SELECT original_filename FROM storage_files WHERE id=? AND case_id=?')
+            .bind(fileId, taskResult.data.case_id)
+            .first<{ original_filename: string | null }>()
+        )?.original_filename ?? null)
+      : null;
+  const attachedFileName = await fileNameOf(latest?.file_id);
+  const reviewedFileName =
+    reviewed === latest ? attachedFileName : await fileNameOf(reviewed?.file_id);
   // 9-11 翻訳補助: プランナーが確認済みにした英訳だけを、原文と切り替えて見せる（正は原文）
-  const showsFeedback =
-    (task.status === 'needs_fix' || task.status === 'confirmed') && !!latest?.planner_feedback;
+  const feedback =
+    task.status === 'needs_fix' || task.status === 'confirmed' ? reviewed?.planner_feedback : null;
   const translations = await confirmedTranslations(
     await localDB(),
     (task as unknown as { case_id: string }).case_id,
     task.id,
-    [task.description, showsFeedback ? latest?.planner_feedback : null]
-      .map((text) => text?.trim() ?? '')
-      .filter(Boolean),
+    [task.description, feedback].map((text) => text?.trim() ?? '').filter(Boolean),
   );
   const format = task.submission_format;
   const defaultText = initialText(latest?.text_value ?? null);
@@ -157,11 +151,14 @@ export default async function TaskDetailPage({
   const confirmOnlyDone = isConfirmOnlyDone(format, task.status, latest?.review_status);
   const choices = choicesOf(task.options);
   const choiceDetails = format === 'select' ? choiceDetailsOf(task.options, choices) : {};
-  const selectedDetail = latest?.selected_value ? choiceDetails[latest.selected_value] : undefined;
+  const selectedDetail = reviewed?.selected_value
+    ? choiceDetails[reviewed.selected_value]
+    : undefined;
+  const reviewedText = initialText(reviewed?.text_value ?? null);
   const bgmSheet = format === 'text' ? bgmSheetOf(task.options) : null;
-  const bgmAnswer = bgmSheet ? parseBgmAnswer(defaultText, bgmSheet) : null;
+  const bgmAnswer = bgmSheet ? parseBgmAnswer(reviewedText, bgmSheet) : null;
   const listSheet = format === 'text' && !bgmSheet ? listSheetOf(task.options) : null;
-  const listAnswer = listSheet ? parseListAnswer(defaultText, listSheet) : null;
+  const listAnswer = listSheet ? parseListAnswer(reviewedText, listSheet) : null;
   const answerContent =
     format === 'text' && bgmSheet && bgmAnswer ? (
       <BgmAnswerTable answer={bgmAnswer} config={bgmSheet} />
@@ -171,7 +168,7 @@ export default async function TaskDetailPage({
   const answerItems = [
     {
       label: '回答',
-      value: format === 'text' ? defaultText : (latest?.selected_value ?? ''),
+      value: format === 'text' ? reviewedText : (reviewed?.selected_value ?? ''),
       content: answerContent,
       // 選んだコース・引出物の中身も、確認済みの画面で見返せるようにする
       detail: selectedDetail ? (
@@ -180,8 +177,8 @@ export default async function TaskDetailPage({
         </div>
       ) : undefined,
     },
-    { label: '添付画像', value: attachedFileName ?? '' },
-    { label: format === 'none' ? 'ひとこと' : '補足', value: defaultComment },
+    { label: '添付画像', value: reviewedFileName ?? '' },
+    { label: format === 'none' ? 'ひとこと' : '補足', value: reviewed?.comment ?? '' },
   ].filter((item) => item.value !== '');
   const form = (
     <SubmitForm
@@ -207,6 +204,15 @@ export default async function TaskDetailPage({
       backHref={backHref}
     />
   );
+  const draftNotice = latest?.review_status === 'draft' && (
+    <div className="banner-info">
+      <span>
+        {latest.submitted_by === user.id
+          ? '保存した内容を読み込みました。続きから入力できます。'
+          : 'パートナーが一時保存した内容を読み込みました。続きから入力して、保存や提出ができます。'}
+      </span>
+    </div>
+  );
   return (
     // data-wide-form: 入力する画面なので、PC幅では本文を 560px に広げる（(couple)/layout.tsx）
     <div data-wide-form className="flex flex-col gap-3">
@@ -230,28 +236,20 @@ export default async function TaskDetailPage({
 
       {/* 不備あり・確認済み時のプランナーコメント。責める調子にならないよう情報バナーで示す（4-3 M01 の方針）。
           確認済みでも任意コメントを書けるため、届かないまま消えないよう同じ形で見せる */}
-      {(task.status === 'needs_fix' || task.status === 'confirmed') && latest?.planner_feedback && (
+      {feedback && (
         <div className="banner-info">
           <span>
             <span className="block font-bold">プランナーからのご連絡</span>
             <TranslatableText
-              original={latest.planner_feedback}
-              translation={translations.get(latest.planner_feedback.trim()) ?? null}
+              original={feedback}
+              translation={translations.get(feedback.trim()) ?? null}
               className="block whitespace-pre-wrap"
             />
           </span>
         </div>
       )}
 
-      {latest?.review_status === 'draft' && (
-        <div className="banner-info">
-          <span>
-            {latest.submitted_by === user.id
-              ? '保存した内容を読み込みました。続きから入力できます。'
-              : 'パートナーが一時保存した内容を読み込みました。続きから入力して、保存や提出ができます。'}
-          </span>
-        </div>
-      )}
+      {task.status !== 'confirmed' && draftNotice}
 
       {confirmOnlyDone && (
         <div className="banner-info">
@@ -264,7 +262,9 @@ export default async function TaskDetailPage({
           <span>
             {format === 'none'
               ? '確認済みです。'
-              : '確認済みです。内容を変えたいときは「内容を変更する」を押してください。'}
+              : latest?.review_status === 'draft'
+                ? '確認済みです。一時保存した変更は、まだ提出していません。続きは「内容を変更する」から入力できます。'
+                : '確認済みです。内容を変えたいときは「内容を変更する」を押してください。'}
           </span>
         </div>
       )}
@@ -281,6 +281,7 @@ export default async function TaskDetailPage({
         </>
       ) : task.status === 'confirmed' || confirmOnlyDone ? (
         <ConfirmedAnswer items={answerItems} backHref={backHref} canChange={format !== 'none'}>
+          {draftNotice}
           {form}
         </ConfirmedAnswer>
       ) : (
