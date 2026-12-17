@@ -161,7 +161,7 @@ export async function SystemDashboard({ user }: { user: AppUser }) {
                       <Link href={`/venues/${v.id}`} prefetch={false} className="table-link">
                         {v.name}
                       </Link>
-                      <span className="ml-2 text-label text-text-muted">{v.code}</span>
+                      <span className="ml-2 text-label font-normal text-text-muted">{v.code}</span>
                     </td>
                     <td className="stack-end">{v.active ? '利用中' : '停止中'}</td>
                     <td data-label="式場管理者" className="order-1">
