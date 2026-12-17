@@ -199,7 +199,7 @@ export async function assignTasks(db: D1Database, user: AppUser, id: string) {
     .prepare('SELECT templates_json FROM plan_types WHERE id=? AND venue_id=? AND active=1')
     .bind(row.plan_type_id, row.venue_id)
     .first<{ templates_json: string }>();
-  if (!plan) throw unprocessable('プラン種別が設定されていません');
+  if (!plan) throw unprocessable('プランが設定されていません');
   const templates: TemplateForAssign[] = JSON.parse(plan.templates_json);
   const planned = planTasks(
     row.wedding_date,
