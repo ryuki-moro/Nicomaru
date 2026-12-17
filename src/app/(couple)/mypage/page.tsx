@@ -154,7 +154,7 @@ export default async function MyPage() {
         {/* 不透明度で薄めるとトークンのコントラスト検証（QA-08）を外れるので、トークン色をそのまま使う */}
         <p className="text-body text-primary-dark">
           {coupleName && <>{coupleName}　</>}
-          {formatDateJp(weddingDate)}
+          <span className="whitespace-nowrap">{formatDateJp(weddingDate)}</span>
         </p>
         {remaining > 0 ? (
           <p className="mt-1 flex items-baseline gap-1 text-primary-darker">
@@ -254,7 +254,7 @@ export default async function MyPage() {
       */}
       <Link href="/mypage/tasks" prefetch={false} className="btn-primary mt-1 block text-center">
         やること・提出物を見る
-        {unsubmitted > 0 && <span className="inline-block">（あと{unsubmitted}件）</span>}
+        {unsubmitted > 0 && <span className="inline-block">（未提出 全{unsubmitted}件）</span>}
       </Link>
 
       {/*
