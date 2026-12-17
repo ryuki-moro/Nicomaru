@@ -6,6 +6,7 @@
  */
 'use client';
 
+import { loginHrefFor } from '@/lib/auth/login-path';
 import { buildNext } from '@/lib/auth/next';
 import type { ErrorCode, ErrorDetail } from '@/lib/errors';
 
@@ -156,7 +157,7 @@ export function handleApiError(
         typeof window === 'undefined'
           ? null
           : buildNext(window.location.pathname, new URLSearchParams(window.location.search));
-      router.push(next ? `/login?next=${encodeURIComponent(next)}` : '/login');
+      router.push(loginHrefFor(next));
       return true;
     }
     if (error.status === 403 || error.status === 404) {
