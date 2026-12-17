@@ -16,14 +16,10 @@ const loadBody = () => import('./CaseAiPanelsBody');
 const CaseAiPanelsBody = lazy(loadBody);
 
 export function CaseAiPanels(props: CaseAiPanelsProps) {
-  // リスケジュール案は、遅れているやることが無く AI にも頼めないときは出さない（中身と同じ条件）
+  // 日程の変更案は、遅れているやることが無く AI にも頼めないときは出さない（中身と同じ条件）
   const showReschedule =
     props.rescheduleShifts.length > 0 || props.aiAvailable || props.rescheduleJob !== null;
-  const parts = [
-    '引継ぎサマリー',
-    ...(showReschedule ? ['リスケジュール案'] : []),
-    'テンプレート案',
-  ];
+  const parts = ['引継ぎサマリー', ...(showReschedule ? ['日程の変更案'] : []), 'テンプレート案'];
   // AI に依頼中・失敗した結果があるときは、読み込み直しても見えるよう開いた状態で始める。
   // open は初回の値だけ渡し、以降の開け閉めは利用者に任せる。
   const [initiallyOpen] = useState(() =>

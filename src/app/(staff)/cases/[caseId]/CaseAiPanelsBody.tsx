@@ -8,7 +8,7 @@
  * これによりワーカー未起動のデモでも、各機能の意味と出力の形を確認できる。
  *
  * AIが使えない旨は各案に繰り返さず、開いた先頭に1回だけ出す。
- * リスケジュール案は、遅れているやることが無く AI にも頼めないときは出さない
+ * 日程の変更案は、遅れているやることが無く AI にも頼めないときは出さない
  * （ルール計算の結果が空で、日数の入力も使い道が無いため）。
  */
 'use client';
@@ -132,7 +132,7 @@ export default function CaseAiPanelsBody(props: CaseAiPanelsProps) {
         <div className="pb-3">
           <AiUnavailable
             summary="AIは現在使えません。集計・ルールによる案を表示しています（詳細）"
-            fallback="引継ぎサマリーはやることの状態からの集計、リスケジュール案とテンプレート案はルールで作った案です。AIへの作り直しの依頼は、AIが使えるようになると出ます。"
+            fallback="引継ぎサマリーはやることの状態からの集計、日程の変更案とテンプレート案はルールで作った案です。AIへの作り直しの依頼は、AIが使えるようになると出ます。"
           />
         </div>
       )}
@@ -146,11 +146,11 @@ export default function CaseAiPanelsBody(props: CaseAiPanelsProps) {
         />
       </div>
 
-      {/* 9-8 リスケジュール案 */}
+      {/* 9-8 日程の変更案（リスケジュール案） */}
       {showReschedule && (
         <section className="py-4">
           <AiHeading note="日付の計算はルールで行い、AIは説明文だけを作ります（設計書 7-5）。日付は確認して反映するまで変わりません。">
-            AIによるリスケジュール案（要確認）
+            AIによる日程の変更案（要確認）
           </AiHeading>
           {reschedule.job && (
             <AiJobState
