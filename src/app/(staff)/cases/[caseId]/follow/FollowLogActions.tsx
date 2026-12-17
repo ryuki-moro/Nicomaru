@@ -48,12 +48,17 @@ export function FollowLogActions({
         <p className="text-label text-text-primary">この記録を削除しますか？元に戻せません。</p>
         <ErrorSummary message={error} />
         <div className="mt-1 flex gap-2">
-          <button type="button" className="btn-primary" disabled={pending} onClick={remove}>
+          <button
+            type="button"
+            className="btn-primary w-auto px-5"
+            disabled={pending}
+            onClick={remove}
+          >
             {pending ? '削除中…' : '削除する'}
           </button>
           <button
             type="button"
-            className="btn-ghost"
+            className="btn-ghost whitespace-nowrap"
             disabled={pending}
             onClick={() => setConfirming(false)}
           >
