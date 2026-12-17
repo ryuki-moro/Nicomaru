@@ -76,6 +76,7 @@ export async function SystemDashboard({ user }: { user: AppUser }) {
   const activeVenues = venues.filter((v) => v.active);
   const sum = (pick: (v: VenueOverviewRow) => number) =>
     activeVenues.reduce((total, v) => total + pick(v), 0);
+  const invitedTotal = sum((v) => v.invitedCount);
 
   return (
     <div>
@@ -101,9 +102,9 @@ export async function SystemDashboard({ user }: { user: AppUser }) {
         />
         <SummaryCard
           label="初回設定待ちの職員"
-          value={sum((v) => v.invitedCount)}
+          value={invitedTotal}
           unit="人"
-          note="案内メールの再送が必要な場合があります"
+          note={invitedTotal > 0 ? '案内メールの再送が必要な場合があります' : undefined}
         />
         <SummaryCard label="進行中の案件" value={sum((v) => v.activeCaseCount)} unit="件" />
       </div>
