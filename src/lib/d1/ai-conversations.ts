@@ -74,7 +74,7 @@ export async function getConversation(db: D1Database, user: AppUser, conversatio
   if (!conversation) throw notFound();
   const rows = await db
     .prepare(
-      'SELECT id,conversation_id,role,body,sources_json,created_at FROM ai_messages WHERE conversation_id=? ORDER BY created_at,id',
+      'SELECT id,conversation_id,role,body,sources_json,created_at FROM ai_messages WHERE conversation_id=? ORDER BY created_at,rowid',
     )
     .bind(conversationId)
     .all<AiMessageRow>();
