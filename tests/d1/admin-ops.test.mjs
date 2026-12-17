@@ -55,6 +55,7 @@ const MIGRATIONS = [
   '0013_notifications_extra.sql',
   '0014_sheet.sql',
   '0015_meeting.sql',
+  '0017_seating.sql',
   '0020_usage.sql',
   '0021_admin.sql',
   '0022_follow.sql',
@@ -62,6 +63,7 @@ const MIGRATIONS = [
   '0029_chat_links.sql',
   '0030_notification_delivery.sql',
   '0033_venue_halls.sql',
+  '0036_stage_plans.sql',
   '0041_template_set_ai.sql',
 ];
 
@@ -399,6 +401,56 @@ test('case-purge: 提出・準備シート・打ち合わせ記録がある案�
   assert.equal(readPii(profile.full_name), '（削除済み）');
   assert.equal(profile.email, null);
   assert.ok(await db.prepare("SELECT id FROM wedding_cases WHERE id='case-full'").first());
+});
+
+test('case-purge: 演出ピンと、演出・席次のフィードバックを消し、保持期間内と進行中の案件では変えない', async () => {
+  // 前のテストで作った、180日を過ぎた案件・保持期間内の案件と、進行中の案件
+  const cases = ['case-full', 'case-recent', ids.caseA];
+  const now = new Date().toISOString();
+  await db.batch(
+    cases.flatMap((caseId) => [
+      db
+        .prepare(
+          "INSERT INTO stage_plans(case_id,status,version,feedback,submitted_at,created_at,updated_at) VALUES (?,'approved',3,'花子さまの立ち位置を確認しました',?,?,?)",
+        )
+        .bind(caseId, now, now, now),
+      db
+        .prepare(
+          "INSERT INTO stage_pins(id,case_id,kind,label,note,x,y,sort_order,created_at,updated_at) VALUES (?,?,'position','花子の立ち位置','祖父の一郎さんの隣',0.5,0.5,0,?,?)",
+        )
+        .bind(`pin-${caseId}`, caseId, now, now),
+      db
+        .prepare(
+          "INSERT INTO seating_charts(case_id,status,version,feedback,submitted_at,created_at,updated_at) VALUES (?,'returned',2,'一郎さまの席を前へお願いします',?,?,?)",
+        )
+        .bind(caseId, now, now, now),
+    ]),
+  );
+  const read = async (caseId) => {
+    const results = await db.batch(
+      ['stage_plans', 'stage_pins', 'seating_charts'].map((table) =>
+        db.prepare(`SELECT * FROM ${table} WHERE case_id=?`).bind(caseId),
+      ),
+    );
+    const [plans, pins, charts] = results.map((r) => r.results);
+    return { plans, pins, charts };
+  };
+  const before = new Map();
+  for (const caseId of cases) before.set(caseId, await read(caseId));
+
+  await purgeCasesD1(db, { delete: async () => {} });
+
+  // 提出・確定の状態は実績として残し、自由記述だけを消す
+  const old = before.get('case-full');
+  assert.deepEqual(await read('case-full'), {
+    plans: [{ ...old.plans[0], feedback: null }],
+    pins: [],
+    charts: [{ ...old.charts[0], feedback: null }],
+  });
+  for (const caseId of ['case-recent', ids.caseA]) {
+    assert.equal(before.get(caseId).pins.length, 1);
+    assert.deepEqual(await read(caseId), before.get(caseId), caseId);
+  }
 });
 
 test('case-purge: 進行中の案件の準備シートが参照していても、90日を過ぎたAIジョブを消す', async () => {
