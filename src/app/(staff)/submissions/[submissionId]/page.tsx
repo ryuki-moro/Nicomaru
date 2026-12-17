@@ -26,7 +26,7 @@ import {
 } from '@/app/(staff)/submissions/[submissionId]/ReviewForm';
 import { Breadcrumbs, DASHBOARD_CRUMB } from '@/components/layout/Breadcrumbs';
 import { ReviewStatusBadge } from '@/components/ui/StatusBadge';
-import type { AiJobStatus } from '@/lib/ai/assist';
+import { trimForAi, type AiJobStatus } from '@/lib/ai/assist';
 import { requirePageUser } from '@/lib/auth/session';
 import {
   STAFF_ROLES,
@@ -153,18 +153,28 @@ export default async function SubmissionReviewPage({
     ? choiceDetailsOf(task.options, [submission.selected_value])[submission.selected_value]
     : undefined;
   // ---------------------------------------------------------------- AI補助（7-2）
-  // ワーカーの死活と、この宿題に紐づく最新ジョブ。
+  // ワーカーの死活と、いま表示している提出内容に対する最新ジョブ（前の提出への結果は出さない）。
   // どれも取得に失敗したら null（＝出さない）に倒れるので、ここで例外にはならない。
   const d1 = await localDB();
+  const classificationText = trimForAi(textValue);
   const [aiStatus, classificationJob] = await Promise.all([
     aiAssistStatus(d1).catch(() => ({ available: false })),
-    d1AiJob(d1!, user, task.id, 'classification').catch((error: unknown) => {
-      console.warn('[ai] ジョブを取得できませんでした', 'classification', error);
-      return null;
-    }),
+    classificationText
+      ? d1AiJob(d1, user, task.id, 'classification', classificationText).catch(
+          (error: unknown) => {
+            console.warn('[ai] ジョブを取得できませんでした', 'classification', error);
+            return null;
+          },
+        )
+      : null,
   ]);
+  // 開いているあいだに出し直されたら、前の内容のジョブを画面に残さないよう key で作り直す
   const classificationPanel = (
-    <ClassificationPanel initialJob={classificationJob} aiAvailable={aiStatus.available} />
+    <ClassificationPanel
+      key={submission.submitted_at}
+      initialJob={classificationJob}
+      aiAvailable={aiStatus.available}
+    />
   );
   // 分類欄はAI停止中は結果があるときだけ出す（結果の無い欄は確認フォーム内の1行の案内にまとめる）。
   const showClassification = aiStatus.available || classificationJob !== null;

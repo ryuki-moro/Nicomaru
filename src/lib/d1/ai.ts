@@ -81,18 +81,24 @@ export async function jobRow(db: D1Database, user: Actor, id: string) {
   return view(row);
 }
 
+/**
+ * やることの最新ジョブのうち、いまの本文（text）をAIに渡したものだけを返す。
+ * 再提出や上書きで中身が変わったあとに、前の提出への結果を出さないため（#746）。
+ */
 export async function latestJobForTask(
   db: D1Database,
   user: Actor,
   taskId: string,
   jobType: AiJobType,
+  text: string,
 ) {
-  const row = await db
+  const { results } = await db
     .prepare(
-      `SELECT j.* FROM ai_jobs j WHERE j.related_task_id=? AND j.job_type=? AND j.status<>'discarded' AND ${staffCase} ORDER BY j.created_at DESC LIMIT 1`,
+      `SELECT j.* FROM ai_jobs j WHERE j.related_task_id=? AND j.job_type=? AND j.status<>'discarded' AND ${staffCase} ORDER BY j.created_at DESC`,
     )
     .bind(taskId, jobType, user.id, user.id)
-    .first<StoredJob>();
+    .all<StoredJob>();
+  const row = results.find((r) => (open(r.input_ref) as AiJobInput | null)?.text === text);
   return row ? view(row) : null;
 }
 
