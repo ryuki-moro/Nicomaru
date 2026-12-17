@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="850" viewBox="0 0 1200 850" role="img">
+<title>10  ER / チャット・FAQ・通知</title>
+<style>text{font-family:Meiryo,"Noto Sans JP",sans-serif}</style>
+<rect x="0" y="0" width="1200" height="850" rx="6" fill="#F7F5F0" stroke="#F7F5F0"/>
+<text x="36" y="43" font-size="27" fill="#993556">10  ER / チャット・FAQ・通知</text>
+<text x="36" y="77" font-size="13" fill="#5F5E5A">D1全55表の分冊。PKとFK参照・多重度を示す。全列・索引・CHECKはデータ辞書。</text>
+<polyline points="36,94 1164,94" fill="none" stroke="#D3D1C7" stroke-width="1.5"/>
+<text x="36" y="823" font-size="11" fill="#5F5E5A">にこまる | 実装連動の詳細設計 | 2026-10-09 | 学校発表・模擬データ用</text>
+<text x="1120" y="823" font-size="12" fill="#5F5E5A">10</text>
+<rect x="36" y="108" width="552" height="92" rx="6" fill="white" stroke="#D3D1C7"/>
+<text x="48" y="130" font-size="15" fill="#993556">case_messages</text>
+<text x="48" y="148" font-size="11" fill="#5F5E5A">PK (id)  /  列10</text>
+<text x="48" y="166" font-size="10.7" fill="#2C2C2A">case_id → wedding_cases.id [0..N → 1]</text>
+<text x="48" y="180" font-size="10.7" fill="#2C2C2A">sender_user_id → user_profiles.id [0..N → 0..1]</text>
+<text x="48" y="194" font-size="10.7" fill="#2C2C2A">actor_user_id → user_profiles.id [0..N → 0..1]</text>
+<rect x="612" y="108" width="552" height="78" rx="6" fill="white" stroke="#D3D1C7"/>
+<text x="624" y="130" font-size="15" fill="#993556">case_message_reads</text>
+<text x="624" y="148" font-size="11" fill="#5F5E5A">PK (case_id, user_id)  /  列5</text>
+<text x="624" y="166" font-size="10.7" fill="#2C2C2A">case_id → wedding_cases.id [0..N → 1]</text>
+<text x="624" y="180" font-size="10.7" fill="#2C2C2A">user_id → user_profiles.id [0..N → 1]</text>
+<rect x="612" y="194" width="552" height="64" rx="6" fill="white" stroke="#D3D1C7"/>
+<text x="624" y="216" font-size="15" fill="#993556">case_message_refs</text>
+<text x="624" y="234" font-size="11" fill="#5F5E5A">PK (message_id, position)  /  列4</text>
+<text x="624" y="252" font-size="10.7" fill="#2C2C2A">message_id → case_messages.id [0..N → 1]</text>
+<rect x="36" y="208" width="552" height="78" rx="6" fill="white" stroke="#D3D1C7"/>
+<text x="48" y="230" font-size="15" fill="#993556">venue_knowledge</text>
+<text x="48" y="248" font-size="11" fill="#5F5E5A">PK (id)  /  列8</text>
+<text x="48" y="266" font-size="10.7" fill="#2C2C2A">venue_id → venues.id [0..N → 1]</text>
+<text x="48" y="280" font-size="10.7" fill="#2C2C2A">created_by → user_profiles.id [0..N → 0..1]</text>
+<rect x="612" y="266" width="552" height="92" rx="6" fill="white" stroke="#D3D1C7"/>
+<text x="624" y="288" font-size="15" fill="#993556">notifications</text>
+<text x="624" y="306" font-size="11" fill="#5F5E5A">PK (id)  /  列20</text>
+<text x="624" y="324" font-size="10.7" fill="#2C2C2A">case_id → wedding_cases.id [0..N → 1]</text>
+<text x="624" y="338" font-size="10.7" fill="#2C2C2A">recipient_user_id → user_profiles.id [0..N → 1]</text>
+<text x="624" y="352" font-size="10.7" fill="#2C2C2A">task_id → case_tasks.id [0..N → 0..1]</text>
+<rect x="36" y="294" width="552" height="64" rx="6" fill="white" stroke="#D3D1C7"/>
+<text x="48" y="316" font-size="15" fill="#993556">notification_logs</text>
+<text x="48" y="334" font-size="11" fill="#5F5E5A">PK (id)  /  列8</text>
+<text x="48" y="352" font-size="10.7" fill="#2C2C2A">notification_id → notifications.id [0..N → 1]</text>
+<rect x="36" y="366" width="552" height="64" rx="6" fill="white" stroke="#D3D1C7"/>
+<text x="48" y="388" font-size="15" fill="#993556">notification_settings</text>
+<text x="48" y="406" font-size="11" fill="#5F5E5A">PK (id)  /  列7</text>
+<text x="48" y="424" font-size="10.7" fill="#2C2C2A">venue_id → venues.id [0..N → 0..1]</text>
+<rect x="612" y="366" width="552" height="64" rx="6" fill="white" stroke="#D3D1C7"/>
+<text x="624" y="388" font-size="15" fill="#993556">notification_quota_counters</text>
+<text x="624" y="406" font-size="11" fill="#5F5E5A">PK (id)  /  列7</text>
+<text x="624" y="424" font-size="11" fill="#5F5E5A">外部キーなし</text>
+<rect x="36" y="438" width="552" height="64" rx="6" fill="white" stroke="#D3D1C7"/>
+<text x="48" y="460" font-size="15" fill="#993556">local_mailbox</text>
+<text x="48" y="478" font-size="11" fill="#5F5E5A">PK (id)  /  列3</text>
+<text x="48" y="496" font-size="11" fill="#5F5E5A">外部キーなし</text>
+<text x="36" y="800" font-size="11" fill="#5F5E5A">矢印は子のFK → 親。NULL可は参照先0..1、FKが一意なら子側も0..1。D1にRLSは無く、式場/案件の境界はアプリのSQL条件で検証する。</text>
+</svg>

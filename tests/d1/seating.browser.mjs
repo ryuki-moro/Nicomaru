@@ -154,7 +154,7 @@ test(
       await layoutSection.getByLabel('列', { exact: true }).selectOption('2');
       await layoutSection.getByLabel('段', { exact: true }).selectOption('1');
       await layoutSection.getByLabel('1卓の定員').selectOption('4');
-      await layoutSection.getByRole('checkbox', { name: /席次のルールで/ }).uncheck();
+      await layoutSection.getByRole('checkbox', { name: /出席人数に合わせて/ }).uncheck();
       await layoutSection.getByLabel('配置の名前').fill(layoutName);
       await layoutSection.getByRole('button', { name: 'この内容で作る', exact: true }).click();
       await layoutSection
@@ -239,12 +239,9 @@ test(
       await review.getByText('提出済み（確認待ち）').waitFor();
       await review.getByText(`1卓: ${bride}`, { exact: true }).waitFor();
       await review.getByText(`2卓: ${colleague}、${groom}`).waitFor();
-      await review.getByRole('button', { name: '承認して確定', exact: true }).click();
+      await review.getByRole('button', { name: '確定する', exact: true }).click();
       await review.getByText('確定済み').waitFor();
-      assert.equal(
-        await review.getByRole('button', { name: '承認して確定', exact: true }).count(),
-        0,
-      );
+      assert.equal(await review.getByRole('button', { name: '確定する', exact: true }).count(), 0);
       await page.reload();
       await page.getByText('席次が確定しました。').waitFor();
       assert.equal(await page.getByRole('button', { name: '提出する', exact: true }).count(), 0);

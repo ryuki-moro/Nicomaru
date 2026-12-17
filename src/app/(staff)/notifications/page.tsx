@@ -16,8 +16,8 @@ import Link from 'next/link';
 
 import { Breadcrumbs, DASHBOARD_CRUMB } from '@/components/layout/Breadcrumbs';
 import { EmptyState } from '@/components/ui/EmptyState';
-import { requireStaff } from '@/lib/auth/session';
-import { CONTACT_CHANNEL_LABEL, LIST_PAGE_SIZE } from '@/lib/constants';
+import { requirePageUser } from '@/lib/auth/session';
+import { CONTACT_CHANNEL_LABEL, LIST_PAGE_SIZE, STAFF_ROLES } from '@/lib/constants';
 import { staffNotificationHistory } from '@/lib/d1/notifications';
 import { localDB } from '@/lib/d1/runtime';
 import { formatDateTime } from '@/lib/format';
@@ -59,7 +59,7 @@ interface Props {
 }
 
 export default async function NotificationHistoryPage({ searchParams }: Props) {
-  const user = await requireStaff();
+  const user = await requirePageUser(...STAFF_ROLES);
   const params = await searchParams;
   const page = resolvePage(params.page);
   const offset = (page - 1) * LIST_PAGE_SIZE;

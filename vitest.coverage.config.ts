@@ -14,6 +14,8 @@ export default mergeConfig(
           'src/lib/services/risk.ts',
           'src/lib/services/schedule.ts',
           'src/lib/auth/session.ts',
+          'src/lib/api/origin.ts',
+          'src/lib/auth/session-cookie.ts',
         ],
         thresholds: { perFile: true, branches: 100 },
       },

@@ -8,15 +8,15 @@ import { NextResponse } from 'next/server';
 import type { z } from 'zod';
 
 import { ApiError, badRequest } from '@/lib/errors';
-import { recordApiPerformance } from '@/lib/observability/performance';
+import { recordApiPerformance, recordApiUnhandledError } from '@/lib/observability/performance';
 import { toErrorDetails } from '@/lib/validation';
 
-import { requireAiWorkerCall, requireInternalCall } from './internal';
+import { requireInternalCall } from './internal';
 import { requireSameOrigin } from './origin';
 
 interface RouteOptions {
   /** 内部cronだけはOriginの代わりに共有secretで認証する。検証の無効化ではない。 */
-  source?: 'browser' | 'internal-cron' | 'ai-worker';
+  source?: 'browser' | 'internal-cron';
 }
 
 /** リクエストボディを zod で検証する。失敗時は 400 VALIDATION_ERROR。 */
@@ -59,8 +59,6 @@ export function route<Args extends unknown[]>(
     try {
       if (options.source === 'internal-cron') {
         requireInternalCall(request);
-      } else if (options.source === 'ai-worker') {
-        requireAiWorkerCall(request);
       } else if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method)) {
         requireSameOrigin(request);
       }
@@ -73,8 +71,8 @@ export function route<Args extends unknown[]>(
           ? error.toResponse()
           : new ApiError('INTERNAL_ERROR').toResponse();
       status = response.status;
-      // DB等の例外本文にはPIIが含まれ得る。共通ログに原文を渡さない。
-      if (!(error instanceof ApiError)) console.error('[api] unhandled error');
+      // DB等の例外本文にはPIIが含まれ得る。共通ログには経路名・メソッド・種別名だけを渡す。
+      if (!(error instanceof ApiError)) recordApiUnhandledError(request, error);
       return response;
     } finally {
       recordApiPerformance(request, startedAt, startedMono, status);

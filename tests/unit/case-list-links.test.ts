@@ -50,6 +50,7 @@ describe('案件一覧 ⇄ 案件詳細・案件変更の検索条件の引き�
     expect(resolveCaseListState({ scope: 'after' }, planner).scope).toBe('active');
     expect(resolveCaseListState({ scope: 'orphan' }, admin).scope).toBe('orphan');
     expect(resolveCaseListState({ scope: 'orphan' }, planner).scope).toBe('active');
+    expect(resolveCaseListState({ scope: 'delayed' }, planner).scope).toBe('delayed');
   });
 
   it.each([

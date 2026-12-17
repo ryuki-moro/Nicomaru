@@ -1,0 +1,84 @@
+erDiagram
+  case_guests {
+    TEXT id PK
+    TEXT case_id FK
+  }
+  case_guest_tags {
+    TEXT id PK
+    TEXT case_id FK
+  }
+  case_guest_tag_links {
+    TEXT guest_id PK, FK
+    TEXT tag_id PK, FK
+  }
+  case_guest_forms {
+    TEXT id PK
+    TEXT case_id FK
+    TEXT created_by_user_id FK
+  }
+  seating_layouts {
+    TEXT id PK
+    TEXT case_id FK
+    TEXT created_by_user_id FK
+  }
+  seating_tables {
+    TEXT id PK
+    TEXT layout_id FK
+  }
+  seating_charts {
+    TEXT case_id PK, FK
+    TEXT layout_id FK
+    TEXT updated_by_user_id FK
+  }
+  seating_assignments {
+    TEXT guest_id PK, FK
+    TEXT case_id FK
+    TEXT table_id FK
+  }
+  venue_halls {
+    TEXT id PK
+    TEXT venue_id FK
+  }
+  hall_panoramas {
+    TEXT id PK
+    TEXT hall_id FK
+  }
+  hall_panorama_photos {
+    TEXT panorama_id PK, FK
+    TEXT variant PK
+  }
+  hall_panorama_links {
+    TEXT from_id PK, FK
+    TEXT to_id PK, FK
+  }
+  stage_plans {
+    TEXT case_id PK, FK
+    TEXT updated_by_user_id FK
+  }
+  stage_pins {
+    TEXT id PK
+    TEXT case_id FK
+  }
+  wedding_cases ||--o{ case_guests : "case_id"
+  wedding_cases ||--o{ case_guest_tags : "case_id"
+  case_guests ||--o{ case_guest_tag_links : "guest_id"
+  case_guest_tags ||--o{ case_guest_tag_links : "tag_id"
+  wedding_cases ||--o{ case_guest_forms : "case_id"
+  user_profiles |o--o{ case_guest_forms : "created_by_user_id"
+  wedding_cases ||--o{ seating_layouts : "case_id"
+  user_profiles |o--o{ seating_layouts : "created_by_user_id"
+  seating_layouts ||--o{ seating_tables : "layout_id"
+  wedding_cases ||--o| seating_charts : "case_id"
+  seating_layouts |o--o{ seating_charts : "layout_id"
+  user_profiles |o--o{ seating_charts : "updated_by_user_id"
+  case_guests ||--o| seating_assignments : "guest_id"
+  wedding_cases ||--o{ seating_assignments : "case_id"
+  seating_tables ||--o{ seating_assignments : "table_id"
+  venues ||--o{ venue_halls : "venue_id"
+  venue_halls ||--o{ hall_panoramas : "hall_id"
+  hall_panoramas ||--o{ hall_panorama_photos : "panorama_id"
+  hall_panoramas ||--o{ hall_panorama_links : "from_id"
+  hall_panoramas ||--o{ hall_panorama_links : "to_id"
+  wedding_cases ||--o| stage_plans : "case_id"
+  user_profiles |o--o{ stage_plans : "updated_by_user_id"
+  wedding_cases ||--o{ stage_pins : "case_id"

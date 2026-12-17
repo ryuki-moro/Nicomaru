@@ -9,7 +9,7 @@
  *   - 操作: 主ボタン「準備シートを開く」1つと「その他の操作」。押すと残りが並ぶ。
  *     チャットに未読があるときは、畳んでいても気づけるよう「その他の操作」にも件数を出す
  *   - 基本情報: 挙式日・人数・プラン種別・やることの進捗の4項目を2列で先に出し、
- *     残り（案件番号・状態・新郎新婦・連絡手段・担当）は「詳しく見る」で開く
+ *     残り（案件番号・状態・新郎新婦・担当）は「詳しく見る」で開く
  */
 import Link from 'next/link';
 import { useId, useState } from 'react';
@@ -93,6 +93,8 @@ export interface BasicInfoItem {
   value: string;
   /** 値の後ろに薄く添える補足（メールアドレスなど） */
   note?: string;
+  /** 値の下に出す注意（登録した人数と出欠回答の食い違いなど） */
+  warn?: string;
   /** スマートフォンでも最初から出す項目 */
   essential?: boolean;
 }
@@ -120,6 +122,11 @@ export function CaseBasicInfo({ items }: { items: BasicInfoItem[] }) {
             <dd className="[overflow-wrap:anywhere]">
               {item.value}
               {item.note ? <span className="text-text-muted">　{item.note}</span> : null}
+              {item.warn ? (
+                <span role="status" className="badge-warning ml-2">
+                  {item.warn}
+                </span>
+              ) : null}
             </dd>
           </div>
         ))}

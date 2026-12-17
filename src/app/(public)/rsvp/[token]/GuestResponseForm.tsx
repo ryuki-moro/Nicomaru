@@ -205,7 +205,7 @@ export function GuestResponseForm({
             : 'ご欠席の旨を承りました。ご連絡いただきありがとうございました。'}
         </p>
         <p className="text-label text-text-muted">
-          内容を変更したい場合は、新郎新婦へ直接お知らせください。
+          内容を変更したい場合は、もう一度回答せず、新郎新婦へ直接お知らせください（同じ方の回答が重なると、新郎新婦が確認して1件にまとめます）。
         </p>
         <button
           type="button"
@@ -228,6 +228,7 @@ export function GuestResponseForm({
 
   return (
     <form
+      method="post"
       className="flex flex-col gap-5"
       noValidate
       onSubmit={(event) => {

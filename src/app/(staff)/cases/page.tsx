@@ -27,6 +27,7 @@ import { revalidatePath } from 'next/cache';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { CaseArchivedNotice } from './CaseArchivedNotice';
+import { CaseScopeNotice } from './CaseScopeNotice';
 import { caseDetailHref, caseListHref, resolveScope, type CaseListState } from './caseListLinks';
 export const dynamic = 'force-dynamic';
 /**
@@ -80,6 +81,7 @@ export default async function CaseListPage({ searchParams }: Props) {
   let visible: CaseListItem[] = [];
   let hasNext = false;
   let truncated = false;
+  let total: number | null = null;
   let loadError = false;
   let chatUnread: Record<string, number> = {};
   try {
@@ -97,6 +99,7 @@ export default async function CaseListPage({ searchParams }: Props) {
     visible = result.items;
     hasNext = result.hasNext;
     truncated = result.truncated;
+    total = result.total;
     // チャットの未読件数。補助表示なので、取れなくても一覧は出す
     try {
       const { localDB } = await import('@/lib/d1/runtime');
@@ -152,6 +155,8 @@ export default async function CaseListPage({ searchParams }: Props) {
         </div>
       )}
 
+      <CaseScopeNotice state={listState} count={loadError || truncated ? null : total} />
+
       {/* 検索・表示範囲フィルタ。GET フォームなので状態はURLに残り、共有・再読込に耐える */}
       <form method="get" action="/cases" className="card flex flex-wrap items-end gap-3">
         <div className="min-w-[200px] flex-1">
@@ -168,6 +173,10 @@ export default async function CaseListPage({ searchParams }: Props) {
           />
         </div>
 
+        {!canSeeArchived && scope === 'delayed' && (
+          <input type="hidden" name="scope" value="delayed" />
+        )}
+
         {canSeeArchived && (
           <div className="min-w-[160px]">
             <label htmlFor="scope" className="field-label">
@@ -175,6 +184,7 @@ export default async function CaseListPage({ searchParams }: Props) {
             </label>
             <select id="scope" name="scope" defaultValue={scope} className="field">
               <option value="active">進行中</option>
+              <option value="delayed">遅れそう（挙式前）</option>
               <option value="after">式後（アーカイブ前）</option>
               <option value="orphan">担当者が停止・削除済み</option>
               <option value="archived">アーカイブ済み</option>
@@ -218,11 +228,13 @@ export default async function CaseListPage({ searchParams }: Props) {
                   ? 'アーカイブ済みの案件はありません。'
                   : scope === 'after'
                     ? '挙式日を過ぎて、アーカイブしていない案件はありません。'
-                    : scope === 'orphan'
-                      ? '担当者が停止・削除済みの案件はありません。'
-                      : canCreate
-                        ? 'まだ案件がありません。上の「新規案件登録」から登録できます。'
-                        : 'まだ案件がありません。案件は各式場のプランナーまたは式場管理者が登録します。'
+                    : scope === 'delayed'
+                      ? '遅れそうな案件はありません。'
+                      : scope === 'orphan'
+                        ? '担当者が停止・削除済みの案件はありません。'
+                        : canCreate
+                          ? 'まだ案件がありません。上の「新規案件登録」から登録できます。'
+                          : 'まだ案件がありません。案件は各式場のプランナーまたは式場管理者が登録します。'
             }
           />
           {keyword && (
@@ -247,26 +259,32 @@ export default async function CaseListPage({ searchParams }: Props) {
                   {row.coupleName || '（氏名未登録）'}
                 </Link>
                 <UnreadBadge count={chatUnread[row.id] ?? 0} />
-                <p className="text-caption text-text-muted">
+                <p className="text-label text-text-muted">
                   <span className="whitespace-nowrap">{row.caseCode}</span>・{row.planTypeName}
                   {scope === 'orphan' && <>・担当：{row.plannerName ?? '未設定'}</>}
                   {statusNote(row) && <>・{statusNote(row)}</>}
                 </p>
               </div>
-              <dl className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1 text-label">
+              <dl className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1 text-body">
                 <dt className="text-caption text-text-muted">挙式日</dt>
                 <dd>{formatDate(row.weddingDate)}</dd>
                 <dt className="text-caption text-text-muted">やることの進捗</dt>
                 <dd>{caseProgressLabel(row.done, row.total)}</dd>
-                <dt className="text-caption text-text-muted">遅れの度合い</dt>
-                <dd>
-                  {/* カードでは「—」だけだと何もないのか読めないため、未算出を文字で出す */}
-                  {row.risk ? (
-                    <RiskBadge level={row.risk.score_level} reasons={row.risk.reasons ?? []} />
-                  ) : (
-                    <span className="text-text-muted">未算出</span>
-                  )}
-                </dd>
+                {scope !== 'archived' && (
+                  <>
+                    <dt className="text-caption text-text-muted">遅れの度合い</dt>
+                    <dd>
+                      {/* カードでは「—」だけだと何もないのか読めないため、未算出を文字で出す */}
+                      {row.risk ? (
+                        <RiskBadge level={row.risk.score_level} reasons={row.risk.reasons ?? []} />
+                      ) : (
+                        <span className="text-text-muted">
+                          {isPostWedding(row.weddingDate) ? '式後' : '未算出'}
+                        </span>
+                      )}
+                    </dd>
+                  </>
+                )}
               </dl>
               {scope === 'archived' && canSeeArchived && (
                 <form action={restoreCase}>
@@ -296,7 +314,7 @@ export default async function CaseListPage({ searchParams }: Props) {
                 <th scope="col">プラン種別</th>
                 {scope === 'orphan' && <th scope="col">担当者</th>}
                 <th scope="col">やることの進捗</th>
-                <th scope="col">遅れの度合い</th>
+                {scope !== 'archived' && <th scope="col">遅れの度合い</th>}
                 {(scope === 'archived' || scope === 'after') && <th scope="col">操作</th>}
               </tr>
             </thead>
@@ -319,15 +337,19 @@ export default async function CaseListPage({ searchParams }: Props) {
                   <td>{row.planTypeName}</td>
                   {scope === 'orphan' && <td>{row.plannerName ?? '未設定'}</td>}
                   <td>{caseProgressLabel(row.done, row.total)}</td>
-                  <td>
-                    {/* 6-8: 現在値を読むだけ。ここでは再計算しない。
+                  {scope !== 'archived' && (
+                    <td>
+                      {/* 6-8: 現在値を読むだけ。ここでは再計算しない。
                     未算出を空欄にすると「リスクが低い」と読まれるため明示する */}
-                    {row.risk ? (
-                      <RiskBadge level={row.risk.score_level} reasons={row.risk.reasons ?? []} />
-                    ) : (
-                      <RiskNotCalculated />
-                    )}
-                  </td>
+                      {row.risk ? (
+                        <RiskBadge level={row.risk.score_level} reasons={row.risk.reasons ?? []} />
+                      ) : isPostWedding(row.weddingDate) ? (
+                        <span className="badge-neutral">式後</span>
+                      ) : (
+                        <RiskNotCalculated />
+                      )}
+                    </td>
+                  )}
                   {scope === 'archived' && canSeeArchived && (
                     <td>
                       <form action={restoreCase}>

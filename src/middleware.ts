@@ -56,6 +56,7 @@ export async function middleware(request: NextRequest) {
       '/',
       '/api/health',
       '/login',
+      '/login/staff',
       '/error',
       '/cases',
       '/dashboard',
@@ -98,7 +99,6 @@ export async function middleware(request: NextRequest) {
       '/api/ai/jobs',
       '/api/ai/faq',
       '/api/ai/knowledge',
-      '/api/internal/ai-worker',
       // Wave1 で D1 化した定期処理と通知ログ出力 (認証は各ハンドラ側: 内部 secret / system_admin)
       '/api/internal/rate-limit-cleanup',
       '/api/internal/audit-log-purge',
@@ -131,7 +131,7 @@ export async function middleware(request: NextRequest) {
       );
     const registration = /^\/register\/[^/]+$/.test(path);
     const guests =
-      /^\/(?:rsvp\/[^/]+|api\/rsvp\/[^/]+|api\/cases\/[^/]+\/(?:guest-form|guest-check|guest-tags(?:\/[^/]+)?|guests\/[^/]+(?:\/tags)?))$/.test(
+      /^\/(?:rsvp\/[^/]+|api\/rsvp\/[^/]+|api\/cases\/[^/]+\/(?:guest-form|guest-check|guest-tags(?:\/[^/]+)?|guest-responses\/[^/]+|guests\/[^/]+(?:\/tags)?))$/.test(
         path,
       );
     const staffUser = /^\/(?:users|api\/admin\/users)\/[^/]+$/.test(path) && path !== '/users/new';

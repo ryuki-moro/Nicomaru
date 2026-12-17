@@ -85,7 +85,7 @@ export function FollowForm({ caseId }: { caseId: string }) {
   }
 
   return (
-    <form onSubmit={handleSubmit} noValidate>
+    <form method="post" onSubmit={handleSubmit} noValidate>
       <ErrorSummary message={summaryError} />
 
       <div className="grid gap-3 sm:grid-cols-2">

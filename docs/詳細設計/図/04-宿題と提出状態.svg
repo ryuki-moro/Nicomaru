@@ -48,7 +48,8 @@
 <text x="54" y="632" font-size="14" fill="#2C2C2A">staffが対応不要にする</text>
 <rect x="710" y="370" width="440" height="100" rx="6" fill="white" stroke="#D3D1C7"/>
 <text x="724" y="396" font-size="17" fill="#993556">task_submissions: draft</text>
-<text x="724" y="422" font-size="14" fill="#2C2C2A">一時保存は本人単位。相手の提出を妨げない</text>
+<text x="724" y="422" font-size="14" fill="#2C2C2A">一時保存は2人で1件を共有（最新提出を上書き）</text>
+<text x="724" y="442" font-size="14" fill="#2C2C2A">開いた後に相手が保存・提出していたら409</text>
 <rect x="710" y="580" width="440" height="100" rx="6" fill="white" stroke="#D3D1C7"/>
 <text x="724" y="606" font-size="17" fill="#993556">提出バージョンを追加</text>
 <text x="724" y="632" font-size="14" fill="#2C2C2A">draft / submitted / needs_fix / confirmed</text>
