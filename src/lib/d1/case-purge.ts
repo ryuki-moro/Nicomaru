@@ -11,6 +11,8 @@ import { BatchFailure, type BatchOutcome } from './batches';
 
 const PAGE_SIZE = 200;
 const MAX_FAILURE_DETAILS = 20;
+/** 空にできない列の自由記述を置き換える文言 */
+const REDACTED = '（削除済み）';
 
 export async function purgeCasesD1(db: D1Database, files?: R2Bucket | null): Promise<BatchOutcome> {
   const cutoff = new Date(Date.now() - CASE_RETENTION_DAYS * 86_400_000).toISOString();
@@ -70,7 +72,7 @@ export async function purgeCasesD1(db: D1Database, files?: R2Bucket | null): Pro
     // ---- 匿名化 (行は残す)
     await db
       .prepare('UPDATE couple_profiles SET full_name=?,email=NULL WHERE case_id=?')
-      .bind(encryptPii('（削除済み）'), caseId)
+      .bind(encryptPii(REDACTED), caseId)
       .run();
     await db
       .prepare('UPDATE case_invitations SET recipient_email_hash=NULL WHERE case_id=?')
@@ -80,6 +82,22 @@ export async function purgeCasesD1(db: D1Database, files?: R2Bucket | null): Pro
     for (const table of ['stage_plans', 'seating_charts']) {
       await db.prepare(`UPDATE ${table} SET feedback=NULL WHERE case_id=?`).bind(caseId).run();
     }
+    await db.prepare('UPDATE wedding_cases SET notes=NULL WHERE id=?').bind(caseId).run();
+    // 雛形から作ったやることも職員が書き換えられるので、雛形かどうかで分けない
+    await db
+      .prepare('UPDATE case_tasks SET title=?,description=NULL,options=NULL WHERE case_id=?')
+      .bind(REDACTED, caseId)
+      .run();
+    await db
+      .prepare('UPDATE seating_layouts SET name=? WHERE case_id=?')
+      .bind(REDACTED, caseId)
+      .run();
+    await db
+      .prepare(
+        'UPDATE seating_tables SET name=? WHERE layout_id IN (SELECT id FROM seating_layouts WHERE case_id=?)',
+      )
+      .bind(REDACTED, caseId)
+      .run();
   }
 
   try {
