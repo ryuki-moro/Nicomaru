@@ -1,5 +1,5 @@
 /**
- * D01 式場管理者の「準備の残り」。
+ * D01 式場管理者の「式場の設定の残り」。案件のやることではなく、式場側の設定が残っているときだけ出す。
  *
  * 案件を登録する前に必要な設定（やること・プラン・プランナー・会場）と、担当者のいない案件が
  * あるときだけ出す。
@@ -16,11 +16,11 @@ export async function AdminSetupChecklist({ user }: { user: AppUser }) {
   const todos = [
     setup.templateCount === 0 && {
       href: '/templates',
-      text: 'やることが登録されていません。新郎新婦に頼む準備を登録してください',
+      text: '式場のやること一覧が空です。新郎新婦に頼む準備を登録してください',
     },
     setup.planCount === 0 && {
       href: '/plan-types',
-      text: 'プランが登録されていません。案件の登録にはプランが必要です',
+      text: '式場のプランが登録されていません。案件の登録にはプランが必要です',
     },
     setup.emptyPlanCount > 0 && {
       href: '/plan-types',
@@ -34,7 +34,7 @@ export async function AdminSetupChecklist({ user }: { user: AppUser }) {
       },
     setup.hallCount === 0 && {
       href: '/halls',
-      text: '会場（ホール）が登録されていません。案件の会場を選べるよう登録してください',
+      text: '式場の会場（ホール）が登録されていません。案件の会場を選べるよう登録してください',
     },
     setup.orphanCaseCount > 0 && {
       href: '/cases?scope=orphan',
@@ -48,7 +48,7 @@ export async function AdminSetupChecklist({ user }: { user: AppUser }) {
   if (todos.length === 0) return null;
   return (
     <section className="mt-5">
-      <h2 className="section-head">準備の残り</h2>
+      <h2 className="section-head">式場の設定の残り</h2>
       <ul className="mt-2 overflow-hidden rounded-card border border-border-light bg-surface">
         {todos.map((todo) => (
           <li key={todo.text} className="border-b border-border-light last:border-b-0">

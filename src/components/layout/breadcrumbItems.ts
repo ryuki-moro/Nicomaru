@@ -13,7 +13,7 @@ export const DASHBOARD_CRUMB: Required<Crumb> = { label: 'ダッシュボード'
 
 /**
  * D1版の着地点。立場の主な仕事の画面から始める。
- * planner は案件一覧、admin・system_admin はダッシュボード（準備の残り・運営状況を出す）
+ * planner は案件一覧、admin・system_admin はダッシュボード（式場の設定の残り・運営状況を出す）
  * （landingPathFor と共有）。
  */
 export function d1HomeCrumbFor(role: Role): Required<Crumb> | undefined {

@@ -203,7 +203,7 @@ export async function listCases(
   const afterWedding = options.scope === 'after';
   // 挙式日を過ぎた案件は、遅れそうな案件に数えない（ダッシュボードのカードと同じ）
   const beforeWedding = delayed;
-  // 担当者が停止・削除済みの進行中の案件（式場管理者の「準備の残り」の件数と同じ条件）
+  // 担当者が停止・削除済みの進行中の案件（式場管理者の「式場の設定の残り」の件数と同じ条件）
   const orphan = options.scope === 'orphan';
   const found = await db
     .prepare(
