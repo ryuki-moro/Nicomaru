@@ -139,10 +139,14 @@ test(
 
       // 利用者登録（式場管理者が登録するとプランナーになる）
       await page.goto('/users/new');
+      // 記入漏れのまま送ると、最初のエラー欄へ移る（#750）
+      const submit = page.getByRole('button', { name: '登録して案内メールを送る', exact: true });
+      await submit.click();
+      await page.waitForFunction(() => document.activeElement?.id === 'user-name');
       await page.getByLabel('氏名（必須）').fill(displayName);
       await page.getByLabel('メールアドレス（必須）').fill(email);
       await page.getByLabel(/^電話番号（任意/).fill('090-1234-5678');
-      await page.getByRole('button', { name: '登録して案内メールを送る', exact: true }).click();
+      await submit.click();
       await page.getByRole('heading', { name: '登録が完了しました', exact: true }).waitFor();
       await page
         .getByText(`${displayName} さん（${email}）をプランナーとして登録しました。`)
