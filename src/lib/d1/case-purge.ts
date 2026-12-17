@@ -44,7 +44,7 @@ export async function purgeCasesD1(db: D1Database, files?: R2Bucket | null): Pro
         await db.prepare('DELETE FROM storage_files WHERE id=?').bind(file.id).run();
       }
     }
-    // ---- ゲスト・通知・AI (案件に紐づくもの)
+    // ---- ゲスト・演出ピン・通知・AI (案件に紐づくもの)
     // 参照は case_id を持たないため、メッセージより先にたどって消す
     await db
       .prepare(
@@ -56,6 +56,7 @@ export async function purgeCasesD1(db: D1Database, files?: R2Bucket | null): Pro
       'case_guests',
       'case_guest_forms',
       'case_guest_tags',
+      'stage_pins',
       'meeting_notes',
       'ai_jobs',
       'follow_logs',
@@ -75,6 +76,10 @@ export async function purgeCasesD1(db: D1Database, files?: R2Bucket | null): Pro
       .prepare('UPDATE case_invitations SET recipient_email_hash=NULL WHERE case_id=?')
       .bind(caseId)
       .run();
+    // 演出・席次は提出・確定の状態だけを実績として残す
+    for (const table of ['stage_plans', 'seating_charts']) {
+      await db.prepare(`UPDATE ${table} SET feedback=NULL WHERE case_id=?`).bind(caseId).run();
+    }
   }
 
   try {
