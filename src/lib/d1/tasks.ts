@@ -314,7 +314,9 @@ export async function submitTask(
     );
     await recalculateRisk(db, task.case_id);
   }
-  return { id: submissionId, reviewStatus: status, submittedAt };
+  // 上書きで外れた添付。呼び出し側が removeReplacedFile へ渡して消す（#745）
+  const replacedFileId = overwrite && latest.file_id !== file ? latest.file_id : null;
+  return { id: submissionId, reviewStatus: status, submittedAt, replacedFileId };
 }
 export async function submissionRow(db: D1Database, user: Actor, id: string) {
   await taskRole(db, user, false);

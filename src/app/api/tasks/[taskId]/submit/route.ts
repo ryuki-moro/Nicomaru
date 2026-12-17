@@ -16,8 +16,8 @@
  *   - needs_fix／confirmed からの再提出は新規行とし、is_latest を付け替える。
  *     部分ユニークインデックス task_submissions_latest_uk（UNIQUE(case_task_id) WHERE is_latest）
  *     があるため、必ず「旧行を false → 新行を insert」の順で実行する。
- *   - 上書きで置き換えられた添付ファイルは孤児になるため、旧 file_id の storage_files と
- *     Storage 上の実体を同じ処理内で削除する。
+ *   - 上書きで置き換えられた添付ファイルは孤児になるため、提出の確定後に旧 file_id の
+ *     storage_files と R2 上の実体を削除する（過去の提出が参照しているものは残す）。
  *   - submission_type は提出時点の case_tasks.submission_format をそのまま複写する。
  *   - 一時保存では case_tasks.status を変えない。
  *     confirmed からの再提出では confirmed_by／confirmed_at も消す
@@ -76,10 +76,19 @@ export const POST = route(
     const { taskId } = await context.params;
     const body = await parseBody(request, submitTaskSchema);
     {
-      const { localDB } = await import('@/lib/d1/runtime');
+      const { localDB, localFiles } = await import('@/lib/d1/runtime');
       const { submitTask } = await import('@/lib/d1/tasks');
       const db = await localDB();
-      const result = await submitTask(db, user, taskId, body);
+      const { replacedFileId, ...result } = await submitTask(db, user, taskId, body);
+      // 差し替えた古い添付の削除。失敗しても確定済みの提出は取り消さない。
+      if (replacedFileId) {
+        const { removeReplacedFile } = await import('@/lib/d1/files');
+        await localFiles()
+          .then((files) => removeReplacedFile(db, files, replacedFileId))
+          .catch((error: unknown) =>
+            console.warn('[files] 差し替えた添付を削除できませんでした', replacedFileId, error),
+          );
+      }
       // 分類（9-1）の投入。失敗しても提出は取り消さない（7-1）。
       const forAi = !body.draft && body.submissionType === 'text' && trimForAi(body.textValue);
       if (forAi) {
