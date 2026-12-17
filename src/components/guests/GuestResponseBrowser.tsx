@@ -273,6 +273,9 @@ export function GuestResponseBrowser({ caseId, responses, merged, tags, editable
                     editable={editable}
                     editing={editingGuest === person.id}
                     onEdit={() => setEditingGuest(editingGuest === person.id ? null : person.id)}
+                    onDelete={() =>
+                      mutate(() => api.del(`/api/cases/${caseId}/guests/${person.id}`))
+                    }
                     editor={
                       <GuestEditor
                         person={person}
@@ -360,6 +363,7 @@ function PersonRow({
   onCheck,
   editing,
   onEdit,
+  onDelete,
   editor,
 }: {
   person: GuestPerson;
@@ -371,8 +375,10 @@ function PersonRow({
   onCheck: (checked: boolean) => void;
   editing: boolean;
   onEdit: () => void;
+  onDelete: () => Promise<boolean>;
   editor: React.ReactNode;
 }) {
+  const [deleting, setDeleting] = useState(false);
   const relationshipChanged = person.relationship !== person.answeredRelationship;
   return (
     <li className="text-body">
@@ -437,9 +443,41 @@ function PersonRow({
             >
               編集
             </button>
+            <button
+              type="button"
+              className="btn-ghost px-3 py-1 text-caption"
+              disabled={pending}
+              onClick={() => setDeleting(true)}
+            >
+              削除
+            </button>
           </div>
         )}
       </div>
+      {deleting && (
+        <div className="mt-1 flex flex-wrap items-center gap-2 rounded-card bg-field-filled-bg px-3 py-2">
+          <p className="flex-1 text-caption text-text-primary">
+            「{person.fullName}」の回答を削除しますか？一覧・人数・席次から消え、元に戻せません。
+          </p>
+          <button
+            type="button"
+            className="btn-ghost px-3 py-1 text-caption"
+            disabled={pending}
+            onClick={async () => {
+              if (await onDelete()) setDeleting(false);
+            }}
+          >
+            削除する
+          </button>
+          <button
+            type="button"
+            className="btn-ghost px-3 py-1 text-caption"
+            onClick={() => setDeleting(false)}
+          >
+            やめる
+          </button>
+        </div>
+      )}
       {person.allergyNote && (
         <p className="mt-1 rounded-card bg-warning-bg px-2 py-1 text-label text-warning-text">
           <span className="font-bold">アレルギー：</span>

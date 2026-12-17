@@ -341,6 +341,32 @@ export async function reviewGuest(
   if (!update.meta.changes) throw notFound('ゲストが見つかりません');
 }
 
+/**
+ * ゲスト1人の回答を削除する（#769）。タグとの対応・席次の割り当ては外部キーで一緒に消える。
+ * 提出済み・確定済みの席次に座っている方なら、席次を差し戻しにして知らせる（#742）。
+ * 削除は案件の監査ログ（case_audit）に残す。
+ */
+export async function deleteGuest(db: D1Database, user: Actor, caseId: string, guestId: string) {
+  await assertEditable(db, user, caseId, 'ゲスト');
+  const guest = await db
+    .prepare('SELECT id FROM case_guests WHERE id=? AND case_id=?')
+    .bind(guestId, caseId)
+    .first();
+  if (!guest) throw notFound('ゲストが見つかりません');
+  const results = await db.batch([
+    ...(await reopenSeatingStatements(db, user, caseId, [guestId])),
+    db
+      .prepare(
+        `INSERT INTO case_audit(case_id,actor_id,action) SELECT ?,?,'guest.delete' WHERE EXISTS(SELECT 1 FROM case_guests WHERE id=? AND case_id=?) AND ${editable}`,
+      )
+      .bind(caseId, user.id, guestId, caseId, caseId, user.id),
+    db
+      .prepare(`DELETE FROM case_guests WHERE id=? AND case_id=? AND ${editable}`)
+      .bind(guestId, caseId, caseId, user.id),
+  ]);
+  if (!results[results.length - 1].meta.changes) throw notFound('ゲストが見つかりません');
+}
+
 /** ゲスト1人の自由タグを指定した内容に置き換える。同じ案件のタグに限る。 */
 export async function setGuestTags(
   db: D1Database,
