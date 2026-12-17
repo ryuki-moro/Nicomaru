@@ -930,6 +930,8 @@ export const aiJobReviewSchema = z.object({
   output: z.unknown().optional(),
 });
 
+export const aiHandoffSchema = z.object({ messageId: z.string().uuid() });
+
 /** POST /api/cases/{caseId}/messages。前後の空白を除いて、本文か添付のどちらかが必要（添付は3件まで） */
 export const chatMessageSchema = z
   .object({

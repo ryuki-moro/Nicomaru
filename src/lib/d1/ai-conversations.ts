@@ -12,10 +12,11 @@ import {
 import type { KnowledgeChunk } from '@/lib/ai/faq';
 import type { WorkersAiBinding } from '@/lib/ai/workersAi';
 import type { AppUser } from '@/lib/auth/session';
-import { notFound } from '@/lib/errors';
+import { badRequest, notFound } from '@/lib/errors';
 import type { D1Database } from '@cloudflare/workers-types';
 import { randomUUID } from 'node:crypto';
 import { scope } from './cases';
+import { AI_HANDOFF_KEY_PREFIX, postMessage, type MessageView } from './messages';
 
 export interface AiConversation {
   id: string;
@@ -32,11 +33,25 @@ export interface AiMessage {
   body: string;
   sources: { title: string; knowledgeId: string }[] | null;
   created_at: string;
+  /** 答えられなかった質問への回答に付く。sendable=案件チャットへ送れる、sent=送信済み（#814） */
+  handoff: 'sendable' | 'sent' | null;
 }
 
-interface AiMessageRow extends Omit<AiMessage, 'sources'> {
+interface AiMessageRow extends Omit<AiMessage, 'sources' | 'handoff'> {
   sources_json: string | null;
 }
+
+const handoffKey = (aiMessageId: string) => `${AI_HANDOFF_KEY_PREFIX}${aiMessageId}`;
+
+/** 「担当者に確認します」と返した回答で、直前が新郎新婦の質問のもの */
+const isUnanswered = (
+  message: Pick<AiMessageRow, 'role' | 'body' | 'sources_json'>,
+  previous?: Pick<AiMessageRow, 'role'>,
+) =>
+  message.role === 'ai' &&
+  message.body === AI_CONVERSATION_NO_ANSWER &&
+  !message.sources_json &&
+  previous?.role === 'couple';
 
 async function requireCase(db: D1Database, user: AppUser, caseId: string) {
   const owned = await db
@@ -86,9 +101,19 @@ export async function getConversation(db: D1Database, user: AppUser, conversatio
     )
     .bind(conversationId)
     .all<AiMessageRow>();
-  const messages: AiMessage[] = rows.results.map(({ sources_json, ...row }) => ({
+  const sent = await db
+    .prepare('SELECT dedupe_key FROM case_messages WHERE case_id=? AND dedupe_key LIKE ?')
+    .bind(conversation.case_id, `${AI_HANDOFF_KEY_PREFIX}%`)
+    .all<{ dedupe_key: string }>();
+  const sentKeys = new Set(sent.results.map((r) => r.dedupe_key));
+  const messages: AiMessage[] = rows.results.map(({ sources_json, ...row }, index) => ({
     ...row,
     sources: sources_json ? JSON.parse(sources_json) : null,
+    handoff: isUnanswered(rows.results[index], rows.results[index - 1])
+      ? sentKeys.has(handoffKey(row.id))
+        ? 'sent'
+        : 'sendable'
+      : null,
   }));
   return { ...conversation, messages };
 }
@@ -185,4 +210,32 @@ export async function askConversation(
       .bind(conversationId),
   ]);
   return { status: reply ? ('answered' as const) : ('no_answer' as const), body };
+}
+
+/**
+ * 答えられなかった質問を、元の文面のまま案件チャットへ送る（#814）。
+ * 会話が自分の案件のもので、指定の回答が「担当者に確認します」で直前が質問のときだけ送れる。
+ * 同じ回答からの二重送信は 409。取り消した後は送り直せる。
+ */
+export async function handoffToChat(
+  db: D1Database,
+  user: AppUser,
+  conversationId: string,
+  aiMessageId: string,
+): Promise<MessageView> {
+  if (user.role !== 'couple') throw notFound();
+  const conversation = await getConversation(db, user, conversationId);
+  const index = conversation.messages.findIndex((m) => m.id === aiMessageId);
+  if (index < 0) throw notFound();
+  const answer = conversation.messages[index];
+  if (!answer.handoff)
+    throw badRequest([{ field: 'messageId', reason: '答えられなかった質問ではありません' }]);
+  return postMessage(
+    db,
+    user,
+    conversation.case_id,
+    conversation.messages[index - 1].body,
+    [],
+    handoffKey(answer.id),
+  );
 }

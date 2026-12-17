@@ -226,6 +226,9 @@ export function ChatThread({
                       </p>
                     ) : (
                       <>
+                        {message.aiHandoff && (
+                          <p className="mb-1 text-caption text-text-muted">AI会話からの引き継ぎ</p>
+                        )}
                         {message.body && (
                           <p
                             className={`whitespace-pre-wrap break-words rounded-card px-3 py-2 text-body ${
