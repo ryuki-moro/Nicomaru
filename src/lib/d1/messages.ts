@@ -195,17 +195,17 @@ function refHref(user: AppUser, caseId: string, ref: RefInput): string {
 
 const EVENT_TEXT: Record<ChatEventType, (actor: string, title: string) => string> = {
   task_submitted: (actor, title) => `${actor}『${title}』を提出しました`,
-  task_approved: (actor, title) => `${actor}『${title}』を承認しました`,
-  task_returned: (actor, title) => `${actor}『${title}』の修正を依頼しました`,
+  task_approved: (actor, title) => `${actor}『${title}』を確認済みにしました`,
+  task_returned: (actor, title) => `${actor}『${title}』の修正をお願いしました`,
   task_due_soon: (_, title) => `『${title}』の期限が近づいています`,
   task_overdue: (_, title) => `『${title}』の期限が過ぎています`,
   seating_submitted: (actor) => `${actor}席次を提出しました`,
   seating_approved: (actor) => `${actor}席次を確定しました`,
-  seating_returned: (actor) => `${actor}席次の修正を依頼しました`,
+  seating_returned: (actor) => `${actor}席次の修正をお願いしました`,
   task_created: (actor, title) => `${actor}『${title}』を作成しました`,
   stage_submitted: (actor) => `${actor}演出を提出しました`,
   stage_approved: (actor) => `${actor}演出を確定しました`,
-  stage_returned: (actor) => `${actor}演出の修正を依頼しました`,
+  stage_returned: (actor) => `${actor}演出の修正をお願いしました`,
 };
 
 /** システムメッセージの文面は保存せず、読むたびに組み立てる */
@@ -456,7 +456,7 @@ export async function unreadCounts(
     const chunk = unique.slice(i, i + UNREAD_CHUNK);
     const { results } = await db
       .prepare(
-        `SELECT c.id AS case_id,(SELECT count(*) FROM case_messages m WHERE m.case_id=c.id AND COALESCE(m.sender_user_id,m.actor_user_id,'')<>? AND m.deleted_at IS NULL
+        `SELECT c.id AS case_id,(SELECT count(*) FROM case_messages m WHERE m.case_id=c.id AND m.kind='user' AND COALESCE(m.sender_user_id,m.actor_user_id,'')<>? AND m.deleted_at IS NULL
       AND NOT EXISTS (SELECT 1 FROM case_message_reads r WHERE r.case_id=c.id AND r.user_id=?
         AND (m.created_at<r.last_read_at OR (m.created_at=r.last_read_at AND m.id<=r.last_read_id)))) AS n
       FROM wedding_cases c WHERE c.id IN (${chunk.map(() => '?').join(',')}) AND ${scope}`,

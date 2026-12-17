@@ -112,7 +112,7 @@ export function StagePanorama({
         id: pin.id,
         position: at(pin.x, pin.y, pin.heightM ?? 0),
         element: pinElement(pin, selected),
-        size: { width: 30, height: 30 },
+        size: { width: 44, height: 44 },
         anchor: 'center center',
         tooltip,
       });

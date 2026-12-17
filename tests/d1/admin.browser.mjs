@@ -97,6 +97,9 @@ test(
         .fill(`${code.toLowerCase()}-new@example.test`);
       await form.getByRole('checkbox', { name: '利用中' }).uncheck();
       await form.getByRole('button', { name: '変更を保存', exact: true }).click();
+      // 停止して保存する前に、影響する人数と案件数を示す確認が出る
+      await form.getByRole('alert').filter({ hasText: '職員0人と新郎新婦0人' }).waitFor();
+      await form.getByRole('button', { name: '停止して保存', exact: true }).click();
       await form.getByRole('status').filter({ hasText: '変更を保存しました。' }).waitFor();
 
       // 再読み込みしても変更が残る
@@ -180,7 +183,12 @@ test(
       await planner.waitForURL('**/cases');
       await planner.getByRole('heading', { name: '案件一覧', exact: true }).waitFor();
       // 登録した本人としてログインしている
-      await planner.getByText(`プランナー / ${displayName}`).first().waitFor();
+      // （ヘッダーは立場の札と氏名を別々に出し、title に「立場として操作中（…） / 氏名」が入る）
+      await planner
+        .locator(`[title^="プランナーとして操作中"][title$=" / ${displayName}"]`)
+        .first()
+        .waitFor({ state: 'attached' });
+      await planner.getByText(displayName, { exact: true }).first().waitFor();
 
       assert.deepEqual([...errors, ...plannerWatch.errors], []);
       assert.deepEqual([...external, ...plannerWatch.external], []);

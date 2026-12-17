@@ -2,7 +2,7 @@
  * 会場の360度写真（#414、構想資料 6.6「会場」タブ）。写真の登録、会場図上の地点の配置、
  * 地点間のつながりを設定する。新郎新婦は案件の会場がこの会場のとき、マイページの「会場を見る」で見る。
  */
-import { Breadcrumbs, homeCrumbFor } from '@/components/layout/Breadcrumbs';
+import { Breadcrumbs, DASHBOARD_CRUMB } from '@/components/layout/Breadcrumbs';
 import { requirePageUser } from '@/lib/auth/session';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
@@ -37,7 +37,7 @@ export default async function HallPanoramasPage({
     <div className="space-y-4">
       <Breadcrumbs
         items={[
-          homeCrumbFor(user.role),
+          DASHBOARD_CRUMB,
           ...(systemAdmin
             ? [
                 { label: '式場一覧', href: '/venues' },

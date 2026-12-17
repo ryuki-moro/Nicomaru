@@ -18,7 +18,7 @@ export function GuestResponseList({
   book: GuestBook;
   editable: boolean;
 }) {
-  if (book.responses.length === 0) {
+  if (book.responses.length === 0 && book.merged.length === 0) {
     return <p className="text-body text-text-muted">まだ回答はありません。</p>;
   }
   const summary = summarizeGuestResponses(book.responses);
@@ -41,6 +41,7 @@ export function GuestResponseList({
       <GuestResponseBrowser
         caseId={caseId}
         responses={book.responses}
+        merged={book.merged}
         tags={book.tags}
         editable={editable}
       />

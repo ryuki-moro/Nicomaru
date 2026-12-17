@@ -49,6 +49,16 @@ interface IssueResponse {
   skippedReason: string | null;
 }
 
+/** 送信方法の選択欄を出すべきか。選択できる手段が2種類以上かつ、再送信できる未登録の招待があるときだけ出す。 */
+export function shouldShowChannelSelector(
+  readOnly: boolean,
+  invitations: readonly Pick<InvitationSummary, 'state'>[] | null,
+  channels: readonly ContactChannel[] = SENDABLE_CHANNELS,
+): boolean {
+  if (readOnly || channels.length <= 1 || !invitations) return false;
+  return invitations.some((invitation) => invitation.state !== 'used');
+}
+
 export function InvitationSection({ caseId, readOnly }: { caseId: string; readOnly: boolean }) {
   const [invitations, setInvitations] = useState<InvitationSummary[] | null>(null);
   const [summary, setSummary] = useState<string | null>(null);
@@ -119,9 +129,11 @@ export function InvitationSection({ caseId, readOnly }: { caseId: string; readOn
         `/api/cases/${caseId}/invitations/${invitation.id}/send`,
         { channel, ...(needsEmail ? { recipientEmail } : {}) },
       );
+      // ローカル・デモは受信箱へ保存しただけで delivered が偽になるが、送信済み（sentAt あり）として扱う
+      const handled = sent.delivered || sent.sentAt !== null;
       // 送信が未構成でスキップされた場合、URLを見せないと誰も招待に到達できなくなる（13-1）
       setRevealed(
-        sent.delivered
+        handled
           ? null
           : {
               role: invitation.targetPartnerRole,
@@ -130,8 +142,12 @@ export function InvitationSection({ caseId, readOnly }: { caseId: string; readOn
               note: sent.skippedReason ?? '送信は行われませんでした。',
             },
       );
-      if (sent.delivered) {
-        setCopyNote(`${CONTACT_CHANNEL_LABEL[channel]}で送信しました。`);
+      if (handled) {
+        setCopyNote(
+          sent.delivered
+            ? `${CONTACT_CHANNEL_LABEL[channel]}で送信しました。`
+            : (sent.skippedReason ?? `${CONTACT_CHANNEL_LABEL[channel]}で送信しました。`),
+        );
       }
       await load();
     } catch (error) {
@@ -276,7 +292,7 @@ export function InvitationSection({ caseId, readOnly }: { caseId: string; readOn
         </div>
       )}
 
-      {!readOnly && invitations !== null && invitations.length > 0 && (
+      {shouldShowChannelSelector(readOnly, invitations) && (
         <div className="flex items-center gap-2">
           <label htmlFor="invitation-channel" className="text-caption text-text-muted">
             送信方法

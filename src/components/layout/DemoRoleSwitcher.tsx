@@ -6,8 +6,8 @@ import { navigateAfterSessionChange } from '@/lib/auth/navigate';
 import { ROLE_LABEL, type Role } from '@/lib/constants';
 import { publicDemoLogin } from '@/lib/d1/mode';
 
-/** 本番と同じ4役割。表示順は権限の広い順。 */
-const ROLES: readonly Role[] = ['system_admin', 'admin', 'planner', 'couple'];
+/** 式場側の役割（権限の広い順）。システム管理者は運営専用なので別のまとまりで出す。 */
+const VENUE_ROLES: readonly Role[] = ['admin', 'planner', 'couple'];
 
 function RoleSelect({ role, minimal }: { role: Role; minimal: boolean }) {
   const [pending, setPending] = useState(false);
@@ -29,7 +29,7 @@ function RoleSelect({ role, minimal }: { role: Role; minimal: boolean }) {
   return (
     <div className="no-print border-b border-border-light bg-field-filled-bg">
       <div
-        className={`mx-auto flex items-center gap-2 py-1 text-caption text-text-secondary ${
+        className={`mx-auto flex items-center gap-2 text-caption text-text-secondary ${
           minimal ? 'max-w-phone px-screen' : 'w-full max-w-6xl px-4'
         }`}
       >
@@ -38,16 +38,21 @@ function RoleSelect({ role, minimal }: { role: Role; minimal: boolean }) {
         </label>
         <select
           id="demo-role-switcher"
-          className="min-h-[32px] min-w-0 rounded-field border border-border-mid bg-surface px-2 text-caption text-text-primary disabled:opacity-50"
+          className="min-h-[44px] min-w-0 rounded-field border border-border-mid bg-surface px-2 text-caption text-text-primary disabled:opacity-50"
           value={role}
           disabled={pending}
           onChange={(event) => void change(event.target.value as Role)}
         >
-          {ROLES.map((r) => (
-            <option key={r} value={r}>
-              {ROLE_LABEL[r]}
-            </option>
-          ))}
+          <optgroup label="式場">
+            {VENUE_ROLES.map((r) => (
+              <option key={r} value={r}>
+                {ROLE_LABEL[r]}
+              </option>
+            ))}
+          </optgroup>
+          <optgroup label="運営">
+            <option value="system_admin">{ROLE_LABEL.system_admin}</option>
+          </optgroup>
         </select>
         <span className="shrink-0 text-text-muted">デモ</span>
         {error && (

@@ -36,7 +36,8 @@ test(
         title,
         submissionFormat: 'text',
         description: 'ブラウザ回帰試験',
-        dueDate: '2027-05-20',
+        // 期限を過ぎたやること。紙には期限の日付だけを出し、超過日数は出さない（#532）
+        dueDate: '2020-01-01',
         importance: 'normal',
         isRequired: true,
         allowedFileTypes: [],
@@ -68,6 +69,7 @@ test(
       await heading.waitFor();
       const sheetTitle = (await heading.innerText()).trim();
       await page.getByRole('cell', { name: title, exact: true }).waitFor();
+      assert.equal(await page.getByText('日超過').count(), 0, '超過日数を出さない');
 
       // 記録すると、再読込後も「前回の記録」に記録した時刻が残る。
       const before = jstMinute(new Date());

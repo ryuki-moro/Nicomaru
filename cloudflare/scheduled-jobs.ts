@@ -16,7 +16,7 @@ export const scheduledJobs: Readonly<Record<string, readonly string[]>> = {
   // 毎日08:00 JST。期限前・期限切れの通知を作って送る（朝に届くようにする）。
   '0 23 * * *': ['/api/internal/notifications-dispatch'],
   // 10分ごと。監視の想定間隔（BATCH_INTERVAL_SECONDS.monitoring = 600秒）に合わせる。
-  '*/10 * * * *': ['/api/internal/monitoring'],
+  '*/10 * * * *': ['/api/internal/monitoring', '/api/internal/ai-job-reclaim'],
 };
 
 interface ScheduledController {

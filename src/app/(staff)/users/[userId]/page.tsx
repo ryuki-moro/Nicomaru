@@ -50,6 +50,7 @@ export default async function UserEditPage({
         venueName={target.venue_name}
         assignedCaseCount={assignedCaseCount}
         successorOptions={assignedCaseCount > 0 ? successors : []}
+        passwordSet={await staff.hasPasswordSet(db, target.id)}
       />
     );
   }
@@ -60,12 +61,14 @@ function UserEditView({
   venueName,
   assignedCaseCount,
   successorOptions,
+  passwordSet,
 }: {
   user: AppUser;
   target: ProfileRow;
   venueName: string | null;
   assignedCaseCount: number;
   successorOptions: SuccessorOption[];
+  passwordSet: boolean;
 }) {
   // 削除済みは変更対象にしない（5-1 削除方針の論理削除）
   const isDeleted = target.status === 'deleted';
@@ -105,6 +108,7 @@ function UserEditView({
           isSelf={target.id === user.id}
           assignedCaseCount={assignedCaseCount}
           successorOptions={successorOptions}
+          passwordSet={passwordSet}
         />
       )}
     </div>

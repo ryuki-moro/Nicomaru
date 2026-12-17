@@ -1,15 +1,14 @@
 /**
  * GET /api/ai/status — AI補助が使える状態かを返す（表6-6、Phase 3）。
  *
- * 正本: 基本設計書 7-1／7-3 (4)。
+ * 正本: 基本設計書 7-1／7-3 (3)。
  *
- *   「LLMサーバー停止時は該当機能を『利用不可』と表示し、手動運用にフォールバックする
+ *   「生成エンジンが使えないときは該当機能を『利用不可』と表示し、手動運用にフォールバックする
  *     （他機能の利用に影響を与えない）」
- *   「7-1 の『利用不可』表示は、最終ポーリングから10分以上経過したことを判定条件とする」
+ *   「7-1 の『利用不可』表示は、Workers AI の束縛（binding）が無い環境で出す」
  *
- * 画面（Server Component）は fetchAiAssistStatus() を直接呼べるので、
+ * 画面（Server Component）は aiAssistStatus() を直接呼べるので、
  * このAPIは「依頼ボタンを押す前にクライアント側で状態を取り直す」用途に絞る。
- * 判定そのものは DB 関数 ai_assist_status() が持つ（10分の閾値を画面ごとに書かない）。
  */
 import { ok, route } from '@/lib/api/route';
 import { requireAppUser } from '@/lib/auth/session';
@@ -18,7 +17,7 @@ import { localDB } from '@/lib/d1/runtime';
 export const runtime = 'nodejs';
 export const GET = route(async () => {
   // couple も 9-7（Phase 3拡張）で使うため staff に限定しない。
-  // 返すのは可否と最終心拍だけで、案件データは含まない。
+  // 返すのは可否だけで、案件データは含まない。
   await requireAppUser();
   return ok(await aiAssistStatus(await localDB()));
 });

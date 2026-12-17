@@ -206,10 +206,10 @@ test(
       await page.goto(venueUrl);
       await viewerReady(page);
       const dialog = await openVr(page);
-      assert.equal(await dialog.getByRole('heading').textContent(), 'VRで見る（地点1）');
+      assert.equal(await dialog.getByRole('heading').textContent(), 'VRで見る（場所1）');
       const labels = await vrLabels(page);
       const titles = labels.map((l) => l.title);
-      for (const title of ['高砂', '<i>松</i>', '竹', '地点2'])
+      for (const title of ['高砂', '<i>松</i>', '竹', '場所2'])
         assert.ok(titles.includes(title), `${title} が見えない: ${titles}`);
       // 卓名は canvas に文字として描くので、HTML の要素は作らない
       assert.equal(await page.locator('dialog i').count(), 0);
@@ -226,13 +226,13 @@ test(
       // 矢印をクリックすると、同じ当たり判定で地点2へ移る
       const link = labels.find((l) => l.kind === 'link');
       await page.mouse.click(area.x + link.x, area.y + link.y);
-      await dialog.getByRole('heading', { name: 'VRで見る（地点2）' }).waitFor();
+      await dialog.getByRole('heading', { name: 'VRで見る（場所2）' }).waitFor();
       // ドラッグ（見回す）では地点を移らない
       await page.mouse.move(area.x + area.width / 2, area.y + area.height / 2);
       await page.mouse.down();
       await page.mouse.move(area.x + area.width / 2 + 120, area.y + area.height / 2, { steps: 5 });
       await page.mouse.up();
-      assert.equal(await dialog.getByRole('heading').textContent(), 'VRで見る（地点2）');
+      assert.equal(await dialog.getByRole('heading').textContent(), 'VRで見る（場所2）');
       // Esc で閉じて元の画面へ戻る
       await page.keyboard.press('Escape');
       await dialog.waitFor({ state: 'detached' });

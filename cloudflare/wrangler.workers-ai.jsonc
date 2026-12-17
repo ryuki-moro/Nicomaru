@@ -1,0 +1,25 @@
+// npm run demo -- --workers-ai 用。cloudflare/wrangler.jsonc に Workers AI の束縛を足したもの。
+// Workers AI にはローカルの代替が無く、Cloudflare アカウント（wrangler login）へ実際に問い合わせて課金される。
+// D1・R2 の名前とIDは cloudflare/wrangler.jsonc と揃える（同じ手元データを読むため）。
+{
+  "name": "nicomaru-local",
+  "compatibility_date": "2026-07-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "services": [
+    { "binding": "WORKER_SELF_REFERENCE", "service": "nicomaru-local" },
+    { "binding": "CHAT", "service": "nicomaru-chat" },
+  ],
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "nicomaru-local-files", "remote": false }],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "nicomaru-local",
+      "database_id": "00000000-0000-0000-0000-000000000002",
+      "migrations_dir": "migrations",
+      "remote": false,
+    },
+  ],
+  "ai": { "binding": "AI", "remote": true },
+}

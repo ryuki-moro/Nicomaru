@@ -45,6 +45,10 @@ import { isWalkEnabled } from '@/lib/walkTour';
 
 export const SEAT_MARKER_PREFIX = 'seat-';
 
+/** 地点を移る矢印の絵（Photo Sphere Viewer の既定と同じ形。色は文字色に従う） */
+const ARROW_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" aria-hidden="true"><path fill-rule="nonzero" fill="currentColor" d="M50,50 m45,0 a45,45 0 1,0 -90,0 a45,45 0 1,0 90,0 M50,50 m38,0 a38,38 0 0,1 -76,0 a38,38 0 0,1 76,0 M50,50 m30,0 a30,30 0 1,0 -60,0 a30,30 0 1,0 60,0 M50,40 m2.5,-2.5 l17.5,17.5 a2.5,2.5 0 0 1 -5,5 l-15,-15 l-15,15 a2.5,2.5 0 0 1 -5,-5 l17.5,-17.5 a3.5,3.5 0 0 1 5,0"/></svg>';
+
 /** ミニ会場図の枠の大きさ（px）。会場全体を収め、拡大・縮小の帯は globals.css で消す */
 const MAP_SIZE = 128;
 /** ビューアがこの幅（px）未満のときは、ミニ会場図が視界を塞がないよう初期折りたたみする（#451） */
@@ -63,6 +67,14 @@ export function mapPluginConfig(map: { w: number; h: number }, viewerWidth: numb
     spotStyle: { size: 12, color: '#8a6f73', hoverColor: '#b25a6e' },
     buttons: { maximize: true, close: true, reset: false, north: false },
   };
+}
+
+/**
+ * スマホの1本指の扱い（#535）。写真の上の縦なぞりでページが進まなくなるので、
+ * 通常は1本指ではページを送り、写真は2本指で回す。全画面では画面いっぱいで送る先が無いので1本指で回す。
+ */
+export function touchMoveOptions(fullscreen: boolean) {
+  return { touchmoveTwoFingers: !fullscreen };
 }
 
 /** 会場の枠と高砂だけを描いたミニ会場図（SVG。map プラグインは SVG の文字列をそのまま受け取る） */
@@ -155,7 +167,7 @@ export function PanoramaTour({
         ]);
       if (cancelled || !container.current) return;
       const map = hallMapImage(tour);
-      const names = new Map(tour.panoramas.map((p, i) => [p.id, `地点${i + 1}`]));
+      const names = new Map(tour.panoramas.map((p, i) => [p.id, `場所${i + 1}`]));
       const byId = new Map(tour.panoramas.map((p) => [p.id, p]));
       const nodes = tour.panoramas.map((p) => {
         nodeVariant.set(p.id, pickVariant(variantsOf(p), wanted));
@@ -179,7 +191,9 @@ export function PanoramaTour({
         container: container.current,
         defaultYaw: startRef.current?.yaw ?? 0,
         navbar: ['zoom', 'move', 'caption', 'fullscreen'],
+        ...touchMoveOptions(false),
         lang: {
+          twoFingers: '2本指で写真を回せます（全画面なら1本指で回せます）',
           zoom: '拡大・縮小',
           zoomOut: '縮小',
           zoomIn: '拡大',
@@ -188,6 +202,7 @@ export function PanoramaTour({
           moveLeft: '左',
           moveRight: '右',
           fullscreen: '全画面',
+          description: '説明',
           map: '会場図',
           close: '閉じる',
           mapMaximize: '会場図を拡大',
@@ -206,10 +221,24 @@ export function PanoramaTour({
             transitionOptions: { showLoader: true, speed: '20rpm', effect: 'fade', rotation: true },
             // 既定は名前と説明（caption）を並べるが、どちらも「地点N」なので名前だけにする
             getLinkTooltip: (_content, link) => names.get(link.nodeId) ?? '',
+            // 既定の矢印は絵だけのボタンで、読み上げでは名前が無い。行き先の名前をつける
+            arrowStyle: {
+              element: (link) => {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'psv-virtual-tour-arrow';
+                button.innerHTML = ARROW_SVG;
+                button.setAttribute('aria-label', `${names.get(link.nodeId) ?? '次の地点'}へ移動`);
+                return button;
+              },
+            },
           }),
         ],
       });
       viewer = psv;
+      psv.addEventListener('fullscreen', ({ fullscreenEnabled }) =>
+        psv.setOptions(touchMoveOptions(fullscreenEnabled)),
+      );
       const tourPlugin = psv.getPlugin<InstanceType<typeof VirtualTourPlugin>>(VirtualTourPlugin);
       const markerPlugin = psv.getPlugin<Markers>(MarkersPlugin);
       const current = () => byId.get(tourPlugin.getCurrentNode()?.id ?? '');
@@ -303,9 +332,12 @@ export function PanoramaTour({
       <div
         ref={container}
         role="application"
-        aria-label="会場の360度ビュー。ドラッグで見回し、矢印で地点を移動します"
+        aria-label="会場の360度ビュー。ドラッグで見回し、矢印で場所を移動します"
         className="venue-tour h-[70dvh] max-h-[640px] min-h-[320px] w-full overflow-hidden rounded-card bg-black"
       />
+      <p className="hidden text-label text-text-muted pointer-coarse:block">
+        2本指で写真を回せます。1本指でなぞると画面が動きます。全画面にすると1本指で回せます。
+      </p>
       {vr && (
         <div className="flex flex-wrap gap-2 empty:hidden">
           <VrTourButton tour={tour} items={vr} start={() => vrStart.current()} />

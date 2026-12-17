@@ -23,6 +23,8 @@ export interface AiJobView {
   output: unknown;
   reviewed_output: unknown;
   error_message: string | null;
+  /** 取得した時点でAIワーカーが使えるか（GET /api/ai/jobs/{id} が付ける） */
+  ai_available?: boolean;
 }
 
 /** npm run demo だけは発表の待ち時間を詰めるため0.5秒（同じPC内なので負荷は問題にならない）。 */
@@ -38,8 +40,13 @@ function isPending(status: AiJobStatus): boolean {
   return status === 'queued' || status === 'processing';
 }
 
-export function useAiJob(initial: AiJobView | null) {
+/**
+ * aiAvailable: 画面を開いた時点でAIが使えるか。依頼中のジョブがあるのに使えないときは、
+ * 待たずに unavailable を返して問い合わせを止める。取得のたびにサーバーの判定で更新する。
+ */
+export function useAiJob(initial: AiJobView | null, aiAvailable = true) {
   const [job, setJob] = useState<AiJobView | null>(initial);
+  const [available, setAvailable] = useState(aiAvailable);
   const [timedOut, setTimedOut] = useState(false);
   const polls = useRef(0);
 
@@ -47,9 +54,10 @@ export function useAiJob(initial: AiJobView | null) {
   // 取得のたびに新しいオブジェクトが入って interval を張り直すことになる。
   const jobId = job?.id;
   const status = job?.status;
+  const unavailable = !available && status !== undefined && isPending(status);
 
   useEffect(() => {
-    if (!jobId || !status || !isPending(status)) return undefined;
+    if (!jobId || !status || !isPending(status) || unavailable) return undefined;
 
     let cancelled = false;
     const timer = setInterval(async () => {
@@ -61,7 +69,10 @@ export function useAiJob(initial: AiJobView | null) {
       polls.current += 1;
       try {
         const next = await api.get<AiJobView>(`/api/ai/jobs/${jobId}`);
-        if (!cancelled) setJob(next);
+        if (!cancelled) {
+          setJob(next);
+          setAvailable(next.ai_available ?? true);
+        }
       } catch {
         // 一時的な通信断で表示を壊さない。次の周期で取り直す。
       }
@@ -71,14 +82,15 @@ export function useAiJob(initial: AiJobView | null) {
       cancelled = true;
       clearInterval(timer);
     };
-  }, [jobId, status]);
+  }, [jobId, status, unavailable]);
 
   /** 新しく依頼したジョブに差し替える。打ち切りカウンタも戻す。 */
   const track = useCallback((next: AiJobView) => {
     polls.current = 0;
     setTimedOut(false);
+    setAvailable(true);
     setJob(next);
   }, []);
 
-  return { job, track, setJob, timedOut };
+  return { job, track, setJob, timedOut, unavailable };
 }

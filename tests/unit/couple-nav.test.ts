@@ -12,8 +12,16 @@ describe('新郎新婦の下部ナビの項目（Issue #368・#448）', () => {
     expect(COUPLE_NAV_PRIMARY.length + 1).toBeLessThanOrEqual(5);
   });
 
-  it('挙式情報・ゲストの出欠・席次・アカウントは「その他」から2タップで開ける', () => {
-    expect(labels(COUPLE_NAV_MORE)).toEqual(['挙式情報', 'ゲストの出欠', '席次', 'アカウント']);
+  it('挙式情報・ゲストの出欠・席次・演出・会場・よくある質問・アカウントは「その他」から2タップで開ける', () => {
+    expect(labels(COUPLE_NAV_MORE)).toEqual([
+      '挙式情報',
+      'ゲストの出欠',
+      '席次',
+      '演出',
+      '会場',
+      'よくある質問',
+      'アカウント',
+    ]);
   });
 
   it('主要な移動先をすべて備え、重複させない', () => {
@@ -26,6 +34,9 @@ describe('新郎新婦の下部ナビの項目（Issue #368・#448）', () => {
         '/mypage/case',
         '/mypage/guests',
         '/mypage/seating',
+        '/mypage/stage',
+        '/mypage/venue',
+        '/mypage/faq',
         '/mypage/chat',
         '/mypage/account',
       ].sort(),
@@ -40,28 +51,21 @@ describe('「その他」にまとめた画面の現在地', () => {
     expect(activeCoupleNavItem(COUPLE_NAV_MORE, '/mypage/guests')?.label).toBe('ゲストの出欠');
     expect(activeCoupleNavItem(COUPLE_NAV_MORE, '/mypage/seating')?.label).toBe('席次');
     expect(activeCoupleNavItem(COUPLE_NAV_MORE, '/mypage/account')?.label).toBe('アカウント');
+    expect(activeCoupleNavItem(COUPLE_NAV_MORE, '/mypage/stage')?.label).toBe('演出');
+    expect(activeCoupleNavItem(COUPLE_NAV_MORE, '/mypage/venue')?.label).toBe('会場');
+    expect(activeCoupleNavItem(COUPLE_NAV_MORE, '/mypage/faq')?.label).toBe('よくある質問');
   });
 
   it('常設の項目とその子画面では返さない', () => {
-    for (const path of [
-      '/mypage',
-      '/mypage/notifications',
-      '/mypage/venue',
-      '/mypage/stage',
-      '/mypage/faq',
-      '/mypage/tasks',
-      '/mypage/chat',
-    ]) {
+    for (const path of ['/mypage', '/mypage/notifications', '/mypage/tasks', '/mypage/chat']) {
       expect(activeCoupleNavItem(COUPLE_NAV_MORE, path)).toBeUndefined();
     }
   });
 
-  it('マイページ起点の子画面（会場・演出・よくある質問・お知らせ）はホームを現在地にする', () => {
+  it('お知らせはホームを現在地にする', () => {
     const home = COUPLE_NAV_PRIMARY[0];
-    for (const path of ['/mypage/notifications', '/mypage/venue', '/mypage/stage', '/mypage/faq']) {
-      expect(isCoupleNavActive(home, path)).toBe(true);
-    }
-    for (const path of ['/mypage/venuex', '/mypage/stagex', '/mypage/faqx']) {
+    expect(isCoupleNavActive(home, '/mypage/notifications')).toBe(true);
+    for (const path of ['/mypage/venue', '/mypage/stage', '/mypage/faq']) {
       expect(isCoupleNavActive(home, path)).toBe(false);
     }
   });

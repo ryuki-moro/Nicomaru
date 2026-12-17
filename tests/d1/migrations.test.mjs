@@ -45,3 +45,41 @@ test('本番と同じく 0007 まで適用済みで行のある DB へ、残り�
     await platform.dispose();
   }
 });
+
+test('監査ログの日次集計・削除と添付ファイルの容量集計が索引を使う（SCAN にならない）', async () => {
+  const platform = await getPlatformProxy({
+    configPath: 'cloudflare/wrangler.jsonc',
+    persist: false,
+  });
+  const db = platform.env.DB;
+  try {
+    for (const f of files) await db.batch(statements(await read(f)).map((s) => db.prepare(s)));
+    const plan = async (sql) =>
+      (
+        await db
+          .prepare(`EXPLAIN QUERY PLAN ${sql}`)
+          .bind(
+            ...sql
+              .split('?')
+              .slice(1)
+              .map(() => 'x'),
+          )
+          .all()
+      ).results
+        .map((r) => r.detail)
+        .join(' / ');
+    for (const [sql, index] of [
+      ['SELECT count(*) FROM audit_logs WHERE created_at<?', 'audit_logs_created'],
+      [
+        "SELECT count(*) FROM audit_logs WHERE action='auth.login_failures' AND created_at>? AND created_at<=?",
+        'audit_logs_action_created',
+      ],
+      ['SELECT SUM(file_size_bytes) FROM storage_files WHERE case_id=?', 'storage_files_case'],
+    ]) {
+      const detail = await plan(sql);
+      assert.match(detail, new RegExp(`SEARCH .*${index}`), `${sql} → ${detail}`);
+    }
+  } finally {
+    await platform.dispose();
+  }
+});

@@ -1,14 +1,24 @@
 // AIデモを始める.bat / AIデモを終わる.bat の中身（bat に日本語を書くと cmd が文字コードを取り違えるため、こちらに置く）。
 //   node scripts/demo-launch.mjs start  … npm run demo:all を最小化したウィンドウで起動し、準備ができたら発表者の画面を開く
-//   node scripts/demo-launch.mjs stop   … 起動したアプリ・AIワーカーをまとめて止める
+//   node scripts/demo-launch.mjs stop   … 起動したアプリをまとめて止める
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { readFile, rm, writeFile } from 'node:fs/promises';
+import { readFile, rm } from 'node:fs/promises';
+import { resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 
 const PID_FILE = '.wrangler/demo-all.pid';
-const CONNECTION_FILE = '.ai-lab-connection';
+const WRANGLER = resolve(import.meta.dirname, '../node_modules/wrangler/bin/wrangler.js');
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** wrangler login 済みか（scripts/d1-local.mjs と同じ判定） */
+function loggedIn() {
+  const { stdout = '' } = spawnSync(process.execPath, [WRANGLER, 'whoami'], {
+    encoding: 'utf8',
+    timeout: 30_000,
+  });
+  return /You are logged in/i.test(stdout);
+}
 
 /** 目印のプロセスがまだ動いているAIデモか（落ちたあとに目印だけ残り、番号が別のプロセスに使い回されることがある） */
 async function runningPid() {
@@ -40,18 +50,16 @@ async function start() {
     console.error('前のAIデモが動いています。先に AIデモを終わる.bat を実行してください。');
     return 1;
   }
-  // 接続先が未設定なら1回だけ聞いて .ai-lab-connection（git管理外）に覚える
-  if (!process.env.OLLAMA_ENDPOINT && !existsSync(CONNECTION_FILE)) {
+  // AI補助は Cloudflare Workers AI で動く。未ログインなら、その場でログインするか、AIなしで進めるかを選ぶ
+  if (!loggedIn()) {
     const rl = createInterface({ input: process.stdin, output: process.stdout });
-    console.log('ai-agent-lab の「外部連携」でコピーした接続コードを貼り付けて Enter。');
-    console.log('このPCの Ollama を使うときは local と入力。');
-    const code = (await rl.question('接続コード: ')).trim();
+    console.log('AI補助（Cloudflare Workers AI）を使うには Cloudflare へのログインが必要です。');
+    const answer = (await rl.question('いまログインしますか？ [Y/n]: ')).trim().toLowerCase();
     rl.close();
-    if (!code) {
-      console.error('接続コードが空です。');
-      return 1;
-    }
-    await writeFile(CONNECTION_FILE, code, { mode: 0o600 });
+    if (answer !== 'n') {
+      spawnSync(process.execPath, [WRANGLER, 'login'], { stdio: 'inherit' });
+      if (!loggedIn()) console.log('ログインできませんでした。AI補助なしで起動します。');
+    } else console.log('AI補助なしで起動します（AI欄は「利用できません」と表示されます）。');
   }
   spawn(
     'cmd',

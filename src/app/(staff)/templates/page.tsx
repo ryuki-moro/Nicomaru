@@ -215,7 +215,7 @@ export default async function TemplateListPage({
       {/* 既存の一覧を先に見せ、候補は必要なときだけ開く。無いときは最初から開いておく */}
       <details open={templates.length === 0} className="card">
         <summary className="cursor-pointer text-label font-bold text-text-primary">
-          よく使うやることの候補（AI）
+          よく使うやることの候補
         </summary>
         <div className="mt-3">
           <TemplateDraftPanel
