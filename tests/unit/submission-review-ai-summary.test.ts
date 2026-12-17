@@ -32,7 +32,7 @@ function row(reviewStatus: 'submitted') {
   return {
     id: 's1',
     submission_type: 'text',
-    text_value: null,
+    text_value: '入場の曲は〇〇でお願いします',
     selected_value: null,
     content_json: null,
     file_id: null,
