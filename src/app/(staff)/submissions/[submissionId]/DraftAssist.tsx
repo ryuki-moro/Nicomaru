@@ -37,24 +37,8 @@ interface Props {
   decision: ReviewDecision | null;
   /** プランナーが書いた要点。これが下書きの元になる */
   memo: string;
-  /** 一次チェックの指摘。「不備あり」のときは要点が空でもこれを材料に下書きできる */
-  defectNotes: string[];
   aiAvailable: boolean;
   onAdopt: (text: string) => void;
-}
-
-/** 指摘が多いCSVでも依頼の入力上限を超えないよう、収まる分だけ並べて残りは件数で示す */
-function listWithinLimit(notes: string[], maxChars = 1500): string {
-  const lines: string[] = [];
-  let length = 0;
-  for (const note of notes) {
-    const line = `- ${note}`;
-    if (length + line.length + 1 > maxChars) break;
-    lines.push(line);
-    length += line.length + 1;
-  }
-  const rest = notes.length - lines.length;
-  return rest > 0 ? `${lines.join('\n')}\n- ほか${rest}件` : lines.join('\n');
 }
 
 export function DraftAssist({
@@ -63,11 +47,9 @@ export function DraftAssist({
   taskTitle,
   decision,
   memo,
-  defectNotes,
   aiAvailable,
   onAdopt,
 }: Props) {
-  const notes = decision === 'needs_fix' ? defectNotes : [];
   const { job, track, setJob, timedOut, unavailable } = useAiJob(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -91,7 +73,6 @@ export function DraftAssist({
             `やること: ${taskTitle}`,
             `状況: ${situation}`,
             memo.trim() && `伝えたいこと: ${memo.trim()}`,
-            notes.length > 0 && `直していただきたい箇所:\n${listWithinLimit(notes)}`,
           ]
             .filter(Boolean)
             .join('\n'),
@@ -158,7 +139,7 @@ export function DraftAssist({
   }
 
   const output = adoptedOutput('draft', job);
-  const canRequest = decision !== null && (memo.trim() !== '' || notes.length > 0);
+  const canRequest = decision !== null && memo.trim() !== '';
 
   return (
     <div className="mb-4 rounded-card border border-border-light bg-bg px-3 py-3">
@@ -267,11 +248,6 @@ export function DraftAssist({
       {!canRequest && aiAvailable && (
         <p className="mt-2 text-label text-text-muted">
           確認結果を選び、伝えたいことをコメント欄に書いてから依頼してください。
-        </p>
-      )}
-      {notes.length > 0 && !job && (
-        <p className="mt-2 text-label text-text-muted">
-          一次チェックの指摘{notes.length}件（行番号つき）を材料に下書きします。
         </p>
       )}
     </div>

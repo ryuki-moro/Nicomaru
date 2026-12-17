@@ -30,7 +30,17 @@ import {
 } from '@/lib/constants';
 import { CHOICE_DETAIL_MAX_LENGTH, compactChoiceDetails } from '@/lib/choice-details';
 import type { ErrorCode, ErrorDetail } from '@/lib/errors';
-import { linkAnswerProblem } from '@/lib/link-answer';
+import { linkAnswerOf, linkAnswerProblem } from '@/lib/link-answer';
+import {
+  LIST_SHEET_EXAMPLE,
+  LIST_SHEET_LIMITS,
+  linesToListSheet,
+  listSheetOf,
+  listSheetToLines,
+  type ListSheetLines,
+} from '@/lib/list-sheet';
+
+type TextInputMode = 'free' | 'list' | 'bgm' | 'link';
 
 type ChoiceDetailDrafts = Record<string, { description: string; url: string }>;
 
@@ -64,7 +74,7 @@ export interface TemplateFormInitial {
   submissionFormat: SubmissionFormat;
   allowedFileTypes: AllowedFileType[];
   choices: string[];
-  /** 保存済みの default_options。choices・bgmSheet 以外（CSVの期待列など）は触らずに引き継ぐ */
+  /** 保存済みの default_options。この画面で編集する項目以外は触らずに引き継ぐ */
   defaultOptions?: Record<string, unknown>;
   dueOffsetDays: string;
   importance: Importance;
@@ -91,11 +101,23 @@ export function TemplateForm({ mode, initial, save }: Props) {
   );
   const [choicesText, setChoicesText] = useState(initial.choices.join('\n'));
   const initialSheet = bgmSheetOf(initial.defaultOptions);
-  const [useBgmSheet, setUseBgmSheet] = useState(initialSheet !== null);
+  const initialListSheet = listSheetOf(initial.defaultOptions);
+  const initialLinkAnswer = linkAnswerOf(initial.defaultOptions);
+  const [textMode, setTextMode] = useState<TextInputMode>(
+    initialSheet ? 'bgm' : initialListSheet ? 'list' : initialLinkAnswer ? 'link' : 'free',
+  );
   const [sheetLines, setSheetLines] = useState<BgmSheetLines>(bgmSheetToLines(initialSheet));
-  const sheetPreview = useBgmSheet ? bgmSheetOf({ bgmSheet: linesToBgmSheet(sheetLines) }) : null;
+  const sheetPreview =
+    textMode === 'bgm' ? bgmSheetOf({ bgmSheet: linesToBgmSheet(sheetLines) }) : null;
   const setSheetLine = (key: keyof BgmSheetLines, value: string) =>
     setSheetLines((current) => ({ ...current, [key]: value }));
+  const [listLines, setListLines] = useState<ListSheetLines>(listSheetToLines(initialListSheet));
+  const listPreview =
+    textMode === 'list' ? listSheetOf({ listSheet: linesToListSheet(listLines) }) : null;
+  const setListLine = (key: keyof ListSheetLines, value: string) =>
+    setListLines((current) => ({ ...current, [key]: value }));
+  const [linkLabel, setLinkLabel] = useState(initialLinkAnswer?.label ?? '');
+  const [linkHint, setLinkHint] = useState(initialLinkAnswer?.hint ?? '');
   const [dueOffsetDays, setDueOffsetDays] = useState(initial.dueOffsetDays);
   const [importance, setImportance] = useState<Importance>(initial.importance);
   const [isRequired, setIsRequired] = useState(initial.isRequired);
@@ -145,11 +167,24 @@ export function TemplateForm({ mode, initial, save }: Props) {
     }
 
     const bgmSheet =
-      submissionFormat === 'text' && useBgmSheet ? linesToBgmSheet(sheetLines) : null;
-    if (submissionFormat === 'text' && useBgmSheet && !bgmSheet) {
+      submissionFormat === 'text' && textMode === 'bgm' ? linesToBgmSheet(sheetLines) : null;
+    if (submissionFormat === 'text' && textMode === 'bgm' && !bgmSheet) {
       setFieldErrors({ bgmSheet: 'シーンを1行以上入力してください' });
       return;
     }
+    const listSheet =
+      submissionFormat === 'text' && textMode === 'list' ? linesToListSheet(listLines) : null;
+    if (submissionFormat === 'text' && textMode === 'list' && !listSheet) {
+      setFieldErrors({ listSheet: '入力項目を1行以上入力してください' });
+      return;
+    }
+    const linkAnswer =
+      submissionFormat === 'text' && textMode === 'link'
+        ? {
+            label: linkLabel.trim() || '共有リンク（URL）',
+            ...(linkHint.trim() ? { hint: linkHint.trim() } : {}),
+          }
+        : null;
     const details =
       submissionFormat === 'select' ? compactChoiceDetails(choiceDetails, choices) : {};
     const badLink = Object.entries(details).find(
@@ -162,10 +197,15 @@ export function TemplateForm({ mode, initial, save }: Props) {
       return;
     }
     // 提出フォーマットに関係ない値を送ると DB のスナップショット（6-6-2）が汚れるため、
-    // この画面で編集する choices・choiceDetails・bgmSheet は形式に合うときだけ入れ、それ以外の値はそのまま引き継ぐ
+    // この画面で編集する項目は形式に合うときだけ入れ、それ以外の値はそのまま引き継ぐ
     const keptOptions = Object.fromEntries(
       Object.entries(initial.defaultOptions ?? {}).filter(
-        ([key]) => key !== 'choices' && key !== 'choiceDetails' && key !== 'bgmSheet',
+        ([key]) =>
+          key !== 'choices' &&
+          key !== 'choiceDetails' &&
+          key !== 'bgmSheet' &&
+          key !== 'listSheet' &&
+          key !== 'linkAnswer',
       ),
     );
     const defaultOptions = {
@@ -173,6 +213,8 @@ export function TemplateForm({ mode, initial, save }: Props) {
       ...(submissionFormat === 'select' ? { choices } : {}),
       ...(Object.keys(details).length > 0 ? { choiceDetails: details } : {}),
       ...(bgmSheet ? { bgmSheet } : {}),
+      ...(listSheet ? { listSheet } : {}),
+      ...(linkAnswer ? { linkAnswer } : {}),
     };
 
     setSaving(true);
@@ -262,7 +304,7 @@ export function TemplateForm({ mode, initial, save }: Props) {
 
       {submissionFormat === 'file' && (
         <fieldset>
-          <legend className="field-label">受入ファイル形式（1つ以上）</legend>
+          <legend className="field-label">受入画像形式（1つ以上）</legend>
           <div className="flex flex-wrap gap-4">
             {ALLOWED_FILE_TYPES.map((type) => (
               <label key={type} className="flex items-center gap-2 text-body">
@@ -354,20 +396,92 @@ export function TemplateForm({ mode, initial, save }: Props) {
 
       {submissionFormat === 'text' && (
         <fieldset className="space-y-3">
-          <legend className="sr-only">BGMシート</legend>
-          <label className="flex items-center gap-2 text-body">
-            <input
-              type="checkbox"
-              checked={useBgmSheet}
-              onChange={(e) => setUseBgmSheet(e.target.checked)}
-            />
-            BGMシートにする（シーンごとに曲を選んでもらう）
-          </label>
-          <p className="text-label text-text-muted">
-            進行表のシーン・おすすめの候補曲・BGMプランを用意すると、ふたりはシーンごとに「曲を指定／おまかせ／未定」を選んで提出します。
-          </p>
-          {useBgmSheet && (
-            <>
+          <legend className="field-label">入力の形</legend>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {(
+              [
+                ['free', '自由記述（文章）'],
+                ['list', 'リスト入力（一覧を追加・編集）'],
+                ['bgm', 'BGMシート（シーンごとに曲を選択）'],
+                ['link', '共有リンク（URLを貼り付け）'],
+              ] as const
+            ).map(([modeKey, label]) => (
+              <label key={modeKey} className="check-row">
+                <input
+                  type="radio"
+                  name="template-text-mode"
+                  checked={textMode === modeKey}
+                  onChange={() => setTextMode(modeKey)}
+                  className="accent-primary"
+                />
+                {label}
+              </label>
+            ))}
+          </div>
+
+          {textMode === 'list' && (
+            <div className="space-y-3 rounded-card border border-border-light p-3">
+              <button
+                type="button"
+                className="btn-ghost"
+                onClick={() => setListLines(LIST_SHEET_EXAMPLE)}
+              >
+                定番の例を入れる
+              </button>
+              <div>
+                <label className="field-label" htmlFor="list-item-label">
+                  1件の呼び名（任意・例：持ち込みアイテム）
+                </label>
+                <input
+                  id="list-item-label"
+                  className="field"
+                  maxLength={LIST_SHEET_LIMITS.itemLabel}
+                  value={listLines.itemLabel}
+                  placeholder="項目"
+                  onChange={(e) => setListLine('itemLabel', e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="field-label" htmlFor="list-columns">
+                  入力項目（1行に1つ。「項目名｜入力例｜必須」。必須の省略は任意）
+                </label>
+                <textarea
+                  id="list-columns"
+                  className="field"
+                  rows={5}
+                  value={listLines.columns}
+                  placeholder={
+                    '品目｜例：ウェルカムボード｜必須\n数量｜例：1個｜必須\n備考｜例：受付に設置'
+                  }
+                  onChange={(e) => setListLine('columns', e.target.value)}
+                  aria-invalid={fieldErrors.listSheet ? true : undefined}
+                />
+                <FieldError message={fieldErrors.listSheet} />
+              </div>
+              <div>
+                <label className="field-label" htmlFor="list-max-rows">
+                  最大件数（1〜{LIST_SHEET_LIMITS.maxRows}件）
+                </label>
+                <input
+                  id="list-max-rows"
+                  type="number"
+                  min={1}
+                  max={LIST_SHEET_LIMITS.maxRows}
+                  inputMode="numeric"
+                  className="field w-32"
+                  value={listLines.maxRows}
+                  onChange={(e) => setListLine('maxRows', e.target.value)}
+                />
+              </div>
+              <p className="text-caption text-text-muted" aria-live="polite">
+                保存される内容: 入力項目 {listPreview?.columns.length ?? 0}列・最大{' '}
+                {listPreview?.maxRows ?? LIST_SHEET_LIMITS.defaultMaxRows}件
+              </p>
+            </div>
+          )}
+
+          {textMode === 'bgm' && (
+            <div className="space-y-3 rounded-card border border-border-light p-3">
               <button
                 type="button"
                 className="btn-ghost"
@@ -439,7 +553,37 @@ export function TemplateForm({ mode, initial, save }: Props) {
                     sheetPreview.suggestions.length &&
                   '（シーン名が一致しない候補曲は保存されません）'}
               </p>
-            </>
+            </div>
+          )}
+
+          {textMode === 'link' && (
+            <div className="space-y-3 rounded-card border border-border-light p-3">
+              <div>
+                <label className="field-label" htmlFor="link-label">
+                  入力欄の見出し（任意）
+                </label>
+                <input
+                  id="link-label"
+                  className="field"
+                  maxLength={INPUT_LIMITS.shortText}
+                  placeholder="共有リンク（URL）"
+                  value={linkLabel}
+                  onChange={(e) => setLinkLabel(e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="field-label" htmlFor="link-hint">
+                  補足（任意・有効期限の注意など）
+                </label>
+                <input
+                  id="link-hint"
+                  className="field"
+                  maxLength={200}
+                  value={linkHint}
+                  onChange={(e) => setLinkHint(e.target.value)}
+                />
+              </div>
+            </div>
           )}
         </fieldset>
       )}

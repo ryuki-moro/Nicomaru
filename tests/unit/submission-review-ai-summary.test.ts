@@ -11,15 +11,12 @@ const { submissionRow, aiAssistStatus, latestJobForTask } = vi.hoisted(() => ({
 vi.mock('@/lib/auth/session', () => ({ requirePageUser: async () => ({ id: 'u1' }) }));
 vi.mock('@/lib/d1/runtime', () => ({ localDB: async () => ({}), localFiles: async () => ({}) }));
 vi.mock('@/lib/d1/tasks', () => ({ submissionRow, coupleNames: async () => [] }));
-vi.mock('@/lib/d1/ai', () => ({ aiAssistStatus, latestJobForTask, checkStoredCsv: vi.fn() }));
+vi.mock('@/lib/d1/ai', () => ({ aiAssistStatus, latestJobForTask }));
 vi.mock('@/app/(staff)/submissions/[submissionId]/AiAssistDetails', () => ({
   AiAssistDetails: () => null,
 }));
 vi.mock('@/app/(staff)/submissions/[submissionId]/ClassificationPanel', () => ({
   ClassificationPanel: () => null,
-}));
-vi.mock('@/app/(staff)/submissions/[submissionId]/DefectPanel', () => ({
-  DefectPanel: () => null,
 }));
 vi.mock('@/app/(staff)/submissions/[submissionId]/ReviewForm', () => ({
   ReviewForm: () => null,

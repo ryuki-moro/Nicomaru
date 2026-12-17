@@ -8,7 +8,6 @@ import { encryptPii } from '../../src/lib/crypto.ts';
 import {
   AI_JOB_STALE_MS,
   aiAssistStatus,
-  checkStoredCsv,
   enqueueJob,
   enqueueTaskJob,
   jobRow,
@@ -179,14 +178,6 @@ test('Workers AI でアプリ内処理する。形式違いは作り直し、応
 
 // #746: 前の提出への指摘を、出し直した提出の指摘として見せない
 test('不備チェックは、いまの提出内容に対する結果だけを返し、出し直した内容もすぐ依頼できる', async () => {
-  const schema = { csvSchema: { columns: [{ name: '氏名', required: true }] } };
-  const bucket = platform.env.FILES;
-  const csv = { object_path: 'defect.csv', original_filename: '名簿.csv', mime_type: 'text/csv' };
-  // 確認画面と不備チェックAPIが、提出中のCSVから同じ本文を作る
-  const submitted = async (body) => {
-    await bucket.put(csv.object_path, body);
-    return (await checkStoredCsv(bucket, csv, schema)).llmInput;
-  };
   const request = (text, submissionId) =>
     enqueueTaskJob(db, planner, task, 'defect_check', {
       ref: { table: 'task_submissions', id: submissionId },
@@ -199,13 +190,13 @@ test('不備チェックは、いまの提出内容に対する結果だけを�
     assert.equal(await workerComplete(db, 'gpu-1', { id, output: { findings: [] } }), true);
   };
 
-  const first = await submitted('氏名\n山田 太郎様\n');
+  const first = '氏名\n1,山田 太郎様';
   const firstJob = await request(first, 'submission-1');
   await finish(firstJob);
   assert.equal((await shown(first)).id, firstJob);
 
   // 差し戻し後の再提出（別の提出）。前の結果は採用も破棄もしていない
-  const second = await submitted('氏名\n山田 太郎\n');
+  const second = '氏名\n1,山田 太郎';
   assert.equal(await shown(second), null);
   const secondJob = await request(second, 'submission-2');
   assert.notEqual(secondJob, firstJob);
@@ -214,7 +205,7 @@ test('不備チェックは、いまの提出内容に対する結果だけを�
   assert.equal((await shown(second)).status, 'done');
 
   // 確認前の差し替え（同じ提出の上書き）
-  const third = await submitted('氏名\n山田 次郎\n');
+  const third = '氏名\n1,山田 次郎';
   assert.equal(await shown(third), null);
   const thirdJob = await request(third, 'submission-2');
   assert.equal((await shown(third)).id, thirdJob);

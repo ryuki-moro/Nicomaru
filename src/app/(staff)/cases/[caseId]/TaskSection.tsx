@@ -31,6 +31,12 @@ import {
   type TaskStatus,
 } from '@/lib/constants';
 import { formatDate } from '@/lib/format';
+import {
+  LIST_SHEET_EXAMPLE,
+  LIST_SHEET_LIMITS,
+  linesToListSheet,
+  type ListSheetLines,
+} from '@/lib/list-sheet';
 
 export interface CaseTaskRow {
   id: string;
@@ -76,6 +82,12 @@ const emptyDraft = {
   submissionFormat: 'text' as SubmissionFormat,
   allowedFileTypes: [] as AllowedFileType[],
   choices: '',
+  useListSheet: false,
+  listLines: {
+    itemLabel: '',
+    columns: '',
+    maxRows: String(LIST_SHEET_LIMITS.defaultMaxRows),
+  } as ListSheetLines,
   importance: 'normal' as Importance,
   isRequired: true,
   dueDate: '',
@@ -162,6 +174,14 @@ export function TaskSection({ caseId, tasks, hasPlanType, readOnly }: Props) {
 
   const addTask = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    const listSheet =
+      draft.submissionFormat === 'text' && draft.useListSheet
+        ? linesToListSheet(draft.listLines)
+        : null;
+    if (draft.submissionFormat === 'text' && draft.useListSheet && !listSheet) {
+      setFieldErrors({ listSheet: '入力項目を1行以上入力してください' });
+      return;
+    }
     return run(async () => {
       const choices = draft.choices
         .split('\n')
@@ -173,7 +193,7 @@ export function TaskSection({ caseId, tasks, hasPlanType, readOnly }: Props) {
         description: draft.description === '' ? null : draft.description,
         submissionFormat: draft.submissionFormat,
         allowedFileTypes: draft.allowedFileTypes,
-        options: draft.submissionFormat === 'select' ? { choices } : {},
+        options: draft.submissionFormat === 'select' ? { choices } : listSheet ? { listSheet } : {},
         importance: draft.importance,
         isRequired: draft.isRequired,
         dueDate: draft.dueDate,
@@ -408,7 +428,7 @@ export function TaskSection({ caseId, tasks, hasPlanType, readOnly }: Props) {
 
           {draft.submissionFormat === 'file' && (
             <fieldset>
-              <legend className="field-label">受入ファイル形式（1つ以上）</legend>
+              <legend className="field-label">受入画像形式（1つ以上）</legend>
               <div className="flex gap-4">
                 {ALLOWED_FILE_TYPES.map((type) => (
                   <label key={type} className="flex items-center gap-1 text-body">
@@ -423,6 +443,67 @@ export function TaskSection({ caseId, tasks, hasPlanType, readOnly }: Props) {
               </div>
               <FieldError message={fieldErrors.allowedFileTypes} />
             </fieldset>
+          )}
+
+          {draft.submissionFormat === 'text' && (
+            <div className="space-y-2">
+              <label className="check-row">
+                <input
+                  type="checkbox"
+                  checked={draft.useListSheet}
+                  onChange={(e) => setDraft({ ...draft, useListSheet: e.target.checked })}
+                />
+                リスト入力にする（アプリ内で項目を追加・編集してもらう）
+              </label>
+              {draft.useListSheet && (
+                <div className="space-y-2 rounded-card border border-border-light p-3">
+                  <button
+                    type="button"
+                    className="btn-ghost"
+                    onClick={() => setDraft({ ...draft, listLines: LIST_SHEET_EXAMPLE })}
+                  >
+                    定番の例を入れる
+                  </button>
+                  <div>
+                    <label htmlFor="task-list-label" className="field-label">
+                      1件の呼び名（任意）
+                    </label>
+                    <input
+                      id="task-list-label"
+                      className="field"
+                      maxLength={LIST_SHEET_LIMITS.itemLabel}
+                      placeholder="項目"
+                      value={draft.listLines.itemLabel}
+                      onChange={(e) =>
+                        setDraft({
+                          ...draft,
+                          listLines: { ...draft.listLines, itemLabel: e.target.value },
+                        })
+                      }
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="task-list-columns" className="field-label">
+                      入力項目（1行に1つ。「項目名｜入力例｜必須」）
+                    </label>
+                    <textarea
+                      id="task-list-columns"
+                      className="field"
+                      rows={4}
+                      value={draft.listLines.columns}
+                      placeholder={'品目｜例：ウェルカムボード｜必須\n数量｜例：1個｜必須'}
+                      onChange={(e) =>
+                        setDraft({
+                          ...draft,
+                          listLines: { ...draft.listLines, columns: e.target.value },
+                        })
+                      }
+                    />
+                    <FieldError message={fieldErrors.listSheet} />
+                  </div>
+                </div>
+              )}
+            </div>
           )}
 
           {draft.submissionFormat === 'select' && (
