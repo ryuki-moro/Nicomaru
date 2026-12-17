@@ -172,7 +172,7 @@ export const caseCreateSchema = z.object({
   /** 連絡手段はメールだけなので画面では入力しない。省略するとメール（#730） */
   contactChannel: z.enum(SENDABLE_CHANNELS).default('email'),
   guestCount: z.number().int().min(0).optional().nullable(),
-  planTypeId: z.string().uuid('プラン種別を選択してください'),
+  planTypeId: z.string().uuid('プランを選択してください'),
   venueRoom: z.string().trim().max(INPUT_LIMITS.shortText).optional().nullable(),
   notes: optionalTextArea,
   /** 担当プランナー（#495）。省略すると登録した本人。式場管理者だけが他のプランナーを指定できる */

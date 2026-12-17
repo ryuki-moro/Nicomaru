@@ -532,7 +532,7 @@ export async function savePlanTypeD1(
     .prepare('SELECT id FROM plan_types WHERE venue_id=? AND name=? AND id<>?')
     .bind(venueId, input.name, planTypeId === 'new' ? '' : planTypeId)
     .first();
-  if (dup) throw conflict('同じプラン種別名が既に登録されています');
+  if (dup) throw conflict('同じプラン名が既に登録されています');
 
   let savedId = planTypeId;
   if (planTypeId === 'new') {

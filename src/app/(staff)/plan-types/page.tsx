@@ -58,7 +58,7 @@ function mapWriteError(error: { code?: string; message?: string }): SavePlanType
     return {
       ok: false,
       code: 'CONFLICT',
-      message: '同じプラン種別名が既に登録されています',
+      message: '同じプラン名が既に登録されています',
       details: [{ field: 'name', reason: '式場内で重複しない名前を入力してください' }],
     };
   }
@@ -275,7 +275,7 @@ export default async function PlanTypesPage({
         <EmptyState
           message={
             page > 1
-              ? 'これ以上のプラン種別はありません。'
+              ? 'これ以上のプランはありません。'
               : 'まだプランがありません。「プランを登録」から追加してください。'
           }
         />
