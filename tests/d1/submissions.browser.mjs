@@ -132,10 +132,10 @@ test(
       await staff.goto(`${origin}/submissions`);
       await staff.locator(`a[href="/submissions/${submissionId}"]`).click();
       await staff.getByRole('paragraph').filter({ hasText: answer }).waitFor();
-      await staff.getByRole('radio', { name: '確認済', exact: true }).check();
+      await staff.getByRole('radio', { name: '確認済み', exact: true }).check();
       await staff.getByRole('button', { name: '確定する', exact: true }).click();
       await staff.waitForURL(/\/submissions\?reviewed=[^&]+$/);
-      await staff.getByText('確認結果を「確認済」で登録しました。').waitFor();
+      await staff.getByText('確認結果を「確認済み」で登録しました。').waitFor();
 
       // 新郎新婦側で確認済みになっている
       await page.goto(`/mypage/tasks/${taskId}`);
@@ -186,11 +186,11 @@ test(
       // プランナーは詳細で「不備あり」を選び、指摘を書いて確定する
       await staff.goto(`${origin}/submissions/${submissionId}`);
       await staff.getByRole('paragraph').filter({ hasText: answer }).waitFor();
-      await staff.getByRole('radio', { name: '不備あり', exact: true }).check();
+      await staff.getByRole('radio', { name: '修正をお願いする', exact: true }).check();
       await staff.getByLabel('コメント', { exact: false }).fill(defect);
       await staff.getByRole('button', { name: '確定する', exact: true }).click();
       await staff.waitForURL(/\/submissions\?reviewed=[^&]+$/);
-      await staff.getByText('確認結果を「不備あり」で登録しました。').waitFor();
+      await staff.getByText('確認結果を「修正をお願いする」で登録しました。').waitFor();
 
       // 新郎新婦側に差し戻しが表示される
       await page.goto(`/mypage/tasks/${taskId}`);
