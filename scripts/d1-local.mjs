@@ -3,6 +3,7 @@ import { encryptPii } from '../src/lib/crypto.ts';
 import { randomBytes, hkdfSync } from 'node:crypto';
 import { networkInterfaces } from 'node:os';
 import { resolve } from 'node:path';
+import { parseArgs } from 'node:util';
 import { readFile, writeFile, mkdir, rm } from 'node:fs/promises';
 import { getPlatformProxy } from 'wrangler';
 import { seedAppFixtures } from './d1-fixtures.mjs';
@@ -13,7 +14,15 @@ import { renameAppliedMigrations } from './d1-renamed-migrations.mjs';
 const demo = process.argv.includes('--demo');
 const dir = demo ? '.wrangler/demo' : '.wrangler/app-local';
 // dev:d1 と同時に起動できるよう、デモは別のポートで待ち受ける（src/lib/d1/mode.ts の isLocalD1Origin）。
-const port = demo ? '3105' : '3104';
+// --port: 複数の作業フォルダで同時に起動するときに番号を変える。範囲は mode.ts が許可するものに合わせる。
+const defaultPort = demo ? 3105 : 3104;
+const port = Number(
+  parseArgs({ options: { port: { type: 'string' } }, strict: false }).values.port ?? defaultPort,
+);
+if (!Number.isInteger(port) || port < defaultPort || port > 3199) {
+  console.error(`--port は ${defaultPort}〜3199 の番号で指定してください（例: --port 3115）`);
+  process.exit(1);
+}
 // --lan: スマホから開けるよう、デモだけをLANのプライベートIPで待ち受ける（--lan=192.168.x.x で指定も可）。
 // ログイン不要のデモなので、同じネットワークの誰でも開ける。発表・確認の間だけ使う。
 const lanArg = process.argv.find((a) => a === '--lan' || a.startsWith('--lan='));
@@ -73,7 +82,9 @@ process.env.PII_HMAC_KEY = Buffer.from(
 const chatSecret = Buffer.from(
   hkdfSync('sha256', Buffer.from(secret, 'hex'), '', 'nicomaru-local-chat-ticket', 32),
 ).toString('base64url');
-const chatPort = demo ? '8795' : '8794';
+// アプリの番号に合わせてずらす（3104 → 8794・9394、3105 → 8795・9395）
+const chatPort = String(port + 5690);
+const inspectorPort = String(port + 6290);
 const setupOnly = process.argv.includes('--setup-only');
 // AI補助は本番と同じく、アプリ内で Cloudflare Workers AI に処理させる。
 // Workers AI にはローカルの代替が無いため、wrangler login 済みのアカウントへ実際に問い合わせ、課金される。
@@ -126,7 +137,7 @@ const chat = setupOnly
         '--ip',
         host,
         '--inspector-port',
-        demo ? '9395' : '9394',
+        inspectorPort,
         '--persist-to',
         `${dir}/chat`,
         '--var',
@@ -205,7 +216,7 @@ if (!demo) console.log('D1ローカル準備完了。検証アカウント: .wra
 if (setupOnly) process.exit(0);
 const child = spawn(
   process.execPath,
-  ['node_modules/next/dist/bin/next', 'dev', '--hostname', host, '--port', port],
+  ['node_modules/next/dist/bin/next', 'dev', '--hostname', host, '--port', String(port)],
   {
     stdio: 'inherit',
     env: {
