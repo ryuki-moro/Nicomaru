@@ -12,12 +12,15 @@ import { ConfirmedAnswer } from '@/app/(couple)/mypage/tasks/[taskId]/ConfirmedA
 import { TranslatableText } from '@/app/(couple)/mypage/tasks/[taskId]/TranslatableText';
 import { SubmitForm } from '@/app/(couple)/mypage/tasks/[taskId]/SubmitForm';
 import { taskBackHref, type TaskBackQuery } from '@/app/(couple)/mypage/tasks/taskLinks';
+import { BgmAnswerTable } from '@/components/bgm/BgmAnswerTable';
 import { ChoiceDetailView } from '@/components/tasks/ChoiceDetailView';
+import { ListAnswerTable } from '@/components/tasks/ListAnswerTable';
 import { TaskStatusBadge } from '@/components/ui/StatusBadge';
 import { requireRole } from '@/lib/auth/session';
-import { bgmSheetOf } from '@/lib/bgm-sheet';
+import { bgmSheetOf, parseBgmAnswer } from '@/lib/bgm-sheet';
 import { choiceDetailsOf } from '@/lib/choice-details';
 import { linkAnswerOf } from '@/lib/link-answer';
+import { listSheetOf, parseListAnswer } from '@/lib/list-sheet';
 import {
   ALLOWED_FILE_TYPES,
   type AllowedFileType,
@@ -155,10 +158,21 @@ export default async function TaskDetailPage({
   const choices = choicesOf(task.options);
   const choiceDetails = format === 'select' ? choiceDetailsOf(task.options, choices) : {};
   const selectedDetail = latest?.selected_value ? choiceDetails[latest.selected_value] : undefined;
+  const bgmSheet = format === 'text' ? bgmSheetOf(task.options) : null;
+  const bgmAnswer = bgmSheet ? parseBgmAnswer(defaultText, bgmSheet) : null;
+  const listSheet = format === 'text' && !bgmSheet ? listSheetOf(task.options) : null;
+  const listAnswer = listSheet ? parseListAnswer(defaultText, listSheet) : null;
+  const answerContent =
+    format === 'text' && bgmSheet && bgmAnswer ? (
+      <BgmAnswerTable answer={bgmAnswer} config={bgmSheet} />
+    ) : format === 'text' && listSheet && listAnswer ? (
+      <ListAnswerTable rows={listAnswer} config={listSheet} />
+    ) : undefined;
   const answerItems = [
     {
       label: '回答',
       value: format === 'text' ? defaultText : (latest?.selected_value ?? ''),
+      content: answerContent,
       // 選んだコース・引出物の中身も、確認済みの画面で見返せるようにする
       detail: selectedDetail ? (
         <div className="mt-1 whitespace-normal">
@@ -166,7 +180,7 @@ export default async function TaskDetailPage({
         </div>
       ) : undefined,
     },
-    { label: '添付ファイル', value: attachedFileName ?? '' },
+    { label: '添付画像', value: attachedFileName ?? '' },
     { label: format === 'none' ? 'ひとこと' : '補足', value: defaultComment },
   ].filter((item) => item.value !== '');
   const form = (
@@ -175,7 +189,8 @@ export default async function TaskDetailPage({
       submissionFormat={format}
       choices={choices}
       choiceDetails={choiceDetails}
-      bgmSheet={format === 'text' ? bgmSheetOf(task.options) : null}
+      bgmSheet={bgmSheet}
+      listSheet={listSheet}
       linkAnswer={format === 'text' ? linkAnswerOf(task.options) : null}
       allowedFileTypes={allowedTypesOf(task.allowed_file_types)}
       defaultText={defaultText}

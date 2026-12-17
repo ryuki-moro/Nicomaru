@@ -6,29 +6,27 @@
  * 複数テーブル（task_submissions／case_tasks／communication_logs）を跨ぐ更新のため、
  * ここは 6-5 の「サーバー側APIに集約する」条件に当たる。
  *
- * AI補助（Phase 3）はこの画面に3つ乗る（7-2）。
+ * AI補助（Phase 3）はこの画面に2つ乗る（7-2）。
  *   9-1 分類        … 提出時に自動投入されたジョブの結果を表示・修正（ClassificationPanel）
  *   9-3 文面下書き  … 確認フォームの中（ReviewForm → DraftAssist）
- *   9-4 不備チェック … ①ルールベースはここで毎回かけ、②LLM は画面から依頼（DefectPanel）
  * いずれも失敗しても確認作業は続けられる（7-1「他機能の利用に影響を与えない」）。
  */
 import { BgmAnswerTable } from '@/components/bgm/BgmAnswerTable';
 import { bgmSheetOf, parseBgmAnswer } from '@/lib/bgm-sheet';
 import { linkAnswerOf, safeLinkHref } from '@/lib/link-answer';
+import { listSheetOf, parseListAnswer } from '@/lib/list-sheet';
 import { choiceDetailsOf } from '@/lib/choice-details';
 import { ChoiceDetailView } from '@/components/tasks/ChoiceDetailView';
+import { ListAnswerTable } from '@/components/tasks/ListAnswerTable';
 import { AiAssistDetails } from '@/app/(staff)/submissions/[submissionId]/AiAssistDetails';
 import { ClassificationPanel } from '@/app/(staff)/submissions/[submissionId]/ClassificationPanel';
-import { DefectPanel } from '@/app/(staff)/submissions/[submissionId]/DefectPanel';
 import {
   ReviewForm,
   SubmissionFileLink,
 } from '@/app/(staff)/submissions/[submissionId]/ReviewForm';
 import { Breadcrumbs, DASHBOARD_CRUMB } from '@/components/layout/Breadcrumbs';
 import { ReviewStatusBadge } from '@/components/ui/StatusBadge';
-import { adoptedOutput, type AiJobStatus } from '@/lib/ai/assist';
-import type { DefectFinding } from '@/lib/ai/defectCheck';
-import { csvSchemaOf } from '@/lib/ai/submissionCheck';
+import type { AiJobStatus } from '@/lib/ai/assist';
 import { requireStaff } from '@/lib/auth/session';
 import {
   SUBMISSION_FORMAT_LABEL,
@@ -37,8 +35,8 @@ import {
   type TaskStatus,
 } from '@/lib/constants';
 import { readPii } from '@/lib/crypto';
-import { aiAssistStatus, checkStoredCsv, latestJobForTask as d1AiJob } from '@/lib/d1/ai';
-import { localDB, localFiles } from '@/lib/d1/runtime';
+import { aiAssistStatus, latestJobForTask as d1AiJob } from '@/lib/d1/ai';
+import { localDB } from '@/lib/d1/runtime';
 import { coupleNames as d1CoupleNames, submissionRow } from '@/lib/d1/tasks';
 import { fromPostgresError } from '@/lib/errors';
 import { formatCoupleNames, formatDate, formatDateTime, todayInJst } from '@/lib/format';
@@ -142,9 +140,11 @@ export default async function SubmissionReviewPage({
   // 一覧（/submissions）と同じ判定: 確認待ちのあいだ、期限日の翌日から期限切れとして示す。
   const isOverdue = isPending && task.due_date < todayInJst();
   const textValue = readPii(submission.text_value);
-  // BGMシート付きのやることは、読み戻せる回答だけ表で見せる（読めなければ元の文章のまま）
+  // BGMシート・リスト入力シート付きのやることは、読み戻せる回答だけ表で見せる（読めなければ元の文章のまま）
   const bgmSheet = bgmSheetOf(task.options);
   const bgmAnswer = bgmSheet ? parseBgmAnswer(textValue, bgmSheet) : null;
+  const listSheet = !bgmSheet ? listSheetOf(task.options) : null;
+  const listAnswer = listSheet ? parseListAnswer(textValue, listSheet) : null;
   // 共有リンクで受け取るやることは、http(s) のURLだけリンクにする（それ以外は文字のまま）
   const linkHref = linkAnswerOf(task.options) ? safeLinkHref(textValue) : null;
   // 選んだ料理コース・引出物などの中身（options.choiceDetails）を、選択肢の名前の下に添える
@@ -155,68 +155,27 @@ export default async function SubmissionReviewPage({
   // ワーカーの死活と、この宿題に紐づく最新ジョブ。
   // どれも取得に失敗したら null（＝出さない）に倒れるので、ここで例外にはならない。
   const d1 = await localDB();
-  const d1Job = (jobType: 'classification' | 'defect_check') =>
-    d1AiJob(d1!, user, task.id, jobType).catch((error: unknown) => {
-      console.warn('[ai] ジョブを取得できませんでした', jobType, error);
-      return null;
-    });
-  const [aiStatus, classificationJob, defectJob] = await Promise.all([
+  const [aiStatus, classificationJob] = await Promise.all([
     aiAssistStatus(d1).catch(() => ({ available: false })),
-    d1Job('classification'),
-    d1Job('defect_check'),
+    d1AiJob(d1!, user, task.id, 'classification').catch((error: unknown) => {
+      console.warn('[ai] ジョブを取得できませんでした', 'classification', error);
+      return null;
+    }),
   ]);
-  // 9-4 ①ルールベースは描画のたびにかけ直す（保存しない。submissionCheck.ts の冒頭を参照）。
-  // 検査できない宿題（csvSchema 未設定・CSV以外）は null のままにして、欄ごと出さない。
-  let ruleFindings: DefectFinding[] | null = null;
-  const csvSchema = csvSchemaOf(task.options);
-  if (csvSchema && submission.submission_type === 'file' && submission.storage_files) {
-    const checked = await localFiles()
-      .then((files) => checkStoredCsv(files, submission.storage_files!, task.options))
-      .catch(() => null);
-    if (checked) ruleFindings = checked.findings;
-  }
-  // 差し戻し文の下書き（9-3）の材料。ルールの指摘と、確認待ち・採用済みのAIの指摘を行番号つきで渡す
-  const aiDefects =
-    defectJob?.status === 'done' || defectJob?.status === 'confirmed'
-      ? (adoptedOutput('defect_check', defectJob)?.findings ?? [])
-      : [];
-  const defectNotes = [...(ruleFindings ?? []), ...aiDefects].map(
-    (f) =>
-      `${f.row === 0 ? 'ファイル全体' : `${f.row}行目`}${f.column ? `「${f.column}」` : ''}: ${f.detail}`,
-  );
   const classificationPanel = (
     <ClassificationPanel initialJob={classificationJob} aiAvailable={aiStatus.available} />
   );
-  const defectPanel = (
-    <DefectPanel
-      submissionId={submission.id}
-      ruleFindings={ruleFindings}
-      initialJob={defectJob}
-      aiAvailable={aiStatus.available}
-    />
-  );
-  // AI補助の折りたたみに何を入れるか。DefectPanel は検査対象外（ruleFindings=null）で何も出さない。
   // 分類欄はAI停止中は結果があるときだけ出す（結果の無い欄は確認フォーム内の1行の案内にまとめる）。
-  const showDefect = ruleFindings !== null;
   const showClassification = aiStatus.available || classificationJob !== null;
-  const defectCount = (ruleFindings?.length ?? 0) + aiDefects.length;
   const aiSummary = [
-    showDefect &&
-      `不備チェック ${defectCount > 0 ? `${defectCount}件の指摘` : '指摘なし'}` +
-        (defectJob?.status === 'queued' || defectJob?.status === 'processing'
-          ? '（AI確認中）'
-          : defectJob?.status === 'failed'
-            ? '（AIの確認はできませんでした）'
-            : ''),
     showClassification &&
       (classificationJob ? CLASSIFICATION_STATE_LABEL[classificationJob.status] : '分類 未依頼'),
     !aiStatus.available && 'AIは現在使えません',
   ]
     .filter(Boolean)
     .join('／');
-  // 確認してほしいもの（不備の指摘・確認待ちの分類）があるときは開いた状態で始める
-  const aiInitiallyOpen =
-    (showDefect && defectCount > 0) || (showClassification && classificationJob?.status === 'done');
+  // 確認待ちの分類があるときは開いた状態で始める
+  const aiInitiallyOpen = showClassification && classificationJob?.status === 'done';
 
   return (
     <div>
@@ -250,6 +209,8 @@ export default async function SubmissionReviewPage({
           {submission.submission_type === 'text' &&
             (bgmAnswer && bgmSheet ? (
               <BgmAnswerTable answer={bgmAnswer} config={bgmSheet} />
+            ) : listAnswer && listSheet ? (
+              <ListAnswerTable rows={listAnswer} config={listSheet} />
             ) : linkHref ? (
               // 共有リンクで受け取るやること。別タブで開き、遷移元を相手に渡さない
               <p className="break-all text-base">
@@ -304,13 +265,6 @@ export default async function SubmissionReviewPage({
           {submission.submission_type === 'none' && (
             <p className="text-base text-text-primary">内容を確認した旨の報告を受け取りました。</p>
           )}
-
-          {/* CSV 等の構造化提出内容。取り込み結果をそのまま確認できるようにしておく（5-3） */}
-          {submission.content_json != null && (
-            <pre className="table-wrap mt-3 max-h-64 overflow-auto p-3 text-caption text-text-secondary">
-              {JSON.stringify(submission.content_json, null, 2)}
-            </pre>
-          )}
         </div>
 
         <dl className="mt-3 grid gap-1 border-t border-border-light pt-3 text-caption text-text-secondary">
@@ -348,7 +302,6 @@ export default async function SubmissionReviewPage({
             aiAvailable={aiStatus.available}
             sourceText={textValue ?? ''}
             taskDescription={task.description ?? ''}
-            defectNotes={defectNotes}
           />
         </section>
       ) : (
@@ -380,7 +333,7 @@ export default async function SubmissionReviewPage({
         </section>
       )}
 
-      {(showDefect || showClassification) && (
+      {showClassification && (
         <section aria-labelledby="ai-assist-heading" className="card mt-4">
           {/* 見出しと要約は折りたたみ（summary）の外に置き、見出しとして辿れるようにする */}
           <h2 id="ai-assist-heading" className="text-body font-bold text-text-primary">
@@ -388,8 +341,7 @@ export default async function SubmissionReviewPage({
           </h2>
           <p className="mt-1 text-label text-text-muted">{aiSummary}</p>
           <AiAssistDetails initiallyOpen={aiInitiallyOpen}>
-            {showDefect && <div className="pb-4">{defectPanel}</div>}
-            {showClassification && <div className="py-4 first:pt-0">{classificationPanel}</div>}
+            <div className="py-4 first:pt-0">{classificationPanel}</div>
           </AiAssistDetails>
         </section>
       )}

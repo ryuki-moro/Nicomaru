@@ -1,11 +1,10 @@
 import type { AiAssistStatus, AiJobRow, AiJobStatus } from '@/lib/ai/assist';
 import { AI_JOB_TYPES, validateAiOutput, type AiJobInput, type AiJobType } from '@/lib/ai/schemas';
-import { checkCsvText, csvSchemaOf, looksLikeCsv } from '@/lib/ai/submissionCheck';
 import type { AppUser } from '@/lib/auth/session';
 import { LIST_PAGE_SIZE } from '@/lib/constants';
 import { encryptPii, readPii } from '@/lib/crypto';
 import { badRequest, conflict, notFound, unprocessable } from '@/lib/errors';
-import type { D1Database, R2Bucket } from '@cloudflare/workers-types';
+import type { D1Database } from '@cloudflare/workers-types';
 import { randomUUID } from 'node:crypto';
 import { scope } from './cases';
 import { workersAi } from './runtime';
@@ -289,18 +288,6 @@ export async function reviewJob(
     .run();
   if (!result.meta.changes) throw conflict('このジョブはまだ確認できる状態ではありません');
   return { id, status: decision };
-}
-
-/** 9-4 ①をR2上の提出CSVにかける。読めない・CSVでない・期待列が無いときは null。 */
-export async function checkStoredCsv(
-  files: R2Bucket,
-  file: { object_path: string; original_filename: string | null; mime_type: string | null },
-  options: Record<string, unknown> | null,
-) {
-  const schema = csvSchemaOf(options);
-  if (!schema || !looksLikeCsv(file.original_filename, file.mime_type)) return null;
-  const object = await files.get(file.object_path);
-  return object ? checkCsvText(await object.text(), schema) : null;
 }
 
 // ------------------------------------------------------------ 生成処理専用（アプリ内処理 aiRunner からだけ呼ぶ）

@@ -49,6 +49,17 @@ const DEMO_BGM_SHEET = {
   tone: 'クラシカルなチャペルとバンケットのため、弦楽・ピアノの曲がよく映えます。',
 };
 
+/** 持ち込みアイテムのリスト入力シート（src/lib/list-sheet.ts の options.listSheet）。 */
+const DEMO_LIST_SHEET = {
+  itemLabel: '持ち込みアイテム',
+  columns: [
+    { name: '品目', placeholder: '例：ウェルカムボード', required: true },
+    { name: '数量', placeholder: '例：1個', required: true },
+    { name: '置く場所・備考', placeholder: '例：受付／イーゼル借用希望', required: false },
+  ],
+  maxRows: 30,
+};
+
 const VENUE_ID = '11111111-1111-4111-8111-111111111111';
 const PLANNER_ID = '41111111-1111-4111-8111-111111111111';
 const ADMIN_ID = '42111111-1111-4111-8111-111111111111';
@@ -163,6 +174,16 @@ const TEMPLATES = [
     'critical',
     {},
   ],
+  [
+    '109',
+    '持ち込みアイテムの連絡',
+    '式場に持ち込むウェルカムグッズや演出アイテムを、下の欄に1件ずつ入力してください。',
+    'text',
+    [],
+    25,
+    'normal',
+    { listSheet: DEMO_LIST_SHEET },
+  ],
 ].map(([n, title, description, format, fileTypes, offset, importance, options], index) => ({
   taskTemplateId: `31111111-1111-4111-8111-111111111${n}`,
   title,
@@ -173,7 +194,7 @@ const TEMPLATES = [
   importance,
   dueOffsetDays: offset,
   dueOffsetDaysOverride: null,
-  isRequired: n !== '106',
+  isRequired: n !== '106' && n !== '109',
   displayOrder: index,
 }));
 
@@ -617,6 +638,8 @@ export async function seedDemoFixtures(db, encode, password, files) {
       let fileId = null;
       if (submission.file) {
         const bytes = attachments.get(submission.file);
+        const fileName = basename(submission.file);
+        const mime = /\.png$/i.test(fileName) ? 'image/png' : 'image/jpeg';
         fileId = uuid('91111111', caseIndex * 100 + taskIndex + 1);
         run(
           'INSERT INTO storage_files(id,case_id,task_id,uploaded_by,object_path,original_filename,mime_type,file_size_bytes) VALUES (?,?,?,?,?,?,?,?)',
@@ -625,8 +648,8 @@ export async function seedDemoFixtures(db, encode, password, files) {
           taskId,
           coupleUser,
           fileId,
-          basename(submission.file),
-          'text/csv',
+          fileName,
+          mime,
           bytes.byteLength,
         );
         uploads.push(files.put(fileId, bytes));

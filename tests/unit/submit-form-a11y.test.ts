@@ -37,9 +37,10 @@ const STATE = {
   error: 9,
   fieldErrors: 10,
   bgmAnswer: 11,
-  baseline: 12,
-  confirmingBack: 13,
-  baseAt: 14,
+  listAnswer: 12,
+  baseline: 13,
+  confirmingBack: 14,
+  baseAt: 15,
 } as const;
 const STATE_COUNT = Object.keys(STATE).length;
 
@@ -76,7 +77,7 @@ function props(submissionFormat: Format, extra: Record<string, unknown> = {}) {
     taskId: 'task-1',
     submissionFormat,
     choices: ['会場A', '会場B'],
-    allowedFileTypes: ['csv' as const],
+    allowedFileTypes: ['png' as const],
     defaultText: '',
     defaultSelected: '',
     defaultComment: '',
@@ -205,7 +206,7 @@ describe('項目エラーと入力欄の関連付け', () => {
 
   it('添付のエラー（file／fileId）を添付欄に結び付け、要約では1件にまとめて欄へのリンクを出す', () => {
     overrides[STATE.error] = '添付ファイルを確認してください。';
-    overrides[STATE.fieldErrors] = { file: 'csv のファイルを選んでください', fileId: '不明' };
+    overrides[STATE.fieldErrors] = { file: 'png のファイルを選んでください', fileId: '不明' };
     const markup = html('file');
     expect(markup).toMatch(
       /<input id="answer-file"[^>]*aria-invalid="true" aria-describedby="answer-file-error"/,
@@ -213,7 +214,7 @@ describe('項目エラーと入力欄の関連付け', () => {
     expect(markup).toContain('id="answer-file-error"');
     expect(markup).toContain(`<div id="${ERROR_SUMMARY_ID}" tabindex="-1"`);
     expect(markup.match(/href="#answer-file"/g)).toHaveLength(1);
-    expect(markup).toContain('添付ファイル: csv のファイルを選んでください');
+    expect(markup).toContain('添付ファイル: png のファイルを選んでください');
   });
 
   it('要約はフォーカスが見える枠を持ち、role="alert" を付けない（フォーカスでの読み上げと重ねない）', () => {
@@ -274,22 +275,22 @@ describe('入力し直したとき', () => {
       )({ target: { files: [file] } });
 
     it('形式が違えば、提出を押す前にその欄へ出す', () => {
-      choose(new File(['x'], 'wrong.txt', { type: 'text/plain' }));
-      expect(nextFieldErrors({})).toEqual({ file: 'csv のファイルを選んでください' });
+      choose(new File(['x'], 'wrong.csv', { type: 'text/csv' }));
+      expect(nextFieldErrors({})).toEqual({ file: 'png のファイルを選んでください' });
       expect(setters[STATE.error]).not.toHaveBeenCalled();
     });
 
     it('5MBを超えれば、同じく出す', () => {
-      choose(new File([new Uint8Array(5 * 1024 * 1024 + 1)], 'large.csv'));
+      choose(new File([new Uint8Array(5 * 1024 * 1024 + 1)], 'large.png'));
       expect(nextFieldErrors({})).toEqual({ file: 'ファイルは1件5MBまでにしてください' });
     });
 
     it('正しいファイルなら何も出さず、前の指摘は消す', () => {
-      overrides[STATE.fieldErrors] = { file: 'csv のファイルを選んでください' };
+      overrides[STATE.fieldErrors] = { file: 'png のファイルを選んでください' };
       overrides[STATE.error] = '添付ファイルを確認してください。';
-      choose(new File(['a'], 'list.csv'));
+      choose(new File(['a'], 'photo.png'));
       expect(setters[STATE.error]).toHaveBeenCalledWith(null);
-      expect(nextFieldErrors({ file: 'csv のファイルを選んでください' })).toEqual({});
+      expect(nextFieldErrors({ file: 'png のファイルを選んでください' })).toEqual({});
     });
   });
 
@@ -305,12 +306,12 @@ describe('送信に失敗したとき', () => {
   it('ローカルのファイル検証エラーでも要約を出してフォーカスを移し、送信はしない', async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
-    overrides[STATE.file] = new File(['x'], 'wrong.txt', { type: 'text/plain' });
+    overrides[STATE.file] = new File(['x'], 'wrong.csv', { type: 'text/csv' });
     handlers('file').submit();
     await flush();
     expect(setters[STATE.error]).toHaveBeenLastCalledWith('添付ファイルを確認してください。');
     expect(setters[STATE.fieldErrors]).toHaveBeenLastCalledWith({
-      file: 'csv のファイルを選んでください',
+      file: 'png のファイルを選んでください',
     });
     expect(focused).toEqual([ERROR_SUMMARY_ID]);
     expect(fetchMock).not.toHaveBeenCalled();
@@ -318,7 +319,7 @@ describe('送信に失敗したとき', () => {
 
   it('容量超過も同じく要約へフォーカスする', async () => {
     vi.stubGlobal('fetch', vi.fn());
-    overrides[STATE.file] = new File([new Uint8Array(5 * 1024 * 1024 + 1)], 'large.csv');
+    overrides[STATE.file] = new File([new Uint8Array(5 * 1024 * 1024 + 1)], 'large.png');
     handlers('file').submit();
     await flush();
     expect(setters[STATE.fieldErrors]).toHaveBeenLastCalledWith({
@@ -436,14 +437,14 @@ describe('一時保存の後に入力し直したとき（#407）', () => {
     overrides[STATE.comment] = '補足を追加';
     expect(html('text')).toContain('未保存の変更があります');
     overrides[STATE.comment] = '';
-    overrides[STATE.file] = new File(['a'], 'list.csv');
+    overrides[STATE.file] = new File(['a'], 'photo.png');
     const markup = html('file');
     expect(markup).not.toContain('未保存の変更があります');
-    expect(markup).toContain('list.csv');
+    expect(markup).toContain('photo.png');
   });
 
   it('ファイルを選んだだけでも、「戻る」では保存するか確認する', () => {
-    overrides[STATE.file] = new File(['a'], 'list.csv');
+    overrides[STATE.file] = new File(['a'], 'photo.png');
     expect(handlers('file').back()).toBe(true);
   });
 
@@ -530,14 +531,28 @@ describe('一時保存の後に入力し直したとき（#407）', () => {
   });
 });
 
-describe('ファイル提出の案内文（#564）', () => {
-  it('CSVを受け付けるときはExcelでの保存形式を含めた平易な案内を出す', () => {
-    const markup = html('file', { allowedFileTypes: ['csv'] });
-    expect(markup).toContain('Excelなどで作る場合は「CSV UTF-8」形式で保存してください。');
+describe('画像提出とリスト入力のUI', () => {
+  it('画像提出では写真選択の案内を出し、CSVの案内は出さない', () => {
+    const markup = html('file', { allowedFileTypes: ['png', 'jpg'] });
+    expect(markup).toContain('写真・画像（PNG・JPG／1件5MBまで）');
+    expect(markup).toContain('写真を選ぶ');
+    expect(markup).not.toContain('CSV UTF-8');
   });
 
-  it('CSVを含まないときはCSVの保存案内を出さない', () => {
-    const markup = html('file', { allowedFileTypes: ['png', 'jpg'] });
-    expect(markup).not.toContain('CSV UTF-8');
+  it('リスト入力シートがあるときはアプリ内のカード入力と追加ボタンを出す', () => {
+    const markup = html('text', {
+      listSheet: {
+        itemLabel: '持ち込みアイテム',
+        columns: [
+          { name: '品目', placeholder: '例：ウェルカムボード', required: true },
+          { name: '数量', placeholder: null, required: false },
+        ],
+        maxRows: 10,
+      },
+    });
+    expect(markup).toContain('持ち込みアイテムの一覧');
+    expect(markup).toContain('＋ 持ち込みアイテムを追加');
+    expect(markup).toContain('品目（必須）');
+    expect(markup).toContain('数量（任意）');
   });
 });

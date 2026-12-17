@@ -12,8 +12,8 @@ import {
 } from '@/lib/task-display';
 
 describe('回答が空のときの理由', () => {
-  it('ファイルの宿題は、選ぶ操作が分かる文言にする', () => {
-    expect(MISSING_ANSWER_REASON.file).toBe('ファイルを選んでください');
+  it('画像の宿題は、選ぶ操作が分かる文言にする', () => {
+    expect(MISSING_ANSWER_REASON.file).toBe('写真を選んでください');
   });
 
   it('テキスト・選択式の文言は変えない', () => {
@@ -56,7 +56,7 @@ describe('回答方法の短いラベル', () => {
     expect(SUBMISSION_FORMATS.map((format) => TASK_ANSWER_METHOD_LABEL[format])).toEqual([
       '入力する',
       '選ぶ',
-      'ファイルを送る',
+      '写真を送る',
       '確認のみ',
     ]);
   });

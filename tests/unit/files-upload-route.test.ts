@@ -81,4 +81,19 @@ describe('POST /api/files/upload', () => {
       expect.any(ArrayBuffer),
     );
   });
+
+  it('CSVファイルは受け付けない（400）', async () => {
+    const form = new FormData();
+    form.set('taskId', TASK_ID);
+    form.set('file', new File(['name\nテスト\n'], 'guests.csv', { type: 'text/csv' }));
+    const r = await POST(
+      new Request(`${ORIGIN}/api/files/upload`, {
+        method: 'POST',
+        headers: { origin: ORIGIN },
+        body: form,
+      }),
+    );
+    expect(r.status).toBe(400);
+    expect(mocks.uploadFile).not.toHaveBeenCalled();
+  });
 });

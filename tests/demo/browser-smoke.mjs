@@ -82,31 +82,38 @@ test('opens without credentials, searches cases, and displays dashboard', async 
 test('couple submission, planner correction, resubmission, confirmation and reload all work', async () => {
   const { context, page } = await open('#tasks/demo-01');
   try {
-    await taskCard(page, 'ゲストリスト提出').getByRole('button', { name: '回答して提出' }).click();
-    await page.getByLabel('回答', { exact: true }).fill('ご家族10名、ご友人8名です。');
+    await taskCard(page, '持ち込みアイテムの連絡')
+      .getByRole('button', { name: '回答して提出' })
+      .click();
+    await page.getByLabel('品目', { exact: true }).fill('ウェルカムボード');
+    await page.getByLabel('数量', { exact: true }).fill('1個');
     await page.getByRole('button', { name: 'デモ内で提出', exact: true }).click();
-    await taskCard(page, 'ゲストリスト提出').getByText('提出済', { exact: true }).waitFor();
+    await taskCard(page, '持ち込みアイテムの連絡').getByText('提出済', { exact: true }).waitFor();
     await page.getByRole('button', { name: 'プランナー', exact: true }).click();
-    await taskCard(page, 'ゲストリスト提出')
+    await taskCard(page, '持ち込みアイテムの連絡')
       .getByRole('button', { name: '修正をお願いする' })
       .click();
-    await page.getByLabel('修正してほしい内容').fill('お子様の人数を教えてください。');
+    await page.getByLabel('修正してほしい内容').fill('イーゼルの要否を教えてください。');
     await page.getByRole('dialog').getByRole('button', { name: '修正をお願いする' }).click();
-    await taskCard(page, 'ゲストリスト提出').getByText('不備あり', { exact: true }).waitFor();
+    await taskCard(page, '持ち込みアイテムの連絡').getByText('不備あり', { exact: true }).waitFor();
     await page.goto(`${origin}/#tasks/demo-01`);
-    await taskCard(page, 'ゲストリスト提出')
-      .getByText('お子様の人数を教えてください。', { exact: true })
+    await taskCard(page, '持ち込みアイテムの連絡')
+      .getByText('イーゼルの要否を教えてください。', { exact: true })
       .waitFor();
-    await taskCard(page, 'ゲストリスト提出').getByRole('button', { name: '修正して提出' }).click();
-    await page.getByLabel('回答', { exact: true }).fill('合計18名、うちお子様は2名です。');
+    await taskCard(page, '持ち込みアイテムの連絡')
+      .getByRole('button', { name: '修正して提出' })
+      .click();
+    await page.getByLabel('備考', { exact: true }).fill('イーゼル借用希望');
     await page.getByRole('button', { name: 'デモ内で提出', exact: true }).click();
     await page.getByRole('button', { name: 'プランナー', exact: true }).click();
-    await taskCard(page, 'ゲストリスト提出').getByRole('button', { name: '確認済にする' }).click();
+    await taskCard(page, '持ち込みアイテムの連絡')
+      .getByRole('button', { name: '確認済にする' })
+      .click();
     await page.reload();
-    await taskCard(page, 'ゲストリスト提出').getByText('確認済', { exact: true }).waitFor();
+    await taskCard(page, '持ち込みアイテムの連絡').getByText('確認済', { exact: true }).waitFor();
     assert.equal(
-      await taskCard(page, 'ゲストリスト提出')
-        .getByText('合計18名、うちお子様は2名です。', { exact: true })
+      await taskCard(page, '持ち込みアイテムの連絡')
+        .getByText('イーゼル借用希望', { exact: false })
         .count(),
       1,
     );
@@ -118,7 +125,7 @@ test('couple submission, planner correction, resubmission, confirmation and relo
 test('invalid answers stay in dialog and names with markup display only as text', async () => {
   const { context, page } = await open('#tasks/demo-01');
   try {
-    await taskCard(page, 'ゲストリスト提出').getByRole('button', { name: '回答して提出' }).click();
+    await taskCard(page, '席次表の確認').getByRole('button', { name: '回答して提出' }).click();
     await page.getByLabel('回答', { exact: true }).fill('   ');
     await page.getByRole('button', { name: 'デモ内で提出', exact: true }).click();
     await page.getByRole('alert').getByText('回答を1〜2000文字で入力してください。').waitFor();
@@ -164,12 +171,12 @@ test('broken storage recovers and unavailable storage retains changes during the
     };
   });
   try {
-    await taskCard(second.page, 'ゲストリスト提出')
+    await taskCard(second.page, '席次表の確認')
       .getByRole('button', { name: '回答して提出' })
       .click();
     await second.page.getByLabel('回答', { exact: true }).fill('架空の回答');
     await second.page.getByRole('button', { name: 'デモ内で提出', exact: true }).click();
-    await taskCard(second.page, 'ゲストリスト提出').getByText('提出済', { exact: true }).waitFor();
+    await taskCard(second.page, '席次表の確認').getByText('提出済', { exact: true }).waitFor();
     await second.page
       .getByRole('status')
       .getByText('ブラウザに保存できませんでした。この画面を開いている間は操作を続けられます。')
@@ -203,7 +210,9 @@ test('mobile screens and dialog fit narrow viewports, and reset returns to five 
       path: fileURLToPath(new URL('couple-mobile.png', output)),
       fullPage: true,
     });
-    await taskCard(page, 'ゲストリスト提出').getByRole('button', { name: '回答して提出' }).click();
+    await taskCard(page, '持ち込みアイテムの連絡')
+      .getByRole('button', { name: '回答して提出' })
+      .click();
     await noOverflow(page);
     await page.keyboard.press('Escape');
     await page.getByLabel('表示するカップル').selectOption('demo-02');
