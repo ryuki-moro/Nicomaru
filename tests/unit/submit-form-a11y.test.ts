@@ -41,6 +41,7 @@ const STATE = {
   baseline: 13,
   confirmingBack: 14,
   baseAt: 15,
+  baseStatus: 16,
 } as const;
 const STATE_COUNT = Object.keys(STATE).length;
 
@@ -87,6 +88,7 @@ function props(submissionFormat: Format, extra: Record<string, unknown> = {}) {
     resubmission: false,
     canSaveDraft: true,
     baseSubmittedAt: null,
+    baseReviewStatus: null,
     backHref: '/mypage/tasks',
     ...extra,
   };
@@ -406,6 +408,25 @@ describe('正常な提出は今までどおり', () => {
     );
     expect(push).toHaveBeenCalledWith(expect.stringContaining('/mypage/tasks'));
     expect(focused).toEqual([]);
+  });
+});
+
+describe('開いた後のプランナーの確認に気づけるようにする（#743）', () => {
+  it('開いたときの確認状態を送り、一時保存したら下書きを新しい基準にする', async () => {
+    const fetchMock = vi.fn(async () => Response.json({ submittedAt: '保存した日時' }));
+    vi.stubGlobal('fetch', fetchMock);
+    handlers('text', {
+      baseSubmittedAt: '開いたときの日時',
+      baseReviewStatus: 'needs_fix',
+    }).saveDraft();
+    await flush();
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(init.body as string)).toMatchObject({
+      baseSubmittedAt: '開いたときの日時',
+      baseReviewStatus: 'needs_fix',
+    });
+    expect(setters[STATE.baseAt]).toHaveBeenCalledWith('保存した日時');
+    expect(setters[STATE.baseStatus]).toHaveBeenCalledWith('draft');
   });
 });
 

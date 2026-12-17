@@ -39,6 +39,7 @@ before(async () => {
     '0002_cases.sql',
     '0003_onboarding.sql',
     '0004_tasks.sql',
+    '0012_risk.sql',
     '0022_follow.sql',
     '0005_notifications.sql',
     '0030_notification_delivery.sql',
@@ -187,6 +188,41 @@ test('挙式日を過ぎた案件を式後として数え、式後の一覧に�
   } finally {
     await db
       .prepare('UPDATE wedding_cases SET wedding_date=?,archived_at=NULL WHERE id=?')
+      .bind('2027-06-20', ids.caseA)
+      .run();
+  }
+});
+
+test('挙式日を過ぎた案件には遅れの度合いを付けず、遅れそうな順でも先頭に来ない', async () => {
+  const admin = actor('admin', ids.adminA);
+  const snapshot = (id, caseId, level, value) =>
+    db
+      .prepare(
+        'INSERT INTO risk_score_snapshots (id,case_id,score_value,score_level,calculated_at) VALUES (?,?,?,?,?)',
+      )
+      .bind(id, caseId, value, level, '2026-12-01T00:00:00.000Z')
+      .run();
+  await snapshot('snap-729-a', ids.caseA, 'high', 90);
+  await snapshot('snap-729-a2', ids.caseA2, 'caution', 40);
+  await db
+    .prepare('UPDATE wedding_cases SET wedding_date=? WHERE id=?')
+    .bind('2020-01-01', ids.caseA)
+    .run();
+  try {
+    for (const scope of ['active', 'after']) {
+      const { items } = await listCases(db, admin, { scope, sort: 'risk' });
+      assert.equal(items.find((i) => i.id === ids.caseA)?.risk ?? null, null, scope);
+    }
+    const sorted = (await listCases(db, admin, { scope: 'active', sort: 'risk' })).items;
+    assert.deepEqual(
+      sorted.map((i) => i.id),
+      [ids.caseA2, ids.caseA],
+    );
+    assert.equal(sorted[0].risk.score_level, 'caution');
+  } finally {
+    await db.prepare("DELETE FROM risk_score_snapshots WHERE id LIKE 'snap-729-%'").run();
+    await db
+      .prepare('UPDATE wedding_cases SET wedding_date=? WHERE id=?')
       .bind('2027-06-20', ids.caseA)
       .run();
   }

@@ -232,7 +232,9 @@ const DEMO_SEATING = [
  * demo-02 のゲストの回答（ふりがな・送付先）。AIデモ第2幕で「回答の一次チェック」にかける。
  * わざと入れてある不備（docs/発表/AIデモ/台本.md と同じ）:
  *   - 鈴木 一郎: ふりがなが空 …… ルール
- *   - 田中 美穂: 同じお名前で2回回答（2回目は席に着いていない）…… ルール
+ *   - 田中 美穂: 同じお名前で2回回答（2回目は席に着いていない）…… ルール。
+ *     一覧に「同じ方の回答が重なっている」と出て、人数には新しい回答だけ数える。
+ *     「この回答をまとめる」で古い回答（席あり）を人数・席次から外せる（#726）
  *   - 佐藤 花子様: お名前に「様」 …… AI（敬称）
  *   - 石井 和子: 石井 正樹と同じ住所を「一丁目」と書いている …… AI（表記ゆれ）
  *   - 山本 翔: 住所の数字・記号が全角 …… AI（表記ゆれ）
@@ -334,6 +336,19 @@ const STAGE_DEMO = {
     ],
   },
 };
+
+// 模擬データの版。デモの案件・やること・アカウントなど、投入する中身を変えたら1つ上げる。
+// 手元のデモDBが古い版のままなら、--reset なしの起動時に作り直しを促す（credentials.json の dataVersion と比べる）。
+export const DEMO_DATA_VERSION = 1;
+
+/** 手元のデモデータ（credentials.json の中身）が今の模擬データと合わなければ、作り直しの案内文を返す。合えば null */
+export function demoResetMessage(credentials) {
+  if (credentials?.dataVersion !== DEMO_DATA_VERSION)
+    return `手元のデモデータが古い版です（記録: ${credentials?.dataVersion ?? 'なし'}、今: ${DEMO_DATA_VERSION}）。npm run demo -- --reset で作り直してください。`;
+  if (!(credentials.admin && credentials.systemAdmin))
+    return '既存のデモデータに式場管理者・システム管理者がありません。npm run demo -- --reset で作り直してください。';
+  return null;
+}
 
 export async function seedDemoFixtures(db, encode, password, files) {
   const hash = await hashPassword(password);
@@ -826,6 +841,7 @@ export async function seedDemoFixtures(db, encode, password, files) {
   await Promise.all(uploads);
   await db.batch(statements);
   return {
+    dataVersion: DEMO_DATA_VERSION,
     planner: DEMO_PLANNER.email,
     couple: coupleEmail,
     admin: DEMO_ADMIN.email,

@@ -56,6 +56,7 @@ export async function middleware(request: NextRequest) {
       '/',
       '/api/health',
       '/login',
+      '/login/staff',
       '/error',
       '/cases',
       '/dashboard',
@@ -130,7 +131,7 @@ export async function middleware(request: NextRequest) {
       );
     const registration = /^\/register\/[^/]+$/.test(path);
     const guests =
-      /^\/(?:rsvp\/[^/]+|api\/rsvp\/[^/]+|api\/cases\/[^/]+\/(?:guest-form|guest-check|guest-tags(?:\/[^/]+)?|guests\/[^/]+(?:\/tags)?))$/.test(
+      /^\/(?:rsvp\/[^/]+|api\/rsvp\/[^/]+|api\/cases\/[^/]+\/(?:guest-form|guest-check|guest-tags(?:\/[^/]+)?|guest-responses\/[^/]+|guests\/[^/]+(?:\/tags)?))$/.test(
         path,
       );
     const staffUser = /^\/(?:users|api\/admin\/users)\/[^/]+$/.test(path) && path !== '/users/new';

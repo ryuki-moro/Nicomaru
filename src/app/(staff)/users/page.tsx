@@ -45,6 +45,7 @@ export default async function UserListPage({
   // 同じ処理が GET /api/admin/users にもあり、片方だけ直す事故が起こりうる形だった（#18）。
   let profiles: (UserProfileRow & {
     venue_name?: string | null;
+    manageable: boolean;
   })[] = [];
   let hasNext = false;
   let loadError = false;
@@ -69,6 +70,7 @@ export default async function UserListPage({
     role: profile.role,
     status: profile.status,
     venueName: profile.venue_id ? (venueNames.get(profile.venue_id) ?? null) : null,
+    manageable: profile.manageable,
   }));
   return (
     <div className="space-y-4">

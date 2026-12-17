@@ -208,6 +208,46 @@ export async function enqueueJob(
   return id;
 }
 
+/**
+ * 案件に紐づかないジョブ（プラン種別の画面からのセット案。case_id は NULL）の投入。
+ * 式場は呼び出し側が管理者の所属から決めた値を渡す。画面の一覧（jobList など）は案件経由なので、このジョブは出ない。
+ */
+export async function enqueueVenueJob(
+  db: D1Database,
+  venueId: string,
+  jobType: Extract<AiJobType, 'template_set'>,
+  input: AiJobInput,
+) {
+  const id = randomUUID(),
+    now = new Date().toISOString();
+  await db
+    .prepare(
+      "INSERT INTO ai_jobs(id,venue_id,case_id,related_task_id,job_type,input_ref,status,created_at,updated_at) VALUES (?,?,NULL,NULL,?,?,'queued',?,?)",
+    )
+    .bind(id, venueId, jobType, seal(input), now, now)
+    .run();
+  return id;
+}
+
+/** 案件に紐づかないジョブの出力。終わっていない・他式場のジョブは null。 */
+export async function venueJobOutput(db: D1Database, venueId: string, id: string) {
+  const row = await db
+    .prepare("SELECT output FROM ai_jobs WHERE id=? AND venue_id=? AND status='done'")
+    .bind(id, venueId)
+    .first<{ output: string | null }>();
+  return open(row?.output ?? null);
+}
+
+/** 画面が待つのをやめたジョブ（処理が間に合わなかった・失敗した）を取り下げ、あとから処理されないようにする。 */
+export async function discardVenueJob(db: D1Database, venueId: string, id: string) {
+  await db
+    .prepare(
+      "UPDATE ai_jobs SET status='discarded',locked_by=NULL,locked_at=NULL,updated_at=? WHERE id=? AND venue_id=? AND status IN ('queued','processing')",
+    )
+    .bind(new Date().toISOString(), id, venueId)
+    .run();
+}
+
 /** Workers AI が使える環境なら、投入したジョブをアプリ内で処理し始める（aiRunner.ts）。 */
 export async function startAiProcessing() {
   const { kickAiJobs } = await import('./aiRunner');

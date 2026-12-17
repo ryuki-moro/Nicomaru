@@ -16,10 +16,11 @@
  */
 import { Breadcrumbs, DASHBOARD_CRUMB } from '@/components/layout/Breadcrumbs';
 import { EmptyState } from '@/components/ui/EmptyState';
-import { requireStaff } from '@/lib/auth/session';
+import { requirePageUser } from '@/lib/auth/session';
 import {
+  STAFF_ROLES,
   LIST_PAGE_SIZE,
-  REVIEW_STATUS_LABEL,
+  REVIEW_CHOICE_LABEL,
   type ReviewStatus,
   type TaskStatus,
 } from '@/lib/constants';
@@ -65,7 +66,7 @@ interface CoupleProfileRow {
   is_primary_contact: boolean;
 }
 async function reviewedD1Notice(
-  user: Awaited<ReturnType<typeof requireStaff>>,
+  user: Awaited<ReturnType<typeof requirePageUser>>,
   submissionId: string | undefined,
 ): Promise<string | null> {
   if (!isUuid(submissionId)) return null;
@@ -74,7 +75,7 @@ async function reviewedD1Notice(
     if (row.review_status !== 'confirmed' && row.review_status !== 'needs_fix') return null;
     return (
       `『${row.case_tasks.title}』（${row.case_tasks.wedding_cases.case_code}）の確認結果を` +
-      `「${REVIEW_STATUS_LABEL[row.review_status]}」で登録しました。`
+      `「${REVIEW_CHOICE_LABEL[row.review_status]}」で登録しました。`
     );
   } catch (error) {
     if (error && typeof error === 'object' && 'status' in error && error.status === 404)
@@ -98,7 +99,7 @@ export default async function SubmissionsPage({
   // 4-3 一覧画面共通: 既定の表示件数は50件、以降はページングとする
   const currentPage = resolvePage(page);
   const offset = (currentPage - 1) * LIST_PAGE_SIZE;
-  const user = await requireStaff();
+  const user = await requirePageUser(...STAFF_ROLES);
   const notice = await reviewedD1Notice(user, reviewed);
   const { data, error, count } = await pendingSubmissions(await localDB(), user, offset, caseId);
   if (error) throw fromPostgresError(error);

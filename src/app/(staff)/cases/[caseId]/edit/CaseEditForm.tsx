@@ -21,15 +21,7 @@ import { ErrorSummary, FieldError } from '@/components/ui/ErrorSummary';
 import { Modal } from '@/components/ui/Modal';
 import { api, handleApiError } from '@/lib/api/client';
 import { preferredScrollBehavior } from '@/lib/motion';
-import {
-  CONTACT_CHANNEL_LABEL,
-  INPUT_LIMITS,
-  PARTNER_ROLES,
-  PARTNER_ROLE_LABEL,
-  SENDABLE_CHANNELS,
-  type ContactChannel,
-  type PartnerRole,
-} from '@/lib/constants';
+import { INPUT_LIMITS, PARTNER_ROLES, PARTNER_ROLE_LABEL, type PartnerRole } from '@/lib/constants';
 import { formatDate } from '@/lib/format';
 
 import { caseUpdatedHref } from '../../caseListLinks';
@@ -41,7 +33,6 @@ export interface CaseEditInitial {
   brideName: string;
   contactEmail: string;
   primaryContact: PartnerRole;
-  contactChannel: ContactChannel;
   guestCount: string;
   planTypeId: string;
   /** 会場（#412）。未設定は空文字 */
@@ -57,7 +48,6 @@ const FIELD_ORDER: (keyof CaseEditInitial)[] = [
   'brideName',
   'primaryContact',
   'contactEmail',
-  'contactChannel',
   'guestCount',
   'planTypeId',
   'hallId',
@@ -153,8 +143,6 @@ export function CaseEditForm({
     if (form.contactEmail !== initial.contactEmail) payload.contactEmail = form.contactEmail;
     if (form.primaryContact !== initial.primaryContact)
       payload.primaryContact = form.primaryContact;
-    if (form.contactChannel !== initial.contactChannel)
-      payload.contactChannel = form.contactChannel;
     if (form.guestCount !== initial.guestCount) {
       payload.guestCount = form.guestCount === '' ? null : Number(form.guestCount);
     }
@@ -316,26 +304,6 @@ export function CaseEditForm({
           </div>
 
           <div>
-            <label htmlFor="contactChannel" className="field-label">
-              連絡手段（必須）
-            </label>
-            <select
-              id="contactChannel"
-              className="field"
-              value={form.contactChannel}
-              onChange={(e) => update('contactChannel', e.target.value as ContactChannel)}
-              {...fieldA11y('contactChannel')}
-            >
-              {SENDABLE_CHANNELS.map((channel) => (
-                <option key={channel} value={channel}>
-                  {CONTACT_CHANNEL_LABEL[channel]}
-                </option>
-              ))}
-            </select>
-            <FieldError id="contactChannel-error" message={fieldErrors.contactChannel} />
-          </div>
-
-          <div>
             <label htmlFor="guestCount" className="field-label">
               人数（任意）
             </label>
@@ -354,7 +322,7 @@ export function CaseEditForm({
 
           <div>
             <label htmlFor="planTypeId" className="field-label">
-              プラン種別（必須）
+              プラン（必須）
             </label>
             <select
               id="planTypeId"
@@ -446,7 +414,7 @@ export function CaseEditForm({
               変更内容の確認
             </h2>
             <p className="text-body text-text-secondary">
-              挙式日{preview.planChanged ? '・プラン種別' : ''}
+              挙式日{preview.planChanged ? '・プラン' : ''}
               の変更にともない、やることの内容が次のように変わります。
             </p>
 

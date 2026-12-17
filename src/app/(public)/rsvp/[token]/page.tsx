@@ -62,6 +62,9 @@ export default async function GuestRsvpPage({
         {'お手数ですが、ご出欠と当日のご準備に必要な事項をお知らせください。' +
           'ご家族などでご一緒に出席される方は、同伴者としてまとめてご回答いただけます。'}
       </p>
+      <p className="text-label text-text-muted">
+        ご回答は1名さま（同伴者を含む）につき1回です。送信後に内容を直したいときは、もう一度ご回答いただく前に、新郎新婦へ直接お知らせください。
+      </p>
       <GuestResponseForm
         token={token}
         sideLabels={{

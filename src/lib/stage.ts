@@ -75,17 +75,26 @@ export interface StagePlan {
   pins: StagePin[];
 }
 
-/** 目印どうしが重ならない最小の間隔（会場図の割合） */
-export const STAGE_PIN_MIN_GAP = 0.06;
+/** 目印（直径25px）どうしが重ならない、中心どうしの最小の間隔（px） */
+export const STAGE_PIN_MIN_GAP_PX = 30;
+/** 会場図の幅の最小値（px）。スマホ（390px）の画面でも重ならないよう、この幅で間隔を測る */
+export const STAGE_MAP_MIN_WIDTH_PX = 340;
 
 /**
  * 新しい目印を置く位置。希望の位置に既存の目印が近すぎれば、少しずつ外へずらす。
- * 図の外にはみ出さない。空きが無ければ希望の位置を返す。
+ * 間隔は会場図の実寸（縦横比 aspect = 幅 / 高さ）から px で測る。図の外にはみ出さない。
+ * 空きが無ければ希望の位置を返す。
  */
-export function freePinSpot(pins: { x: number; y: number }[], want: StagePoint): StagePoint {
+export function freePinSpot(
+  pins: { x: number; y: number }[],
+  want: StagePoint,
+  aspect = 1.5,
+): StagePoint {
   const fit = (v: number) => Math.min(0.97, Math.max(0.03, Math.round(v * 1000) / 1000));
+  const width = STAGE_MAP_MIN_WIDTH_PX;
+  const height = width / aspect;
   const free = (x: number, y: number) =>
-    pins.every((p) => Math.hypot(p.x - x, p.y - y) >= STAGE_PIN_MIN_GAP);
+    pins.every((p) => Math.hypot((p.x - x) * width, (p.y - y) * height) >= STAGE_PIN_MIN_GAP_PX);
   const start: StagePoint = [fit(want[0]), fit(want[1])];
   if (free(start[0], start[1])) return start;
   const dirs = [
@@ -98,13 +107,18 @@ export function freePinSpot(pins: { x: number; y: number }[], want: StagePoint):
     [-1, -1],
     [1, -1],
   ];
-  for (let ring = 1; ring <= 8; ring += 1) {
-    const r = STAGE_PIN_MIN_GAP * ring;
+  for (let ring = 1; ring <= 12; ring += 1) {
+    const r = STAGE_PIN_MIN_GAP_PX * ring;
     for (const [dx, dy] of dirs) {
-      const x = fit(start[0] + dx * r);
-      const y = fit(start[1] + dy * r);
+      const x = fit(start[0] + (dx * r) / width);
+      const y = fit(start[1] + (dy * r) / height);
       if (free(x, y)) return [x, y];
     }
   }
+  // 8方向の探索で空きが見つからなければ、図の全体を格子状に探す
+  const step = STAGE_PIN_MIN_GAP_PX / 2;
+  for (let y = 0.03 * height; y <= 0.97 * height; y += step)
+    for (let x = 0.03 * width; x <= 0.97 * width; x += step)
+      if (free(fit(x / width), fit(y / height))) return [fit(x / width), fit(y / height)];
   return start;
 }

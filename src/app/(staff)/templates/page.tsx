@@ -154,7 +154,7 @@ export default async function TemplateListPage({
         />
       ) : (
         <div className="table-wrap">
-          <table className="table">
+          <table className="table table-stack">
             <thead>
               <tr>
                 <th scope="col">やることの名前</th>
@@ -176,13 +176,22 @@ export default async function TemplateListPage({
                       </Link>
                       {!template.is_required && <span className="ml-2 badge-neutral">任意</span>}
                     </td>
-                    <td className={planNames.length === 0 ? 'text-text-muted' : undefined}>
+                    <td
+                      data-label="使っているプラン"
+                      className={`stack-full order-1 ${planNames.length === 0 ? 'text-text-muted' : ''}`}
+                    >
                       {planNames.length === 0 ? '未割当' : planNames.join('／')}
                     </td>
-                    <td>{formatDueOffset(template.due_offset_days)}</td>
-                    <td>{SUBMISSION_FORMAT_LABEL[template.submission_format]}</td>
-                    <td>{IMPORTANCE_LABEL[template.importance]}</td>
-                    <td>
+                    <td data-label="逆算日数" className="order-1">
+                      {formatDueOffset(template.due_offset_days)}
+                    </td>
+                    <td data-label="提出フォーマット" className="stack-full order-2">
+                      {SUBMISSION_FORMAT_LABEL[template.submission_format]}
+                    </td>
+                    <td data-label="重要度" className="stack-end order-1">
+                      {IMPORTANCE_LABEL[template.importance]}
+                    </td>
+                    <td className="stack-end">
                       <span className={template.active ? 'badge-success' : 'badge-neutral'}>
                         {template.active ? '利用中' : '停止中'}
                       </span>

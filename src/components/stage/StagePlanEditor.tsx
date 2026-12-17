@@ -14,6 +14,7 @@ import { useMemo, useState } from 'react';
 import { HallMap } from '@/components/seating/HallMap';
 import { StagePanorama } from '@/components/stage/StagePanorama';
 import { ErrorSummary } from '@/components/ui/ErrorSummary';
+import { UnsavedLeaveGuard } from '@/components/ui/UnsavedLeaveGuard';
 import { ApiCallError, api, handleApiError } from '@/lib/api/client';
 import type { PanoramaTourData } from '@/lib/d1/panoramas';
 import type { HallSize } from '@/lib/seating/layout';
@@ -33,7 +34,6 @@ import {
   type StagePoint,
   freePinSpot,
 } from '@/lib/stage';
-import { useUnsavedGuard } from '@/lib/use-unsaved-guard';
 import { StageRoutes } from './StageRoutes';
 
 interface Props {
@@ -82,7 +82,6 @@ export function StagePlanEditor({ caseId, plan, hallSize, tour, initialPinId = n
 
   const readOnly = plan.status === 'submitted' || plan.status === 'approved';
   const dirty = !readOnly && JSON.stringify(pins) !== JSON.stringify(plan.pins);
-  useUnsavedGuard(dirty);
   const selected = pins.find((p) => p.id === selectedId) ?? null;
 
   const update = (id: string, change: (pin: StagePin) => StagePin) =>
@@ -102,7 +101,11 @@ export function StagePlanEditor({ caseId, plan, hallSize, tour, initialPinId = n
   const addPin = () => {
     const id = `${NEW_PREFIX}${seq}`;
     setSeq((n) => n + 1);
-    const start = freePinSpot(pins, newKind === 'route' ? [0.5, 0.92] : [0.5, 0.5]);
+    const start = freePinSpot(
+      pins,
+      newKind === 'route' ? [0.5, 0.92] : [0.5, 0.5],
+      hallSize.widthM / hallSize.depthM,
+    );
     const pin: StagePin = {
       id,
       kind: newKind,
@@ -233,6 +236,7 @@ export function StagePlanEditor({ caseId, plan, hallSize, tour, initialPinId = n
 
   return (
     <div className="flex flex-col gap-3">
+      <UnsavedLeaveGuard dirty={dirty} />
       <StatusBanner plan={plan} />
       <ErrorSummary message={error} />
       {conflict && (

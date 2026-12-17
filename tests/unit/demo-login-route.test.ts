@@ -92,6 +92,12 @@ describe('POST /api/auth/demo-login', () => {
       expect((await POST(lan('192.168.1.5:3105'))).status).toBe(200);
     });
 
+    it('--port で番号を変えても、そのOriginからだけログインできる', async () => {
+      vi.stubEnv('NICOMARU_DEMO_LAN_ORIGIN', 'http://192.168.1.5:3115');
+      expect((await POST(lan('192.168.1.5:3115'))).status).toBe(200);
+      expect((await POST(lan('192.168.1.5:3105'))).status).toBe(403);
+    });
+
     it('LANモードでなければ、同じ要求は拒否する', async () => {
       expect((await POST(lan('192.168.1.5:3105'))).status).toBe(403);
     });

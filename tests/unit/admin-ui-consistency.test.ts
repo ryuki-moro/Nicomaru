@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 const {
   getAppUser,
-  requireStaff,
+  requirePageUser,
   dashboard,
   venueOverviewD1,
   listVenuesAdmin,
@@ -12,7 +12,7 @@ const {
   listBatchRuns,
 } = vi.hoisted(() => ({
   getAppUser: vi.fn(),
-  requireStaff: vi.fn(),
+  requirePageUser: vi.fn(),
   dashboard: vi.fn(),
   venueOverviewD1: vi.fn(),
   listVenuesAdmin: vi.fn(),
@@ -20,7 +20,7 @@ const {
   listBatchRuns: vi.fn(),
 }));
 
-vi.mock('@/lib/auth/session', () => ({ getAppUser, requireStaff }));
+vi.mock('@/lib/auth/session', () => ({ getAppUser, requirePageUser }));
 vi.mock('@/lib/d1/runtime', () => ({ localDB: async () => ({}) }));
 vi.mock('@/lib/d1/dashboard', () => ({ dashboard }));
 vi.mock('@/lib/d1/admin', () => ({ venueOverviewD1, listVenuesAdmin }));
@@ -61,6 +61,31 @@ describe('管理者画面の見出し・文言・式場一覧（#455）', () => 
     expect(html).toContain('card mt-2 text-body text-text-muted">対応が必要なことはありません。');
   });
 
+  it('初回設定待ちの職員が0人なら再送の注意を出さず、1人以上なら出す（#782）', async () => {
+    const venue = {
+      id: 'v1',
+      code: 'V1',
+      name: '式場1',
+      active: true,
+      activeCaseCount: 0,
+      adminCount: 1,
+      plannerCount: 1,
+      invitedCount: 0,
+      invitedAdminCount: 0,
+      planCount: 1,
+      emptyPlanCount: 0,
+    };
+    listSystemAlerts.mockResolvedValue([]);
+    listBatchRuns.mockResolvedValue([]);
+    const note = '案内メールの再送が必要な場合があります';
+
+    venueOverviewD1.mockResolvedValue([venue]);
+    expect(renderToStaticMarkup(await SystemDashboard({ user: systemAdmin }))).not.toContain(note);
+
+    venueOverviewD1.mockResolvedValue([{ ...venue, invitedCount: 1 }]);
+    expect(renderToStaticMarkup(await SystemDashboard({ user: systemAdmin }))).toContain(note);
+  });
+
   it('PlanSetupTabs は .page-title・text-body と min-h-[44px] のタブを使う', () => {
     const html = renderToStaticMarkup(createElement(PlanSetupTabs, { current: '/plan-types' }));
 
@@ -84,7 +109,7 @@ describe('管理者画面の見出し・文言・式場一覧（#455）', () => 
       followUps: [],
     });
 
-    requireStaff.mockResolvedValueOnce({
+    requirePageUser.mockResolvedValueOnce({
       id: 'admin-1',
       authUserId: 'auth-admin',
       role: 'admin',
@@ -96,7 +121,7 @@ describe('管理者画面の見出し・文言・式場一覧（#455）', () => 
     expect(adminHtml).toContain('式場全体の状況です。');
     expect(adminHtml).not.toContain('担当状況です。');
 
-    requireStaff.mockResolvedValueOnce({
+    requirePageUser.mockResolvedValueOnce({
       id: 'planner-1',
       authUserId: 'auth-planner',
       role: 'planner',

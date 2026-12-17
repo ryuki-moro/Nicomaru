@@ -23,12 +23,10 @@ import type { RiskReasonView } from '@/components/ui/RiskBadge';
 import { requirePageUser } from '@/lib/auth/session';
 import {
   CASE_STATUS_LABEL,
-  CONTACT_CHANNEL_LABEL,
   COUPLE_PROFILE_COLUMNS,
   INCOMPLETE_TASK_STATUSES,
   PARTNER_ROLE_LABEL,
   type CaseStatus,
-  type ContactChannel,
   type Importance,
   type PartnerRole,
   type RiskLevel,
@@ -40,7 +38,10 @@ import { readPii } from '@/lib/crypto';
 import { demoLogin } from '@/lib/d1/mode';
 import { formatCoupleNames, formatDate, sortPartnersByRole, todayInJst } from '@/lib/format';
 import { AUTO_GUEST_TAGS, customTagKey } from '@/lib/guest-tags';
+import { compareGuestCount } from '@/lib/guest-count';
+import { summarizeGuestResponses } from '@/lib/services/guests';
 import { seatGuestsFromBook } from '@/lib/seating/guests';
+import { countedResponses } from '@/lib/services/guests';
 import { needsFrom } from '@/lib/seating/layout';
 import { redirect } from 'next/navigation';
 import {
@@ -72,7 +73,6 @@ interface CaseRow {
   case_code: string;
   wedding_date: string;
   wedding_time: string | null;
-  contact_channel: ContactChannel;
   status: CaseStatus;
   guest_count: number | null;
   hall_name: string | null;
@@ -403,16 +403,19 @@ export default async function CaseDetailPage({
   const seating = await loadD1Seating(user, row.id);
   const stage = await loadD1Stage(user, row.id);
   const seatingNeeds = needsFrom(
-    (guestBook?.responses ?? []).map((r) => ({
+    countedResponses(guestBook?.responses ?? []).map((r) => ({
       attending: r.attending,
       guestSide: r.guestSide,
       relationship: r.relationship,
       people: r.people.length,
     })),
   );
-  const attendingPeople = (guestBook?.responses ?? [])
+  const attendingPeople = countedResponses(guestBook?.responses ?? [])
     .filter((r) => r.attending)
     .reduce((sum, r) => sum + r.people.length, 0);
+  const guestCountCompare = guestBook
+    ? compareGuestCount(row.guest_count, summarizeGuestResponses(guestBook.responses))
+    : null;
   const seatingTagOptions = [
     ...AUTO_GUEST_TAGS.filter(
       (tag) => tag.key.startsWith('side:') || tag.key.startsWith('relationship:'),
@@ -531,7 +534,7 @@ export default async function CaseDetailPage({
                 value: `${formatDate(row.wedding_date)}${row.wedding_time ? ` ${row.wedding_time.slice(0, 5)}` : ''}`,
                 essential: true,
               },
-              { label: 'プラン種別', value: row.plan_types?.name ?? '未設定', essential: true },
+              { label: 'プラン', value: row.plan_types?.name ?? '未設定', essential: true },
               ...partners.map((partner) => ({
                 label: `${PARTNER_ROLE_LABEL[partner.partnerRole]}${partner.isPrimaryContact ? '（主連絡先）' : ''}`,
                 value: partner.fullName || '（未登録）',
@@ -540,10 +543,11 @@ export default async function CaseDetailPage({
               { label: '会場', value: row.hall_name ?? '未設定' },
               {
                 label: '人数',
-                value: row.guest_count == null ? '未定' : `${row.guest_count}名`,
+                value: row.guest_count == null ? '未設定' : `${row.guest_count}名`,
+                note: guestCountCompare?.attending,
+                warn: guestCountCompare?.mismatch ?? undefined,
                 essential: true,
               },
-              { label: '連絡手段', value: CONTACT_CHANNEL_LABEL[row.contact_channel] },
               { label: '担当プランナー', value: row.user_profiles?.display_name ?? '未設定' },
               {
                 label: 'やることの進捗',
@@ -561,7 +565,11 @@ export default async function CaseDetailPage({
         {/* アーカイブ済みは算出の対象外（再計算も拒否される）なので出さない */}
         {!archived && (
           <div id="risk" className="scroll-mt-14">
-            <RiskSection caseId={row.id} risk={currentRisk} />
+            <RiskSection
+              caseId={row.id}
+              risk={currentRisk}
+              postWedding={isPostWedding(row.wedding_date)}
+            />
           </div>
         )}
       </div>

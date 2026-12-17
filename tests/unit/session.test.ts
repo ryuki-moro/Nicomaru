@@ -84,13 +84,13 @@ describe('検証済みセッションと有効プロフィールの境界', () =
     await expect(requirePageUser()).rejects.toThrow('REDIRECT:/login');
   });
 
-  it('未ログインで画面を開いたら、開こうとした画面を戻り先にしてログインへ送る', async () => {
+  it('未ログインで画面を開いたら、開こうとした画面を戻り先にしてスタッフのログインへ送る', async () => {
     mocks.d1.mockResolvedValue({ state: 'anonymous' });
     mocks.headers.mockResolvedValueOnce(
       new Headers({ 'x-nicomaru-request-path': '/cases/abc?tab=done&token=secret&_rsc=1' }),
     );
     await expect(requirePageUser()).rejects.toThrow(
-      `REDIRECT:/login?next=${encodeURIComponent('/cases/abc?tab=done')}`,
+      `REDIRECT:/login/staff?next=${encodeURIComponent('/cases/abc?tab=done')}`,
     );
   });
 
@@ -98,8 +98,16 @@ describe('検証済みセッションと有効プロフィールの境界', () =
     mocks.d1.mockResolvedValue({ state: 'inactive', reason: 'venue_suspended' });
     mocks.headers.mockResolvedValueOnce(new Headers({ 'x-nicomaru-request-path': '/cases/abc' }));
     await expect(requirePageUser()).rejects.toThrow(
-      `REDIRECT:/login?next=${encodeURIComponent('/cases/abc')}&notice=venue-suspended`,
+      `REDIRECT:/login/staff?next=${encodeURIComponent('/cases/abc')}&notice=venue-suspended`,
     );
+  });
+
+  it('式場の停止中は、API は 403、画面は案内つきのログインに統一する', async () => {
+    mocks.d1.mockResolvedValue({ state: 'inactive', reason: 'venue_suspended' });
+    await expect(requireAppUser()).rejects.toMatchObject({ status: 403 });
+    await expect(requireStaff()).rejects.toMatchObject({ status: 403 });
+    await expect(requireCaseWorker()).rejects.toMatchObject({ status: 403 });
+    expect(await getAppUser()).toBeNull();
   });
 
   it('利用者の停止など、式場以外の理由では案内を付けない', async () => {

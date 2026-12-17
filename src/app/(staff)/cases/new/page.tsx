@@ -96,7 +96,7 @@ export default async function CaseCreatePage() {
 
       {error && (
         <div role="alert" className="banner-error">
-          <span>プラン種別を取得できませんでした。時間をおいてもう一度お試しください。</span>
+          <span>プランを取得できませんでした。時間をおいてもう一度お試しください。</span>
         </div>
       )}
 

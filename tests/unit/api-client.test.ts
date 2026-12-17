@@ -275,7 +275,7 @@ describe('handleApiError の分岐', () => {
     const { router, handlers } = errorHandlers();
 
     expect(handleApiError(error, router, handlers)).toBe(true);
-    expect(router.push).toHaveBeenCalledWith('/login?next=%2Fcases%2Fexample');
+    expect(router.push).toHaveBeenCalledWith('/login/staff?next=%2Fcases%2Fexample');
     expect(handlers.onSummary).not.toHaveBeenCalled();
     expect(handlers.onFieldErrors).not.toHaveBeenCalled();
   });

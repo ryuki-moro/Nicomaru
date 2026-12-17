@@ -9,6 +9,7 @@ import Link from 'next/link';
 import { DemoRoleSwitcher } from '@/components/layout/DemoRoleSwitcher';
 import { LogoutButton } from '@/components/layout/LogoutButton';
 import { StaffNav } from '@/components/layout/StaffNav';
+import { COUPLE_LOGIN_PATH, STAFF_LOGIN_PATH } from '@/lib/auth/login-path';
 import { TestRoleSwitcher } from '@/components/layout/TestRoleSwitcher';
 import { isStaff, ROLE_LABEL, type Role } from '@/lib/constants';
 import { demoMailbox, localD1 } from '@/lib/d1/mode';
@@ -149,7 +150,8 @@ export function AppHeader({ role, displayName, minimal = false, unreadNotificati
               <span className="sr-only">{notificationLabel}</span>
             </Link>
           )}
-          <LogoutButton />
+          {/* ログアウト後は、その利用者のログイン画面へ戻す */}
+          <LogoutButton to={isStaff(role) ? STAFF_LOGIN_PATH : COUPLE_LOGIN_PATH} />
         </div>
       </div>
 

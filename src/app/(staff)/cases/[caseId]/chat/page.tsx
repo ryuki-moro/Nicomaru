@@ -10,6 +10,7 @@ import { requirePageUser } from '@/lib/auth/session';
 import { caseRow } from '@/lib/d1/cases';
 import { listMessages, MESSAGE_RETRACT_WINDOW_MS } from '@/lib/d1/messages';
 import { localDB } from '@/lib/d1/runtime';
+import { formatCoupleNames } from '@/lib/format';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'チャット' };
@@ -27,7 +28,12 @@ export default async function CaseChatPage({ params }: { params: Promise<{ caseI
   }
   // アーカイブ済みの案件には投稿できないため、チャットも開かない
   if (weddingCase.archived_at) redirect(`/cases/${caseId}`);
-  const coupleName = weddingCase.couple_profiles.map((p) => p.full_name).join('・');
+  const coupleName = formatCoupleNames(
+    weddingCase.couple_profiles.map((p) => ({
+      partnerRole: p.partner_role,
+      fullName: p.full_name,
+    })),
+  );
   const { items, hasMore } = await listMessages(db, user, caseId, { limit: 50 });
 
   return (

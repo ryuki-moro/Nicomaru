@@ -27,8 +27,9 @@ import {
 import { Breadcrumbs, DASHBOARD_CRUMB } from '@/components/layout/Breadcrumbs';
 import { ReviewStatusBadge } from '@/components/ui/StatusBadge';
 import type { AiJobStatus } from '@/lib/ai/assist';
-import { requireStaff } from '@/lib/auth/session';
+import { requirePageUser } from '@/lib/auth/session';
 import {
+  STAFF_ROLES,
   SUBMISSION_FORMAT_LABEL,
   type ReviewStatus,
   type SubmissionFormat,
@@ -96,7 +97,7 @@ export default async function SubmissionReviewPage({
   }>;
 }) {
   const { submissionId } = await params;
-  const user = await requireStaff();
+  const user = await requirePageUser(...STAFF_ROLES);
   const { data, error } = {
     data: await submissionRow(await localDB(), user, submissionId).catch((error: unknown) => {
       if (error && typeof error === 'object' && 'status' in error && error.status === 404)
@@ -292,10 +293,11 @@ export default async function SubmissionReviewPage({
         <section className="card mt-4">
           <h2 className="text-body font-bold text-text-primary">確認結果を登録する</h2>
           <p className="mb-3 mt-1 text-label text-text-muted">
-            「不備あり」を選んだ場合は、どこを直していただきたいかをコメントに書いてください。
+            「修正をお願いする」を選んだ場合は、どこを直していただきたいかをコメントに書いてください。
           </p>
           <ReviewForm
             submissionId={submission.id}
+            submittedAt={submission.submitted_at}
             caseId={task.case_id}
             taskId={task.id}
             taskTitle={task.title}

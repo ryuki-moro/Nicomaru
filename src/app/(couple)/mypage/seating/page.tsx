@@ -84,7 +84,7 @@ async function D1CoupleSeating() {
           </p>
           <Link
             href="/mypage/guests"
-            className="relative font-bold underline before:absolute before:inset-x-0 before:top-1/2 before:h-11 before:-translate-y-1/2 before:content-['']"
+            className="inline-flex min-h-11 items-center font-bold underline"
           >
             ゲストの出欠を見る
           </Link>

@@ -16,7 +16,7 @@ import { BgmAnswerTable } from '@/components/bgm/BgmAnswerTable';
 import { ChoiceDetailView } from '@/components/tasks/ChoiceDetailView';
 import { ListAnswerTable } from '@/components/tasks/ListAnswerTable';
 import { TaskStatusBadge } from '@/components/ui/StatusBadge';
-import { requireRole } from '@/lib/auth/session';
+import { requirePageUser } from '@/lib/auth/session';
 import { bgmSheetOf, parseBgmAnswer } from '@/lib/bgm-sheet';
 import { choiceDetailsOf } from '@/lib/choice-details';
 import { linkAnswerOf } from '@/lib/link-answer';
@@ -99,7 +99,7 @@ export default async function TaskDetailPage({
 }) {
   const { taskId } = await params;
   const backHref = taskBackHref(await searchParams);
-  const user = await requireRole('couple');
+  const user = await requirePageUser('couple');
   const taskResult = {
     data: await taskRow(await localDB(), user, taskId).catch((error: unknown) => {
       if (error && typeof error === 'object' && 'status' in error && error.status === 404)
@@ -203,6 +203,7 @@ export default async function TaskDetailPage({
       resubmission={isResubmission(latest?.review_status)}
       canSaveDraft={latest?.review_status !== 'submitted'}
       baseSubmittedAt={latest?.submitted_at ?? null}
+      baseReviewStatus={latest?.review_status ?? null}
       backHref={backHref}
     />
   );

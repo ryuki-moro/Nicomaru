@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react';
 
 import { ErrorSummary, FieldError } from '@/components/ui/ErrorSummary';
+import { useFocusFirstError } from '@/components/ui/useFocusFirstError';
 import { ApiCallError, api } from '@/lib/api/client';
 import {
   GUEST_AGE_CATEGORIES,
@@ -100,6 +101,7 @@ export function GuestResponseForm({
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [done, setDone] = useState<{ people: number; attending: boolean } | null>(null);
+  const { formRef, focusFirstError } = useFocusFirstError();
 
   // 直した項目のエラーはその場で消す。送信し直すまで古い指摘が残ると、どこが未入力か分からない
   const clearErrors = (matches: (field: string) => boolean) =>
@@ -160,6 +162,7 @@ export function GuestResponseForm({
     setFieldErrors(missing);
     if (Object.keys(missing).length > 0) {
       setError('入力内容をご確認ください');
+      focusFirstError();
       return;
     }
     setPending(true);
@@ -190,6 +193,7 @@ export function GuestResponseForm({
       } else {
         setError('送信できませんでした。通信状況をご確認のうえ、もう一度お試しください');
       }
+      focusFirstError();
     } finally {
       setPending(false);
     }
@@ -205,7 +209,7 @@ export function GuestResponseForm({
             : 'ご欠席の旨を承りました。ご連絡いただきありがとうございました。'}
         </p>
         <p className="text-label text-text-muted">
-          内容を変更したい場合は、新郎新婦へ直接お知らせください。
+          内容を変更したい場合は、もう一度回答せず、新郎新婦へ直接お知らせください（同じ方の回答が重なると、新郎新婦が確認して1件にまとめます）。
         </p>
         <button
           type="button"
@@ -228,6 +232,7 @@ export function GuestResponseForm({
 
   return (
     <form
+      ref={formRef}
       method="post"
       className="flex flex-col gap-5"
       noValidate
@@ -238,7 +243,7 @@ export function GuestResponseForm({
     >
       <ErrorSummary message={error} />
 
-      <fieldset>
+      <fieldset aria-describedby={fieldErrors.attending ? 'rsvp-attending-error' : undefined}>
         <legend className="field-label">ご出欠</legend>
         <div className="flex gap-3">
           <ChoiceCard
@@ -254,10 +259,10 @@ export function GuestResponseForm({
             onSelect={() => chooseAttendance(false)}
           />
         </div>
-        <FieldError message={fieldErrors.attending} />
+        <FieldError id="rsvp-attending-error" message={fieldErrors.attending} />
       </fieldset>
 
-      <fieldset>
+      <fieldset aria-describedby={fieldErrors.guestSide ? 'rsvp-guestSide-error' : undefined}>
         <legend className="field-label">どちらのゲストですか</legend>
         <div className="flex flex-col gap-2 sm:flex-row">
           {PARTNER_ROLES.map((role) => (
@@ -273,7 +278,7 @@ export function GuestResponseForm({
             />
           ))}
         </div>
-        <FieldError message={fieldErrors.guestSide} />
+        <FieldError id="rsvp-guestSide-error" message={fieldErrors.guestSide} />
       </fieldset>
 
       <div>
@@ -285,6 +290,7 @@ export function GuestResponseForm({
           className="field"
           value={relationship}
           aria-invalid={fieldErrors.relationship ? true : undefined}
+          aria-describedby={fieldErrors.relationship ? 'rsvp-relationship-error' : undefined}
           onChange={(e) => {
             setRelationship(e.target.value as GuestRelationship | '');
             clearErrors((field) => field === 'relationship');
@@ -297,7 +303,7 @@ export function GuestResponseForm({
             </option>
           ))}
         </select>
-        <FieldError message={fieldErrors.relationship} />
+        <FieldError id="rsvp-relationship-error" message={fieldErrors.relationship} />
       </div>
 
       {/* 送付先。回答に1つ（ご家族で回答する場合も代表の方の宛先）。ご出席のときだけ伺う */}
@@ -320,12 +326,13 @@ export function GuestResponseForm({
               placeholder="123-4567"
               value={postalCode}
               aria-invalid={fieldErrors.postalCode ? true : undefined}
+              aria-describedby={fieldErrors.postalCode ? 'rsvp-postalCode-error' : undefined}
               onChange={(e) => {
                 setPostalCode(e.target.value);
                 clearErrors((field) => field === 'postalCode');
               }}
             />
-            <FieldError message={fieldErrors.postalCode} />
+            <FieldError id="rsvp-postalCode-error" message={fieldErrors.postalCode} />
           </div>
           <div>
             <label className="field-label" htmlFor="rsvp-address">
@@ -339,12 +346,13 @@ export function GuestResponseForm({
               placeholder="東京都千代田区丸の内1-2-3 ○○マンション101"
               value={address}
               aria-invalid={fieldErrors.address ? true : undefined}
+              aria-describedby={fieldErrors.address ? 'rsvp-address-error' : undefined}
               onChange={(e) => {
                 setAddress(e.target.value);
                 clearErrors((field) => field === 'address');
               }}
             />
-            <FieldError message={fieldErrors.address} />
+            <FieldError id="rsvp-address-error" message={fieldErrors.address} />
           </div>
         </fieldset>
       )}
@@ -381,9 +389,12 @@ export function GuestResponseForm({
                 placeholder="山田 花子"
                 value={person.fullName}
                 aria-invalid={fieldErrors[`${prefix}.fullName`] ? true : undefined}
+                aria-describedby={
+                  fieldErrors[`${prefix}.fullName`] ? id('fullName-error') : undefined
+                }
                 onChange={(e) => update(index, { fullName: e.target.value })}
               />
-              <FieldError message={fieldErrors[`${prefix}.fullName`]} />
+              <FieldError id={id('fullName-error')} message={fieldErrors[`${prefix}.fullName`]} />
             </div>
 
             <div>
@@ -396,9 +407,11 @@ export function GuestResponseForm({
                 maxLength={INPUT_LIMITS.shortText}
                 placeholder="やまだ はなこ"
                 value={person.kana}
+                aria-invalid={fieldErrors[`${prefix}.kana`] ? true : undefined}
+                aria-describedby={fieldErrors[`${prefix}.kana`] ? id('kana-error') : undefined}
                 onChange={(e) => update(index, { kana: e.target.value })}
               />
-              <FieldError message={fieldErrors[`${prefix}.kana`]} />
+              <FieldError id={id('kana-error')} message={fieldErrors[`${prefix}.kana`]} />
             </div>
 
             {/* 年齢区分・性別は席次や料理の手配に使うため、出席のときだけ伺う */}
@@ -413,6 +426,9 @@ export function GuestResponseForm({
                     className="field"
                     value={person.ageCategory}
                     aria-invalid={fieldErrors[`${prefix}.ageCategory`] ? true : undefined}
+                    aria-describedby={
+                      fieldErrors[`${prefix}.ageCategory`] ? id('ageCategory-error') : undefined
+                    }
                     onChange={(e) =>
                       update(index, { ageCategory: e.target.value as GuestAgeCategory | '' })
                     }
@@ -424,7 +440,10 @@ export function GuestResponseForm({
                       </option>
                     ))}
                   </select>
-                  <FieldError message={fieldErrors[`${prefix}.ageCategory`]} />
+                  <FieldError
+                    id={id('ageCategory-error')}
+                    message={fieldErrors[`${prefix}.ageCategory`]}
+                  />
                 </div>
                 <div className="flex-1">
                   <label className="field-label" htmlFor={id('gender')}>
@@ -435,6 +454,9 @@ export function GuestResponseForm({
                     className="field"
                     value={person.gender}
                     aria-invalid={fieldErrors[`${prefix}.gender`] ? true : undefined}
+                    aria-describedby={
+                      fieldErrors[`${prefix}.gender`] ? id('gender-error') : undefined
+                    }
                     onChange={(e) => update(index, { gender: e.target.value as GuestGender | '' })}
                   >
                     <option value="">選択してください</option>
@@ -444,7 +466,7 @@ export function GuestResponseForm({
                       </option>
                     ))}
                   </select>
-                  <FieldError message={fieldErrors[`${prefix}.gender`]} />
+                  <FieldError id={id('gender-error')} message={fieldErrors[`${prefix}.gender`]} />
                 </div>
               </div>
             )}
@@ -478,9 +500,15 @@ export function GuestResponseForm({
                         placeholder="例：えび・かに（少量でも不可）"
                         value={person.allergyNote}
                         aria-invalid={fieldErrors[`${prefix}.allergyNote`] ? true : undefined}
+                        aria-describedby={
+                          fieldErrors[`${prefix}.allergyNote`] ? id('allergyNote-error') : undefined
+                        }
                         onChange={(e) => update(index, { allergyNote: e.target.value })}
                       />
-                      <FieldError message={fieldErrors[`${prefix}.allergyNote`]} />
+                      <FieldError
+                        id={id('allergyNote-error')}
+                        message={fieldErrors[`${prefix}.allergyNote`]}
+                      />
                     </>
                   )}
                 </div>
@@ -529,9 +557,17 @@ export function GuestResponseForm({
                         placeholder="例：長時間の立ち歩きが難しいため、出入口に近い席を希望します"
                         value={person.assistanceNote}
                         aria-invalid={fieldErrors[`${prefix}.assistanceNote`] ? true : undefined}
+                        aria-describedby={
+                          fieldErrors[`${prefix}.assistanceNote`]
+                            ? id('assistanceNote-error')
+                            : undefined
+                        }
                         onChange={(e) => update(index, { assistanceNote: e.target.value })}
                       />
-                      <FieldError message={fieldErrors[`${prefix}.assistanceNote`]} />
+                      <FieldError
+                        id={id('assistanceNote-error')}
+                        message={fieldErrors[`${prefix}.assistanceNote`]}
+                      />
                     </div>
                   )}
                 </div>
@@ -553,7 +589,7 @@ export function GuestResponseForm({
           ＋ 同伴者を追加
         </button>
       )}
-      <FieldError message={fieldErrors.guests} />
+      <FieldError id="rsvp-guests-error" message={fieldErrors.guests} />
 
       <button type="submit" className="btn-primary" disabled={pending}>
         {pending ? '送信しています…' : '回答を送信する'}
