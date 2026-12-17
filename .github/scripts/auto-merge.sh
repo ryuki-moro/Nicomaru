@@ -117,7 +117,9 @@ if [ "$last_conclusion" = "failure" ]; then
 fi
 merged_any=false
 
-while read -r num state branch sha no_autofix deps; do
+# 一覧はファイル記述子3から読む。標準入力で渡すと、ループ内の gh などが残りの行を読み取り、
+# 見送ったPRの後ろが黙って飛ばされることがある（#848）
+while read -r -u 3 num state branch sha no_autofix deps; do
   [ -n "${num:-}" ] || continue
 
   # 本文の「先に入れるPR: #番号」が開いているあいだは見送る。本文は外部入力なので、待つ方向にだけ使う
@@ -183,7 +185,7 @@ while read -r num state branch sha no_autofix deps; do
   else
     echo "::warning::#$num のマージに失敗しました"
   fi
-done <<< "$prs"
+done 3<<< "$prs"
 
 # マージした、または最後のCIより main が進んでいれば、main のCIを回す
 # （実行中なら回さない。終わった後の見回りで最新の main を確かめ直す）
