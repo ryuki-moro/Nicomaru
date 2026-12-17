@@ -68,7 +68,6 @@ const ROUTES = [
   '/api/notifications',
   '/api/notifications/send',
   '/api/rsvp/[token]',
-  '/api/submissions/[submissionId]/defect-check',
   '/api/submissions/[submissionId]/review',
   '/api/system/notification-logs.csv',
   '/api/tasks/[taskId]/submit',

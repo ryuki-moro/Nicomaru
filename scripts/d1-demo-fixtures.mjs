@@ -339,7 +339,7 @@ const STAGE_DEMO = {
 
 // 模擬データの版。デモの案件・やること・アカウントなど、投入する中身を変えたら1つ上げる。
 // 手元のデモDBが古い版のままなら、--reset なしの起動時に作り直しを促す（credentials.json の dataVersion と比べる）。
-export const DEMO_DATA_VERSION = 1;
+export const DEMO_DATA_VERSION = 2;
 
 /** 手元のデモデータ（credentials.json の中身）が今の模擬データと合わなければ、作り直しの案内文を返す。合えば null */
 export function demoResetMessage(credentials) {
