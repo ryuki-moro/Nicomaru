@@ -51,7 +51,9 @@ describe('POST /api/venues/{venueId}/halls/read-plan', () => {
 
   it('Workers AI があれば読み取り結果を返す', async () => {
     mocks.workersAi.mockResolvedValue({
-      run: async () => ({ response: { widthM: 20, depthM: 15 } }),
+      run: async () => ({
+        response: { horizontalDimension: '20m', verticalDimension: '15m', takasagoSide: 'top' },
+      }),
     });
     const r = await read();
     expect(r.status).toBe(200);

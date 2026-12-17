@@ -1,7 +1,8 @@
 /**
  * 会場の図面写真から、会場の登録フォームの下書きを読み取る（#789）。
  *
- * Workers AI の画像対応モデルに図面を渡し、会場名・形・幅・奥行き・高砂の位置を JSON で返させる。
+ * Workers AI の画像対応モデルに図面を渡し、会場名・寸法・高砂の位置を JSON で書き写させ、
+ * フォームの幅・奥行き・形・高砂の位置に直す。
  * 読み取れない・範囲外の値は null にして、その項目はスタッフの手入力に任せる。
  */
 import {
@@ -9,6 +10,7 @@ import {
   HALL_METERS_MIN,
   HALL_NAME_MAX,
   HALL_SHAPES,
+  TAKASAGO_Y_DEFAULT,
   type HallShape,
 } from '@/lib/seating/layout';
 import { z } from 'zod';
@@ -50,27 +52,63 @@ export const DEMO_HALL_PLAN: HallPlanDraft = {
   takasagoY: 6,
 };
 
-const PROMPT = `あなたは結婚式場の図面を読む係です。渡された画像は会場（披露宴のホール）の平面図です。
-高砂（新郎新婦の席）がある壁を上にした向きで見て、次を読み取ってください。
-- name: 図面に書かれた会場名（無ければ省く）
-- hallShape: 高砂が長い辺にあれば "wide"、短い辺にあれば "tall"
-- widthM: 左右の幅（m）。寸法が mm なら m に直す
-- depthM: 高砂の壁から入口側の壁までの奥行き（m）
-- takasagoX: 高砂の中心の位置。左端0〜右端100の％
-- takasagoY: 高砂の中心の位置。上端0〜下端100の％
-図面に寸法が書かれていない値は推測せず省いてください。`;
+/**
+ * モデルには図に書かれたものを書き写させるだけにし、幅・奥行き・形・高砂の向きの変換はコードで行う。
+ * 「高砂を上にした向きで奥行きを答える」のように考えさせると、奥行きと形を毎回省いた（2026-12 の試験）。
+ */
+const PROMPT = `あなたは結婚式場の図面を書き写す係です。渡された画像は会場（披露宴のホール）の平面図です。
+画像の向きのまま、次を書き写してください。
+- name: 図面に書かれた会場名。無ければ ""
+- horizontalDimension: 部屋の左右（横向き）の寸法線に書かれた数字と単位を、書かれたまま（例 "18,000"、"24m"）。無ければ ""
+- verticalDimension: 部屋の上下（縦向き）の寸法線に書かれた数字と単位を、書かれたまま。寸法線は部屋の左右の脇にあることが多い。無ければ ""
+- takasagoSide: 高砂（新郎新婦の席）が接している壁。上なら "top"、下なら "bottom"、左なら "left"、右なら "right"
+- takasagoX: 高砂の中心の位置。部屋の左端0〜右端100の％
+- takasagoY: 高砂の中心の位置。部屋の上端0〜下端100の％`;
+
+const SIDES = ['top', 'bottom', 'left', 'right'] as const;
+/** 高砂の中心が高砂の壁から離れうる上限（奥行きに対する割合） */
+const TAKASAGO_Y_MAX = 0.3;
+type Side = (typeof SIDES)[number];
 
 const OUTPUT_SCHEMA = {
   type: 'object',
   properties: {
     name: { type: 'string' },
-    hallShape: { type: 'string', enum: HALL_SHAPES },
-    widthM: { type: 'number' },
-    depthM: { type: 'number' },
+    horizontalDimension: { type: 'string' },
+    verticalDimension: { type: 'string' },
+    takasagoSide: { type: 'string', enum: SIDES },
     takasagoX: { type: 'number' },
     takasagoY: { type: 'number' },
   },
+  required: [
+    'name',
+    'horizontalDimension',
+    'verticalDimension',
+    'takasagoSide',
+    'takasagoX',
+    'takasagoY',
+  ],
 };
+
+/** 書かれた寸法（"18,000"・"24m"・"12.6 m"）を m にする。m の上限を超える数は mm とみなす */
+function toMeters(text: unknown): number | null {
+  if (typeof text !== 'string') return null;
+  const match = /\d[\d,]*(?:\.\d+)?/.exec(text);
+  if (!match) return null;
+  const n = Number(match[0].replaceAll(',', ''));
+  return /mm/i.test(text) || n > HALL_METERS_MAX ? n / 1000 : n;
+}
+
+/**
+ * 画像の向きでの高砂の位置（0〜1）を、高砂の壁を上にした会場図の位置に回す。
+ * 例: 左の壁にある高砂は、図を右に90度回して上に持ってくる。
+ */
+function rotate(side: Side, x: number, y: number): [number, number] {
+  if (side === 'bottom') return [1 - x, 1 - y];
+  if (side === 'left') return [1 - y, x];
+  if (side === 'right') return [y, 1 - x];
+  return [x, y];
+}
 
 const meters = z.number().min(HALL_METERS_MIN).max(HALL_METERS_MAX);
 const percent = z.number().min(0).max(100);
@@ -84,9 +122,28 @@ const draftSchema = z.object({
   takasagoY: percent.nullable().catch(null).default(null),
 });
 
+/** モデルの書き写しから、フォームに入れる下書きを作る */
 export function toHallPlanDraft(raw: unknown): HallPlanDraft {
-  const parsed = draftSchema.safeParse(raw);
-  return parsed.success ? parsed.data : draftSchema.parse({});
+  const r = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
+  const side: Side = SIDES.includes(r.takasagoSide as Side) ? (r.takasagoSide as Side) : 'top';
+  const horizontal = toMeters(r.horizontalDimension);
+  const vertical = toMeters(r.verticalDimension);
+  // 高砂の壁に沿う寸法が幅、高砂から入口へ向かう寸法が奥行き
+  const [widthM, depthM] =
+    side === 'left' || side === 'right' ? [vertical, horizontal] : [horizontal, vertical];
+  const [x, y] =
+    typeof r.takasagoX === 'number' && typeof r.takasagoY === 'number'
+      ? rotate(side, r.takasagoX / 100, r.takasagoY / 100)
+      : [null, null];
+  return draftSchema.parse({
+    name: r.name,
+    hallShape: widthM !== null && depthM !== null ? (widthM >= depthM ? 'wide' : 'tall') : null,
+    widthM,
+    depthM,
+    takasagoX: x === null ? null : Math.round(x * 100),
+    // 高砂は壁際にある。壁から離れた値は読み違い（試験で反対の壁の値を返した）なので既定の位置にする
+    takasagoY: y === null ? null : Math.round((y <= TAKASAGO_Y_MAX ? y : TAKASAGO_Y_DEFAULT) * 100),
+  });
 }
 
 export async function readHallPlan(ai: WorkersAiBinding, image: string): Promise<HallPlanDraft> {
