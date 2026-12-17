@@ -98,6 +98,7 @@ export async function middleware(request: NextRequest) {
       '/api/ai/status',
       '/api/ai/jobs',
       '/api/ai/faq',
+      '/api/ai/conversations',
       '/api/ai/knowledge',
       // Wave1 で D1 化した定期処理と通知ログ出力 (認証は各ハンドラ側: 内部 secret / system_admin)
       '/api/internal/rate-limit-cleanup',
@@ -126,7 +127,7 @@ export async function middleware(request: NextRequest) {
         path,
       );
     const tasks =
-      /^\/(?:mypage\/tasks\/[^/]+|submissions\/[^/]+|api\/tasks\/[^/]+\/submit|api\/submissions\/[^/]+\/review|api\/ai\/jobs\/[^/]+|api\/ai\/knowledge\/[^/]+|api\/cases\/[^/]+\/tasks(?:\/[^/]+)?|api\/files\/[^/]+\/download)$/.test(
+      /^\/(?:mypage\/tasks\/[^/]+|submissions\/[^/]+|api\/tasks\/[^/]+\/submit|api\/submissions\/[^/]+\/review|api\/ai\/jobs\/[^/]+|api\/ai\/knowledge\/[^/]+|api\/ai\/conversations\/[^/]+|api\/cases\/[^/]+\/tasks(?:\/[^/]+)?|api\/files\/[^/]+\/download)$/.test(
         path,
       );
     const registration = /^\/register\/[^/]+$/.test(path);

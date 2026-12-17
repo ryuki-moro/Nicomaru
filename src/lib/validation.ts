@@ -903,6 +903,11 @@ export const knowledgePatchSchema = knowledgeCreateSchema
     message: '更新する項目を指定してください',
   });
 
+/** POST /api/ai/conversations（#811）。会話は案件単位で作る。 */
+export const aiConversationCreateSchema = z.object({
+  caseId: z.string().min(1).max(64),
+});
+
 /**
  * PATCH /api/ai/jobs/{jobId}（7-3）。
  *

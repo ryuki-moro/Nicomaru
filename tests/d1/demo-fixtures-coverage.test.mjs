@@ -29,6 +29,8 @@ const EMPTY_ALLOWED = {
   system_alerts: '監視が異常を見つけたときにできる',
   risk_score_snapshots: 'リスク判定のバッチでできる',
   ai_jobs: 'AI の処理を頼んだときにできる',
+  ai_conversations: '新郎新婦がAIに質問したときにできる（画面は #813）',
+  ai_messages: '新郎新婦がAIに質問したときにできる（画面は #813）',
   ai_worker_heartbeats: 'AI ワーカーが動いたときにできる',
   storage_files: 'ファイルをアップロードしたときにできる',
   // 画面で操作して作るもので、デモではまだ用意していない

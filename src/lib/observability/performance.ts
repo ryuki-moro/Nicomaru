@@ -2,6 +2,8 @@
 const ROUTES = [
   '/api/admin/users',
   '/api/admin/users/[userId]',
+  '/api/ai/conversations',
+  '/api/ai/conversations/[conversationId]',
   '/api/ai/faq',
   '/api/ai/jobs',
   '/api/ai/jobs/[jobId]',
