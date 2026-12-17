@@ -77,6 +77,7 @@ async function D1CoupleSeating() {
       {data.guests.length === 0 && (
         <div role="status" className="banner-info flex-col items-start">
           <p>
+            あなたの作業です。
             {data.pendingGuests > 0
               ? `確認待ちのご出席が${data.pendingGuests}名います。`
               : 'ご出席の回答がまだありません。'}
@@ -100,9 +101,11 @@ async function D1CoupleSeating() {
         hallSize={data.hallSize}
         hasTour={data.hasTour}
       />
-      <Link href="/mypage/guests" className="btn-secondary block text-center">
-        ゲストの出欠へ戻る
-      </Link>
+      {data.guests.length > 0 && (
+        <Link href="/mypage/guests" className="btn-secondary block text-center">
+          ゲストの出欠へ戻る
+        </Link>
+      )}
     </div>
   );
 }

@@ -144,7 +144,7 @@ test(
 
       // 配置パターンを送る前は、新郎新婦には「届くまでお待ちください」と出る
       await page.goto('/mypage/seating');
-      await page.getByText('プランナーから卓の配置が届くまでお待ちください。').waitFor();
+      await page.getByText('プランナーの作業です。卓の配置が届くまでお待ちください。').waitFor();
 
       // プランナーが案件詳細の「卓の配置パターン」で、2卓（各4名）の配置を作って送る
       await staff.goto(`/cases/${ids.caseA}#seating`);
