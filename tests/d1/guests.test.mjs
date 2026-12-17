@@ -9,6 +9,7 @@ import { patchCase } from '../../src/lib/d1/cases.ts';
 import {
   activeGuestFormToken,
   createGuestTag,
+  deleteGuest,
   deleteGuestTag,
   loadGuestBook,
   mergeGuestResponse,
@@ -232,6 +233,7 @@ test('他式場・担当外は参照も変更もできず、アーカイブ済�
   await assert.rejects(reviewGuest(db, adminA, ids.caseA, guest.id, { seatRole: 'toast' }), {
     status: 422,
   });
+  await assert.rejects(deleteGuest(db, adminA, ids.caseA, guest.id), { status: 422 });
   const token = readPii(await activeGuestFormToken(db, adminA, ids.caseA));
   assert.equal(await peekGuestForm(db, hashInvitationToken(token)), null);
   assert.equal(
@@ -294,4 +296,91 @@ test('同じ方の重なった回答は新しい方だけ数え、まとめて�
   book = await loadGuestBook(db, coupleB, ids.caseB);
   assert.equal(book.merged.length, 0);
   assert.equal(book.responses.find((r) => r.id === older.id).duplicateOf, newer.id);
+});
+
+test('ゲスト1人の回答を削除すると集計・席次から消え、監査ログに残り、権限外は削除できない（#769）', async () => {
+  const hash = hashInvitationToken(await reissueGuestForm(db, coupleB, ids.caseB));
+  assert.equal(
+    await submitGuestResponse(
+      db,
+      hash,
+      response([person('削除 太郎'), person('削除 同伴', { gender: 'male' })]),
+    ),
+    true,
+  );
+  const find = async () =>
+    (await loadGuestBook(db, coupleB, ids.caseB)).responses
+      .flatMap((r) => r.people)
+      .filter((p) => p.fullName.startsWith('削除'));
+  const [taro] = await find();
+  const countBefore = summarizeGuestResponses(
+    (await loadGuestBook(db, coupleB, ids.caseB)).responses,
+  ).attendingPeople;
+
+  // 席次（提出済み）に座らせる
+  const now = new Date().toISOString();
+  await db.batch([
+    db
+      .prepare(
+        "INSERT INTO seating_layouts(id,case_id,name,hall_shape,created_at,updated_at) VALUES ('lay769',?,'配置','wide',?,?)",
+      )
+      .bind(ids.caseB, now, now),
+    db
+      .prepare(
+        "INSERT INTO seating_tables(id,layout_id,name,capacity,shape,pos_x,pos_y,sort_order,created_at,updated_at) VALUES ('tbl769','lay769','A',8,'round',0.5,0.5,0,?,?)",
+      )
+      .bind(now, now),
+    db
+      .prepare(
+        "INSERT INTO seating_charts(case_id,layout_id,status,version,created_at,updated_at) VALUES (?,'lay769','submitted',3,?,?)",
+      )
+      .bind(ids.caseB, now, now),
+    db
+      .prepare(
+        "INSERT INTO seating_assignments(guest_id,case_id,table_id,seat_order,created_at) VALUES (?,?,'tbl769',0,?)",
+      )
+      .bind(taro.id, ids.caseB, now),
+  ]);
+
+  // 権限: 担当外・他案件・存在しないゲストは削除できない
+  await assert.rejects(deleteGuest(db, plannerA, ids.caseB, taro.id), { code: 'NOT_FOUND' });
+  await assert.rejects(deleteGuest(db, coupleA, ids.caseB, taro.id), { code: 'NOT_FOUND' });
+  await assert.rejects(deleteGuest(db, coupleB, ids.caseB, 'no-such-guest'), {
+    code: 'NOT_FOUND',
+  });
+  assert.equal((await find()).length, 2);
+
+  await deleteGuest(db, plannerB, ids.caseB, taro.id);
+
+  const rest = await find();
+  assert.deepEqual(
+    rest.map((p) => p.fullName),
+    ['削除 同伴'],
+  );
+  assert.equal(
+    summarizeGuestResponses((await loadGuestBook(db, coupleB, ids.caseB)).responses)
+      .attendingPeople,
+    countBefore - 1,
+  );
+  const seated = await db
+    .prepare('SELECT count(*) AS n FROM seating_assignments WHERE guest_id=?')
+    .bind(taro.id)
+    .first();
+  assert.equal(seated.n, 0);
+  // 提出済みの席次に座っていた方なので差し戻し（#742）
+  const chart = await db
+    .prepare('SELECT status,version FROM seating_charts WHERE case_id=?')
+    .bind(ids.caseB)
+    .first();
+  assert.deepEqual({ ...chart }, { status: 'returned', version: 4 });
+  const audit = await db
+    .prepare("SELECT actor_id FROM case_audit WHERE case_id=? AND action='guest.delete'")
+    .bind(ids.caseB)
+    .all();
+  assert.deepEqual(
+    audit.results.map((r) => r.actor_id),
+    [ids.plannerB],
+  );
+  // 2回目は見つからない
+  await assert.rejects(deleteGuest(db, plannerB, ids.caseB, taro.id), { code: 'NOT_FOUND' });
 });
