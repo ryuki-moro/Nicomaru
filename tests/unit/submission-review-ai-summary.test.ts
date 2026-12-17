@@ -32,7 +32,8 @@ function row(reviewStatus: 'submitted') {
   return {
     id: 's1',
     submission_type: 'text',
-    text_value: null,
+    // 分類ジョブは提出内容の文章に紐づけて探すので、文章のある提出にする（#746）
+    text_value: '乾杯の曲はおまかせでお願いします',
     selected_value: null,
     content_json: null,
     file_id: null,
