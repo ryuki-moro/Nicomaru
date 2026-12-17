@@ -47,7 +47,7 @@ export function UserTable({
 
   return (
     <div className="table-wrap">
-      <table className="table">
+      <table className="table table-stack">
         <thead>
           <tr>
             <th scope="col">氏名</th>
@@ -70,14 +70,19 @@ export function UserTable({
                 )}
                 {row.id === currentUserId && <span className="ml-2 badge-neutral">ご自身</span>}
               </td>
-              <td className="break-all">{row.email}</td>
+              <td className="stack-full order-1 break-all">{row.email}</td>
               {showVenue && (
-                <td className={row.venueName ? undefined : 'text-text-muted'}>
+                <td
+                  data-label="所属式場"
+                  className={`stack-full order-1 ${row.venueName ? '' : 'text-text-muted'}`}
+                >
                   {row.venueName ?? '未設定'}
                 </td>
               )}
-              <td>{ROLE_LABEL[row.role]}</td>
-              <td>
+              <td data-label="利用者種別" className="stack-full order-1">
+                {ROLE_LABEL[row.role]}
+              </td>
+              <td className={row.inviteExpired === undefined ? 'stack-end' : 'stack-full order-2'}>
                 <span className={STATUS_TONE[row.status]}>{USER_STATUS_LABEL[row.status]}</span>
                 {row.status === 'invited' && row.inviteExpired !== undefined && (
                   <div className="mt-1 space-y-1">
