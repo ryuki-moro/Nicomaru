@@ -364,7 +364,7 @@ export function SeatingChartEditor({
       <div className="flex flex-col gap-3">
         <StatusBanner chart={chart} />
         <p className="text-body text-text-muted">
-          プランナーから卓の配置が届くまでお待ちください。
+          プランナーの作業です。卓の配置が届くまでお待ちください。
         </p>
       </div>
     );
