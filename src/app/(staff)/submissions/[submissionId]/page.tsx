@@ -130,6 +130,8 @@ export default async function SubmissionReviewPage({
   // API 側も 422 で弾くが（/api/submissions/{id}/review）、押せるボタンを出したまま
   // エラーで返すのは導線として不親切なので、フォーム自体を出さない（表6-9）。
   const isWaived = task.status === 'waived';
+  // 「修正をお願いする」で差し戻した提出は、確認済みと読み違えない見出しにする（#790）
+  const isReturned = submission.review_status === 'needs_fix';
   const isPending =
     Boolean(
       (
@@ -222,7 +224,13 @@ export default async function SubmissionReviewPage({
             ? '（AIの確認はできませんでした）'
             : ''),
     showClassification &&
-      (classificationJob ? CLASSIFICATION_STATE_LABEL[classificationJob.status] : '分類 未依頼'),
+      (!classificationJob
+        ? '分類 未依頼'
+        : // AI停止中は終わっていない分類が進まないので「作成中」と言わない（#792）
+          !aiStatus.available &&
+            (classificationJob.status === 'queued' || classificationJob.status === 'processing')
+          ? '分類 AIが使えるようになると作成します'
+          : CLASSIFICATION_STATE_LABEL[classificationJob.status]),
     !aiStatus.available && 'AIは現在使えません',
   ]
     .filter(Boolean)
@@ -368,14 +376,18 @@ export default async function SubmissionReviewPage({
       ) : (
         <section className="card mt-4">
           <h2 className="text-body font-bold text-text-primary">
-            {isWaived ? 'このやることは「対応不要」です' : '確認済みの内容'}
+            {isWaived
+              ? 'このやることは「対応不要」です'
+              : isReturned
+                ? '修正をお願いした内容'
+                : '確認済みの内容'}
           </h2>
           <p className="mt-1 text-body text-text-secondary">
             {isWaived
               ? '案件詳細で「対応不要」に設定されているため、確認の必要はありません。' +
                 '確認が必要な場合は、案件詳細で対応不要を解除してください。'
               : submission.reviewed_at
-                ? `${formatDateTime(submission.reviewed_at)} に確認結果を登録しました。`
+                ? `${formatDateTime(submission.reviewed_at)} に${isReturned ? '修正をお願いしました' : '確認結果を登録しました'}。`
                 : 'この提出はすでに確認が終わっています。'}
           </p>
           {submission.planner_feedback && (
