@@ -351,26 +351,25 @@
 .venue-tour .seat-marker--takasago strong {
   color: #fff;
 }
-/* 360度写真に重ねる演出ピン（#417）。見た目は会場図のピンと同じ30pxの丸。押せる範囲は44px（#493） */
+/* 360度写真に重ねる演出ピン（#417）。見た目は会場図のピンと同じ30pxの丸。押せる範囲は44px（#493）。
+   Photo Sphere Viewer が要素に display: block を直接付けるため、flex を使わずに中央へそろえる（#753） */
 .stage-pin {
   position: relative;
   isolation: isolate;
-  display: flex;
   width: 44px;
   height: 44px;
-  align-items: center;
-  justify-content: center;
   color: #7a4655;
   font-size: 13px;
   font-weight: 700;
+  line-height: 44px;
+  text-align: center;
   cursor: pointer;
 }
 .stage-pin::before {
   content: '';
   position: absolute;
   z-index: -1;
-  width: 30px;
-  height: 30px;
+  inset: 7px;
   border: 2px solid #7a4655;
   border-radius: 9999px;
   background: #fff;
