@@ -565,7 +565,11 @@ export default async function CaseDetailPage({
         {/* アーカイブ済みは算出の対象外（再計算も拒否される）なので出さない */}
         {!archived && (
           <div id="risk" className="scroll-mt-14">
-            <RiskSection caseId={row.id} risk={currentRisk} />
+            <RiskSection
+              caseId={row.id}
+              risk={currentRisk}
+              postWedding={isPostWedding(row.wedding_date)}
+            />
           </div>
         )}
       </div>

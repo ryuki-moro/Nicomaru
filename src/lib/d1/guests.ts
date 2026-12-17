@@ -17,6 +17,7 @@ import type { D1Database } from '@cloudflare/workers-types';
 import { randomUUID } from 'node:crypto';
 import type { z } from 'zod';
 import { scope } from './cases';
+import { reopenSeatingStatements } from './seating';
 
 type Actor = Pick<AppUser, 'id'>;
 const visible = `EXISTS(SELECT 1 FROM wedding_cases c WHERE c.id=? AND ${scope})`;
@@ -190,6 +191,7 @@ export async function loadGuestBook(
 /**
  * 重なった回答（本人＋同伴者）を「まとめた回答」にする／元に戻す（#726）。回答は消さない。
  * 席次の割り当ては消さない（席次側が、まとめた回答を表示・人数・提出の対象から外す）。
+ * 提出済み・確定済みの席次に座っている方なら、席次を差し戻しにして知らせる（#742）。
  */
 export async function mergeGuestResponse(
   db: D1Database,
@@ -200,10 +202,22 @@ export async function mergeGuestResponse(
 ) {
   await assertEditable(db, user, caseId, '回答');
   const group = `COALESCE(response_group_id,id)=?`;
-  const update = await db
-    .prepare(`UPDATE case_guests SET merged_at=? WHERE case_id=? AND ${group} AND ${editable}`)
-    .bind(merged ? new Date().toISOString() : null, caseId, responseId, caseId, user.id)
-    .run();
+  const people = await db
+    .prepare(`SELECT id, merged_at FROM case_guests WHERE case_id=? AND ${group}`)
+    .bind(caseId, responseId)
+    .all<{ id: string; merged_at: string | null }>();
+  const [update] = await db.batch([
+    db
+      .prepare(`UPDATE case_guests SET merged_at=? WHERE case_id=? AND ${group} AND ${editable}`)
+      .bind(merged ? new Date().toISOString() : null, caseId, responseId, caseId, user.id),
+    ...(await reopenSeatingStatements(
+      db,
+      user,
+      caseId,
+      // 状態が切り替わる方だけ（再送では席次を変えない）
+      people.results.filter((p) => !!p.merged_at !== merged).map((p) => p.id),
+    )),
+  ]);
   if (!update.meta.changes) throw notFound('回答が見つかりません');
 }
 
@@ -313,15 +327,18 @@ export async function reviewGuest(
     ]);
   if (input.seatRole !== undefined) fields.push(['seat_role', input.seatRole]);
   if (input.seatTitle !== undefined) fields.push(['seat_title', input.seatTitle?.trim() || null]);
-  const { changes } = (
-    await db
+  const [update] = await db.batch([
+    db
       .prepare(
         `UPDATE case_guests SET ${fields.map(([column]) => `${column}=?`).join(',')} WHERE id=? AND case_id=? AND ${editable}`,
       )
-      .bind(...fields.map(([, value]) => value), guestId, caseId, caseId, user.id)
-      .run()
-  ).meta;
-  if (!changes) throw notFound('ゲストが見つかりません');
+      .bind(...fields.map(([, value]) => value), guestId, caseId, caseId, user.id),
+    // 確認済みを外すと、席次の対象から外れる
+    ...(input.checked === false && guest.checked_at
+      ? await reopenSeatingStatements(db, user, caseId, [guestId])
+      : []),
+  ]);
+  if (!update.meta.changes) throw notFound('ゲストが見つかりません');
 }
 
 /** ゲスト1人の自由タグを指定した内容に置き換える。同じ案件のタグに限る。 */
