@@ -96,6 +96,8 @@ test(
       await page.keyboard.press('ArrowDown');
       assert.equal(await focused(), 'よくある質問');
       await page.keyboard.press('ArrowDown');
+      assert.equal(await focused(), 'AIに質問');
+      await page.keyboard.press('ArrowDown');
       assert.equal(await focused(), 'アカウント');
       await page.keyboard.press('ArrowDown');
       assert.equal(await focused(), '挙式情報');
