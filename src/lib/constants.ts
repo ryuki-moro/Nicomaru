@@ -108,6 +108,12 @@ export const UNREVIEWED_STATUSES: readonly ReviewStatus[] = ['draft', 'submitted
 export const REVIEW_DECISIONS = ['confirmed', 'needs_fix'] as const;
 export type ReviewDecision = (typeof REVIEW_DECISIONS)[number];
 
+/** 選ぶ操作の名前。席次・演出の確認ボタン（修正をお願いする）とそろえる。一覧の状態ラベルは変えない */
+export const REVIEW_CHOICE_LABEL: Record<ReviewDecision, string> = {
+  confirmed: '確認済み',
+  needs_fix: '修正をお願いする',
+};
+
 // ------------------------------------------------------------------ 提出形式
 export const SUBMISSION_FORMATS = ['text', 'select', 'file', 'none'] as const;
 export type SubmissionFormat = (typeof SUBMISSION_FORMATS)[number];

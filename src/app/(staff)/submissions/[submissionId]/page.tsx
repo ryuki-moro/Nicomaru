@@ -339,7 +339,7 @@ export default async function SubmissionReviewPage({
         <section className="card mt-4">
           <h2 className="text-body font-bold text-text-primary">確認結果を登録する</h2>
           <p className="mb-3 mt-1 text-label text-text-muted">
-            「不備あり」を選んだ場合は、どこを直していただきたいかをコメントに書いてください。
+            「修正をお願いする」を選んだ場合は、どこを直していただきたいかをコメントに書いてください。
           </p>
           <ReviewForm
             submissionId={submission.id}
