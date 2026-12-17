@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { getPlatformProxy } from 'wrangler';
 import { seedAppFixtures, ids } from '../../scripts/d1-fixtures.mjs';
-import { encryptPii } from '../../src/lib/crypto.ts';
+import { encryptPii, readPii } from '../../src/lib/crypto.ts';
 import { reclaimStalledAiJobs } from '../../src/lib/d1/ai.ts';
 import {
   adminSetupD1,
@@ -54,6 +54,7 @@ const MIGRATIONS = [
   '0011_batch.sql',
   '0013_notifications_extra.sql',
   '0014_sheet.sql',
+  '0015_meeting.sql',
   '0020_usage.sql',
   '0021_admin.sql',
   '0022_follow.sql',
@@ -320,6 +321,107 @@ test('case-purge: 保持期間内のアーカイブ案件と進行中の案件�
     .bind(ids.caseA)
     .first();
   assert.equal(activeFilesAfter.n, activeFilesBefore.n);
+});
+
+test('case-purge: 提出・準備シート・打ち合わせ記録がある案件も最後まで消し、途中で失敗しても次回に続きから消せる', async () => {
+  const old = new Date(Date.now() - 200 * 86_400_000).toISOString();
+  const now = new Date().toISOString();
+  await db.batch([
+    db
+      .prepare(
+        "INSERT INTO wedding_cases(id,venue_id,primary_planner_id,plan_type_id,case_code,wedding_date,archived_at) VALUES ('case-full',?,?,?,'OLD-002','2025-01-01',?)",
+      )
+      .bind(ids.venueA, ids.plannerA, ids.planA, old),
+    db
+      .prepare(
+        "INSERT INTO couple_profiles(case_id,partner_role,full_name,email) VALUES ('case-full','bride',?,?)",
+      )
+      .bind(encryptPii('旧 花子'), encryptPii('full@example.test')),
+    db.prepare(
+      "INSERT INTO case_tasks(id,case_id,title,due_date,status,importance) VALUES ('task-full','case-full','名簿','2025-01-01','confirmed','normal')",
+    ),
+    db
+      .prepare(
+        "INSERT INTO storage_files(id,case_id,task_id,uploaded_by,object_path,original_filename,mime_type,file_size_bytes) VALUES ('file-full','case-full','task-full',?,'file-full','full.csv','text/csv',123)",
+      )
+      .bind(ids.coupleA),
+    db
+      .prepare(
+        "INSERT INTO task_submissions(id,case_task_id,submitted_by,submission_type,file_id,review_status,submitted_at,is_latest) VALUES ('sub-full','task-full',?,'file','file-full','confirmed',?,1)",
+      )
+      .bind(ids.coupleA, old),
+    db
+      .prepare(
+        "INSERT INTO ai_jobs(id,venue_id,case_id,job_type,input_ref,status,created_at,updated_at) VALUES ('job-full',?,'case-full','draft','x','done',?,?)",
+      )
+      .bind(ids.venueA, now, now),
+    db
+      .prepare(
+        "INSERT INTO meeting_sheets(id,case_id,generated_by,ai_draft_job_id,pdf_file_id,generated_at,created_at) VALUES ('sheet-full','case-full',?,'job-full','file-full',?,?)",
+      )
+      .bind(ids.plannerA, now, now),
+    db
+      .prepare(
+        "INSERT INTO meeting_notes(id,case_id,created_by,body,created_at,updated_at) VALUES ('note-full','case-full',?,'旧 花子さまと打ち合わせ',?,?)",
+      )
+      .bind(ids.plannerA, now, now),
+  ]);
+  const failing = {
+    delete: async () => {
+      throw new Error('R2 停止中');
+    },
+  };
+  await assert.rejects(purgeCasesD1(db, failing), (error) => {
+    assert.deepEqual(error.outcome.detail.failures, [{ caseId: 'case-full', stage: 'purge' }]);
+    return true;
+  });
+  // 実体を消せなかったファイルは、次回に消せるよう行を残す
+  assert.ok(await db.prepare("SELECT id FROM storage_files WHERE id='file-full'").first());
+
+  const deleted = [];
+  await purgeCasesD1(db, { delete: async (key) => void deleted.push(key) });
+  assert.deepEqual(deleted, ['file-full']);
+  for (const [table, where] of [
+    ['storage_files', "case_id='case-full'"],
+    ['task_submissions', "case_task_id='task-full'"],
+    ['ai_jobs', "case_id='case-full'"],
+    ['meeting_sheets', "case_id='case-full'"],
+    ['meeting_notes', "case_id='case-full'"],
+  ])
+    assert.equal(
+      (await db.prepare(`SELECT count(*) AS n FROM ${table} WHERE ${where}`).first()).n,
+      0,
+      table,
+    );
+  const profile = await db
+    .prepare("SELECT full_name,email FROM couple_profiles WHERE case_id='case-full'")
+    .first();
+  assert.equal(readPii(profile.full_name), '（削除済み）');
+  assert.equal(profile.email, null);
+  assert.ok(await db.prepare("SELECT id FROM wedding_cases WHERE id='case-full'").first());
+});
+
+test('case-purge: 進行中の案件の準備シートが参照していても、90日を過ぎたAIジョブを消す', async () => {
+  const old = new Date(Date.now() - 91 * 86_400_000).toISOString();
+  await db.batch([
+    db
+      .prepare(
+        "INSERT INTO ai_jobs(id,venue_id,case_id,job_type,input_ref,status,created_at,updated_at) VALUES ('job-sheet',?,?,'draft','x','done',?,?)",
+      )
+      .bind(ids.venueA, ids.caseA, old, old),
+    db
+      .prepare(
+        "INSERT INTO meeting_sheets(id,case_id,generated_by,ai_draft_job_id,generated_at,created_at) VALUES ('sheet-active',?,?,'job-sheet',?,?)",
+      )
+      .bind(ids.caseA, ids.plannerA, old, old),
+  ]);
+  await purgeCasesD1(db, { delete: async () => {} });
+  assert.equal(await db.prepare("SELECT id FROM ai_jobs WHERE id='job-sheet'").first(), null);
+  // シートの内容は残り、AIジョブへの参照だけが外れる
+  const sheet = await db
+    .prepare("SELECT ai_draft_job_id FROM meeting_sheets WHERE id='sheet-active'")
+    .first();
+  assert.equal(sheet.ai_draft_job_id, null);
 });
 
 test('venues CRUD: system_admin のみ作成・編集でき、コード重複は 409', async () => {
