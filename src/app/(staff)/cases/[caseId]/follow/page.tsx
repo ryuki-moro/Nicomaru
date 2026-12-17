@@ -25,7 +25,7 @@ import {
 import { caseRow } from '@/lib/d1/cases';
 import { listFollowLogs } from '@/lib/d1/follow';
 import { localDB } from '@/lib/d1/runtime';
-import { formatDate, formatDateTime } from '@/lib/format';
+import { formatCoupleNames, formatDate, formatDateTime } from '@/lib/format';
 import { resolvePage } from '@/lib/pagination';
 
 export default async function FollowLogPage({
@@ -40,7 +40,12 @@ export default async function FollowLogPage({
   const user = await requirePageUser(...STAFF_ROLES);
   const db = await localDB();
   const weddingCase = await caseRow(db, user, caseId);
-  const coupleName = weddingCase.couple_profiles.map((p) => p.full_name).join('・');
+  const coupleName = formatCoupleNames(
+    weddingCase.couple_profiles.map((p) => ({
+      partnerRole: p.partner_role,
+      fullName: p.full_name,
+    })),
+  );
   const { items: logs, hasNext } = await listFollowLogs(
     db,
     user,

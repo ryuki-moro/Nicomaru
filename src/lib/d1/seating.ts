@@ -709,6 +709,76 @@ export async function submitSeatingChart(
   return nextVersion;
 }
 
+/**
+ * 提出済み・確定済みの席次に座っている方の回答をまとめる・戻す・確認済みを外すと、席次の中身が変わる。
+ * 知らせずに変わらないよう、席次を差し戻しにして、操作した人以外の担当プランナー・新郎新婦へ知らせる（#742）。
+ * 返した文は、回答を変える更新と同じ batch で流す。席次に関係しなければ空。
+ */
+export async function reopenSeatingStatements(
+  db: D1Database,
+  user: Actor,
+  caseId: string,
+  guestIds: string[],
+) {
+  if (guestIds.length === 0) return [];
+  const seated = await db
+    .prepare(
+      `SELECT c.primary_planner_id FROM seating_charts s JOIN wedding_cases c ON c.id=s.case_id
+       WHERE s.case_id=? AND s.status IN ('submitted','approved')
+         AND EXISTS(SELECT 1 FROM seating_assignments a WHERE a.case_id=s.case_id AND a.guest_id IN (${guestIds.map(() => '?').join(',')}))`,
+    )
+    .bind(caseId, ...guestIds)
+    .first<{ primary_planner_id: string | null }>();
+  if (!seated) return [];
+  const couples = await db
+    .prepare('SELECT user_id FROM couple_profiles WHERE case_id=? AND user_id IS NOT NULL')
+    .bind(caseId)
+    .all<{ user_id: string }>();
+  const now = new Date().toISOString();
+  const notify = (recipient: string, type: string, title: string, body: string, link: string) =>
+    db
+      .prepare(
+        `INSERT INTO notifications (id, case_id, recipient_user_id, channel, notification_type, title, body, link_path, status, sent_at, created_at)
+         VALUES (?,?,?,'in_app',?,?,?,?,'sent',?,?)`,
+      )
+      .bind(randomUUID(), caseId, recipient, type, title, body, link, now, now);
+  return [
+    db
+      .prepare(
+        `UPDATE seating_charts SET status='returned', feedback=?, version=version+1, updated_by_user_id=?, updated_at=?
+         WHERE case_id=? AND status IN ('submitted','approved')`,
+      )
+      .bind(
+        'ゲストの回答が変わり、席次から外れた方・戻った方がいるため、提出前に戻しました。',
+        user.id,
+        now,
+        caseId,
+      ),
+    ...(seated.primary_planner_id && seated.primary_planner_id !== user.id
+      ? [
+          notify(
+            seated.primary_planner_id,
+            'info',
+            '席次が提出前に戻りました',
+            'ゲストの回答が変わり、席次の中身が変わったため、新郎新婦の再提出を待っています。',
+            `/cases/${caseId}`,
+          ),
+        ]
+      : []),
+    ...couples.results
+      .filter((c) => c.user_id !== user.id)
+      .map((c) =>
+        notify(
+          c.user_id,
+          'needs_fix',
+          '席次の修正のお願い',
+          'ゲストの回答が変わったため、席次を提出前に戻しました。席を見直して、もう一度提出してください。',
+          '/mypage/seating',
+        ),
+      ),
+  ];
+}
+
 // ------------------------------------------------------------ 席次の承認・差し戻し（#182）
 const REVIEW_CONFLICT_MESSAGE =
   'もう一人が先に席次を更新しました。最新の内容を読み込み直してから、もう一度操作してください';

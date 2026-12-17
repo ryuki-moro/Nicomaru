@@ -150,6 +150,22 @@ test('一覧と管理範囲は式場で分かれ、新郎新婦は含まない',
   );
 });
 
+test('一覧の manageable は、変更画面を開けるかどうかと一致する（#751）', async () => {
+  for (const who of [adminA, system]) {
+    const { rows } = await listStaff(db, who, {});
+    for (const row of rows) {
+      const opens = await managedStaff(db, who, row.id).then(
+        () => true,
+        () => false,
+      );
+      assert.equal(row.manageable, opens, `${who.role} → ${row.role}`);
+    }
+  }
+  const { rows } = await listStaff(db, adminA, {});
+  assert.equal(rows.find((r) => r.id === ids.adminA).manageable, false);
+  assert.ok(rows.some((r) => r.role === 'planner' && r.manageable));
+});
+
 test('停止すると発行済みセッションが消え、ログインできない。再送は招待中だけ', async () => {
   await assert.rejects(updateStaff(db, adminA, ids.plannerA2, { resendInviteLink: true }), (e) =>
     status(e, 'UNPROCESSABLE'),

@@ -16,18 +16,18 @@ import { TranslationPanel } from '@/app/(staff)/submissions/[submissionId]/Trans
 import { AiUnavailable } from '@/components/ai/AiNotice';
 import { ErrorSummary, FieldError } from '@/components/ui/ErrorSummary';
 import { ApiCallError, api, handleApiError } from '@/lib/api/client';
-import { INPUT_LIMITS, REVIEW_DECISIONS, type ReviewDecision } from '@/lib/constants';
+import {
+  INPUT_LIMITS,
+  REVIEW_CHOICE_LABEL,
+  REVIEW_DECISIONS,
+  type ReviewDecision,
+} from '@/lib/constants';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { flushSync } from 'react-dom';
 
 const REVIEW_DECISION_FIRST_ID = `review-decision-${REVIEW_DECISIONS[0]}`;
 const REVIEW_COMMENT_ID = 'review-comment';
-/** 選ぶ操作の名前。席次・演出の確認ボタン（修正をお願いする）とそろえる。一覧の状態ラベルは変えない */
-const REVIEW_CHOICE_LABEL: Record<ReviewDecision, string> = {
-  confirmed: '確認済み',
-  needs_fix: '修正をお願いする',
-};
 
 /** 検証エラー後に該当欄へフォーカスを移す。flushSync で aria-invalid／aria-describedby を反映してから呼ぶ。 */
 function focusElement(id: string) {
@@ -88,7 +88,7 @@ export function ReviewForm({
       return;
     }
     if (decision === 'needs_fix' && comment.trim() === '') {
-      flushSync(() => setFieldErrors({ comment: '不備の内容を入力してください' }));
+      flushSync(() => setFieldErrors({ comment: '直していただきたい点を入力してください' }));
       focusElement(REVIEW_COMMENT_ID);
       return;
     }

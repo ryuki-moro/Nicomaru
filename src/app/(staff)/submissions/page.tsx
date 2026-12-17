@@ -20,7 +20,7 @@ import { requirePageUser } from '@/lib/auth/session';
 import {
   STAFF_ROLES,
   LIST_PAGE_SIZE,
-  REVIEW_STATUS_LABEL,
+  REVIEW_CHOICE_LABEL,
   type ReviewStatus,
   type TaskStatus,
 } from '@/lib/constants';
@@ -75,7 +75,7 @@ async function reviewedD1Notice(
     if (row.review_status !== 'confirmed' && row.review_status !== 'needs_fix') return null;
     return (
       `『${row.case_tasks.title}』（${row.case_tasks.wedding_cases.case_code}）の確認結果を` +
-      `「${REVIEW_STATUS_LABEL[row.review_status]}」で登録しました。`
+      `「${REVIEW_CHOICE_LABEL[row.review_status]}」で登録しました。`
     );
   } catch (error) {
     if (error && typeof error === 'object' && 'status' in error && error.status === 404)
