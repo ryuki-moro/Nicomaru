@@ -108,6 +108,11 @@ function UserEditView({
           isSelf={target.id === user.id}
           assignedCaseCount={assignedCaseCount}
           successorOptions={successorOptions}
+          successorSignup={
+            user.role === 'admin'
+              ? { href: '/users/new', roleLabel: ROLE_LABEL.planner }
+              : { href: `/users/new?venueId=${target.venue_id}`, roleLabel: ROLE_LABEL.admin }
+          }
           passwordSet={passwordSet}
         />
       )}

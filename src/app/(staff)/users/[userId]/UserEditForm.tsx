@@ -44,6 +44,8 @@ interface Props {
   /** 担当中（アーカイブ前）の案件数。0 より大きいときは引き継ぎ先の指定が必須 */
   assignedCaseCount: number;
   successorOptions: SuccessorOption[];
+  /** 引き継ぎ先がいないときに登録へ案内する先。式場管理者はプランナー、システム管理者は式場管理者を登録できる */
+  successorSignup: { href: string; roleLabel: string };
   /** パスワードを一度でも設定した人か。未設定の人は利用中にできない（初回設定待ちに戻す） */
   passwordSet: boolean;
 }
@@ -56,6 +58,7 @@ export function UserEditForm({
   isSelf,
   assignedCaseCount,
   successorOptions,
+  successorSignup,
   passwordSet,
 }: Props) {
   const router = useRouter();
@@ -230,19 +233,21 @@ export function UserEditForm({
           )}
           {status === 'suspended' && initial.status !== 'suspended' && assignedCaseCount > 0 && (
             <p role="alert" className="banner-error mt-2">
-              担当中の案件が{assignedCaseCount}
-              件あります。停止しても担当は変わらないため、先に別の担当者へ引き継いでください。
-              {successorOptions.length > 0 ? (
-                '（削除の欄から引き継げます）'
-              ) : (
-                <>
-                  引き継ぎ先にできる担当者がいません。
-                  <Link href="/users/new" className="underline">
-                    先にプランナーを登録
-                  </Link>
-                  してください。
-                </>
-              )}
+              <span>
+                担当中の案件が{assignedCaseCount}
+                件あります。停止しても担当は変わらないため、先に別の担当者へ引き継いでください。
+                {successorOptions.length > 0 ? (
+                  '（削除の欄から引き継げます）'
+                ) : (
+                  <>
+                    引き継ぎ先にできる担当者がいません。
+                    <Link href={successorSignup.href} className="underline">
+                      先に{successorSignup.roleLabel}を登録
+                    </Link>
+                    し、その方がパスワードを設定してから引き継いでください。
+                  </>
+                )}
+              </span>
             </p>
           )}
           <FieldError message={fieldErrors.status} />
@@ -322,12 +327,14 @@ export function UserEditForm({
 
             {assignedCaseCount > 0 && successorOptions.length === 0 && (
               <p role="alert" className="banner-error">
-                担当中の案件が{assignedCaseCount}
-                件ありますが、引き継ぎ先にできる担当者がいません。
-                <Link href="/users/new" className="underline">
-                  先にプランナーを登録
-                </Link>
-                してから、もう一度削除してください。
+                <span>
+                  担当中の案件が{assignedCaseCount}
+                  件ありますが、引き継ぎ先にできる担当者がいません。
+                  <Link href={successorSignup.href} className="underline">
+                    先に{successorSignup.roleLabel}を登録
+                  </Link>
+                  し、その方がパスワードを設定してから、もう一度削除してください。
+                </span>
               </p>
             )}
 
