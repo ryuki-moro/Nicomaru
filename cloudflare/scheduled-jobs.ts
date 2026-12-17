@@ -4,8 +4,10 @@
  * Cron Triggers の数には上限があるため、同じ時刻に動かす処理は1つのCronにまとめ、上から順に呼ぶ。
  */
 export const scheduledJobs: Readonly<Record<string, readonly string[]>> = {
-  // 毎日03:00 JST。管理画面の容量・利用件数（usage_snapshots）を1日1回記録する。
-  '0 18 * * *': ['/api/internal/usage-rollup'],
+  // 毎日03:00 JST。容量・利用件数（usage_snapshots）の記録と、案件の遅れの度合いの再計算。
+  '0 18 * * *': ['/api/internal/usage-rollup', '/api/internal/risk-recalculate'],
+  // 毎日08:00 JST。期限前・期限切れの通知を作って送る（朝に届くようにする）。
+  '0 23 * * *': ['/api/internal/notifications-dispatch'],
   // 10分ごと。監視の想定間隔（BATCH_INTERVAL_SECONDS.monitoring = 600秒）に合わせる。
   '*/10 * * * *': ['/api/internal/monitoring', '/api/internal/ai-job-reclaim'],
 };
