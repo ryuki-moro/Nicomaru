@@ -349,6 +349,10 @@ jobs:
           summary=$(cat "$out/summary.md")
           git commit -q -m "main を取り込み衝突を解く [conflict-fix]" -m "$summary" -m "実行: $run_url"
           remote="https://x-access-token:${GH_TOKEN}@github.com/${GH_REPO}.git"
+          # 解いている間にマージ・クローズされていたら push しない（消えた作業ブランチを作り直してしまうため）
+          if [ "$(gh pr view "$PR" --json state --jq .state)" != "OPEN" ]; then
+            echo "::notice::PR #$PR が閉じたため push しません"; exit 0
+          fi
           # force は使わない。PRが進んでいた・main 側の workflows の変更が含まれて拒否された等で失敗したら人に返す
           # （返さないと、衝突したPRのたびに auto-merge.yml がここを起動し直す）
           if ! git push "$remote" "HEAD:refs/heads/$BRANCH"; then

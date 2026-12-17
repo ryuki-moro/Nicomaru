@@ -4,6 +4,7 @@ import { PwaRegistration } from '@/components/PwaRegistration';
 import { NavigationProgress } from '@/components/layout/NavigationProgress';
 import type { Metadata, Viewport } from 'next';
 import { Suspense } from 'react';
+import { RECORD_SCRIPT } from '@/lib/hydration-input';
 import './globals.css';
 export const metadata: Metadata = {
   title: {
@@ -31,6 +32,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="ja">
       <body>
+        {/* 読み込みが終わる前の入力を覚えておく（HydrationInputSync が読み込み後に取り込み直す） */}
+        <script dangerouslySetInnerHTML={{ __html: RECORD_SCRIPT }} />
         {/* useSearchParams を使うため、静的に描く画面でも全体を動的にしないよう Suspense で囲む */}
         <Suspense fallback={null}>
           <NavigationProgress />

@@ -49,6 +49,8 @@ export interface RiskInput {
   tasks: readonly RiskTask[];
   /** マイページログイン・宿題提出・フォロー記録のうち最新のもの（6-8） */
   lastActivityAt: IsoDate | null;
+  /** やり取りが1件も無いときの起点（案件の作成日）。登録直後の案件を遅れ扱いにしない */
+  caseCreatedAt?: IsoDate | null;
 }
 
 export interface RiskReason {
@@ -103,8 +105,9 @@ export const CONDITION_EVALUATORS: Record<string, (input: RiskInput, rule: RiskR
     const threshold = numberParam(rule.params, 'no_activity_days', 7);
     const hasIncomplete = input.tasks.some((t) => INCOMPLETE_TASK_STATUSES.includes(t.status));
     if (!hasIncomplete) return false;
-    if (input.lastActivityAt === null) return true;
-    return daysBetween(input.today, input.lastActivityAt) >= threshold;
+    const base = input.lastActivityAt ?? input.caseCreatedAt ?? null;
+    if (base === null) return false;
+    return daysBetween(input.today, base) >= threshold;
   },
 
   /** 提出済だが不備ありの宿題が存在する */

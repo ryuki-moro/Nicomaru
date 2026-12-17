@@ -440,6 +440,7 @@ function PointForm({
 
   return (
     <form
+      method="post"
       aria-label={`${name}の設定`}
       className="space-y-3"
       noValidate

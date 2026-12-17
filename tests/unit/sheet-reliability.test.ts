@@ -21,6 +21,11 @@ vi.mock('@/lib/auth/session', () => ({
   getAppUser: m.getAppUser,
   requirePageUser: m.requirePageUser,
 }));
+vi.mock('@/lib/auth/login-redirect', () => ({
+  redirectToLogin: () => {
+    throw new Error('REDIRECT:/login');
+  },
+}));
 vi.mock('@/lib/d1/runtime', () => ({ localDB: async () => ({}) }));
 vi.mock('@/lib/d1/cases', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/d1/cases')>()),
@@ -95,7 +100,7 @@ beforeEach(() => {
   m.requirePageUser.mockResolvedValue({ id: 'couple-1', role: 'couple' });
   m.sheetData.mockResolvedValue({ target, lastSheet: null });
   m.sheetDraftState.mockResolvedValue({
-    status: { available: false, lastSeenAt: null },
+    status: { available: false },
     job: null,
   });
   m.hasArchivedCase.mockResolvedValue(false);

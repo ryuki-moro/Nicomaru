@@ -107,6 +107,7 @@ function TaskForm({
         やることにする
       </h2>
       <form
+        method="post"
         className="space-y-3"
         noValidate
         onSubmit={(event) => {

@@ -11,31 +11,31 @@ Issue #50。確認日: **2026-10-09**。対象は学校の最終発表・デモ�
 3. 更新の扱いは[APIと更新境界](APIと更新境界.md)、表・列・キー・索引と権限の判定箇所は[データ辞書と権限](データ辞書と権限.md)を参照する。
 4. 図を直すときは[図の原本フォルダ](図/)と[描画スクリプト](../../scripts/design/render-diagrams.py)を使う。個々のSVG/PDFだけを修正して原本とずらさない。
 
-| 図   | 主な説明                                         | 原本                                  | 閲覧用                            |
-| ---- | ------------------------------------------------ | ------------------------------------- | --------------------------------- |
-| 01   | Next.js/Auth/DB/Storage/LINE/メール/workerの責任 | [Mermaid](図/01-構成と責任.mmd)       | [SVG](図/01-構成と責任.svg)       |
-| 02   | 公開画面・役割別着地・31画面の操作範囲           | [Mermaid](図/02-画面遷移.mmd)         | [SVG](図/02-画面遷移.svg)         |
-| 03   | 案件登録→招待→初回登録→提出→確認                 | [Mermaid](図/03-コアシーケンス.mmd)   | [SVG](図/03-コアシーケンス.svg)   |
-| 04   | 宿題の現在状態と提出バージョン                   | [Mermaid](図/04-宿題と提出状態.mmd)   | [SVG](図/04-宿題と提出状態.svg)   |
-| 05   | 招待の利用条件・失効・利用者の状態               | [Mermaid](図/05-招待と利用者状態.mmd) | [SVG](図/05-招待と利用者状態.svg) |
-| 06   | LINE上限・メール代替・定期呼出・失敗記録         | [Mermaid](図/06-通知と定期処理.mmd)   | [SVG](図/06-通知と定期処理.svg)   |
-| 07   | AIのキュー・人の採用・失敗回収・停止時継続       | [Mermaid](図/07-AI非同期と縮退.mmd)   | [SVG](図/07-AI非同期と縮退.svg)   |
-| 08   | ER: 案件・式場・利用者                           | [Mermaid](図/08-ER-案件と利用者.mmd)  | [SVG](図/08-ER-案件と利用者.svg)  |
-| 09   | ER: 宿題・提出・Storage                          | [Mermaid](図/09-ER-宿題と提出.mmd)    | [SVG](図/09-ER-宿題と提出.svg)    |
-| 10   | ER: リスク・打ち合わせ・フォロー                 | [Mermaid](図/10-ER-進行支援.mmd)      | [SVG](図/10-ER-進行支援.svg)      |
-| 11   | ER: 通知・LINE                                   | [Mermaid](図/11-ER-通知とLINE.mmd)    | [SVG](図/11-ER-通知とLINE.svg)    |
-| 12   | ER: AI・ログ・監視・容量                         | [Mermaid](図/12-ER-AIと運用.mmd)      | [SVG](図/12-ER-AIと運用.svg)      |
-| 全体 | 全35テーブルの全列・PK/FK・関係                  | [Mermaid](図/ER-全体.mmd)             | 08〜12へ分割して可読性を確保      |
+| 図   | 主な説明                                         | 原本                                   | 閲覧用                             |
+| ---- | ------------------------------------------------ | -------------------------------------- | ---------------------------------- |
+| 01   | Next.js/Auth/DB/Storage/LINE/メール/workerの責任 | [Mermaid](図/01-構成と責任.mmd)        | [SVG](図/01-構成と責任.svg)        |
+| 02   | 公開画面・役割別着地・31画面の操作範囲           | [Mermaid](図/02-画面遷移.mmd)          | [SVG](図/02-画面遷移.svg)          |
+| 03   | 案件登録→招待→初回登録→提出→確認                 | [Mermaid](図/03-コアシーケンス.mmd)    | [SVG](図/03-コアシーケンス.svg)    |
+| 04   | 宿題の現在状態と提出バージョン                   | [Mermaid](図/04-宿題と提出状態.mmd)    | [SVG](図/04-宿題と提出状態.svg)    |
+| 05   | 招待の利用条件・失効・利用者の状態               | [Mermaid](図/05-招待と利用者状態.mmd)  | [SVG](図/05-招待と利用者状態.svg)  |
+| 06   | LINE上限・メール代替・定期呼出・失敗記録         | [Mermaid](図/06-通知と定期処理.mmd)    | [SVG](図/06-通知と定期処理.svg)    |
+| 07   | AIのキュー・人の採用・失敗回収・停止時継続       | [Mermaid](図/07-AI非同期と縮退.mmd)    | [SVG](図/07-AI非同期と縮退.svg)    |
+| 08   | ER: 案件・式場・利用者・認証（Better Auth）      | [Mermaid](図/08-ER-案件と利用者.mmd)   | [SVG](図/08-ER-案件と利用者.svg)   |
+| 09   | ER: 宿題・提出・リスク・打ち合わせ・フォロー     | [Mermaid](図/09-ER-宿題と進行支援.mmd) | [SVG](図/09-ER-宿題と進行支援.svg) |
+| 10   | ER: チャット・FAQ知識・通知                      | [Mermaid](図/10-ER-チャットと通知.mmd) | [SVG](図/10-ER-チャットと通知.svg) |
+| 11   | ER: ゲスト・席次・式場ホール・パノラマ・ステージ | [Mermaid](図/11-ER-ゲストと会場.mmd)   | [SVG](図/11-ER-ゲストと会場.svg)   |
+| 12   | ER: AI・ログ・監視・容量                         | [Mermaid](図/12-ER-AIと運用.mmd)       | [SVG](図/12-ER-AIと運用.svg)       |
+| 全体 | D1全55表の全列・PK/FK・関係                      | [Mermaid](図/ER-全体.mmd)              | 08〜12へ分割して可読性を確保       |
 
-ERのSVGは全関係を線で交差させず、各カードのFKに参照先と多重度を表示する。Mermaid原本は関係線を持つ。public外の `auth.users` は外部参照として区別する。
+ERのSVGは全関係を線で交差させず、各カードのFKに参照先と多重度を表示する。Mermaid原本は関係線を持つ。D1にRLSは無く、式場/案件の境界はアプリのSQL条件で検証する。`ai_worker_heartbeats` はローカルLLM（Ollama）ワーカーの心拍で、PR #573（Ollama経路の撤去）の merge 後は読み書きされず表だけ残るため、その旨を注記する。
 
 ## 照合した根拠
 
 - [基本設計書DOCX](../BridalHub_基本設計書.docx): 第3-2の49機能、31画面、6章の業務/API、8章の品質、10章のログ、11章の検証。版表記は1.6を含み、一部ソースコメントには過去の1.2参照が残る。
 - [要件定義書DOCX](../にこまる_要件定義書_完成版.docx): AIが停止しても主要業務を継続、役割別利用、模擬データでの学校制作。
 - [src](../../src/)、[migrations](../../supabase/migrations/)、[worker](../../worker/ai-worker.ts)、[テスト](../../tests/)。
-- [schema.json](schema.json): Supabase時代の全migrationを使い捨てPGliteへ適用したcatalog。ER図（render-diagrams.py）の生成元で、データ辞書はD1のmigrationから直接作る。**実DBの利用者データを抽出したファイルではない**。
-- コード照合の基準: 統合コード `c6048b2`、PR #79でmain `214b041`へ反映済み。元PRは #41・#46・#48・#52・#66・#67・#68・#70。追加DB定義の共有Supabaseへの適用状況と、実端末での操作確認は[進捗台帳](../実装進捗一覧.md)で別管理する。
+- [schema.json](schema.json): `cloudflare/migrations/*.sql` を空のローカルD1へ順に適用し、`sqlite_master`・`PRAGMA` で読んだ表・列・PK・FK・索引・CHECK。ER図（render-diagrams.py）とデータ辞書（generate-reference.mjs）の共通の生成元。**実DBの利用者データを抽出したファイルではない**。
+- コード照合の基準: 統合コード `c6048b2`、PR #79でmain `214b041`へ反映済み。元PRは #41・#46・#48・#52・#66・#67・#68・#70。当時の追加DB定義の適用状況と、実端末での操作確認は[GitHub Issue](https://github.com/ryuki-moro/Nicomaru/issues)で別管理する（進捗台帳は2026-12-04に廃止）。
 
 機械照合で機能49件（コア44・条件付き5）、画面31件、API44ファイル、Server Actionsを含む6ファイル、public33テーブル、343列、RLS policy59件、アプリ関数55件を確認した。参照されたコア実装ファイルと画面ファイルは全て存在する。ファイルの存在確認は実機操作の完了証明とは別である。
 
@@ -72,10 +72,12 @@ Agent AI、専用有料ツール、APIキーは不要。GitHubでMarkdown/Mermai
 Node.jsとプロジェクト依存を用意して、リポジトリルートで実行する。DB接続情報・実データは不要。
 
 ```powershell
-npx tsx scripts/design/export-schema.mts
+node scripts/design/export-d1-schema.mjs
 node scripts/design/generate-reference.mjs
-python scripts/design/render-diagrams.py
+python scripts/design/render-diagrams.py --er-only
 ```
+
+`--er-only` はER図（08〜12・ER-全体）とPDFだけを書き出す。図01〜07のMermaid/SVGは手で直した内容を正とするため、引数なしの全体再生成で上書きしない。`generate-reference.mjs` は機能画面対応・APIと更新境界も書き直すので、データ辞書以外の差分は内容を確かめてから採用する。
 
 PDF描画はReportLabと日本語Meiryoフォントを利用する。Windows以外はスクリプトのフォントパスを適切な日本語TrueTypeへ変更する。SVGはMeiryo/Noto Sans JP等のフォントを利用する。図の自動生成後はPDFをPNGへ描画し、全ページを目視確認する。
 

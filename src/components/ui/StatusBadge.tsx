@@ -3,6 +3,7 @@
  * 画面ごとに独自の表示名を作らない。
  */
 import {
+  COUPLE_TASK_STATUS_LABEL,
   INVITATION_STATE_LABEL,
   REVIEW_STATUS_LABEL,
   TASK_STATUS_LABEL,
@@ -28,8 +29,10 @@ const TASK_TONE: Record<TaskStatus, string> = {
   waived: 'badge-neutral',
 };
 
-export function TaskStatusBadge({ status }: { status: TaskStatus }) {
-  return <span className={TASK_TONE[status]}>{TASK_STATUS_LABEL[status]}</span>;
+/** audience="couple" は新郎新婦向けの表示名（差し戻しは「修正のお願い」）。職員側は指定しない。 */
+export function TaskStatusBadge({ status, audience }: { status: TaskStatus; audience?: 'couple' }) {
+  const label = audience === 'couple' ? COUPLE_TASK_STATUS_LABEL : TASK_STATUS_LABEL;
+  return <span className={TASK_TONE[status]}>{label[status]}</span>;
 }
 
 const REVIEW_TONE: Record<ReviewStatus, string> = {

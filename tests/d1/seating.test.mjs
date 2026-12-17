@@ -7,6 +7,7 @@ import { ids, seedAppFixtures } from '../../scripts/d1-fixtures.mjs';
 import { encryptPii } from '../../src/lib/crypto.ts';
 import {
   loadGuestBook,
+  mergeGuestResponse,
   reissueGuestForm,
   reviewGuest,
   submitGuestResponse,
@@ -251,6 +252,25 @@ test('席次は新郎新婦だけが保存でき、版・適格・条件・定�
   await assert.rejects(save([pair(bride1.id, tableBride)], 0), (e) => e.code === 'CONFLICT');
 });
 
+test('まとめた回答の席は消さずに表示・提出の対象から外し、元に戻すと元の席に戻る（#726）', async () => {
+  const seated = async () => (await loadSeatingChart(db, coupleA, ids.caseA)).seating;
+  assert.deepEqual((await seated())[tableBride], [bride1.id, bride2.id]);
+  const book = await loadGuestBook(db, coupleA, ids.caseA);
+  const responseId = book.responses.find((r) => r.people.some((p) => p.id === bride1.id)).id;
+
+  await mergeGuestResponse(db, coupleA, ids.caseA, responseId, true);
+  assert.equal((await seated())[tableBride], undefined);
+  // 行は残っている
+  const kept = await db
+    .prepare('SELECT count(*) AS n FROM seating_assignments WHERE case_id=?')
+    .bind(ids.caseA)
+    .first();
+  assert.equal(kept.n, 2);
+
+  await mergeGuestResponse(db, coupleA, ids.caseA, responseId, false);
+  assert.deepEqual((await seated())[tableBride], [bride1.id, bride2.id]);
+});
+
 test('提出は全員の席が決まってから。提出後は変更できず、プランナーへ通知が届く（#181）', async () => {
   // groom1 が未配置のままでは提出できない（現在の版は 1）
   await assert.rejects(
@@ -384,7 +404,7 @@ test('席次の提出・差し戻し・確定がシステムメッセージと�
     ['seating_submitted', 'seating_returned', 'seating_submitted', 'seating_approved'],
   );
   assert.ok(system.every((m) => m.refs[0].type === 'seating' && m.refs[0].title === '席次表'));
-  assert.equal(system[1].body, 'plannerAさんが席次の修正を依頼しました');
+  assert.equal(system[1].body, 'plannerAさんが席次の修正をお願いしました');
   assert.equal(system[3].body, 'plannerAさんが席次を確定しました');
 });
 

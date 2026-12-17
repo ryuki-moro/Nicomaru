@@ -17,7 +17,7 @@ import {
   passwordResettable,
   completePasswordSetup,
 } from '../../src/lib/d1/staff.ts';
-import { createD1Auth } from '../../src/lib/d1/auth.ts';
+import { createD1Auth, resolveProfileState } from '../../src/lib/d1/auth.ts';
 import { readMailbox } from '../../src/lib/d1/mailbox.ts';
 import { updateVenueD1, venueSuspendImpactD1 } from '../../src/lib/d1/admin.ts';
 
@@ -315,15 +315,44 @@ test('担当案件のある planner は引き継ぎ先なしでは削除でき�
     .bind(ids.caseA)
     .first();
   assert.equal(moved.primary_planner_id, ids.plannerA2);
+  // ほかの記録が指していれば行は残し、個人情報だけを消す。指していなければ行ごと消える。
   const profile = await db
-    .prepare('SELECT status FROM user_profiles WHERE id=?')
+    .prepare(
+      'SELECT p.status,p.phone,u.name,u.email FROM user_profiles p JOIN "user" u ON u.id=p.id WHERE p.id=?',
+    )
     .bind(ids.plannerA)
     .first();
-  assert.equal(profile.status, 'deleted');
-  await deleteStaff(db, adminA, ids.plannerA);
+  if (profile) {
+    assert.equal(profile.status, 'deleted');
+    assert.equal(profile.phone, null);
+    assert.equal(profile.name, '削除された利用者');
+    assert.match(profile.email, /@deleted\.invalid$/);
+  }
+  const account = await db
+    .prepare('SELECT count(*) n FROM account WHERE userId=?')
+    .bind(ids.plannerA)
+    .first();
+  assert.equal(account.n, 0);
   await assert.rejects(updateStaff(db, adminA, ids.plannerA, { displayName: 'x' }), (e) =>
     status(e, 'NOT_FOUND'),
   );
+  const listed = await listStaff(db, adminA, {});
+  assert.ok(!listed.rows.some((row) => row.id === ids.plannerA));
+});
+
+test('記録の無い職員は削除するとデータベースから消え、同じメールアドレスで登録し直せる', async () => {
+  const { user, email } = await newPlanner();
+  await deleteStaff(db, adminA, user.id);
+  for (const table of ['user_profiles', '"user"'])
+    assert.equal(
+      (await db.prepare(`SELECT count(*) n FROM ${table} WHERE id=?`).bind(user.id).first()).n,
+      0,
+    );
+  assert.equal(
+    (await db.prepare('SELECT count(*) n FROM account WHERE userId=?').bind(user.id).first()).n,
+    0,
+  );
+  await createStaff(db, adminA, { displayName: '再登録 三郎', email });
 });
 
 test('アーカイブ済み案件だけの職員は引き継ぎなしで削除でき、式場管理者も担当・引き継ぎ先になれる', async () => {
@@ -378,7 +407,7 @@ test('パスワード再設定は職員だけが対象で、再設定後は旧�
   assert.equal((await signIn('admina@example.test', 'new-admin-password')).status, 200);
 });
 
-test('式場を停止すると、その式場の職員の新規ログインと既存セッションが止まり、戻すと使える', async () => {
+test('式場を停止すると、その式場の職員・新郎新婦の新規ログインと既存セッションが止まり、戻すと使える', async () => {
   const impact = await venueSuspendImpactD1(db, system, ids.venueA);
   assert.ok(impact.staffCount >= 2 && impact.coupleCount >= 1 && impact.caseCount >= 1);
   await assert.rejects(venueSuspendImpactD1(db, adminA, ids.venueA), (e) => e.status === 403);
@@ -390,26 +419,60 @@ test('式場を停止すると、その式場の職員の新規ログインと�
     )
     .bind(Date.now() + 3600e3, randomUUID(), Date.now(), Date.now(), ids.plannerA2)
     .run();
+  const sessionCount = async () =>
+    (
+      await db
+        .prepare(
+          'SELECT count(*) n FROM session WHERE userId IN (SELECT id FROM user_profiles WHERE venue_id=?)',
+        )
+        .bind(ids.venueA)
+        .first()
+    ).n;
+  const authUser = (id) => ({ id, name: '検証', email: 'x@example.test' });
+  const who = [ids.plannerA2, ids.adminA, ids.coupleA];
+  for (const id of who)
+    assert.equal((await resolveProfileState(db, authUser(id))).state, 'active', id);
+  const before = await sessionCount();
+  assert.ok(before > 0);
   await updateVenueD1(db, system, ids.venueA, { active: false });
-  const left = await db
-    .prepare(
-      'SELECT count(*) n FROM session WHERE userId IN (SELECT id FROM user_profiles WHERE venue_id=?)',
-    )
-    .bind(ids.venueA)
-    .first();
-  assert.equal(left.n, 0);
+  // セッションは残す。残っていても、職員・新郎新婦のどの利用者も停止の理由つきで止まる。
+  assert.equal(await sessionCount(), before);
+  for (const id of who)
+    assert.deepEqual(await resolveProfileState(db, authUser(id)), {
+      state: 'inactive',
+      reason: 'venue_suspended',
+    });
   assert.notEqual((await signIn(email, password)).status, 200);
   const other = seeded.users.plannerB;
   assert.equal((await signIn(other.email, other.password)).status, 200);
+  assert.equal((await resolveProfileState(db, authUser(ids.plannerB))).state, 'active');
+  // 名前の変更だけでは、停止前のセッションを消さない・復活させない
+  const { name } = await db.prepare('SELECT name FROM venues WHERE id=?').bind(ids.venueA).first();
+  await updateVenueD1(db, system, ids.venueA, { name });
+  assert.equal(await sessionCount(), before);
   await updateVenueD1(db, system, ids.venueA, { active: true });
+  // 戻したときに停止前のセッションは消え、ログインし直す
+  assert.equal(await sessionCount(), 0);
   assert.equal((await signIn(email, password)).status, 200);
 });
 
-test('削除済みの利用者のメールアドレスで登録すると、別のメールアドレスを使うよう案内する', async () => {
+test('削除した利用者のメールアドレスは、行が残っていても空き、同じアドレスで登録し直せる', async () => {
+  // 前のテストで plannerA は削除済みのため、発言を残した職員をここで作って確かめる。
   const { user, email } = await newPlanner();
+  await db
+    .prepare(
+      'INSERT INTO case_messages(id,case_id,sender_user_id,body_enc,created_at) VALUES (?,?,?,?,?)',
+    )
+    .bind(randomUUID(), ids.caseA, user.id, encryptPii('削除前の発言'), '2026-11-01T00:00:00.000Z')
+    .run();
   await deleteStaff(db, adminA, user.id);
-  await assert.rejects(
-    createStaff(db, adminA, { displayName: '再登録', email }),
-    (e) => status(e, 'CONFLICT') && e.message.includes('削除済み'),
-  );
+  const kept = await db
+    .prepare('SELECT p.status,u.email FROM user_profiles p JOIN "user" u ON u.id=p.id WHERE p.id=?')
+    .bind(user.id)
+    .first();
+  assert.equal(kept.status, 'deleted', '発言が指しているので行は残る');
+  assert.notEqual(kept.email, email);
+  const created = await createStaff(db, adminA, { displayName: '再登録', email });
+  assert.ok(created.user.id);
+  assert.notEqual(created.user.id, user.id);
 });

@@ -1,0 +1,81 @@
+# #110 の「メンバー向け作業一覧」を、今すぐ着手できるIssueの一覧に自動で書き換える（docs/Issueの立て方.md）。
+#
+#   対象: 開いていて担当者なし・待ちなし・「決定待ち」「epic」ラベルなしのIssue（#110 自身は除く）。
+#         docs/Issueの立て方.md の「今すぐ着手できるIssue」のリンクと同じ条件
+#   書き換えるのは #110 本文の <!-- member-recommendations:start --> と :end の間だけ。
+#   内容が前回と同じなら更新しない。
+name: 作業一覧の更新
+
+on:
+  issues:
+    types: [opened, closed, reopened, labeled, unlabeled, assigned, unassigned]
+  # Issue整理（issue-triage.yml）が GITHUB_TOKEN で付けた待ち・ラベル・クローズは上のイベントを起こさないため、終わった後にも回す
+  workflow_run:
+    workflows: [Issue整理]
+    types: [completed]
+  schedule:
+    - cron: '0 0 * * *' # 毎日 9:00（日本時間）。待ちの解消など、上のイベントで拾えない変化を反映する
+  workflow_dispatch:
+
+permissions:
+  issues: write
+
+concurrency:
+  group: member-recommendations
+  cancel-in-progress: true
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v9
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const LIST = 110;
+            const START = '<!-- member-recommendations:start -->';
+            const END = '<!-- member-recommendations:end -->';
+            const KINDS = ['コード', '資料', '手作業', 'bug'];
+            const LEVELS = ['かんたん', 'ふつう', 'むずかしい'];
+
+            const open = await github.paginate(github.rest.issues.listForRepo, { owner, repo, state: 'open', per_page: 100 });
+            const rows = open
+              .filter((i) => !i.pull_request && i.number !== LIST && i.assignees.length === 0)
+              .filter((i) => !(i.issue_dependencies_summary?.blocked_by > 0))
+              .filter((i) => !i.labels.some((l) => ['決定待ち', 'epic'].includes(l.name)))
+              .sort((a, b) => a.number - b.number)
+              .map((i) => {
+                const names = i.labels.map((l) => l.name);
+                const pick = (list) => names.filter((n) => list.includes(n)).join('・') || '—';
+                // タイトルは外部入力なので、表を壊す文字・目印の偽造・メンションの通知を無害にする
+                const title = i.title.replace(/[|\r\n]/g, ' ').replace(/[<>@]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '@': '&#64;' })[c]);
+                return `| #${i.number} ${title} | ${pick(KINDS)} | ${pick(LEVELS)} |`;
+              });
+
+            const section = [
+              START,
+              '## メンバー向け作業一覧（自動更新）',
+              '',
+              'Issueの開閉・ラベル・担当者が変わったときと毎日1回、自動で書き換わります。手で直さないでください。',
+              '',
+              ...(rows.length
+                ? ['| 作業 | 種類 | 難しさ |', '| --- | --- | --- |', ...rows]
+                : ['今すぐ着手できるIssueはありません。']),
+              END,
+            ].join('\n');
+
+            const { data: target } = await github.rest.issues.get({ owner, repo, issue_number: LIST });
+            const body = target.body || '';
+            const from = body.indexOf(START);
+            const to = body.indexOf(END);
+            if (from < 0 || to < from) {
+              core.warning(`#${LIST} に一覧の目印（${START} / ${END}）が見つからないため、更新しません`);
+              return;
+            }
+            const next = body.slice(0, from) + section + body.slice(to + END.length);
+            if (next === body) {
+              core.info('一覧は前回と同じため、更新しません');
+              return;
+            }
+            await github.rest.issues.update({ owner, repo, issue_number: LIST, body: next });
+            core.info(`#${LIST} の一覧を ${rows.length} 件で更新しました`);

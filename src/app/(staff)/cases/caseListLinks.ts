@@ -16,8 +16,9 @@ export const CASE_KEYWORD_MAX = 100;
 /**
  * after: 挙式日を過ぎて、まだアーカイブしていない案件（式後）
  * orphan: 担当のプランナーが停止・削除済みの進行中の案件
+ * delayed: 挙式前で、遅れそうな度合いが「注意」以上の案件（ダッシュボードの「遅れそうな案件」と同じ数え方）
  */
-export type CaseListScope = 'active' | 'archived' | 'after' | 'orphan';
+export type CaseListScope = 'active' | 'archived' | 'after' | 'orphan' | 'delayed';
 export type CaseListSort = 'wedding_date' | 'risk';
 
 /** 案件一覧のいまの表示。 */
@@ -41,6 +42,7 @@ export const DEFAULT_CASE_LIST_STATE: CaseListState = {
 };
 
 export function resolveScope(raw: string | undefined, canSeeArchived: boolean): CaseListScope {
+  if (raw === 'delayed') return raw;
   return canSeeArchived && (raw === 'archived' || raw === 'after' || raw === 'orphan')
     ? raw
     : 'active';

@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 
+import { redirectToLogin } from '@/lib/auth/login-redirect';
 import { getAppUser } from '@/lib/auth/session';
 import { CASE_WORK_ROLES } from '@/lib/constants';
 import { localDB } from '@/lib/d1/runtime';
@@ -16,7 +17,7 @@ export interface SheetActionState {
 
 async function requireSheetActor() {
   const actor = await getAppUser();
-  if (!actor) redirect('/login');
+  if (!actor) return redirectToLogin();
   if (!CASE_WORK_ROLES.includes(actor.role)) redirect('/error?code=403');
   return actor;
 }

@@ -15,6 +15,7 @@
  */
 import type { AppUser } from '@/lib/auth/session';
 import { conflict, forbidden, notFound, unprocessable } from '@/lib/errors';
+import { readStringList } from '@/lib/json';
 import type { Seating } from '@/lib/seating/assign';
 import {
   LAYOUTS_PER_CASE_MAX,
@@ -150,15 +151,6 @@ interface TableRow {
   sort_order: number;
 }
 
-const parseTags = (raw: string): string[] => {
-  try {
-    const value = JSON.parse(raw);
-    return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
-  } catch {
-    return [];
-  }
-};
-
 /** 新郎新婦に送られた配置パターンが1つでもあるか。席次への入口を押せる見た目にするかの判定に使う。 */
 export async function hasOfferedSeatingLayout(
   db: D1Database,
@@ -208,9 +200,9 @@ export async function loadSeatingLayouts(
     db.prepare('SELECT status, layout_id FROM seating_charts WHERE case_id=?').bind(caseId),
     db
       .prepare(
-        'SELECT table_id, count(*) AS n FROM seating_assignments WHERE case_id=? GROUP BY table_id',
+        `SELECT table_id, count(*) AS n FROM seating_assignments WHERE case_id=? AND ${notMerged} GROUP BY table_id`,
       )
-      .bind(caseId),
+      .bind(caseId, caseId),
   ]);
   const used = (
     chart.results as unknown as { status: SeatingChartStatus; layout_id: string | null }[]
@@ -242,7 +234,7 @@ export async function loadSeatingLayouts(
       scale: t.scale,
       x: t.pos_x,
       y: t.pos_y,
-      allowedTags: parseTags(t.allowed_tags),
+      allowedTags: readStringList(t.allowed_tags),
     })),
   }));
 }
@@ -471,13 +463,7 @@ async function guestKeysById(db: D1Database, caseId: string): Promise<Map<string
     seat_role: string | null;
     assistance_needs: string;
   }[]) {
-    let needs: string[] = [];
-    try {
-      const parsed = JSON.parse(g.assistance_needs);
-      if (Array.isArray(parsed)) needs = parsed.filter((v): v is string => typeof v === 'string');
-    } catch {
-      needs = [];
-    }
+    const needs = readStringList(g.assistance_needs);
     const relationship = g.relationship_override ?? g.relationship;
     map.set(g.id, [
       ...(g.guest_side ? [`side:${g.guest_side}`] : []),
@@ -492,10 +478,13 @@ async function guestKeysById(db: D1Database, caseId: string): Promise<Map<string
   return map;
 }
 
+/** まとめた回答（#726）の席の割り当ては消さずに残し、表示・人数・提出の対象から外す。 */
+const notMerged = `guest_id NOT IN (SELECT id FROM case_guests WHERE case_id=? AND merged_at IS NOT NULL)`;
+
 async function eligibleGuestIds(db: D1Database, caseId: string): Promise<Set<string>> {
   const rows = await db
     .prepare(
-      `SELECT id FROM case_guests WHERE case_id=? AND invitation_status='reply_yes' AND checked_at IS NOT NULL`,
+      `SELECT id FROM case_guests WHERE case_id=? AND invitation_status='reply_yes' AND checked_at IS NOT NULL AND merged_at IS NULL`,
     )
     .bind(caseId)
     .all<{ id: string }>();
@@ -533,7 +522,7 @@ async function assertAssignmentsValid(
   for (const a of assignments) {
     counts.set(a.tableId, (counts.get(a.tableId) ?? 0) + 1);
     const table = tableById.get(a.tableId)!;
-    if (!tableAccepts(parseTags(table.allowed_tags), keys.get(a.guestId) ?? []))
+    if (!tableAccepts(readStringList(table.allowed_tags), keys.get(a.guestId) ?? []))
       throw unprocessable('卓の「座れる人」の条件に合わない方がいます');
   }
   for (const [tableId, n] of counts)
@@ -564,9 +553,9 @@ export async function loadSeatingChart(
       .bind(caseId),
     db
       .prepare(
-        `SELECT guest_id, table_id, seat_order FROM seating_assignments WHERE case_id=? AND ${visible} ORDER BY table_id, seat_order`,
+        `SELECT guest_id, table_id, seat_order FROM seating_assignments WHERE case_id=? AND ${notMerged} AND ${visible} ORDER BY table_id, seat_order`,
       )
-      .bind(caseId, caseId, user.id),
+      .bind(caseId, caseId, caseId, user.id),
   ]);
   const seating: Seating = {};
   for (const row of assignments.results as { guest_id: string; table_id: string }[])
@@ -649,7 +638,10 @@ export async function saveSeatingChart(
            version=excluded.version, updated_by_user_id=excluded.updated_by_user_id, updated_at=excluded.updated_at`,
       )
       .bind(caseId, input.layoutId, nextVersion, user.id, now, now),
-    db.prepare('DELETE FROM seating_assignments WHERE case_id=?').bind(caseId),
+    // まとめた回答の席は残す（元に戻したとき、元の席に戻る）
+    db
+      .prepare(`DELETE FROM seating_assignments WHERE case_id=? AND ${notMerged}`)
+      .bind(caseId, caseId),
     ...input.assignments.map((a, i) =>
       db
         .prepare(
@@ -681,9 +673,9 @@ export async function submitSeatingChart(
 
   const stored = await db
     .prepare(
-      'SELECT guest_id, table_id FROM seating_assignments WHERE case_id=? ORDER BY table_id, seat_order',
+      `SELECT guest_id, table_id FROM seating_assignments WHERE case_id=? AND ${notMerged} ORDER BY table_id, seat_order`,
     )
-    .bind(caseId)
+    .bind(caseId, caseId)
     .all<{ guest_id: string; table_id: string }>();
   const assignments = stored.results.map((r) => ({ guestId: r.guest_id, tableId: r.table_id }));
   await assertAssignmentsValid(db, caseId, chart.layout_id, assignments);

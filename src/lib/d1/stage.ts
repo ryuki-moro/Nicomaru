@@ -11,6 +11,7 @@
  */
 import type { AppUser } from '@/lib/auth/session';
 import { conflict, forbidden, unprocessable } from '@/lib/errors';
+import { readJson } from '@/lib/json';
 import type { StagePin, StagePinKind, StagePlan, StagePlanStatus, StagePoint } from '@/lib/stage';
 import type { stagePlanReviewSchema, stagePlanSaveSchema } from '@/lib/validation';
 import type { D1Database, D1PreparedStatement } from '@cloudflare/workers-types';
@@ -46,7 +47,7 @@ const toPin = (row: PinRow): StagePin => ({
   x: row.x,
   y: row.y,
   heightM: row.height_m,
-  path: row.path_json ? (JSON.parse(row.path_json) as StagePoint[]) : null,
+  path: readJson<StagePoint[] | null>(row.path_json, null),
 });
 
 const planRow = (db: D1Database, caseId: string) =>
