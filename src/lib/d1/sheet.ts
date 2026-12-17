@@ -114,7 +114,7 @@ export function sheetSummary(target: Awaited<ReturnType<typeof caseRow>>, today:
 
 export async function sheetDraftState(db: D1Database, user: Actor, caseId: string) {
   const [status, job] = await Promise.all([
-    aiAssistStatus(db).catch(() => ({ available: false, lastSeenAt: null })),
+    aiAssistStatus(db).catch(() => ({ available: false })),
     latestJobForCase(db, user, caseId, 'draft').catch(() => null),
   ]);
   return { status, job };

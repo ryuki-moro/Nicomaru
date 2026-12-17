@@ -49,7 +49,7 @@ function Items({ title, items }: { title: string; items: string[] }) {
 }
 
 export function HandoverPanel({ caseId, aiAvailable, fallback, job: initialJob }: Props) {
-  const { job, track, setJob, timedOut } = useAiJob(initialJob);
+  const { job, track, setJob, timedOut, unavailable } = useAiJob(initialJob, aiAvailable);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const draft = job?.status === 'done' ? adoptedOutput('handover_summary', job) : null;
@@ -136,6 +136,7 @@ export function HandoverPanel({ caseId, aiAvailable, fallback, job: initialJob }
           status={job.status}
           errorMessage={job.error_message}
           fallback="集計による要約を表示しています。"
+          unavailable={unavailable}
         />
       )}
       {timedOut && busy && <AiTimeoutNotice />}

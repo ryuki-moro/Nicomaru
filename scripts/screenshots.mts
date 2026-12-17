@@ -47,8 +47,7 @@ async function landOn(page: Page, path: RegExp, fallback: string) {
 }
 
 async function loginAsPlanner(page: Page) {
-  await page.goto(`${BASE}/login`);
-  await page.getByRole('button', { name: 'パスワードでログイン（プランナー・管理者）' }).click();
+  await page.goto(`${BASE}/login/staff`);
   const response = page.waitForResponse((r) => r.url().endsWith('/api/auth/demo-login'));
   await page.getByRole('button', { name: 'パスワードでログイン', exact: true }).click();
   if (!(await response).ok()) throw new Error('プランナーとしてログインできませんでした');
@@ -59,7 +58,7 @@ async function loginAsAdmin(
   page: Page,
   label: '式場管理者としてログイン' | 'システム管理者としてログイン',
 ) {
-  await page.goto(`${BASE}/login`);
+  await page.goto(`${BASE}/login/staff`);
   const response = page.waitForResponse((r) => r.url().endsWith('/api/auth/demo-login'));
   await page.getByRole('button', { name: label, exact: true }).click();
   if (!(await response).ok()) throw new Error(`${label}でログインできませんでした`);
@@ -162,7 +161,7 @@ async function main() {
     const staffPc = await browser.newContext({ ...PC, ...COMMON });
     const staffPcPage = await staffPc.newPage();
 
-    await staffPcPage.goto(`${BASE}/login`);
+    await staffPcPage.goto(`${BASE}/login/staff`);
     await shot(staffPcPage, '01-login', { device: 'pc' });
 
     await loginAsPlanner(staffPcPage);
@@ -210,10 +209,11 @@ async function main() {
     await couplePcPage.goto(`${BASE}/mypage/tasks`);
     await shot(couplePcPage, '09-couple-tasks', { device: 'pc' });
 
-    // 提出画面は形式ごとに撮る（select・text・file）
+    // 提出画面は形式ごとに撮る（select・text・共有リンク）。
+    // デモの初期データにファイル提出のやることは無くなった（ゲストリストCSV・席次表の画像を廃止）
     const selectHref = await hrefFor(couplePcPage, '/mypage/tasks/', '引き出物の選択');
     const textHref = await hrefFor(couplePcPage, '/mypage/tasks/', 'BGMリクエスト');
-    const fileHref = await hrefFor(couplePcPage, '/mypage/tasks/', 'ゲストリスト提出');
+    const fileHref = await hrefFor(couplePcPage, '/mypage/tasks/', 'プロフィールムービーの入稿');
 
     await couplePcPage.goto(`${BASE}${selectHref}`);
     await shot(couplePcPage, '10-couple-task-submit', { device: 'pc' });

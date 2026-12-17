@@ -18,38 +18,46 @@ import { ErrorSummary, FieldError } from '@/components/ui/ErrorSummary';
 import { ApiCallError, api, handleApiError } from '@/lib/api/client';
 import {
   INPUT_LIMITS,
+  REVIEW_CHOICE_LABEL,
   REVIEW_DECISIONS,
-  REVIEW_STATUS_LABEL,
   type ReviewDecision,
 } from '@/lib/constants';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { flushSync } from 'react-dom';
+
+const REVIEW_DECISION_FIRST_ID = `review-decision-${REVIEW_DECISIONS[0]}`;
+const REVIEW_COMMENT_ID = 'review-comment';
+
+/** 検証エラー後に該当欄へフォーカスを移す。flushSync で aria-invalid／aria-describedby を反映してから呼ぶ。 */
+function focusElement(id: string) {
+  if (typeof document === 'undefined') return;
+  document.getElementById(id)?.focus();
+}
 interface Props {
   submissionId: string;
+  /** 表示している提出の submitted_at。出し直されていたら確定時に 409 にする */
+  submittedAt: string;
   /** 9-3 の下書き依頼に使う */
   caseId: string;
   /** 9-3 の下書き依頼に使う（ジョブを宿題に紐づける） */
   taskId: string;
   taskTitle: string;
   aiAvailable: boolean;
-  lastSeenAt: string | null;
   /** 9-11 翻訳の初期値（提出の自由記述）。無い画面では空 */
   sourceText?: string;
   /** 9-11 新郎新婦の画面で訳と切り替えて見せる、宿題の説明 */
   taskDescription?: string;
-  /** 一次チェックの指摘（行番号つき）。差し戻し文の下書きの材料にする */
-  defectNotes?: string[];
 }
 export function ReviewForm({
   submissionId,
+  submittedAt,
   caseId,
   taskId,
   taskTitle,
   aiAvailable,
-  lastSeenAt,
   sourceText = '',
   taskDescription = '',
-  defectNotes = [],
 }: Props) {
   const router = useRouter();
   const [decision, setDecision] = useState<ReviewDecision | null>(null);
@@ -57,6 +65,8 @@ export function ReviewForm({
   const [pending, setPending] = useState(false);
   const [summaryError, setSummaryError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  // AIの結果が出て画面が描き直されても、開いたときに見ていた提出を基準にする
+  const [baseSubmittedAt] = useState(submittedAt);
   function clearFieldErrors(...keys: string[]) {
     if (!keys.some((key) => fieldErrors[key])) return;
     setFieldErrors((current) => {
@@ -75,16 +85,19 @@ export function ReviewForm({
     setFieldErrors({});
     // 送信前の入力チェック（4-3 エラー表示規約。サーバー側でも同じ規則を再検証する）
     if (!decision) {
-      setFieldErrors({ decision: '確認結果を選択してください' });
+      flushSync(() => setFieldErrors({ decision: '確認結果を選択してください' }));
+      focusElement(REVIEW_DECISION_FIRST_ID);
       return;
     }
     if (decision === 'needs_fix' && comment.trim() === '') {
-      setFieldErrors({ comment: '不備の内容を入力してください' });
+      flushSync(() => setFieldErrors({ comment: '直していただきたい点を入力してください' }));
+      focusElement(REVIEW_COMMENT_ID);
       return;
     }
     setPending(true);
     try {
       await api.post(`/api/submissions/${submissionId}/review`, {
+        baseSubmittedAt,
         decision,
         comment: comment.trim() === '' ? null : comment.trim(),
       });
@@ -96,15 +109,26 @@ export function ReviewForm({
     } catch (error) {
       // 4-3 エラー表示規約: 権限エラー・不存在は P04 へ遷移する。
       // 他のプランナーが先に確認を確定させた場合などがここに来る。
-      handleApiError(error, router, {
-        onSummary: setSummaryError,
-        onFieldErrors: setFieldErrors,
+      let nextFieldErrors: Record<string, string> = {};
+      let navigated = false;
+      flushSync(() => {
+        navigated = handleApiError(error, router, {
+          onSummary: setSummaryError,
+          onFieldErrors: (errors) => {
+            nextFieldErrors = errors;
+            setFieldErrors(errors);
+          },
+        });
       });
+      if (!navigated) {
+        if (nextFieldErrors.decision) focusElement(REVIEW_DECISION_FIRST_ID);
+        else if (nextFieldErrors.comment) focusElement(REVIEW_COMMENT_ID);
+      }
       setPending(false);
     }
   }
   return (
-    <form onSubmit={handleSubmit} noValidate>
+    <form method="post" onSubmit={handleSubmit} noValidate>
       <ErrorSummary message={summaryError} />
 
       <fieldset
@@ -125,6 +149,7 @@ export function ReviewForm({
             >
               <input
                 type="radio"
+                id={`review-decision-${value}`}
                 name="decision"
                 value={value}
                 checked={decision === value}
@@ -136,8 +161,7 @@ export function ReviewForm({
                 }}
                 className="accent-primary"
               />
-              {/* 表示名は表6-9 に従う（画面で独自の文言を作らない） */}
-              {REVIEW_STATUS_LABEL[value]}
+              {REVIEW_CHOICE_LABEL[value]}
             </label>
           ))}
         </div>
@@ -153,17 +177,16 @@ export function ReviewForm({
           taskDescription={taskDescription}
           comment={comment}
           aiAvailable={aiAvailable}
-          lastSeenAt={lastSeenAt}
           onAdopt={updateComment}
         />
       )}
 
       <div className="mb-4">
-        <label htmlFor="review-comment" className="field-label">
+        <label htmlFor={REVIEW_COMMENT_ID} className="field-label">
           コメント{decision === 'needs_fix' ? '（必須）' : '（任意）'}
         </label>
         <textarea
-          id="review-comment"
+          id={REVIEW_COMMENT_ID}
           name="comment"
           rows={5}
           maxLength={INPUT_LIMITS.textArea}
@@ -187,9 +210,7 @@ export function ReviewForm({
           taskTitle={taskTitle}
           decision={decision}
           memo={comment}
-          defectNotes={defectNotes}
           aiAvailable={aiAvailable}
-          lastSeenAt={lastSeenAt}
           onAdopt={updateComment}
         />
       ) : (
@@ -199,7 +220,6 @@ export function ReviewForm({
         <div className="mb-4">
           <AiUnavailable
             summary="ただいまAI補助（分類・翻訳・下書き）を利用できません（詳細）"
-            lastSeenAt={lastSeenAt}
             fallback="確認結果とコメントは、そのまま手入力で登録できます。定型表現の翻訳だけは、下の「辞書で翻訳する」でその場で訳せます。"
           >
             <TranslationPanel
@@ -207,7 +227,6 @@ export function ReviewForm({
               taskId={taskId}
               sourceText={sourceText || comment}
               aiAvailable={false}
-              lastSeenAt={lastSeenAt}
               onAdopt={updateComment}
               hideUnavailableNotice
             />

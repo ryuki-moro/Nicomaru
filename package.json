@@ -10,7 +10,6 @@
     "prepare": "git config core.hooksPath .githooks || exit 0",
     "dev": "node --import tsx scripts/d1-local.mjs",
     "demo": "node --import tsx scripts/d1-local.mjs --demo",
-    "demo:ai": "node scripts/demo-ai.mjs",
     "demo:all": "node scripts/demo-all.mjs",
     "demo:static": "node scripts/demo-server.mjs",
     "screenshots": "tsx scripts/screenshots.mts",
@@ -22,11 +21,9 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "worker:ai": "node --env-file-if-exists=.env.ai-worker --import tsx worker/ai-worker.ts",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test:coverage": "vitest run --config vitest.coverage.config.ts",
-    "test:ai:live": "node --env-file-if-exists=.env.ai-worker --import tsx scripts/check-ollama.mts",
     "dev:d1": "node --import tsx scripts/d1-local.mjs",
     "db:d1:setup": "node --import tsx scripts/d1-local.mjs --setup-only",
     "test:chat": "node --import tsx --test tests/chat/*.test.mjs",
@@ -35,7 +32,7 @@
     "cf:deploy": "opennextjs-cloudflare deploy",
     "db:d1:migrate:remote": "wrangler d1 migrations apply DB --remote",
     "db:d1:bootstrap-admin": "node scripts/d1-bootstrap-admin.mjs",
-    "test:d1:browser": "node --test --test-concurrency=1 tests/d1/browser.mjs tests/d1/onboarding.browser.mjs tests/d1/tasks.browser.mjs tests/d1/issue-186.browser.mjs tests/d1/issue-187.browser.mjs tests/d1/issue-188.browser.mjs tests/d1/issue-189.browser.mjs tests/d1/issue-300.browser.mjs tests/d1/couple-nav.browser.mjs tests/d1/chat.browser.mjs tests/d1/chat-links.browser.mjs tests/d1/halls.browser.mjs tests/d1/admin.browser.mjs tests/d1/panoramas.browser.mjs tests/d1/pano-overlay.browser.mjs tests/d1/stage.browser.mjs tests/d1/seat-view.browser.mjs tests/d1/stage-chat.browser.mjs tests/d1/vr.browser.mjs tests/d1/walk.browser.mjs tests/d1/sheet.browser.mjs tests/d1/seating.browser.mjs tests/d1/submissions.browser.mjs"
+    "test:d1:browser": "node --test --test-concurrency=1 tests/d1/browser.mjs tests/d1/onboarding.browser.mjs tests/d1/tasks.browser.mjs tests/d1/issue-186.browser.mjs tests/d1/issue-187.browser.mjs tests/d1/issue-188.browser.mjs tests/d1/issue-189.browser.mjs tests/d1/issue-300.browser.mjs tests/d1/couple-nav.browser.mjs tests/d1/chat.browser.mjs tests/d1/chat-links.browser.mjs tests/d1/halls.browser.mjs tests/d1/admin.browser.mjs tests/d1/panoramas.browser.mjs tests/d1/pano-overlay.browser.mjs tests/d1/stage.browser.mjs tests/d1/seat-view.browser.mjs tests/d1/stage-chat.browser.mjs tests/d1/vr.browser.mjs tests/d1/walk.browser.mjs tests/d1/sheet.browser.mjs tests/d1/seating.browser.mjs tests/d1/rsvp.browser.mjs tests/d1/submissions.browser.mjs"
   },
   "dependencies": {
     "@photo-sphere-viewer/core": "5.15.1",
@@ -54,7 +51,7 @@
   "devDependencies": {
     "@cloudflare/workers-types": "5.20261127.1",
     "@eslint/compat": "^2.0.0",
-    "@next/eslint-plugin-next": "14.2.35",
+    "@next/eslint-plugin-next": "16.5.2",
     "@opennextjs/cloudflare": "1.20.19",
     "@playwright/test": "^1.65.1",
     "@tailwindcss/postcss": "4.3.5",
@@ -65,7 +62,7 @@
     "@vitejs/plugin-react": "^6.3.0",
     "@vitest/coverage-v8": "5.1.2",
     "eslint": "^9.39.0",
-    "eslint-config-next": "16.4.6",
+    "eslint-config-next": "16.5.2",
     "postcss": "^8.5.34",
     "prettier": "3.10.1",
     "tailwindcss": "4.3.5",
@@ -75,16 +72,20 @@
     "wrangler": "^4.169.0"
   },
   "overrides": {
-    "postcss": "$postcss",
+    "postcss": "^8.5.34",
     "@next/eslint-plugin-next": {
-      ".": "$@next/eslint-plugin-next",
-      "glob": "10.5.0"
+      ".": "16.5.2"
     },
     "@node-minify/core": {
-      "glob": "10.5.0"
+      "glob": "14.0.6"
     },
     "ws": "^8.23.1",
     "cross-spawn": "^7.1.2",
-    "terser": "^5.51.4"
+    "terser": "^5.51.4",
+    "vite": "^8.3.7",
+    "minimatch@10": "^11.0.13",
+    "minimatch@11": "^11.0.13",
+    "semver@6": "^6.3.2",
+    "semver@7": "^7.8.6"
   }
 }

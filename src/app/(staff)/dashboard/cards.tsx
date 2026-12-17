@@ -68,24 +68,3 @@ export function ChevronRight({ small = false }: { small?: boolean }) {
     </svg>
   );
 }
-
-export function NavCard({
-  href,
-  title,
-  description,
-}: {
-  href: string;
-  title: string;
-  description: string;
-}) {
-  return (
-    <Link
-      href={href}
-      prefetch={false}
-      className="card block transition-colors hover:bg-field-filled-bg"
-    >
-      <p className="text-section font-bold text-text-primary">{title}</p>
-      <p className="mt-1 text-label text-text-muted">{description}</p>
-    </Link>
-  );
-}

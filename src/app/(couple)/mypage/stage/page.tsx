@@ -1,11 +1,11 @@
 /**
  * 演出（couple 向け、#417）。会場図と360度写真の上に演出ピンを置いて提出する。
- * 案件に会場が無ければマイページへ戻す（マイページにも入口を出さない）。
+ * 案件に会場が無ければ、使えない理由を出す。
  */
 import { StagePlanEditor } from '@/components/stage/StagePlanEditor';
+import { EmptyState } from '@/components/ui/EmptyState';
 import { requirePageUser } from '@/lib/auth/session';
 import Link from 'next/link';
-import { redirect } from 'next/navigation';
 export const metadata = { title: '演出' };
 export const dynamic = 'force-dynamic';
 
@@ -47,7 +47,16 @@ export default async function CoupleStagePage({
       </div>
     );
   }
-  if (!data) redirect('/mypage');
+  if (!data)
+    return (
+      <div className="flex flex-col gap-[14px]">
+        <h1 className="page-title">演出</h1>
+        <EmptyState message="会場がまだ決まっていないため、演出は使えません。プランナーが会場を設定すると使えるようになります。" />
+        <Link href="/mypage" className="btn-secondary block text-center">
+          マイページへ戻る
+        </Link>
+      </div>
+    );
   // チャットの参照から開いたときのピン（?pin=）。この案件に無い id は無視する
   const pin = (await searchParams)?.pin;
   return (

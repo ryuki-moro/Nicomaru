@@ -52,14 +52,22 @@ export const TASK_STATUS_LABEL: Record<TaskStatus, string> = {
   waived: '対応不要',
 };
 
+/** 新郎新婦に見せる表示名。差し戻しは責める調子にならないよう「修正のお願い」にする（職員側は不備あり）。 */
+export const COUPLE_TASK_STATUS_LABEL: Record<TaskStatus, string> = {
+  ...TASK_STATUS_LABEL,
+  needs_fix: '修正のお願い',
+};
+
 /**
- * M02 の状態フィルタタブ（4-3 M02）。新郎新婦が知りたいのは「次に何を出すか」なので、
- * 「これから」（未完了）と「済んだもの」（確認済・対応不要）の2つに絞り、
- * 出し直しが要る「不備あり」だけは件数があるときに別に出す（#346）。
+ * M02 の状態フィルタタブ（4-3 M02）。新郎新婦が知りたいのは「あと何を出すか」なので、
+ * 既定の「未提出」は提出がまだのもの（未着手・修正のお願い）だけを数える。
+ * 提出済みで確認を待つものを含めると、全部出しても件数が残って見えるため「確認待ち」に分ける。
+ * 出し直しが要る「修正のお願い」と「確認待ち」は件数があるときだけ出す（#346）。
  */
 export const TASK_FILTER_TABS = [
-  { key: 'upcoming', label: 'これから', statuses: ['not_started', 'submitted', 'needs_fix'] },
-  { key: 'needs_fix', label: '不備あり', statuses: ['needs_fix'] },
+  { key: 'upcoming', label: '未提出', statuses: ['not_started', 'needs_fix'] },
+  { key: 'needs_fix', label: COUPLE_TASK_STATUS_LABEL.needs_fix, statuses: ['needs_fix'] },
+  { key: 'waiting', label: '確認待ち', statuses: ['submitted'] },
   { key: 'done', label: '済んだもの', statuses: ['confirmed', 'waived'] },
 ] as const satisfies readonly {
   key: string;
@@ -100,6 +108,12 @@ export const UNREVIEWED_STATUSES: readonly ReviewStatus[] = ['draft', 'submitted
 export const REVIEW_DECISIONS = ['confirmed', 'needs_fix'] as const;
 export type ReviewDecision = (typeof REVIEW_DECISIONS)[number];
 
+/** 選ぶ操作の名前。席次・演出の確認ボタン（修正をお願いする）とそろえる。一覧の状態ラベルは変えない */
+export const REVIEW_CHOICE_LABEL: Record<ReviewDecision, string> = {
+  confirmed: '確認済み',
+  needs_fix: '修正をお願いする',
+};
+
 // ------------------------------------------------------------------ 提出形式
 export const SUBMISSION_FORMATS = ['text', 'select', 'file', 'none'] as const;
 export type SubmissionFormat = (typeof SUBMISSION_FORMATS)[number];
@@ -107,19 +121,16 @@ export type SubmissionFormat = (typeof SUBMISSION_FORMATS)[number];
 export const SUBMISSION_FORMAT_LABEL: Record<SubmissionFormat, string> = {
   text: 'テキスト',
   select: '選択肢',
-  file: 'ファイル',
+  file: '画像',
   // 宿題定義上の提出形式。案件ごとの免除である waived とは別概念（表6-9）
   none: '提出不要',
 };
 
-/** 受入ファイル拡張子。ファイルの種別は submission_format ではなくこちらで表現する（表5-10）。 */
-export const ALLOWED_FILE_TYPES = ['csv', 'jpg', 'png'] as const;
+/** 受入画像拡張子。CSV提出は廃止し、アプリ内の入力画面へ一本化した。 */
+export const ALLOWED_FILE_TYPES = ['jpg', 'png'] as const;
 export type AllowedFileType = (typeof ALLOWED_FILE_TYPES)[number];
 
 export const FILE_TYPE_MIME: Record<AllowedFileType, readonly string[]> = {
-  // Windows の Chrome／Edge は .csv を application/vnd.ms-excel として送るため受け入れる。
-  // 拡張子と中身（UTF-8 として読めるか）は別途サーバー側で検証する。
-  csv: ['text/csv', 'application/csv', 'text/plain', 'application/vnd.ms-excel'],
   jpg: ['image/jpeg'],
   png: ['image/png'],
 };
@@ -151,6 +162,9 @@ export const RISK_LEVEL_LABEL: Record<RiskLevel, string> = {
 export const RISK_LEVEL_RANK: Record<RiskLevel, number> = { low: 0, caution: 1, high: 2 };
 
 // ---------------------------------------------------------------- 案件・招待
+/** アーカイブから、新郎新婦の名前・提出物・やり取りを自動で消すまでの日数（case-purge と確認画面で共用） */
+export const CASE_RETENTION_DAYS = 180;
+
 export const CASE_STATUSES = ['draft', 'active', 'completed', 'archived'] as const;
 export type CaseStatus = (typeof CASE_STATUSES)[number];
 
@@ -309,6 +323,8 @@ export const INPUT_LIMITS = {
   templateDescription: 500,
   guestAllergyNote: 500,
   guestAssistanceNote: 500,
+  /** ゲストの送付先住所（都道府県から建物名・部屋番号まで） */
+  guestAddress: 200,
   fileBytes: 5 * 1024 * 1024,
   caseTotalFileBytes: 100 * 1024 * 1024,
 } as const;
@@ -331,6 +347,8 @@ export const OTP = {
   length: 6,
   ttlSeconds: 10 * 60,
   resendIntervalSeconds: 60,
+  /** 再送の間隔内に受け付ける回数（押し直しを含む）。1時間の上限は requestsPerHour */
+  resendBurst: 3,
   requestsPerHour: 5,
   verifyFailuresBeforeInvalidation: 5,
 } as const;

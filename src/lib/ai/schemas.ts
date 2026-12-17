@@ -27,6 +27,7 @@ export const AI_JOB_TYPES = [
   'handover_summary',
   'template_draft',
   'translation',
+  'template_set',
 ] as const;
 export type AiJobType = (typeof AI_JOB_TYPES)[number];
 
@@ -44,10 +45,11 @@ export const AI_JOB_TYPE_LABEL: Record<AiJobType, string> = {
   defect_check: '提出物の一次チェック',
   task_extraction: 'やることの起票案',
   faq_answer: 'FAQ一次回答',
-  reschedule_plan: 'リスケジュール案',
+  reschedule_plan: '日程の変更案',
   handover_summary: '引き継ぎサマリー',
   template_draft: 'テンプレート案',
   translation: '翻訳',
+  template_set: 'やることテンプレートのセット案',
 };
 
 // ------------------------------------------------------------------ 9-1 分類
@@ -164,6 +166,11 @@ export const translationOutputSchema = z.object({
   cautions: z.array(z.string()).default([]),
 });
 
+/** プラン種別に割り当てるテンプレートの案（Issue #389）。id は登録済みかどうかを呼び出し側で確かめる。 */
+export const templateSetOutputSchema = z.object({
+  template_ids: z.array(z.string()).default([]),
+});
+
 // ------------------------------------------------------------------ 対応表
 /**
  * job_type → 出力スキーマ。
@@ -179,6 +186,7 @@ export const AI_OUTPUT_SCHEMAS = {
   handover_summary: handoverSummaryOutputSchema,
   template_draft: templateDraftOutputSchema,
   translation: translationOutputSchema,
+  template_set: templateSetOutputSchema,
 } as const satisfies Record<AiJobType, z.ZodType>;
 
 export type AiOutput<T extends AiJobType> = z.infer<(typeof AI_OUTPUT_SCHEMAS)[T]>;

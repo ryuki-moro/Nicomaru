@@ -23,31 +23,37 @@ describe('出す絞り込み（#346）', () => {
       (tab) => tab.key,
     );
 
-  it('「これから」「済んだもの」の2つを基本にし、不備ありは件数があるときだけ出す', () => {
-    expect(keys('upcoming', { upcoming: 5, needs_fix: 0, done: 2 })).toEqual(['upcoming', 'done']);
-    expect(keys('upcoming', { upcoming: 5, needs_fix: 1, done: 2 })).toEqual([
+  it('「未提出」「済んだもの」の2つを基本にし、修正のお願い・確認待ちは件数があるときだけ出す', () => {
+    expect(keys('upcoming', { upcoming: 5, needs_fix: 0, waiting: 0, done: 2 })).toEqual([
+      'upcoming',
+      'done',
+    ]);
+    expect(keys('upcoming', { upcoming: 5, needs_fix: 1, waiting: 2, done: 2 })).toEqual([
       'upcoming',
       'needs_fix',
+      'waiting',
       'done',
     ]);
   });
 
-  it('0件の絞り込みは出さないが、既定の「これから」は0件でも出す', () => {
-    expect(keys('upcoming', { upcoming: 0, needs_fix: 0, done: 0 })).toEqual(['upcoming']);
+  it('0件の絞り込みは出さないが、既定の「未提出」は0件でも出す', () => {
+    expect(keys('upcoming', { upcoming: 0, needs_fix: 0, waiting: 0, done: 0 })).toEqual([
+      'upcoming',
+    ]);
   });
 
   it('いま開いている絞り込みは0件でも出す', () => {
-    expect(keys('needs_fix', { upcoming: 3, needs_fix: 0, done: 0 })).toEqual([
+    expect(keys('needs_fix', { upcoming: 3, needs_fix: 0, waiting: 0, done: 0 })).toEqual([
       'upcoming',
       'needs_fix',
     ]);
   });
 
-  it('件数は「これから」が未完了、「済んだもの」が確認済と対応不要を合計する', () => {
+  it('件数は「未提出」が未着手と修正のお願い、「確認待ち」が提出済み、「済んだもの」が確認済と対応不要', () => {
     const counts = { not_started: 3, submitted: 1, needs_fix: 1, confirmed: 2, waived: 1 };
-    const [upcoming, needsFix, done] = TASK_FILTER_TABS.map((tab) =>
+    const [upcoming, needsFix, waiting, done] = TASK_FILTER_TABS.map((tab) =>
       taskTabCount(tab.statuses, counts, []),
     );
-    expect([upcoming, needsFix, done]).toEqual([5, 1, 3]);
+    expect([upcoming, needsFix, waiting, done]).toEqual([4, 1, 1, 3]);
   });
 });

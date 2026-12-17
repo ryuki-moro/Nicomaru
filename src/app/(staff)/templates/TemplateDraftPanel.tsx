@@ -96,8 +96,7 @@ export function TemplateDraftPanel({ existing }: Props) {
         </table>
       </div>
       <p className="mt-2 text-label text-text-muted">
-        案はルールで生成しています。AIワーカーが動いている環境では、案件詳細から AI
-        ジョブとして作り直すこともできます。
+        案はルールで作っています。AIが使えるときは、案件詳細からAIで作り直すこともできます。
       </p>
     </section>
   );

@@ -14,20 +14,47 @@
  */
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
+import { BgmSheetField } from '@/app/(couple)/mypage/tasks/[taskId]/BgmSheetField';
+import { ListSheetField } from '@/app/(couple)/mypage/tasks/[taskId]/ListSheetField';
 import { submittedListHref } from '@/app/(couple)/mypage/tasks/taskLinks';
+import { ChoiceDetailView } from '@/components/tasks/ChoiceDetailView';
 import { ErrorSummary, FieldError } from '@/components/ui/ErrorSummary';
 import { Modal } from '@/components/ui/Modal';
 import { api, ApiCallError, handleApiError, type ApiErrorBody } from '@/lib/api/client';
 import {
+  bgmAnswerProblem,
+  emptyBgmAnswer,
+  formatBgmAnswer,
+  parseBgmAnswer,
+  type BgmAnswer,
+  type BgmSheetConfig,
+} from '@/lib/bgm-sheet';
+import type { ChoiceDetail } from '@/lib/choice-details';
+import {
+  emptyListAnswer,
+  formatListAnswer,
+  listAnswerProblem,
+  parseListAnswer,
+  type ListSheetConfig,
+  type ListSheetRow,
+} from '@/lib/list-sheet';
+import { useHydrated } from '@/lib/use-hydrated';
+import {
+  LINK_ANSWER_MAX_LENGTH,
+  linkAnswerProblem,
+  type LinkAnswerConfig,
+} from '@/lib/link-answer';
+import {
   FILE_TYPE_MIME,
   INPUT_LIMITS,
   type AllowedFileType,
+  type ReviewStatus,
   type SubmissionFormat,
 } from '@/lib/constants';
 
@@ -36,6 +63,14 @@ interface Props {
   submissionFormat: SubmissionFormat;
   /** case_tasks.options.choices（select のみ） */
   choices: string[];
+  /** case_tasks.options.choiceDetails（select のみ）。選択肢ごとの内容とカタログなどのリンク */
+  choiceDetails?: Record<string, ChoiceDetail>;
+  /** case_tasks.options.bgmSheet（text のみ）。あればシーンごとの割り振り表で入力する */
+  bgmSheet?: BgmSheetConfig | null;
+  /** case_tasks.options.listSheet（text のみ）。あればアプリ内のリスト入力フォームで入力する */
+  listSheet?: ListSheetConfig | null;
+  /** case_tasks.options.linkAnswer（text のみ）。あれば共有リンクを1行で受け取る */
+  linkAnswer?: LinkAnswerConfig | null;
   /** case_tasks.allowed_file_types（file のみ） */
   allowedFileTypes: AllowedFileType[];
   defaultText: string;
@@ -55,6 +90,8 @@ interface Props {
   canSaveDraft: boolean;
   /** 開いたときの最新提出の submitted_at。パートナーが先に保存・提出していたら 409 にする */
   baseSubmittedAt: string | null;
+  /** 開いたときの最新提出の review_status。プランナーの確認が済んでいたら 409 にする */
+  baseReviewStatus: ReviewStatus | null;
   /** 「戻る」の行き先。M03 へ入ってきた画面（taskBackHref） */
   backHref: string;
 }
@@ -136,6 +173,10 @@ export function SubmitForm({
   taskId,
   submissionFormat,
   choices,
+  choiceDetails = {},
+  bgmSheet = null,
+  listSheet = null,
+  linkAnswer = null,
   allowedFileTypes,
   defaultText,
   defaultSelected,
@@ -146,9 +187,12 @@ export function SubmitForm({
   resubmission,
   canSaveDraft,
   baseSubmittedAt,
+  baseReviewStatus,
   backHref,
 }: Props) {
   const router = useRouter();
+  // 読み込みが終わる前はボタンを押しても何も起きないので、それまでは押せなくする
+  const hydrated = useHydrated();
   const [text, setText] = useState(defaultText);
   const [selected, setSelected] = useState(defaultSelected);
   const [comment, setComment] = useState(defaultComment);
@@ -160,26 +204,60 @@ export function SubmitForm({
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  // BGMシート・リスト入力シートの回答。保存済みの文字を読み戻せなければ空の表から始め、元の文章は参考として見せる
+  const sheet = submissionFormat === 'text' ? bgmSheet : null;
+  const parsedDefault = sheet ? parseBgmAnswer(defaultText, sheet) : null;
+  const [bgmAnswer, setBgmAnswer] = useState<BgmAnswer | null>(
+    sheet ? (parsedDefault ?? emptyBgmAnswer(sheet)) : null,
+  );
+  const listConfig = submissionFormat === 'text' && !sheet ? listSheet : null;
+  const parsedListDefault = listConfig ? parseListAnswer(defaultText, listConfig) : null;
+  const [listAnswer, setListAnswer] = useState<ListSheetRow[] | null>(
+    listConfig ? (parsedListDefault ?? emptyListAnswer(listConfig)) : null,
+  );
+  const legacyText =
+    ((sheet && !parsedDefault) || (listConfig && !parsedListDefault)) && defaultText.trim()
+      ? defaultText
+      : null;
+  // 今の回答の文字。シート入力は表から組み立てる（未保存の判定と送信の両方でこれを使う）
+  const answerText =
+    sheet && bgmAnswer
+      ? formatBgmAnswer(bgmAnswer, sheet)
+      : listConfig && listAnswer
+        ? formatListAnswer(listAnswer, listConfig)
+        : text;
   // 最後に保存された（または画面を開いたときの）回答。今の入力と比べて未保存の変更を判定する（#407）
   const [baseline, setBaseline] = useState({
-    text: defaultText,
+    // シート入力は開いたときの表を文字にしたもの（書式の違いだけで未保存と出さない）
+    text:
+      sheet && bgmAnswer
+        ? formatBgmAnswer(bgmAnswer, sheet)
+        : listConfig && listAnswer
+          ? formatListAnswer(listAnswer, listConfig)
+          : defaultText,
     selected: defaultSelected,
     comment: defaultComment,
   });
   // 未保存のまま「戻る」を押したときの確認
   const [confirmingBack, setConfirmingBack] = useState(false);
   const [baseAt, setBaseAt] = useState(baseSubmittedAt);
+  const [baseStatus, setBaseStatus] = useState(baseReviewStatus);
   const backLinkRef = useRef<HTMLAnchorElement>(null);
   const keepEditingRef = useRef<HTMLButtonElement>(null);
 
-  // 確認のみの宿題には入力が無いので、未保存の変更は生じない。
+  // 入力し直した回答・補足。「未保存の変更があります」の案内に使う。
+  // ファイルは選んだだけでは案内を出さない（選んだ名前が欄に出ているため）。「戻る」の確認では未保存に数える
+  // 確認のみの宿題のひとこと欄は一時保存できないので、未保存の変更としては扱わない。
+  const edited =
+    submissionFormat !== 'none' &&
+    ((submissionFormat === 'text' && answerText !== baseline.text) ||
+      (submissionFormat === 'select' && selected !== baseline.selected) ||
+      comment !== baseline.comment);
+
   // ファイルは選んだだけ（file）か、送ったが提出・一時保存が済んでいない（pendingFileName）ものを未保存とみなす。
   const dirty =
     submissionFormat !== 'none' &&
-    ((submissionFormat === 'text' && text !== baseline.text) ||
-      (submissionFormat === 'select' && selected !== baseline.selected) ||
-      (submissionFormat === 'file' && (file !== null || pendingFileName !== null)) ||
-      comment !== baseline.comment);
+    (edited || (submissionFormat === 'file' && (file !== null || pendingFileName !== null)));
 
   function goBack() {
     router.push(backHref);
@@ -195,6 +273,39 @@ export function SubmitForm({
     setFieldErrors({});
 
     try {
+      if (submissionFormat === 'text' && !sheet && !listConfig && linkAnswer && !draft) {
+        const problem = linkAnswerProblem(text);
+        if (problem) {
+          flushSync(() => {
+            setError('共有リンクを確認してください。');
+            setFieldErrors({ textValue: problem });
+          });
+          focusErrorSummary();
+          return false;
+        }
+      }
+      if (sheet && bgmAnswer && !draft) {
+        const problem = bgmAnswerProblem(bgmAnswer, sheet);
+        if (problem) {
+          flushSync(() => {
+            setError('BGMの内容を確認してください。');
+            setFieldErrors({ textValue: problem });
+          });
+          focusErrorSummary();
+          return false;
+        }
+      }
+      if (listConfig && listAnswer && !draft) {
+        const problem = listAnswerProblem(listAnswer, listConfig);
+        if (problem) {
+          flushSync(() => {
+            setError('入力内容を確認してください。');
+            setFieldErrors({ textValue: problem });
+          });
+          focusErrorSummary();
+          return false;
+        }
+      }
       let attachedId = fileId;
       let attachedName = pendingFileName ?? savedFileName;
       if (submissionFormat === 'file' && file) {
@@ -218,7 +329,7 @@ export function SubmitForm({
       }
 
       // 送った内容。送信中に入力が続いても、保存できたのはこの値なので基準はこれにする
-      const sent = { text, selected, comment };
+      const sent = { text: answerText, selected, comment };
       const saved = await api.post<{ submittedAt: string }>(`/api/tasks/${taskId}/submit`, {
         submissionType: submissionFormat,
         textValue: submissionFormat === 'text' ? sent.text : null,
@@ -227,10 +338,12 @@ export function SubmitForm({
         comment: sent.comment.trim() || null,
         draft,
         baseSubmittedAt: baseAt,
+        baseReviewStatus: baseStatus,
       });
 
       if (draft) {
         setBaseAt(saved.submittedAt);
+        setBaseStatus('draft');
         // 一時保存はその場に留まる。保存済みの内容をサーバーから取り直す。
         if (submissionFormat === 'file' && attachedId) {
           setSavedFileName(attachedName);
@@ -315,6 +428,7 @@ export function SubmitForm({
 
   return (
     <form
+      method="post"
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
@@ -355,10 +469,10 @@ export function SubmitForm({
       )}
       {/* 保存した後に入力し直したら「保存しました」を残さず、未保存であることに切り替える（#407）。
           同じ role="status" の領域で文言を差し替え、変わったことを読み上げで伝える。 */}
-      {(dirty || notice) && (
-        <div role="status" className={dirty ? 'banner-warning' : 'banner-info'}>
+      {(edited || notice) && (
+        <div role="status" className={edited ? 'banner-warning' : 'banner-info'}>
           <span>
-            {dirty
+            {edited
               ? `未保存の変更があります。${
                   canSaveDraft ? '「一時保存」' : `「${submitLabel}」`
                 }を押すまで保存されません。`
@@ -367,7 +481,65 @@ export function SubmitForm({
         </div>
       )}
 
-      {submissionFormat === 'text' && (
+      {sheet && bgmAnswer && (
+        <div>
+          <BgmSheetField
+            config={sheet}
+            value={bgmAnswer}
+            onChange={(next) => {
+              setBgmAnswer(next);
+              clearFieldErrors('textValue');
+            }}
+            legacyText={legacyText}
+            invalid={!!fieldErrors.textValue}
+            errorId="answer-text-error"
+          />
+          <FieldError id="answer-text-error" message={fieldErrors.textValue} />
+        </div>
+      )}
+
+      {listConfig && listAnswer && (
+        <div>
+          <ListSheetField
+            config={listConfig}
+            value={listAnswer}
+            onChange={(next) => {
+              setListAnswer(next);
+              clearFieldErrors('textValue');
+            }}
+            legacyText={legacyText}
+            invalid={!!fieldErrors.textValue}
+            errorId="answer-text-error"
+          />
+          <FieldError id="answer-text-error" message={fieldErrors.textValue} />
+        </div>
+      )}
+
+      {submissionFormat === 'text' && !sheet && !listConfig && linkAnswer && (
+        <div>
+          <label className="field-label" htmlFor="answer-text">
+            {linkAnswer.label}
+          </label>
+          <input
+            id="answer-text"
+            type="url"
+            inputMode="url"
+            className="field"
+            maxLength={LINK_ANSWER_MAX_LENGTH}
+            placeholder="https://"
+            value={text}
+            onChange={(event) => {
+              setText(event.target.value);
+              clearFieldErrors('textValue');
+            }}
+            {...errorProps('textValue')}
+          />
+          {linkAnswer.hint && <p className="mt-1 text-label text-text-muted">{linkAnswer.hint}</p>}
+          <FieldError id="answer-text-error" message={fieldErrors.textValue} />
+        </div>
+      )}
+
+      {submissionFormat === 'text' && !sheet && !listConfig && !linkAnswer && (
         <div>
           <label className="field-label" htmlFor="answer-text">
             回答
@@ -404,30 +576,41 @@ export function SubmitForm({
           <div className="flex flex-col gap-2">
             {choices.map((choice, index) => {
               const checked = selected === choice;
+              const detail = choiceDetails[choice];
+              const detailId = `answer-choice-${index}-detail`;
               // 選択中は枠を太く・色を変えるうえで「選択中」の文字も出す（色だけに頼らない）。
               // native radio はそのまま残し、キーボード操作とフォーカス表示を保つ。
+              // 内容の説明は label の外に置き（リンクを label に入れない）、aria-describedby で結ぶ。
               return (
-                <label
+                <div
                   key={choice}
-                  className={`card flex cursor-pointer items-center gap-3 text-base ${
+                  className={`card text-base ${
                     checked ? 'border-primary bg-info-bg ring-1 ring-primary' : ''
                   }`}
                 >
-                  <input
-                    id={`answer-choice-${index}`}
-                    type="radio"
-                    name="answer-choice"
-                    value={choice}
-                    checked={checked}
-                    onChange={() => {
-                      setSelected(choice);
-                      clearFieldErrors('selectedValue');
-                    }}
-                    className="accent-primary"
-                  />
-                  <span className={`flex-1 ${checked ? 'font-bold' : ''}`}>{choice}</span>
-                  {checked && <span className="badge bg-primary text-white">選択中</span>}
-                </label>
+                  <label className="flex cursor-pointer items-center gap-3">
+                    <input
+                      id={`answer-choice-${index}`}
+                      type="radio"
+                      name="answer-choice"
+                      value={choice}
+                      checked={checked}
+                      aria-describedby={detail ? detailId : undefined}
+                      onChange={() => {
+                        setSelected(choice);
+                        clearFieldErrors('selectedValue');
+                      }}
+                      className="accent-primary"
+                    />
+                    <span className={`flex-1 ${checked ? 'font-bold' : ''}`}>{choice}</span>
+                    {checked && <span className="badge bg-primary text-white">選択中</span>}
+                  </label>
+                  {detail && (
+                    <div className="mt-2 pl-7">
+                      <ChoiceDetailView detail={detail} id={detailId} />
+                    </div>
+                  )}
+                </div>
               );
             })}
           </div>
@@ -438,56 +621,65 @@ export function SubmitForm({
       {submissionFormat === 'file' && (
         <div>
           <p className="field-label" id="answer-file-label">
-            添付ファイル（{allowedFileTypes.join('・')}／1件5MBまで）
+            写真・画像（{allowedFileTypes.map((type) => type.toUpperCase()).join('・')}
+            ／1件5MBまで）
           </p>
           {/*
             ブラウザ標準の欄は「Choose File／No file chosen」と英語で出るため、input は見た目だけ隠し
             日本語のボタン（label）から開く。input は sr-only なのでフォーカス・キーボード操作はそのまま効き、
             フォーカス中はボタン側に枠を出す（peer-focus-visible）。
           */}
-          <div className="flex flex-wrap items-center gap-3">
-            <input
-              id="answer-file"
-              type="file"
-              accept={accept}
-              className="peer sr-only"
-              disabled={busy}
-              aria-labelledby="answer-file-label answer-file-button"
-              onChange={(event) => {
-                const chosen = event.target.files?.[0] ?? null;
-                setFile(chosen);
-                // 選び直した時点で、ファイルについての指摘と上部のサマリを消す。
-                // 残したままだと「選んだのにまだ直っていない」ように見える。
-                if (chosen) clearFieldErrors('file', 'fileId');
-              }}
-              {...errorProps('file', 'fileId')}
-            />
-            <label
-              id="answer-file-button"
-              htmlFor="answer-file"
-              className="btn-secondary w-auto cursor-pointer peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary"
-            >
-              ファイルを選ぶ
-            </label>
-            <span className="text-body text-text-secondary" aria-live="polite">
-              {file ? (
-                <>
-                  {savedFileName ? '差し替え候補: ' : ''}
-                  {file.name}（{formatFileSize(file.size)}）
-                </>
-              ) : pendingFileName ? (
-                <>
-                  {pendingFileName}
-                  {busy ? '（送信中）' : '（未保存・再試行できます）'}
-                </>
-              ) : savedFileName ? (
-                <>
-                  {attachedLabel}: {savedFileName}
-                </>
-              ) : (
-                <span className="text-text-muted">まだ選んでいません</span>
-              )}
-            </span>
+          <div className="card flex flex-col gap-3">
+            <div className="flex flex-wrap items-center gap-3">
+              <input
+                id="answer-file"
+                type="file"
+                accept={accept}
+                className="peer sr-only"
+                disabled={busy}
+                aria-labelledby="answer-file-label answer-file-button"
+                onChange={(event) => {
+                  const chosen = event.target.files?.[0] ?? null;
+                  setFile(chosen);
+                  setNotice(null);
+                  // 選び直した時点で、ファイルについての指摘と上部のサマリを消す。
+                  // 残したままだと「選んだのにまだ直っていない」ように見える。
+                  if (!chosen) return;
+                  clearFieldErrors('file', 'fileId');
+                  // 形式や大きさの誤りは、提出を押す前にその欄へ出す（#534）
+                  const problem = validateFile(chosen, allowedFileTypes);
+                  if (problem) setFieldErrors((current) => ({ ...current, file: problem }));
+                }}
+                {...errorProps('file', 'fileId')}
+              />
+              <label
+                id="answer-file-button"
+                htmlFor="answer-file"
+                className="btn-secondary w-auto cursor-pointer peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary"
+              >
+                {file || savedFileName || pendingFileName ? '別の写真を選ぶ' : '写真を選ぶ'}
+              </label>
+              <span className="text-body text-text-secondary" aria-live="polite">
+                {file ? (
+                  <>
+                    {savedFileName ? '差し替え候補: ' : ''}
+                    {file.name}（{formatFileSize(file.size)}）
+                  </>
+                ) : pendingFileName ? (
+                  <>
+                    {pendingFileName}
+                    {busy ? '（送信中）' : '（未保存・再試行できます）'}
+                  </>
+                ) : savedFileName ? (
+                  <>
+                    {attachedLabel}: {savedFileName}
+                  </>
+                ) : (
+                  <span className="text-text-muted">まだ選んでいません</span>
+                )}
+              </span>
+            </div>
+            {file && !fieldErrors.file && <ImagePreview file={file} />}
           </div>
           {/* 添付名は上の1か所にだけ出し、ここでは差し替えの扱いだけを補う（#300）。
               差し替え候補があるときだけ、確定するまで変わらない今の添付を並べて示す。 */}
@@ -502,39 +694,35 @@ export function SubmitForm({
           {savedFileName && !file && !pendingFileName && (
             <p className="mt-1 text-label text-text-muted">
               {resubmission
-                ? `差し替えるときだけファイルを選び、「${submitLabel}」を押してください。`
+                ? `差し替えるときだけ写真を選び、「${submitLabel}」を押してください。`
                 : '選び直さなければこのまま提出されます。'}
             </p>
-          )}
-          {allowedFileTypes.includes('csv') && (
-            <p className="mt-1 text-label text-text-muted">CSVは UTF-8 で保存してください。</p>
           )}
           <FieldError id="answer-file-error" message={fieldErrors.file ?? fieldErrors.fileId} />
         </div>
       )}
 
-      {submissionFormat !== 'none' && (
-        <div>
-          <label className="field-label" htmlFor="answer-comment">
-            補足（任意）
-          </label>
-          <textarea
-            id="answer-comment"
-            className="field min-h-20"
-            maxLength={INPUT_LIMITS.textArea}
-            value={comment}
-            onChange={(event) => {
-              setComment(event.target.value);
-              clearFieldErrors('comment');
-            }}
-            {...errorProps('comment')}
-          />
-          <FieldError id="answer-comment-error" message={fieldErrors.comment} />
-        </div>
-      )}
+      {/* 確認のみの宿題にも、質問や気づきを添える任意の欄を出す。「確認しました」と一緒にプランナーへ届く */}
+      <div>
+        <label className="field-label" htmlFor="answer-comment">
+          {submissionFormat === 'none' ? 'ご質問・ひとこと（任意）' : '補足（任意）'}
+        </label>
+        <textarea
+          id="answer-comment"
+          className="field min-h-20"
+          maxLength={INPUT_LIMITS.textArea}
+          value={comment}
+          onChange={(event) => {
+            setComment(event.target.value);
+            clearFieldErrors('comment');
+          }}
+          {...errorProps('comment')}
+        />
+        <FieldError id="answer-comment-error" message={fieldErrors.comment} />
+      </div>
 
       <div className="mt-1 flex flex-col gap-[10px]">
-        <button type="submit" className="btn-primary" disabled={busy}>
+        <button type="submit" className="btn-primary" disabled={busy || !hydrated}>
           {busy ? '送信中…' : submitLabel}
         </button>
         {/* 確認のみの宿題には保存すべき入力が無いので一時保存を出さない（表4-13） */}
@@ -542,7 +730,7 @@ export function SubmitForm({
           <button
             type="button"
             className="btn-secondary"
-            disabled={busy}
+            disabled={busy || !hydrated}
             onClick={() => void send(true)}
           >
             一時保存
@@ -610,5 +798,35 @@ export function SubmitForm({
         </div>
       </Modal>
     </form>
+  );
+}
+
+/** 選んだ画像をブラウザ内でプレビュー表示する。 */
+function ImagePreview({ file }: { file: File }) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (typeof FileReader === 'undefined') return;
+    let active = true;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (active && typeof reader.result === 'string') setUrl(reader.result);
+    };
+    reader.readAsDataURL(file);
+    return () => {
+      active = false;
+      reader.abort();
+    };
+  }, [file]);
+
+  if (!url) return null;
+  return (
+    <div className="overflow-hidden rounded-field border border-border-light bg-field-filled-bg">
+      {/* eslint-disable-next-line @next/next/no-img-element -- ブラウザ内で選んだ File の一時プレビューのため */}
+      <img
+        src={url}
+        alt={`選択した写真のプレビュー: ${file.name}`}
+        className="max-h-64 w-full object-contain"
+      />
+    </div>
   );
 }

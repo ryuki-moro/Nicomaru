@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { SUBMISSION_FORMATS, TASK_STATUSES } from '@/lib/constants';
 import { todayInJst } from '@/lib/format';
 import {
+  isConfirmOnlyDone,
   isResubmission,
   MISSING_ANSWER_REASON,
   relativeTaskDeadline,
@@ -11,13 +12,13 @@ import {
 } from '@/lib/task-display';
 
 describe('回答が空のときの理由', () => {
-  it('ファイルの宿題は、選ぶ操作が分かる文言にする', () => {
-    expect(MISSING_ANSWER_REASON.file).toBe('ファイルを選んでください');
+  it('画像の宿題は、選ぶ操作が分かる文言にする', () => {
+    expect(MISSING_ANSWER_REASON.file).toBe('写真を選んでください');
   });
 
   it('テキスト・選択式の文言は変えない', () => {
     expect(MISSING_ANSWER_REASON.text).toBe('回答を入力してください');
-    expect(MISSING_ANSWER_REASON.select).toBe('回答を入力してください');
+    expect(MISSING_ANSWER_REASON.select).toBe('選んでください');
   });
 });
 
@@ -55,7 +56,7 @@ describe('回答方法の短いラベル', () => {
     expect(SUBMISSION_FORMATS.map((format) => TASK_ANSWER_METHOD_LABEL[format])).toEqual([
       '入力する',
       '選ぶ',
-      'ファイルを送る',
+      '写真を送る',
       '確認のみ',
     ]);
   });
@@ -79,5 +80,23 @@ describe('M03 の主ボタン（#300）', () => {
   it('確認のみの宿題は提出の有無にかかわらず「確認しました」', () => {
     expect(submitButtonLabel('none', null)).toBe('確認しました');
     expect(submitButtonLabel('none', 'submitted')).toBe('確認しました');
+  });
+});
+
+describe('確認のみのやることを送り済みか（isConfirmOnlyDone）', () => {
+  it('確認待ち・確認済みなら送り済み（ボタンとひとこと欄は出さない）', () => {
+    expect(isConfirmOnlyDone('none', 'submitted', 'submitted')).toBe(true);
+    expect(isConfirmOnlyDone('none', 'confirmed', 'confirmed')).toBe(true);
+  });
+
+  it('未送信・一時保存・修正依頼・対応不要は送り済みにしない', () => {
+    expect(isConfirmOnlyDone('none', 'not_started', null)).toBe(false);
+    expect(isConfirmOnlyDone('none', 'not_started', 'draft')).toBe(false);
+    expect(isConfirmOnlyDone('none', 'needs_fix', 'needs_fix')).toBe(false);
+    expect(isConfirmOnlyDone('none', 'waived', 'submitted')).toBe(false);
+  });
+
+  it('入力のあるやることには使わない', () => {
+    expect(isConfirmOnlyDone('text', 'submitted', 'submitted')).toBe(false);
   });
 });

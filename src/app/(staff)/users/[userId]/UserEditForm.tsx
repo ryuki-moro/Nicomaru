@@ -4,7 +4,7 @@
  * 正本: 基本設計書 Version 1.2 4-3 表4-20／U04 の記述／6-3-1。
  *   パスワードは本画面では扱わない（本人が P03 から設定・再設定する）。
  *   利用者種別・所属式場は変更不可。
- *   削除は論理削除で、担当案件のある planner は引き継ぎ先の指定が必須。
+ *   削除するとデータベースからも消す（ほかの記録が指していれば個人情報だけを消す）。担当案件のある planner は引き継ぎ先の指定が必須。
  *
  * Auth ユーザーの操作を伴うため、更新・削除は /api/admin/users/{userId} を経由する（6-3-5）。
  */
@@ -17,6 +17,8 @@ import { useState } from 'react';
 import { ErrorSummary, FieldError } from '@/components/ui/ErrorSummary';
 import { api, handleApiError } from '@/lib/api/client';
 import { INPUT_LIMITS, USER_STATUS_LABEL } from '@/lib/constants';
+
+import { USER_DELETED_PARAM } from '../UserDeletedNotice';
 
 /** 表4-20 の「状態」。deleted は U04 の削除でのみ付き、選択肢には出さない。 */
 const EDITABLE_STATUSES = ['active', 'invited', 'suspended'] as const;
@@ -39,9 +41,11 @@ interface Props {
   };
   /** ログイン中の本人かどうか。U04「ログイン中の自身は削除不可」 */
   isSelf: boolean;
-  /** 担当案件数。0 より大きい planner は引き継ぎ先の指定が必須 */
+  /** 担当中（アーカイブ前）の案件数。0 より大きいときは引き継ぎ先の指定が必須 */
   assignedCaseCount: number;
   successorOptions: SuccessorOption[];
+  /** パスワードを一度でも設定した人か。未設定の人は利用中にできない（初回設定待ちに戻す） */
+  passwordSet: boolean;
 }
 
 export function UserEditForm({
@@ -52,6 +56,7 @@ export function UserEditForm({
   isSelf,
   assignedCaseCount,
   successorOptions,
+  passwordSet,
 }: Props) {
   const router = useRouter();
 
@@ -59,6 +64,8 @@ export function UserEditForm({
   const [email, setEmail] = useState(initial.email);
   const [phone, setPhone] = useState(initial.phone);
   const [status, setStatus] = useState<EditableStatus>(initial.status);
+  const neverSetPassword =
+    initial.status === 'invited' || (initial.status === 'suspended' && !passwordSet);
 
   const [saving, setSaving] = useState(false);
   const [summary, setSummary] = useState<string | null>(null);
@@ -129,7 +136,7 @@ export function UserEditForm({
       await api.del(`/api/admin/users/${userId}`, {
         ...(successorId ? { successorPlannerId: successorId } : {}),
       });
-      router.push('/users');
+      router.push(`/users?${USER_DELETED_PARAM}=1`);
       router.refresh();
     } catch (error) {
       showApiError(error);
@@ -139,7 +146,7 @@ export function UserEditForm({
 
   return (
     <div className="space-y-4">
-      <form onSubmit={handleSubmit} noValidate className="card space-y-4">
+      <form method="post" onSubmit={handleSubmit} noValidate className="card space-y-4">
         <ErrorSummary message={summary} />
         {notice && <p className="banner-info">{notice}</p>}
 
@@ -204,7 +211,10 @@ export function UserEditForm({
             value={status}
             onChange={(e) => setStatus(e.target.value as EditableStatus)}
           >
-            {EDITABLE_STATUSES.map((value) => (
+            {EDITABLE_STATUSES.filter((value) =>
+              // パスワードを設定していない人は利用中にできず、初回設定待ちか停止だけ選べる
+              neverSetPassword ? value !== 'active' : value !== 'invited',
+            ).map((value) => (
               <option key={value} value={value}>
                 {USER_STATUS_LABEL[value]}
               </option>
@@ -212,7 +222,27 @@ export function UserEditForm({
           </select>
           {status === 'suspended' && (
             <p className="mt-1 text-label text-text-muted">
-              停止中にすると、この利用者はすぐにログインできなくなります。あとから利用中に戻せます。
+              停止中にすると、この利用者はすぐにログインできなくなります。
+              {neverSetPassword
+                ? `あとから「${USER_STATUS_LABEL.invited}」に戻せます。`
+                : 'あとから利用中に戻せます。'}
+            </p>
+          )}
+          {status === 'suspended' && initial.status !== 'suspended' && assignedCaseCount > 0 && (
+            <p role="alert" className="banner-error mt-2">
+              担当中の案件が{assignedCaseCount}
+              件あります。停止しても担当は変わらないため、先に別の担当者へ引き継いでください。
+              {successorOptions.length > 0 ? (
+                '（削除の欄から引き継げます）'
+              ) : (
+                <>
+                  引き継ぎ先にできる担当者がいません。
+                  <Link href="/users/new" className="underline">
+                    先にプランナーを登録
+                  </Link>
+                  してください。
+                </>
+              )}
             </p>
           )}
           <FieldError message={fieldErrors.status} />
@@ -229,7 +259,7 @@ export function UserEditForm({
           </div>
         </div>
         <p className="text-label text-text-muted">
-          利用者種別と所属式場は変更できません。変更が必要な場合は、削除してから登録し直してください。
+          利用者種別と所属式場は変更できません。変更が必要な場合は、削除して別のメールアドレスで登録し直してください。削除したメールアドレスは再利用できません。
         </p>
 
         <div className="flex gap-3 pt-2">
@@ -268,9 +298,9 @@ export function UserEditForm({
         ) : !confirmingDelete ? (
           <>
             <p className="text-body text-text-secondary">
-              削除しても記録は残り、ログインだけができなくなります。
+              削除するとログインできなくなり、一覧とデータベースからも消えます。案件のやり取りなどに残る記録は「削除された利用者」として表示されます。
               {assignedCaseCount > 0 &&
-                `担当中の案件が${assignedCaseCount}件あるため、引き継ぎ先のプランナーの指定が必要です。`}
+                `担当中の案件が${assignedCaseCount}件あるため、引き継ぎ先の担当者の指定が必要です。`}
             </p>
             <button
               type="button"
@@ -290,10 +320,21 @@ export function UserEditForm({
               {initial.displayName} さんを削除します。よろしいですか。
             </p>
 
-            {assignedCaseCount > 0 && (
+            {assignedCaseCount > 0 && successorOptions.length === 0 && (
+              <p role="alert" className="banner-error">
+                担当中の案件が{assignedCaseCount}
+                件ありますが、引き継ぎ先にできる担当者がいません。
+                <Link href="/users/new" className="underline">
+                  先にプランナーを登録
+                </Link>
+                してから、もう一度削除してください。
+              </p>
+            )}
+
+            {assignedCaseCount > 0 && successorOptions.length > 0 && (
               <div>
                 <label className="field-label" htmlFor="successor">
-                  引き継ぎ先のプランナー（必須）
+                  引き継ぎ先の担当者（必須）
                 </label>
                 <select
                   id="successor"
@@ -310,7 +351,7 @@ export function UserEditForm({
                   ))}
                 </select>
                 <p className="mt-1 text-label text-text-muted">
-                  担当中の{assignedCaseCount}件の案件が、選んだプランナーの担当に切り替わります。
+                  担当中の{assignedCaseCount}件の案件が、選んだ担当者に切り替わります。
                 </p>
                 <FieldError message={fieldErrors.successorPlannerId} />
               </div>
@@ -320,7 +361,7 @@ export function UserEditForm({
               <button
                 type="button"
                 className="btn-primary"
-                disabled={saving}
+                disabled={saving || (assignedCaseCount > 0 && successorOptions.length === 0)}
                 onClick={handleDelete}
               >
                 {saving ? '処理しています…' : '削除する'}

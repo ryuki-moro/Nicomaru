@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import { PublicLogo } from './PublicLogo';
 
 /**
  * 未ログインで到達できる画面（P01 ログイン／P02 初回登録／P03 パスワード再設定）の外枠。
@@ -15,9 +15,7 @@ export default function PublicLayout({ children }: { children: React.ReactNode }
     <div className="flex min-h-dvh flex-col bg-bg">
       <header className="border-b border-border-light bg-surface">
         <div className="mx-auto flex max-w-phone items-center justify-center px-screen py-3">
-          <Link href="/login" className="text-logo font-bold text-text-primary">
-            Bellink
-          </Link>
+          <PublicLogo />
         </div>
       </header>
 

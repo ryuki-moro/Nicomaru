@@ -14,6 +14,8 @@ import { ERROR_SUMMARY_ID, SubmitForm } from '@/app/(couple)/mypage/tasks/[taskI
 
 const { push, refresh } = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push, refresh }) }));
+// 読み込み完了の判定は描画の外では使えない。ここでは読み込み済みとして扱う
+vi.mock('@/lib/use-hydrated', () => ({ useHydrated: () => true }));
 vi.mock('react', async (original) => ({
   ...(await original<typeof import('react')>()),
   useState: vi.fn(),
@@ -34,9 +36,12 @@ const STATE = {
   notice: 8,
   error: 9,
   fieldErrors: 10,
-  baseline: 11,
-  confirmingBack: 12,
-  baseAt: 13,
+  bgmAnswer: 11,
+  listAnswer: 12,
+  baseline: 13,
+  confirmingBack: 14,
+  baseAt: 15,
+  baseStatus: 16,
 } as const;
 const STATE_COUNT = Object.keys(STATE).length;
 
@@ -73,7 +78,7 @@ function props(submissionFormat: Format, extra: Record<string, unknown> = {}) {
     taskId: 'task-1',
     submissionFormat,
     choices: ['会場A', '会場B'],
-    allowedFileTypes: ['csv' as const],
+    allowedFileTypes: ['png' as const],
     defaultText: '',
     defaultSelected: '',
     defaultComment: '',
@@ -83,6 +88,7 @@ function props(submissionFormat: Format, extra: Record<string, unknown> = {}) {
     resubmission: false,
     canSaveDraft: true,
     baseSubmittedAt: null,
+    baseReviewStatus: null,
     backHref: '/mypage/tasks',
     ...extra,
   };
@@ -152,6 +158,16 @@ function nextFieldErrors(current: Record<string, string>) {
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
+describe('確認のみのやることのひとこと欄', () => {
+  it('確認のみでも任意のひとこと欄を出し、一時保存と未保存の案内は出さない', () => {
+    const markup = html('none', { submitLabel: '確認しました' });
+    expect(markup).toContain('ご質問・ひとこと（任意）');
+    expect(markup).toContain('<textarea id="answer-comment"');
+    expect(markup).not.toContain('一時保存');
+    expect(markup).not.toContain('未保存の変更があります');
+  });
+});
+
 describe('項目エラーと入力欄の関連付け', () => {
   it('エラーが無いときは aria-invalid／aria-describedby を付けない', () => {
     const markup = html('text');
@@ -192,7 +208,7 @@ describe('項目エラーと入力欄の関連付け', () => {
 
   it('添付のエラー（file／fileId）を添付欄に結び付け、要約では1件にまとめて欄へのリンクを出す', () => {
     overrides[STATE.error] = '添付ファイルを確認してください。';
-    overrides[STATE.fieldErrors] = { file: 'csv のファイルを選んでください', fileId: '不明' };
+    overrides[STATE.fieldErrors] = { file: 'png のファイルを選んでください', fileId: '不明' };
     const markup = html('file');
     expect(markup).toMatch(
       /<input id="answer-file"[^>]*aria-invalid="true" aria-describedby="answer-file-error"/,
@@ -200,7 +216,7 @@ describe('項目エラーと入力欄の関連付け', () => {
     expect(markup).toContain('id="answer-file-error"');
     expect(markup).toContain(`<div id="${ERROR_SUMMARY_ID}" tabindex="-1"`);
     expect(markup.match(/href="#answer-file"/g)).toHaveLength(1);
-    expect(markup).toContain('添付ファイル: csv のファイルを選んでください');
+    expect(markup).toContain('添付ファイル: png のファイルを選んでください');
   });
 
   it('要約はフォーカスが見える枠を持ち、role="alert" を付けない（フォーカスでの読み上げと重ねない）', () => {
@@ -252,6 +268,34 @@ describe('入力し直したとき', () => {
     expect(markup).not.toContain(ERROR_SUMMARY_ID);
   });
 
+  describe('ファイルを選んだ直後（#534）', () => {
+    const choose = (file: File) =>
+      (
+        findProps(SubmitForm(props('file')), (p) => p.id === 'answer-file')!.onChange as (
+          e: unknown,
+        ) => void
+      )({ target: { files: [file] } });
+
+    it('形式が違えば、提出を押す前にその欄へ出す', () => {
+      choose(new File(['x'], 'wrong.csv', { type: 'text/csv' }));
+      expect(nextFieldErrors({})).toEqual({ file: 'png のファイルを選んでください' });
+      expect(setters[STATE.error]).not.toHaveBeenCalled();
+    });
+
+    it('5MBを超えれば、同じく出す', () => {
+      choose(new File([new Uint8Array(5 * 1024 * 1024 + 1)], 'large.png'));
+      expect(nextFieldErrors({})).toEqual({ file: 'ファイルは1件5MBまでにしてください' });
+    });
+
+    it('正しいファイルなら何も出さず、前の指摘は消す', () => {
+      overrides[STATE.fieldErrors] = { file: 'png のファイルを選んでください' };
+      overrides[STATE.error] = '添付ファイルを確認してください。';
+      choose(new File(['a'], 'photo.png'));
+      expect(setters[STATE.error]).toHaveBeenCalledWith(null);
+      expect(nextFieldErrors({ file: 'png のファイルを選んでください' })).toEqual({});
+    });
+  });
+
   it('エラーの無い欄を入力しても、何も消さない', () => {
     overrides[STATE.fieldErrors] = { comment: '長すぎます' };
     handlers('text').change('answer-text', '回答です');
@@ -264,12 +308,12 @@ describe('送信に失敗したとき', () => {
   it('ローカルのファイル検証エラーでも要約を出してフォーカスを移し、送信はしない', async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
-    overrides[STATE.file] = new File(['x'], 'wrong.txt', { type: 'text/plain' });
+    overrides[STATE.file] = new File(['x'], 'wrong.csv', { type: 'text/csv' });
     handlers('file').submit();
     await flush();
     expect(setters[STATE.error]).toHaveBeenLastCalledWith('添付ファイルを確認してください。');
     expect(setters[STATE.fieldErrors]).toHaveBeenLastCalledWith({
-      file: 'csv のファイルを選んでください',
+      file: 'png のファイルを選んでください',
     });
     expect(focused).toEqual([ERROR_SUMMARY_ID]);
     expect(fetchMock).not.toHaveBeenCalled();
@@ -277,7 +321,7 @@ describe('送信に失敗したとき', () => {
 
   it('容量超過も同じく要約へフォーカスする', async () => {
     vi.stubGlobal('fetch', vi.fn());
-    overrides[STATE.file] = new File([new Uint8Array(5 * 1024 * 1024 + 1)], 'large.csv');
+    overrides[STATE.file] = new File([new Uint8Array(5 * 1024 * 1024 + 1)], 'large.png');
     handlers('file').submit();
     await flush();
     expect(setters[STATE.fieldErrors]).toHaveBeenLastCalledWith({
@@ -367,6 +411,25 @@ describe('正常な提出は今までどおり', () => {
   });
 });
 
+describe('開いた後のプランナーの確認に気づけるようにする（#743）', () => {
+  it('開いたときの確認状態を送り、一時保存したら下書きを新しい基準にする', async () => {
+    const fetchMock = vi.fn(async () => Response.json({ submittedAt: '保存した日時' }));
+    vi.stubGlobal('fetch', fetchMock);
+    handlers('text', {
+      baseSubmittedAt: '開いたときの日時',
+      baseReviewStatus: 'needs_fix',
+    }).saveDraft();
+    await flush();
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(init.body as string)).toMatchObject({
+      baseSubmittedAt: '開いたときの日時',
+      baseReviewStatus: 'needs_fix',
+    });
+    expect(setters[STATE.baseAt]).toHaveBeenCalledWith('保存した日時');
+    expect(setters[STATE.baseStatus]).toHaveBeenCalledWith('draft');
+  });
+});
+
 describe('一時保存の後に入力し直したとき（#407）', () => {
   const SAVED = '入力中の内容を保存しました。あとから続きを入力できます。';
   const saved = { text: '保存した回答', selected: '', comment: '' };
@@ -391,12 +454,19 @@ describe('一時保存の後に入力し直したとき（#407）', () => {
     );
   });
 
-  it('補足を変えたとき、ファイルを選んだときも未保存とみなす', () => {
+  it('補足を変えたときは未保存とみなす。ファイルを選んだだけでは案内を出さない', () => {
     overrides[STATE.comment] = '補足を追加';
     expect(html('text')).toContain('未保存の変更があります');
     overrides[STATE.comment] = '';
-    overrides[STATE.file] = new File(['a'], 'list.csv');
-    expect(html('file')).toContain('未保存の変更があります');
+    overrides[STATE.file] = new File(['a'], 'photo.png');
+    const markup = html('file');
+    expect(markup).not.toContain('未保存の変更があります');
+    expect(markup).toContain('photo.png');
+  });
+
+  it('ファイルを選んだだけでも、「戻る」では保存するか確認する', () => {
+    overrides[STATE.file] = new File(['a'], 'photo.png');
+    expect(handlers('file').back()).toBe(true);
   });
 
   it('変更が無ければ「戻る」はそのまま移動する', () => {
@@ -479,5 +549,31 @@ describe('一時保存の後に入力し直したとき（#407）', () => {
     handlers('text').click('保存せずに戻る');
     expect(fetchMock).not.toHaveBeenCalled();
     expect(push).toHaveBeenCalledWith('/mypage/tasks');
+  });
+});
+
+describe('画像提出とリスト入力のUI', () => {
+  it('画像提出では写真選択の案内を出し、CSVの案内は出さない', () => {
+    const markup = html('file', { allowedFileTypes: ['png', 'jpg'] });
+    expect(markup).toContain('写真・画像（PNG・JPG／1件5MBまで）');
+    expect(markup).toContain('写真を選ぶ');
+    expect(markup).not.toContain('CSV UTF-8');
+  });
+
+  it('リスト入力シートがあるときはアプリ内のカード入力と追加ボタンを出す', () => {
+    const markup = html('text', {
+      listSheet: {
+        itemLabel: '持ち込みアイテム',
+        columns: [
+          { name: '品目', placeholder: '例：ウェルカムボード', required: true },
+          { name: '数量', placeholder: null, required: false },
+        ],
+        maxRows: 10,
+      },
+    });
+    expect(markup).toContain('持ち込みアイテムの一覧');
+    expect(markup).toContain('＋ 持ち込みアイテムを追加');
+    expect(markup).toContain('品目（必須）');
+    expect(markup).toContain('数量（任意）');
   });
 });

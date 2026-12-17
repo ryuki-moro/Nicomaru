@@ -1,21 +1,23 @@
 import type { AiAssistStatus, AiJobRow, AiJobStatus } from '@/lib/ai/assist';
 import { AI_JOB_TYPES, validateAiOutput, type AiJobInput, type AiJobType } from '@/lib/ai/schemas';
-import { checkCsvText, csvSchemaOf, looksLikeCsv } from '@/lib/ai/submissionCheck';
 import type { AppUser } from '@/lib/auth/session';
 import { LIST_PAGE_SIZE } from '@/lib/constants';
 import { encryptPii, readPii } from '@/lib/crypto';
 import { badRequest, conflict, notFound, unprocessable } from '@/lib/errors';
-import type { D1Database, R2Bucket } from '@cloudflare/workers-types';
+import type { D1Database } from '@cloudflare/workers-types';
 import { randomUUID } from 'node:crypto';
 import { scope } from './cases';
+import { workersAi } from './runtime';
 import { taskRole, taskRow } from './tasks';
 
 type Actor = Pick<AppUser, 'id'>;
-/** 7-3 (4)「最終ポーリングから10分以上経過」で利用不可。 */
-const ALIVE_MS = 10 * 60_000;
-/** 7-3「locked_at が30分を超えた processing は queued へ戻し、上限3回で failed」。 */
-const STALE_MS = 30 * 60_000;
+/**
+ * 7-3「locked_at が3分を超えた processing は queued へ戻し、上限3回で failed」。
+ * 生成は応答後の処理（waitUntil）の中で終わるため、それより長く掴んだままのジョブは打ち切られたとみなす。
+ */
+export const AI_JOB_STALE_MS = 3 * 60_000;
 const MAX_ATTEMPTS = 3;
+const STALLED_MESSAGE = 'AIの処理が終わらないまま試行回数の上限に達しました';
 
 interface StoredJob {
   id: string;
@@ -66,11 +68,8 @@ function view(row: StoredJob): AiJobRow & { model_name: string | null; started_a
 const staffCase = `EXISTS(SELECT 1 FROM wedding_cases c WHERE c.id=j.case_id AND c.archived_at IS NULL AND ${scope}) AND EXISTS(SELECT 1 FROM user_profiles r WHERE r.id=? AND r.status='active' AND r.role IN ('planner','admin'))`;
 
 export async function aiAssistStatus(db: D1Database): Promise<AiAssistStatus> {
-  const row = await db
-    .prepare('SELECT MAX(last_seen_at) AS last FROM ai_worker_heartbeats')
-    .first<{ last: string | null }>();
-  const last = row?.last ?? null;
-  return { available: last !== null && Date.parse(last) > Date.now() - ALIVE_MS, lastSeenAt: last };
+  // 生成はアプリ内で Workers AI に頼むため、束縛があれば使える（7-3 (3)）。
+  return { available: Boolean(await workersAi().catch(() => undefined)) };
 }
 
 export async function jobRow(db: D1Database, user: Actor, id: string) {
@@ -82,18 +81,24 @@ export async function jobRow(db: D1Database, user: Actor, id: string) {
   return view(row);
 }
 
+/**
+ * やることの最新ジョブのうち、いまの本文（text）をAIに渡したものだけを返す。
+ * 再提出や上書きで中身が変わったあとに、前の提出への結果を出さないため（#746）。
+ */
 export async function latestJobForTask(
   db: D1Database,
   user: Actor,
   taskId: string,
   jobType: AiJobType,
+  text: string,
 ) {
-  const row = await db
+  const { results } = await db
     .prepare(
-      `SELECT j.* FROM ai_jobs j WHERE j.related_task_id=? AND j.job_type=? AND j.status<>'discarded' AND ${staffCase} ORDER BY j.created_at DESC LIMIT 1`,
+      `SELECT j.* FROM ai_jobs j WHERE j.related_task_id=? AND j.job_type=? AND j.status<>'discarded' AND ${staffCase} ORDER BY j.created_at DESC`,
     )
     .bind(taskId, jobType, user.id, user.id)
-    .first<StoredJob>();
+    .all<StoredJob>();
+  const row = results.find((r) => (open(r.input_ref) as AiJobInput | null)?.text === text);
   return row ? view(row) : null;
 }
 
@@ -198,7 +203,61 @@ export async function enqueueJob(
     (await taskRow(db, user, input.relatedTaskId)).case_id !== input.caseId
   )
     throw notFound();
-  return insertJob(db, input.caseId, input.relatedTaskId ?? null, input.jobType, input.input);
+  const id = await insertJob(
+    db,
+    input.caseId,
+    input.relatedTaskId ?? null,
+    input.jobType,
+    input.input,
+  );
+  await startAiProcessing();
+  return id;
+}
+
+/**
+ * 案件に紐づかないジョブ（プラン種別の画面からのセット案。case_id は NULL）の投入。
+ * 式場は呼び出し側が管理者の所属から決めた値を渡す。画面の一覧（jobList など）は案件経由なので、このジョブは出ない。
+ */
+export async function enqueueVenueJob(
+  db: D1Database,
+  venueId: string,
+  jobType: Extract<AiJobType, 'template_set'>,
+  input: AiJobInput,
+) {
+  const id = randomUUID(),
+    now = new Date().toISOString();
+  await db
+    .prepare(
+      "INSERT INTO ai_jobs(id,venue_id,case_id,related_task_id,job_type,input_ref,status,created_at,updated_at) VALUES (?,?,NULL,NULL,?,?,'queued',?,?)",
+    )
+    .bind(id, venueId, jobType, seal(input), now, now)
+    .run();
+  return id;
+}
+
+/** 案件に紐づかないジョブの出力。終わっていない・他式場のジョブは null。 */
+export async function venueJobOutput(db: D1Database, venueId: string, id: string) {
+  const row = await db
+    .prepare("SELECT output FROM ai_jobs WHERE id=? AND venue_id=? AND status='done'")
+    .bind(id, venueId)
+    .first<{ output: string | null }>();
+  return open(row?.output ?? null);
+}
+
+/** 画面が待つのをやめたジョブ（処理が間に合わなかった・失敗した）を取り下げ、あとから処理されないようにする。 */
+export async function discardVenueJob(db: D1Database, venueId: string, id: string) {
+  await db
+    .prepare(
+      "UPDATE ai_jobs SET status='discarded',locked_by=NULL,locked_at=NULL,updated_at=? WHERE id=? AND venue_id=? AND status IN ('queued','processing')",
+    )
+    .bind(new Date().toISOString(), id, venueId)
+    .run();
+}
+
+/** Workers AI が使える環境なら、投入したジョブをアプリ内で処理し始める（aiRunner.ts）。 */
+export async function startAiProcessing() {
+  const { kickAiJobs } = await import('./aiRunner');
+  await kickAiJobs();
 }
 
 /**
@@ -220,7 +279,10 @@ export async function enqueueTaskJob(
     )
     .bind(seal(input), new Date().toISOString(), taskId, jobType)
     .first<{ id: string }>();
-  if (queued) return queued.id;
+  if (queued) {
+    await startAiProcessing();
+    return queued.id;
+  }
   // 二重送信などで同時に来ても queued を2件にしない（判定と追加を1文で行う）。
   const id = randomUUID(),
     now = new Date().toISOString();
@@ -230,7 +292,10 @@ export async function enqueueTaskJob(
     )
     .bind(id, taskId, jobType, seal(input), now, now, task.case_id, taskId, jobType)
     .run();
-  if (inserted.meta.changes) return id;
+  if (inserted.meta.changes) {
+    await startAiProcessing();
+    return id;
+  }
   return enqueueTaskJob(db, user, taskId, jobType, input);
 }
 
@@ -271,28 +336,7 @@ export async function reviewJob(
   return { id, status: decision };
 }
 
-/** 9-4 ①をR2上の提出CSVにかける。読めない・CSVでない・期待列が無いときは null。 */
-export async function checkStoredCsv(
-  files: R2Bucket,
-  file: { object_path: string; original_filename: string | null; mime_type: string | null },
-  options: Record<string, unknown> | null,
-) {
-  const schema = csvSchemaOf(options);
-  if (!schema || !looksLikeCsv(file.original_filename, file.mime_type)) return null;
-  const object = await files.get(file.object_path);
-  return object ? checkCsvText(await object.text(), schema) : null;
-}
-
-// ------------------------------------------------------------ ワーカー専用（共有トークン認証の内側だけで呼ぶ）
-
-export async function workerPing(db: D1Database, worker: string, model: string | null) {
-  await db
-    .prepare(
-      'INSERT INTO ai_worker_heartbeats(worker_name,model_name,last_seen_at) VALUES(?,?,?) ON CONFLICT(worker_name) DO UPDATE SET last_seen_at=excluded.last_seen_at,model_name=COALESCE(excluded.model_name,model_name)',
-    )
-    .bind(worker, model, new Date().toISOString())
-    .run();
-}
+// ------------------------------------------------------------ 生成処理専用（アプリ内処理 aiRunner からだけ呼ぶ）
 
 /** 1件だけ掴む。D1は文を直列に実行するため、条件付きUPDATEで二重取得を防げる。 */
 export async function workerClaim(db: D1Database, worker: string, jobTypes: readonly string[]) {
@@ -300,17 +344,17 @@ export async function workerClaim(db: D1Database, worker: string, jobTypes: read
   if (!types.length) return null;
   const now = new Date(),
     iso = now.toISOString(),
-    stale = new Date(now.getTime() - STALE_MS).toISOString();
-  // 定期処理を持たないため、取得のたびに滞留ジョブを回収する（7-3／6-12）。
+    stale = new Date(now.getTime() - AI_JOB_STALE_MS).toISOString();
+  // 定期処理が動いていなくても進むよう、取得のたびに滞留ジョブを回収する（7-3／6-12）。
   const [, , claimed] = await db.batch([
     db
       .prepare(
-        "UPDATE ai_jobs SET status='failed',error_message='ワーカーからの応答がないまま試行回数の上限に達しました',locked_by=NULL,locked_at=NULL,finished_at=?,updated_at=? WHERE status='processing' AND locked_at<? AND attempts>=?",
+        `UPDATE ai_jobs SET status='failed',error_message=?,locked_by=NULL,locked_at=NULL,finished_at=?,updated_at=? WHERE status='processing' AND locked_at<? AND attempts>=?`,
       )
-      .bind(iso, iso, stale, MAX_ATTEMPTS),
+      .bind(STALLED_MESSAGE, iso, iso, stale, MAX_ATTEMPTS),
     db
       .prepare(
-        "UPDATE ai_jobs SET status='queued',locked_by=NULL,locked_at=NULL,updated_at=? WHERE status='processing' AND locked_at<? AND attempts<?",
+        `UPDATE ai_jobs SET status='queued',locked_by=NULL,locked_at=NULL,updated_at=? WHERE status='processing' AND locked_at<? AND attempts<?`,
       )
       .bind(iso, stale, MAX_ATTEMPTS),
     db
@@ -328,7 +372,7 @@ export async function workerClaim(db: D1Database, worker: string, jobTypes: read
     )
     .bind(job.job_type, job.venue_id)
     .first<{ id: string; prompt_text: string; model_name: string | null }>();
-  // 効果検証用の記録にすぎないので、失敗しても取得済みのジョブを返す（返さないと30分滞留する）。
+  // 効果検証用の記録にすぎないので、失敗しても取得済みのジョブを返す（返さないと3分滞留する）。
   if (template)
     await db
       .prepare('UPDATE ai_jobs SET prompt_template_id=? WHERE id=?')
@@ -345,7 +389,7 @@ export async function workerClaim(db: D1Database, worker: string, jobTypes: read
   };
 }
 
-/** 結果の書込み。滞留回収後に戻ってきた古いワーカーが上書きしないよう locked_by を照合する。 */
+/** 結果の書込み。滞留回収後に遅れて終わった古い処理が上書きしないよう locked_by を照合する。 */
 export async function workerComplete(
   db: D1Database,
   worker: string,
@@ -360,7 +404,7 @@ export async function workerComplete(
       .bind(input.id, worker)
       .first<{ job_type: AiJobType }>();
     if (!job) return false;
-    // ワーカー側でも検証済みだが、DBへ入る前にもう一度スキーマを通す（7-6）。
+    // 生成側でも検証済みだが、DBへ入る前にもう一度スキーマを通す（7-6）。
     const checked = validateAiOutput(job.job_type, input.output);
     if (!checked.ok) throw unprocessable(checked.error);
     output = checked.value;
@@ -388,7 +432,7 @@ export async function workerComplete(
 /** 滞留回収の単体実行 (6-12 ai_job_reclaim)。workerClaim の取得時回収と同じ条件を定期処理からも実行する。 */
 export async function reclaimStalledAiJobs(db: D1Database, now = new Date()) {
   const iso = now.toISOString();
-  const stale = new Date(now.getTime() - STALE_MS).toISOString();
+  const stale = new Date(now.getTime() - AI_JOB_STALE_MS).toISOString();
   const failedRow = await db
     .prepare(
       "SELECT count(*) AS n FROM ai_jobs WHERE status='processing' AND locked_at<? AND attempts>=?",
@@ -404,9 +448,9 @@ export async function reclaimStalledAiJobs(db: D1Database, now = new Date()) {
   await db.batch([
     db
       .prepare(
-        "UPDATE ai_jobs SET status='failed',error_message='ワーカーからの応答がないまま試行回数の上限に達しました',locked_by=NULL,locked_at=NULL,finished_at=?,updated_at=? WHERE status='processing' AND locked_at<? AND attempts>=?",
+        "UPDATE ai_jobs SET status='failed',error_message=?,locked_by=NULL,locked_at=NULL,finished_at=?,updated_at=? WHERE status='processing' AND locked_at<? AND attempts>=?",
       )
-      .bind(iso, iso, stale, MAX_ATTEMPTS),
+      .bind(STALLED_MESSAGE, iso, iso, stale, MAX_ATTEMPTS),
     db
       .prepare(
         "UPDATE ai_jobs SET status='queued',locked_by=NULL,locked_at=NULL,updated_at=? WHERE status='processing' AND locked_at<? AND attempts<?",

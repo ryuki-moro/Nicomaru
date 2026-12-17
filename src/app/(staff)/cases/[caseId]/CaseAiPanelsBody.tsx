@@ -8,12 +8,13 @@
  * これによりワーカー未起動のデモでも、各機能の意味と出力の形を確認できる。
  *
  * AIが使えない旨は各案に繰り返さず、開いた先頭に1回だけ出す。
- * リスケジュール案は、遅れているやることが無く AI にも頼めないときは出さない
+ * 日程の変更案は、遅れているやることが無く AI にも頼めないときは出さない
  * （ルール計算の結果が空で、日数の入力も使い道が無いため）。
  */
 'use client';
 
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { useState } from 'react';
 
 import { AiHeading, AiJobState, AiUnavailable } from '@/components/ai/AiNotice';
@@ -30,7 +31,6 @@ import { HandoverPanel } from './HandoverPanel';
 export interface CaseAiPanelsProps {
   caseId: string;
   aiAvailable: boolean;
-  lastSeenAt: string | null;
   handoverFallback: HandoverSummaryOutput;
   handoverJob: AiJobView | null;
   rescheduleFallback: ReschedulePlanOutput;
@@ -44,8 +44,13 @@ export interface CaseAiPanelsProps {
   canRegisterTemplate: boolean;
 }
 
-function useExtJob(initial: AiJobView | null, caseId: string, jobType: string) {
-  const { job, track, timedOut } = useAiJob(initial);
+function useExtJob(
+  initial: AiJobView | null,
+  caseId: string,
+  jobType: string,
+  aiAvailable: boolean,
+) {
+  const { job, track, timedOut, unavailable } = useAiJob(initial, aiAvailable);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   async function request(input: { text: string; params: Record<string, unknown> }) {
@@ -74,12 +79,17 @@ function useExtJob(initial: AiJobView | null, caseId: string, jobType: string) {
       setPending(false);
     }
   }
-  return { job, request, pending, error, timedOut };
+  return { job, request, pending, error, timedOut, unavailable };
 }
 
 export default function CaseAiPanelsBody(props: CaseAiPanelsProps) {
-  const reschedule = useExtJob(props.rescheduleJob, props.caseId, 'reschedule_plan');
-  const template = useExtJob(props.templateJob, props.caseId, 'template_draft');
+  const reschedule = useExtJob(
+    props.rescheduleJob,
+    props.caseId,
+    'reschedule_plan',
+    props.aiAvailable,
+  );
+  const template = useExtJob(props.templateJob, props.caseId, 'template_draft', props.aiAvailable);
   const [shiftDays, setShiftDays] = useState(7);
   const router = useRouter();
   const [edited, setEdited] = useState<Record<string, string>>({});
@@ -121,9 +131,8 @@ export default function CaseAiPanelsBody(props: CaseAiPanelsProps) {
       {!props.aiAvailable && (
         <div className="pb-3">
           <AiUnavailable
-            lastSeenAt={props.lastSeenAt}
             summary="AIは現在使えません。集計・ルールによる案を表示しています（詳細）"
-            fallback="引継ぎサマリーはやることの状態からの集計、リスケジュール案とテンプレート案はルールで作った案です。AIへの作り直しの依頼は、AIが使えるようになると出ます。"
+            fallback="引継ぎサマリーはやることの状態からの集計、日程の変更案とテンプレート案はルールで作った案です。AIへの作り直しの依頼は、AIが使えるようになると出ます。"
           />
         </div>
       )}
@@ -137,17 +146,18 @@ export default function CaseAiPanelsBody(props: CaseAiPanelsProps) {
         />
       </div>
 
-      {/* 9-8 リスケジュール案 */}
+      {/* 9-8 日程の変更案（リスケジュール案） */}
       {showReschedule && (
         <section className="py-4">
           <AiHeading note="日付の計算はルールで行い、AIは説明文だけを作ります（設計書 7-5）。日付は確認して反映するまで変わりません。">
-            AIによるリスケジュール案（要確認）
+            AIによる日程の変更案（要確認）
           </AiHeading>
           {reschedule.job && (
             <AiJobState
               status={reschedule.job.status}
               errorMessage={reschedule.job.error_message}
               fallback="ルール計算による案を表示しています。"
+              unavailable={reschedule.unavailable}
             />
           )}
           <p className="mt-2 whitespace-pre-wrap text-body text-text-primary">
@@ -263,6 +273,7 @@ export default function CaseAiPanelsBody(props: CaseAiPanelsProps) {
             status={template.job.status}
             errorMessage={template.job.error_message}
             fallback="ルールによる案を表示しています。"
+            unavailable={template.unavailable}
           />
         )}
         {templateOut.templates.length === 0 ? (
@@ -288,9 +299,9 @@ export default function CaseAiPanelsBody(props: CaseAiPanelsProps) {
                     <td data-label="期限の目安">挙式{t.due_offset_days}日前</td>
                     <td className="stack-end">
                       {props.canRegisterTemplate ? (
-                        <a className="btn-ghost" href="/templates/new">
+                        <Link className="btn-ghost" href="/templates/new">
                           テンプレート登録へ
-                        </a>
+                        </Link>
                       ) : (
                         <span className="text-label text-text-muted">管理者に依頼</span>
                       )}

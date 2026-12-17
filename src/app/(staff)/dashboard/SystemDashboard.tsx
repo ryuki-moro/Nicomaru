@@ -26,17 +26,22 @@ function todosFor(
 ): Todo[] {
   const todos: Todo[] = [];
   for (const v of venues.filter((venue) => venue.active)) {
+    const adminWaiting = v.adminCount === 0 && v.invitedAdminCount > 0;
     if (v.adminCount === 0)
       todos.push({
         key: `${v.id}-admin`,
         href: `/venues/${v.id}`,
-        text: `${v.name}：利用中の式場管理者がいません`,
+        text: adminWaiting
+          ? `${v.name}：式場管理者が初回設定待ちです（再送はこちら）`
+          : `${v.name}：利用中の式場管理者がいません`,
       });
-    if (v.invitedCount > 0)
+    // 式場管理者の初回設定待ちは上で案内済みなので、重ねて数えない
+    const waiting = adminWaiting ? v.invitedCount - v.invitedAdminCount : v.invitedCount;
+    if (waiting > 0)
       todos.push({
         key: `${v.id}-invited`,
         href: `/venues/${v.id}`,
-        text: `${v.name}：初回設定を待っている職員が${v.invitedCount}人います`,
+        text: `${v.name}：初回設定を待っている職員が${waiting}人います`,
       });
   }
   if (openAlertCount > 0)
@@ -71,15 +76,16 @@ export async function SystemDashboard({ user }: { user: AppUser }) {
   const activeVenues = venues.filter((v) => v.active);
   const sum = (pick: (v: VenueOverviewRow) => number) =>
     activeVenues.reduce((total, v) => total + pick(v), 0);
+  const invitedTotal = sum((v) => v.invitedCount);
 
   return (
     <div>
-      <h1 className="section-head">ダッシュボード</h1>
-      <p className="mt-1 text-caption text-text-muted">
+      <h1 className="page-title">ダッシュボード</h1>
+      <p className="mt-1 text-body text-text-secondary">
         全式場の利用状況と、対応が必要なことを表示します。案件の内容や新郎新婦の個人情報は表示しません。
       </p>
 
-      <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <SummaryCard
           label="利用中の式場"
           value={activeVenues.length}
@@ -96,9 +102,9 @@ export async function SystemDashboard({ user }: { user: AppUser }) {
         />
         <SummaryCard
           label="初回設定待ちの職員"
-          value={sum((v) => v.invitedCount)}
+          value={invitedTotal}
           unit="人"
-          note="案内メールの再送が必要な場合があります"
+          note={invitedTotal > 0 ? '案内メールの再送が必要な場合があります' : undefined}
         />
         <SummaryCard label="進行中の案件" value={sum((v) => v.activeCaseCount)} unit="件" />
       </div>
@@ -106,7 +112,7 @@ export async function SystemDashboard({ user }: { user: AppUser }) {
       <section className="mt-5">
         <h2 className="section-head">対応が必要なこと</h2>
         {todos.length === 0 ? (
-          <p className="card mt-2 text-label text-text-muted">対応が必要なことはありません。</p>
+          <p className="card mt-2 text-body text-text-muted">対応が必要なことはありません。</p>
         ) : (
           <ul className="mt-2 overflow-hidden rounded-card border border-border-light bg-surface">
             {todos.map((todo) => (
@@ -114,7 +120,7 @@ export async function SystemDashboard({ user }: { user: AppUser }) {
                 <Link
                   href={todo.href}
                   prefetch={false}
-                  className="flex items-center gap-3 px-4 py-3 text-label text-text-primary transition-colors hover:bg-field-filled-bg"
+                  className="flex min-h-[44px] items-center gap-3 px-4 py-3 text-body text-text-primary transition-colors hover:bg-field-filled-bg"
                 >
                   <span className="min-w-0 flex-1">{todo.text}</span>
                   <ChevronRight />
@@ -133,12 +139,12 @@ export async function SystemDashboard({ user }: { user: AppUser }) {
           </Link>
         </div>
         {venues.length === 0 ? (
-          <p className="card mt-2 text-label text-text-muted">
+          <p className="card mt-2 text-body text-text-muted">
             登録されている式場はありません。「式場を登録」から追加してください。
           </p>
         ) : (
           <div className="table-wrap mt-2">
-            <table className="table">
+            <table className="table table-stack">
               <thead>
                 <tr>
                   <th scope="col">式場</th>
@@ -156,13 +162,25 @@ export async function SystemDashboard({ user }: { user: AppUser }) {
                       <Link href={`/venues/${v.id}`} prefetch={false} className="table-link">
                         {v.name}
                       </Link>
-                      <span className="ml-2 text-caption text-text-muted">{v.code}</span>
+                      <span className="ml-2 text-label font-normal text-text-muted">{v.code}</span>
                     </td>
-                    <td>{v.active ? '利用中' : '停止中'}</td>
-                    <td>{v.adminCount === 0 ? '未登録' : `${v.adminCount}人`}</td>
-                    <td>{v.plannerCount}人</td>
-                    <td>{v.invitedCount}人</td>
-                    <td>{v.activeCaseCount}件</td>
+                    <td className="stack-end">{v.active ? '利用中' : '停止中'}</td>
+                    <td data-label="式場管理者" className="order-1">
+                      {v.adminCount > 0
+                        ? `${v.adminCount}人`
+                        : v.invitedAdminCount > 0
+                          ? '初回設定待ち'
+                          : '未登録'}
+                    </td>
+                    <td data-label="プランナー" className="stack-end order-1">
+                      {v.plannerCount}人
+                    </td>
+                    <td data-label="初回設定待ち" className="order-1">
+                      {v.invitedCount}人
+                    </td>
+                    <td data-label="進行中の案件" className="stack-end order-1">
+                      {v.activeCaseCount}件
+                    </td>
                   </tr>
                 ))}
               </tbody>

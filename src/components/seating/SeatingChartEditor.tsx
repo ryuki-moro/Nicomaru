@@ -14,7 +14,8 @@ import { useMemo, useState } from 'react';
 
 import { GUEST_DRAG_TYPE, HallMap, type HallMapTone } from '@/components/seating/HallMap';
 import { ErrorSummary } from '@/components/ui/ErrorSummary';
-import { ApiCallError, api } from '@/lib/api/client';
+import { UnsavedLeaveGuard } from '@/components/ui/UnsavedLeaveGuard';
+import { ApiCallError, api, handleApiError } from '@/lib/api/client';
 import {
   GUEST_AGE_CATEGORY_LABEL,
   GUEST_SEAT_ROLE_LABEL,
@@ -286,7 +287,7 @@ export function SeatingChartEditor({
         setConflict(true);
         setError(CONFLICT_MESSAGE);
       } else {
-        setError(cause instanceof ApiCallError ? cause.message : '保存できませんでした。');
+        handleApiError(cause, router, { onSummary: setError });
       }
     } finally {
       setPending(false);
@@ -375,6 +376,7 @@ export function SeatingChartEditor({
   // スマートフォン幅では1列のまま、並び順もこれまでと同じ。
   return (
     <div data-wide-seating className="flex flex-col gap-3">
+      <UnsavedLeaveGuard dirty={dirty} />
       <StatusBanner chart={chart} />
       <ErrorSummary message={error} />
       {conflict && (
@@ -684,7 +686,11 @@ export function SeatingChartEditor({
                   席がまだの方（{unplaced.length}名）
                 </h2>
                 {unplaced.length === 0 ? (
-                  <p className="text-label text-text-muted">全員の席が決まっています。</p>
+                  <p className="text-label text-text-muted">
+                    {guests.length === 0
+                      ? '席に入れる方がまだいません。'
+                      : '全員の席が決まっています。'}
+                  </p>
                 ) : (
                   <ul className="flex flex-col gap-2 lg:max-h-[min(70vh,40rem)] lg:overflow-y-auto lg:pr-1">
                     {unplaced.map((g) => {

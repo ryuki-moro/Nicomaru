@@ -25,6 +25,7 @@ import {
   getCurrentRiskD1,
   collectRiskInputD1,
 } from '../../src/lib/d1/risk.ts';
+import { calculateRisk } from '../../src/lib/services/risk.ts';
 import { caseRow, listCases, setCaseArchived } from '../../src/lib/d1/cases.ts';
 import {
   getNotificationSettingsD1,
@@ -159,6 +160,46 @@ test('risk: ルールが無い案件は low / 0 で根拠なし (未算出と区
   const current = await getCurrentRiskD1(db, ids.caseB);
   assert.ok(current);
   assert.equal(current.score_value, result.scoreValue);
+});
+
+test('risk: やり取りが無い案件は登録日を起点に数える (登録直後は遅れに出さない)', async () => {
+  const hasNoActivityReason = async (caseId) => {
+    const { input } = await collectRiskInputD1(db, caseId);
+    assert.equal(input.lastActivityAt, null);
+    const rule = {
+      id: 'r',
+      name: 'n',
+      conditionKey: 'no_activity_days',
+      level: 'caution',
+      scoreDelta: 10,
+      priority: 1,
+      params: { no_activity_days: 7 },
+      description: null,
+      active: true,
+    };
+    return calculateRisk(input, [rule]).reasons.length > 0;
+  };
+  const setCreated = (value) =>
+    db.batch([
+      db
+        .prepare("DELETE FROM case_audit WHERE case_id=? AND action='case.create'")
+        .bind(ids.caseA2),
+      db
+        .prepare(
+          "INSERT INTO case_audit(case_id,actor_id,action,created_at) VALUES (?,?,'case.create',?)",
+        )
+        .bind(ids.caseA2, ids.adminA, value),
+    ]);
+  await setCreated(new Date().toISOString());
+  assert.equal(await hasNoActivityReason(ids.caseA2), false);
+  await setCreated(
+    new Date(Date.now() - 10 * 86400000).toISOString().slice(0, 19).replace('T', ' '),
+  );
+  assert.equal(await hasNoActivityReason(ids.caseA2), true);
+  await db
+    .prepare("DELETE FROM case_audit WHERE case_id=? AND action='case.create'")
+    .bind(ids.caseA2)
+    .run();
 });
 
 test('risk: 最終ログイン (session作成時刻) は有効な新郎新婦のものだけが最終アクティビティになる', async () => {
@@ -324,6 +365,91 @@ test('D1 archive: adminの所属範囲のみ更新・解除でき、plannerか�
   assert.equal((await caseRow(db, admin, ids.caseA)).archived_at, null);
 });
 
+test('D1 dashboard: 未算出の案件は表示時に算出し、遅れそうな案件に載せる (#494)', async () => {
+  const planner = actor('planner', ids.plannerA2);
+  await db.prepare('DELETE FROM risk_score_snapshots WHERE case_id=?').bind(ids.caseA2).run();
+  await db
+    .prepare(
+      "INSERT INTO case_tasks(id,case_id,title,due_date,status,importance) VALUES ('task-risk-uncalc',?,'期限超過','2020-01-01','not_started','important')",
+    )
+    .bind(ids.caseA2)
+    .run();
+  assert.equal(await getCurrentRiskD1(db, ids.caseA2), null);
+  const summary = await dashboard(db, planner);
+  assert.equal((await getCurrentRiskD1(db, ids.caseA2)).score_level, 'high');
+  assert.equal(summary.followUpCount, summary.followUps.length);
+  assert.ok(summary.followUps.some((r) => r.caseId === ids.caseA2 && r.scoreLevel === 'high'));
+});
+
+test('D1 dashboard: 挙式日を過ぎた案件は今日フォローすべき案件から外す', async () => {
+  const planner = actor('planner', ids.plannerA2);
+  const { wedding_date: original } = await db
+    .prepare('SELECT wedding_date FROM wedding_cases WHERE id=?')
+    .bind(ids.caseA2)
+    .first();
+  const setDate = (date) =>
+    db.prepare('UPDATE wedding_cases SET wedding_date=? WHERE id=?').bind(date, ids.caseA2).run();
+  try {
+    await setDate('2020-01-01');
+    const past = await dashboard(db, planner);
+    assert.ok(!past.followUps.some((r) => r.caseId === ids.caseA2));
+    assert.equal(past.followUpCount, past.followUps.length);
+  } finally {
+    await setDate(original);
+  }
+});
+
+test('D1 dashboard: 未提出のやることの件数は挙式前の案件だけを数える (#752)', async () => {
+  const users = [actor('planner', ids.plannerA2), actor('admin', ids.adminA)];
+  const { wedding_date: original } = await db
+    .prepare('SELECT wedding_date FROM wedding_cases WHERE id=?')
+    .bind(ids.caseA2)
+    .first();
+  const { n: unsubmitted } = await db
+    .prepare(
+      "SELECT count(*) AS n FROM case_tasks WHERE case_id=? AND status IN ('not_started','needs_fix')",
+    )
+    .bind(ids.caseA2)
+    .first();
+  assert.ok(unsubmitted > 0);
+  const setDate = (date) =>
+    db.prepare('UPDATE wedding_cases SET wedding_date=? WHERE id=?').bind(date, ids.caseA2).run();
+  const counts = () =>
+    Promise.all(users.map(async (user) => (await dashboard(db, user)).unsubmittedCount));
+  try {
+    // 挙式日の当日はまだ挙式前として数える
+    await setDate(todayInJst());
+    const [planner, admin] = await counts();
+    assert.equal(planner, unsubmitted);
+    await setDate('2020-01-01');
+    assert.deepEqual(await counts(), [0, admin - unsubmitted]);
+  } finally {
+    await setDate(original);
+  }
+});
+
+test('D1 案件一覧: 遅れそうな案件の一覧はダッシュボードのカードと同じ件数になる', async () => {
+  const planner = actor('planner', ids.plannerA2);
+  const { wedding_date: original } = await db
+    .prepare('SELECT wedding_date FROM wedding_cases WHERE id=?')
+    .bind(ids.caseA2)
+    .first();
+  const setDate = (date) =>
+    db.prepare('UPDATE wedding_cases SET wedding_date=? WHERE id=?').bind(date, ids.caseA2).run();
+  try {
+    const card = await dashboard(db, planner);
+    const list = await listCases(db, planner, { scope: 'delayed', sort: 'risk' });
+    assert.equal(list.items.length, card.followUpCount);
+    assert.ok(list.items.every((r) => r.risk && r.risk.score_level !== 'low'));
+    await setDate('2020-01-01');
+    const past = await listCases(db, planner, { scope: 'delayed', sort: 'risk' });
+    assert.ok(!past.items.some((r) => r.id === ids.caseA2));
+    assert.equal(past.items.length, (await dashboard(db, planner)).followUpCount);
+  } finally {
+    await setDate(original);
+  }
+});
+
 test('D1 dashboard/通知履歴: 集計・リスク根拠・送信履歴は担当と所属の範囲だけ', async () => {
   const planner = actor('planner', ids.plannerA);
   const summary = await dashboard(db, planner);
@@ -331,6 +457,46 @@ test('D1 dashboard/通知履歴: 集計・リスク根拠・送信履歴は担�
   assert.equal(typeof summary.pendingReviewCount, 'number');
   assert.ok(summary.followUps.every((r) => [ids.caseA, ids.caseA2].includes(r.caseId)));
   assert.ok(summary.followUps.every((r) => Array.isArray(r.reasons)));
+  // 今日の作業: 上位数件だけ、期限の近い順に。担当の案件のものだけ
+  assert.ok(summary.dueTasks.length > 0 && summary.dueTasks.length <= 5);
+  assert.ok(summary.dueTasks.every((t) => t.caseId === ids.caseA && t.taskId && t.title));
+  assert.deepEqual(
+    summary.dueTasks.map((t) => t.dueDate),
+    summary.dueTasks.map((t) => t.dueDate).sort(),
+  );
+  // 挙式日を過ぎた案件の未提出は「期限が近いやること」に出さない
+  const [{ wedding_date: weddingDate }] = (
+    await db.prepare('SELECT wedding_date FROM wedding_cases WHERE id=?').bind(ids.caseA).all()
+  ).results;
+  await db
+    .prepare('UPDATE wedding_cases SET wedding_date=? WHERE id=?')
+    .bind('2000-01-01', ids.caseA)
+    .run();
+  try {
+    assert.deepEqual((await dashboard(db, planner)).dueTasks, []);
+  } finally {
+    await db
+      .prepare('UPDATE wedding_cases SET wedding_date=? WHERE id=?')
+      .bind(weddingDate, ids.caseA)
+      .run();
+  }
+  assert.deepEqual(summary.pendingReviews, []);
+  await db
+    .prepare(
+      "INSERT INTO task_submissions(id,case_task_id,submitted_by,submission_type,review_status,submitted_at,is_latest) VALUES ('sub-dash','task-caseA',?,'none','submitted','2026-12-01',1)",
+    )
+    .bind(ids.coupleA)
+    .run();
+  const withReview = await dashboard(db, planner);
+  assert.deepEqual(
+    withReview.pendingReviews.map((r) => [r.submissionId, r.caseId]),
+    [['sub-dash', ids.caseA]],
+  );
+  assert.equal(withReview.pendingReviewCount, 1);
+  // 主連絡先が新婦でも、名前は新郎・新婦の順（#765）
+  for (const work of [withReview.pendingReviews[0], withReview.dueTasks[0]])
+    assert.match(work.coupleName, /太郎・.*花子$/);
+  await db.prepare("DELETE FROM task_submissions WHERE id='sub-dash'").run();
   await assert.rejects(dashboard(db, actor('couple', ids.coupleA)));
   for (const [id, caseId, userId] of [
     ['round2-a', ids.caseA, ids.coupleA],

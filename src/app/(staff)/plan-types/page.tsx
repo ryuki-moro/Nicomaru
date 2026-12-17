@@ -15,12 +15,13 @@ import { PlanSetupTabs } from '@/components/layout/PlanSetupTabs';
 import { Breadcrumbs, DASHBOARD_CRUMB } from '@/components/layout/Breadcrumbs';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { getAppUser, requirePageUser } from '@/lib/auth/session';
-import { LIST_PAGE_SIZE } from '@/lib/constants';
+import { INPUT_LIMITS, LIST_PAGE_SIZE } from '@/lib/constants';
 import { ApiError, fromPostgresError } from '@/lib/errors';
 import { resolvePage } from '@/lib/pagination';
 import { planTypeSaveSchema, toErrorDetails } from '@/lib/validation';
 import { revalidatePath } from 'next/cache';
 import Link from 'next/link';
+import { z } from 'zod';
 import {
   PlanTypeForm,
   type PlanTypeFormInitial,
@@ -57,7 +58,7 @@ function mapWriteError(error: { code?: string; message?: string }): SavePlanType
     return {
       ok: false,
       code: 'CONFLICT',
-      message: '同じプラン種別名が既に登録されています',
+      message: '同じプラン名が既に登録されています',
       details: [{ field: 'name', reason: '式場内で重複しない名前を入力してください' }],
     };
   }
@@ -103,16 +104,31 @@ async function savePlanType(planTypeId: string, values: unknown): Promise<SavePl
   }
 }
 /** AIによるテンプレートセット案の依頼。案を返すだけで保存しない（取捨選択後に通常の保存へ進む）。 */
-async function suggestTemplateSet() {
+async function suggestTemplateSet(planType: { name: string; description: string }) {
   'use server';
   const user = await getAppUser();
   if (!user || user.role !== 'admin' || !user.venueId) return null;
-  const { localDB } = await import('@/lib/d1/runtime');
+  const input = z
+    .object({
+      name: z.string().max(INPUT_LIMITS.shortText),
+      description: z.string().max(INPUT_LIMITS.templateDescription),
+    })
+    .safeParse(planType);
+  if (!input.success) return null;
+  const { localDB, workersAi } = await import('@/lib/d1/runtime');
   const { suggestTemplateSetD1 } = await import('@/lib/d1/admin');
-  return suggestTemplateSetD1(await localDB(), user);
+  return suggestTemplateSetD1(await localDB(), user, {
+    ai: await workersAi(),
+    planType: input.data,
+  });
 }
 
 /** 編集対象（?edit=）とページ（?page=）は互いに独立して保つ。 */
+/** 想定人数の下限。未入力のまま保存された古い「0」は未設定として扱う。 */
+function lowerBound(value: number | null | undefined): number | null {
+  return value ? value : null;
+}
+
 function hrefFor(params: { edit?: string; page?: number }): string {
   const query = new URLSearchParams();
   if (params.edit) query.set('edit', params.edit);
@@ -211,8 +227,7 @@ export default async function PlanTypesPage({
   const initial: PlanTypeFormInitial = {
     name: editingRow?.name ?? '',
     description: editingRow?.description ?? '',
-    defaultGuestCountMin:
-      editingRow?.default_guest_count_min == null ? '' : String(editingRow.default_guest_count_min),
+    defaultGuestCountMin: lowerBound(editingRow?.default_guest_count_min)?.toString() ?? '',
     defaultGuestCountMax:
       editingRow?.default_guest_count_max == null ? '' : String(editingRow.default_guest_count_max),
     // 新規は既存の総数＝末尾を既定値にする。ページ内の件数だと2ページ目以降で先頭に割り込む
@@ -237,8 +252,12 @@ export default async function PlanTypesPage({
       : [],
   };
   const guestRange = (row: PlanTypeRow) => {
-    if (row.default_guest_count_min == null && row.default_guest_count_max == null) return '未設定';
-    return `${row.default_guest_count_min ?? 0}〜${row.default_guest_count_max ?? ''}名`;
+    const min = lowerBound(row.default_guest_count_min);
+    const max = row.default_guest_count_max;
+    if (min == null && max == null) return '未設定';
+    if (min == null) return `${max}名まで`;
+    if (max == null) return `${min}名以上`;
+    return `${min}〜${max}名`;
   };
   return (
     <div className="space-y-4">
@@ -256,13 +275,13 @@ export default async function PlanTypesPage({
         <EmptyState
           message={
             page > 1
-              ? 'これ以上のプラン種別はありません。'
+              ? 'これ以上のプランはありません。'
               : 'まだプランがありません。「プランを登録」から追加してください。'
           }
         />
       ) : (
         <div className="table-wrap">
-          <table className="table">
+          <table className="table table-stack">
             <thead>
               <tr>
                 <th scope="col">プラン名</th>
@@ -280,8 +299,10 @@ export default async function PlanTypesPage({
                       {planType.name}
                     </Link>
                   </td>
-                  <td>{guestRange(planType)}</td>
-                  <td>
+                  <td data-label="想定人数" className="order-1">
+                    {guestRange(planType)}
+                  </td>
+                  <td data-label="やること" className="stack-end order-1">
                     {/* 0件のプランで案件を登録すると、やることが何も割り当てられない */}
                     {(assignedCount.get(planType.id) ?? 0) === 0 ? (
                       <span className="badge-warning">未設定</span>
@@ -289,8 +310,10 @@ export default async function PlanTypesPage({
                       `${assignedCount.get(planType.id)}件`
                     )}
                   </td>
-                  <td>{planType.display_order}</td>
-                  <td>
+                  <td data-label="表示順" className="stack-full order-1">
+                    {planType.display_order}
+                  </td>
+                  <td className="stack-end">
                     <span className={planType.active ? 'badge-success' : 'badge-neutral'}>
                       {planType.active ? '利用中' : '停止中'}
                     </span>

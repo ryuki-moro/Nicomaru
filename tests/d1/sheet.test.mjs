@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { getPlatformProxy } from 'wrangler';
 import { ids, seedAppFixtures } from '../../scripts/d1-fixtures.mjs';
 import { encryptPii } from '../../src/lib/crypto.ts';
-import { jobRow, reviewJob, workerClaim, workerComplete, workerPing } from '../../src/lib/d1/ai.ts';
+import { jobRow, reviewJob, workerClaim, workerComplete } from '../../src/lib/d1/ai.ts';
 import { listNotes, saveNote } from '../../src/lib/d1/meeting.ts';
 import { recordSheet, requestSheetDraft, sheetData } from '../../src/lib/d1/sheet.ts';
 import { addTask } from '../../src/lib/d1/tasks.ts';
@@ -31,6 +31,7 @@ before(async () => {
     '0015_meeting.sql',
     '0028_case_messages.sql',
     '0029_chat_links.sql',
+    '0033_venue_halls.sql',
   ]) {
     const sql = await readFile(`cloudflare/migrations/${file}`, 'utf8');
     await db.batch(
@@ -77,7 +78,6 @@ test('準備シート: 記録の保存と前回記録の取得。他式場・新
 });
 
 test('準備シートAI下書き: 依頼→ワーカー処理→採用でシートに載せられる', async () => {
-  await workerPing(db, 'gpu-sheet', 'gemma3:12b');
   const jobId = await requestSheetDraft(db, planner, ids.caseA);
   assert.ok(jobId);
   const claimed = await workerClaim(db, 'gpu-sheet', ['draft']);
@@ -152,4 +152,29 @@ test('打ち合わせ記録: 保存で起票ジョブが投入され、案→宿
   assert.ok(created.id);
   const row = await db.prepare('SELECT title FROM case_tasks WHERE id=?').bind(created.id).first();
   assert.equal(row.title, 'BGM候補を出す');
+});
+
+test('準備シート: 会場は案件で選んだ会場名を返し、未選択はnull、他式場の会場は返さない (#496)', async () => {
+  assert.equal((await sheetData(db, planner, ids.caseA)).target.hall_name, null);
+  for (const [id, venue, name] of [
+    ['hall-496-a', ids.venueA, '本館チャペル'],
+    ['hall-496-b', ids.venueB, '他式場の会場'],
+  ]) {
+    await db
+      .prepare(
+        "INSERT INTO venue_halls(id,venue_id,name,hall_shape,width_m,depth_m) VALUES (?,?,?,'wide',20,12)",
+      )
+      .bind(id, venue, name)
+      .run();
+  }
+  await db
+    .prepare('UPDATE wedding_cases SET hall_id=? WHERE id=?')
+    .bind('hall-496-a', ids.caseA)
+    .run();
+  assert.equal((await sheetData(db, planner, ids.caseA)).target.hall_name, '本館チャペル');
+  await db
+    .prepare('UPDATE wedding_cases SET hall_id=? WHERE id=?')
+    .bind('hall-496-b', ids.caseA)
+    .run();
+  assert.equal((await sheetData(db, planner, ids.caseA)).target.hall_name, null);
 });

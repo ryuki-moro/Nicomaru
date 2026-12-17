@@ -7,12 +7,14 @@ import { ids, seedAppFixtures } from '../../scripts/d1-fixtures.mjs';
 import { encryptPii } from '../../src/lib/crypto.ts';
 import {
   loadGuestBook,
+  mergeGuestResponse,
   reissueGuestForm,
   reviewGuest,
   submitGuestResponse,
 } from '../../src/lib/d1/guests.ts';
 import {
   deleteSeatingLayout,
+  hasOfferedSeatingLayout,
   loadSeatingChart,
   loadSeatingLayouts,
   reviewSeatingChart,
@@ -176,7 +178,9 @@ test('配置パターンは担当スタッフだけが作れ、卓のIDは保存
 
 test('送った配置だけが新郎新婦に見え、削除もできる（#180）', async () => {
   assert.equal((await loadSeatingLayouts(db, coupleA, ids.caseA)).length, 0);
+  assert.equal(await hasOfferedSeatingLayout(db, coupleA, ids.caseA), false);
   await setSeatingLayoutOffered(db, adminA, layoutId, true);
+  assert.equal(await hasOfferedSeatingLayout(db, coupleA, ids.caseA), true);
   const offered = await loadSeatingLayouts(db, coupleA, ids.caseA);
   assert.equal(offered.length, 1);
   assert.ok(offered[0].offeredAt);
@@ -246,6 +250,25 @@ test('席次は新郎新婦だけが保存でき、版・適格・条件・定�
   assert.deepEqual(chart.seating[tableBride], [bride1.id, bride2.id]);
   // 古い版での再保存は競合
   await assert.rejects(save([pair(bride1.id, tableBride)], 0), (e) => e.code === 'CONFLICT');
+});
+
+test('まとめた回答の席は消さずに表示・提出の対象から外し、元に戻すと元の席に戻る（#726）', async () => {
+  const seated = async () => (await loadSeatingChart(db, coupleA, ids.caseA)).seating;
+  assert.deepEqual((await seated())[tableBride], [bride1.id, bride2.id]);
+  const book = await loadGuestBook(db, coupleA, ids.caseA);
+  const responseId = book.responses.find((r) => r.people.some((p) => p.id === bride1.id)).id;
+
+  await mergeGuestResponse(db, coupleA, ids.caseA, responseId, true);
+  assert.equal((await seated())[tableBride], undefined);
+  // 行は残っている
+  const kept = await db
+    .prepare('SELECT count(*) AS n FROM seating_assignments WHERE case_id=?')
+    .bind(ids.caseA)
+    .first();
+  assert.equal(kept.n, 2);
+
+  await mergeGuestResponse(db, coupleA, ids.caseA, responseId, false);
+  assert.deepEqual((await seated())[tableBride], [bride1.id, bride2.id]);
 });
 
 test('提出は全員の席が決まってから。提出後は変更できず、プランナーへ通知が届く（#181）', async () => {
@@ -381,8 +404,74 @@ test('席次の提出・差し戻し・確定がシステムメッセージと�
     ['seating_submitted', 'seating_returned', 'seating_submitted', 'seating_approved'],
   );
   assert.ok(system.every((m) => m.refs[0].type === 'seating' && m.refs[0].title === '席次表'));
-  assert.equal(system[1].body, 'plannerAさんが席次の修正を依頼しました');
+  assert.equal(system[1].body, 'plannerAさんが席次の修正をお願いしました');
   assert.equal(system[3].body, 'plannerAさんが席次を確定しました');
+});
+
+test('提出・確定後に座っている方の回答を変えると、席次を差し戻しにして知らせる（#742）', async () => {
+  const chart = () => loadSeatingChart(db, coupleA, ids.caseA);
+  const count = async (recipient, title) =>
+    (
+      await db
+        .prepare('SELECT count(*) AS n FROM notifications WHERE recipient_user_id=? AND title=?')
+        .bind(recipient, title)
+        .first()
+    ).n;
+  const book = await loadGuestBook(db, coupleA, ids.caseA);
+  const responseOf = (guest) =>
+    book.responses.find((r) => r.people.some((p) => p.id === guest.id)).id;
+  assert.equal((await chart()).status, 'approved');
+  const coupleFixes = await count(ids.coupleA, '席次の修正のお願い');
+
+  // 確定済みの席次に座っている方の回答をまとめる → 差し戻し。担当プランナーへ知らせる
+  const before = (await chart()).version;
+  await mergeGuestResponse(db, coupleA, ids.caseA, responseOf(bride1), true);
+  let now = await chart();
+  assert.equal(now.status, 'returned');
+  assert.equal(now.version, before + 1);
+  assert.ok(now.feedback);
+  assert.equal(await count(ids.plannerA, '席次が提出前に戻りました'), 1);
+  // 操作した本人には届けない
+  assert.equal(await count(ids.coupleA, '席次の修正のお願い'), coupleFixes);
+
+  // 差し戻し中に戻しても、席次の状態と通知は変わらない
+  await mergeGuestResponse(db, coupleA, ids.caseA, responseOf(bride1), false);
+  assert.equal((await chart()).status, 'returned');
+  assert.equal(await count(ids.plannerA, '席次が提出前に戻りました'), 1);
+
+  // 提出し直したあと、プランナーが座っている方の確認済みを外す → 差し戻し。新郎新婦へ知らせる
+  const v = await saveSeatingChart(db, coupleA, ids.caseA, {
+    layoutId,
+    version: (await chart()).version,
+    assignments: [
+      { guestId: bride1.id, tableId: tableBride },
+      { guestId: bride2.id, tableId: tableBride },
+      { guestId: groom1.id, tableId: tableAny },
+    ],
+  });
+  await submitSeatingChart(db, coupleA, ids.caseA, v);
+  // まとめていない回答を「戻す」再送では、提出済みの席次は変わらない
+  await mergeGuestResponse(db, coupleA, ids.caseA, responseOf(bride1), false);
+  assert.equal((await chart()).status, 'submitted');
+  await reviewGuest(db, plannerA, ids.caseA, groom1.id, { checked: false });
+  assert.equal((await chart()).status, 'returned');
+  assert.equal(await count(ids.coupleA, '席次の修正のお願い'), coupleFixes + 1);
+  assert.equal(await count(ids.plannerA, '席次が提出前に戻りました'), 1);
+
+  // 席次に座っていない方の回答をまとめても、提出済みの席次はそのまま
+  const v2 = await saveSeatingChart(db, coupleA, ids.caseA, {
+    layoutId,
+    version: (await chart()).version,
+    assignments: [
+      { guestId: bride1.id, tableId: tableBride },
+      { guestId: bride2.id, tableId: tableBride },
+    ],
+  });
+  await submitSeatingChart(db, coupleA, ids.caseA, v2);
+  await mergeGuestResponse(db, coupleA, ids.caseA, responseOf(unchecked1), true);
+  now = await chart();
+  assert.equal(now.status, 'submitted');
+  assert.deepEqual(now.seating[tableBride], [bride1.id, bride2.id]);
 });
 
 test('アーカイブ済みの案件は配置も席次も変更できない', async () => {

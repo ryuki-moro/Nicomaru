@@ -10,11 +10,16 @@ import type { z } from 'zod';
 
 import type { AppUser } from '@/lib/auth/session';
 import { LIST_PAGE_SIZE } from '@/lib/constants';
+import { validateAiOutput } from '@/lib/ai/schemas';
 import { buildTemplateSetDraft, keepExistingTemplates } from '@/lib/ai/template-set';
+import type { WorkersAiBinding } from '@/lib/ai/workersAi';
 import { conflict, forbidden, notFound } from '@/lib/errors';
+import { readJson } from '@/lib/json';
 import type { TemplateForAssign } from '@/lib/services/schedule';
 import type { planTypeSaveSchema, taskTemplateSchema } from '@/lib/validation';
 import { listBatchRuns } from './batches';
+import { discardVenueJob, enqueueVenueJob, venueJobOutput } from './ai';
+import { runAiJobs } from './aiRunner';
 import { latestUsageSnapshot, listSystemAlerts } from './monitoring';
 import { loadNotificationLogsForExportD1 } from './notifications';
 
@@ -154,20 +159,38 @@ export async function updateVenueD1(
     binds.push(patch.active ? 1 : 0);
   }
   if (!sets.length) throw notFound('式場が見つかりません');
+  const before = await db
+    .prepare('SELECT active FROM venues WHERE id=?')
+    .bind(venueId)
+    .first<{ active: number }>();
   sets.push('updated_at=CURRENT_TIMESTAMP');
-  const r = await db
+  const update = db
     .prepare(
       `UPDATE venues SET ${sets.join(',')} WHERE id=? RETURNING id,name,code,contact_email,active,updated_at`,
     )
-    .bind(...binds, venueId)
-    .first<{
-      id: string;
-      name: string;
-      code: string;
-      contact_email: string | null;
-      active: number;
-      updated_at: string;
-    }>();
+    .bind(...binds, venueId);
+  type VenueRow = {
+    id: string;
+    name: string;
+    code: string;
+    contact_email: string | null;
+    active: number;
+    updated_at: string;
+  };
+  // 停止中のセッションは消さない。残しておけば resolveD1User が停止を見分け、ログイン画面で理由を案内できる。
+  // 戻すときは、停止前のセッションが一瞬でも復活しないよう、消す操作と戻す操作を1つにまとめて行う。
+  let r: VenueRow | null;
+  if (patch.active === true && before?.active === 0) {
+    const [, updated] = await db.batch<VenueRow>([
+      db
+        .prepare(
+          'DELETE FROM session WHERE userId IN (SELECT id FROM user_profiles WHERE venue_id=?)',
+        )
+        .bind(venueId),
+      update,
+    ]);
+    r = updated.results[0] ?? null;
+  } else r = await update.first<VenueRow>();
   if (!r) throw notFound('式場が見つかりません');
   await audit(db, actor.id, 'venue.update', 'venues', venueId, {
     changed: Object.keys(patch),
@@ -211,14 +234,6 @@ interface StoredTemplate {
   active: number;
 }
 
-const parseJson = <T>(text: string, fallback: T): T => {
-  try {
-    return JSON.parse(text) as T;
-  } catch {
-    return fallback;
-  }
-};
-
 async function planNamesByTemplate(db: D1Database, venueId: string) {
   const { results } = await db
     .prepare(
@@ -241,8 +256,8 @@ const toTemplateRow = (r: StoredTemplate, planNames: string[]): TemplateRowD1 =>
   name: r.name,
   description: r.description,
   submission_format: r.submission_format,
-  allowed_file_types: parseJson<string[]>(r.allowed_file_types, []),
-  default_options: parseJson<Record<string, unknown>>(r.default_options, {}),
+  allowed_file_types: readJson<string[]>(r.allowed_file_types, []),
+  default_options: readJson<Record<string, unknown>>(r.default_options, {}),
   due_offset_days: r.due_offset_days,
   importance: r.importance,
   is_required: Boolean(r.is_required),
@@ -305,8 +320,8 @@ export async function rebuildPlanTemplatesJson(db: D1Database, planTypeId: strin
     title: r.name,
     description: r.description,
     submissionFormat: r.submission_format as TemplateForAssign['submissionFormat'],
-    allowedFileTypes: parseJson<string[]>(r.allowed_file_types, []),
-    options: parseJson<Record<string, unknown>>(r.default_options, {}),
+    allowedFileTypes: readJson<string[]>(r.allowed_file_types, []),
+    options: readJson<Record<string, unknown>>(r.default_options, {}),
     importance: r.importance as TemplateForAssign['importance'],
     dueOffsetDays: r.due_offset_days,
     dueOffsetDaysOverride: r.due_offset_days_override,
@@ -442,15 +457,61 @@ export async function listTemplateChoicesD1(db: D1Database, actor: Actor) {
   return results.map((r) => ({ ...r, active: Boolean(r.active) }));
 }
 
-/** プラン種別の画面から依頼する宿題テンプレートセット案（保存はしない）。式場内の利用中テンプレートだけから選ぶ。 */
-export async function suggestTemplateSetD1(db: D1Database, actor: Actor) {
+/**
+ * プラン種別の画面から依頼するやることテンプレートのセット案（保存はしない）。式場内の利用中テンプレートだけから選ぶ。
+ * Workers AI（ai）が使えるときは AI ジョブ（案件に紐づかない template_set）で案を作る。
+ * 使えない・失敗した・案に使えるテンプレートが残らなかったときは、ルール版（挙式から遠い順）の案を返す。
+ */
+export async function suggestTemplateSetD1(
+  db: D1Database,
+  actor: Actor,
+  options: { ai?: WorkersAiBinding; planType?: { name: string; description: string } } = {},
+) {
+  const venueId = requireAdminVenue(actor);
   const templates = (await listTemplateChoicesD1(db, actor)).map((r) => ({
     id: r.id,
     name: r.name,
     dueOffsetDays: r.due_offset_days,
     active: r.active,
   }));
-  return keepExistingTemplates(buildTemplateSetDraft(templates), templates);
+  const rule = buildTemplateSetDraft(templates);
+  if (!options.ai || rule.length === 0) return rule;
+
+  const byId = new Map(templates.map((t) => [t.id, t]));
+  const { name = '', description = '' } = options.planType ?? {};
+  const text = [
+    `プラン種別: ${name || '（未入力）'}`,
+    `説明: ${description || '（未入力）'}`,
+    '',
+    'やることテンプレート一覧（id / 名前 / 期限）:',
+    ...rule.map((p) => {
+      const t = byId.get(p.taskTemplateId)!;
+      return `${t.id} / ${t.name} / 挙式の${t.dueOffsetDays}日前`;
+    }),
+  ].join('\n');
+
+  let jobId: string | undefined;
+  try {
+    jobId = await enqueueVenueJob(db, venueId, 'template_set', { text, params: {} });
+    // 先に待っている別の依頼があっても自分の分まで届くよう、数件まとめて処理する（それでも終わらなければルール版）。
+    await runAiJobs(db, options.ai, 3, ['template_set']);
+    const output = validateAiOutput('template_set', await venueJobOutput(db, venueId, jobId));
+    if (output.ok) {
+      // LLM が作った id は信用しない。存在しない・停止中・重複を落として、並びは LLM の順のまま詰め直す。
+      const picks = keepExistingTemplates(
+        (output.value as { template_ids: string[] }).template_ids.map((id) => ({
+          taskTemplateId: id,
+          displayOrder: 0,
+        })),
+        templates,
+      ).map((p, i) => ({ ...p, displayOrder: i }));
+      if (picks.length > 0) return picks;
+    }
+  } catch (error) {
+    console.warn('[ai] セット案を作れませんでした。ルール版の案を返します', error);
+  }
+  if (jobId) await discardVenueJob(db, venueId, jobId);
+  return rule;
 }
 
 export async function savePlanTypeD1(
@@ -471,7 +532,7 @@ export async function savePlanTypeD1(
     .prepare('SELECT id FROM plan_types WHERE venue_id=? AND name=? AND id<>?')
     .bind(venueId, input.name, planTypeId === 'new' ? '' : planTypeId)
     .first();
-  if (dup) throw conflict('同じプラン種別名が既に登録されています');
+  if (dup) throw conflict('同じプラン名が既に登録されています');
 
   let savedId = planTypeId;
   if (planTypeId === 'new') {
@@ -485,7 +546,7 @@ export async function savePlanTypeD1(
         venueId,
         input.name,
         input.description ?? null,
-        input.defaultGuestCountMin ?? 0,
+        input.defaultGuestCountMin ?? null,
         input.defaultGuestCountMax ?? null,
         input.displayOrder,
         input.active ? 1 : 0,
@@ -500,7 +561,7 @@ export async function savePlanTypeD1(
       .bind(
         input.name,
         input.description ?? null,
-        input.defaultGuestCountMin ?? 0,
+        input.defaultGuestCountMin ?? null,
         input.defaultGuestCountMax ?? null,
         input.displayOrder,
         input.active ? 1 : 0,
@@ -596,6 +657,8 @@ export interface VenueOverviewRow {
   adminCount: number;
   plannerCount: number;
   invitedCount: number;
+  /** 初回設定待ちのうち式場管理者の数（invitedCount の内数） */
+  invitedAdminCount: number;
   planCount: number;
   /** 利用中のプランのうち、利用中のやることが1件も割り当てられていない数（割当先がすべて停止中も含む） */
   emptyPlanCount: number;
@@ -613,6 +676,7 @@ export async function venueOverviewD1(db: D1Database, actor: Actor): Promise<Ven
         ${staff("p.role='admin' AND p.status='active'")} AS adminCount,
         ${staff("p.role='planner' AND p.status='active'")} AS plannerCount,
         ${staff("p.role IN ('planner','admin') AND p.status='invited'")} AS invitedCount,
+        ${staff("p.role='admin' AND p.status='invited'")} AS invitedAdminCount,
         (SELECT count(*) FROM plan_types pt WHERE pt.venue_id=v.id AND pt.active=1) AS planCount,
         (SELECT count(*) FROM plan_types pt WHERE pt.venue_id=v.id AND pt.active=1
           AND NOT EXISTS (SELECT 1 FROM plan_task_templates x JOIN task_templates t ON t.id=x.task_template_id
@@ -621,6 +685,21 @@ export async function venueOverviewD1(db: D1Database, actor: Actor): Promise<Ven
     )
     .all<Omit<VenueOverviewRow, 'active'> & { active: number }>();
   return results.map((r) => ({ ...r, active: Boolean(r.active) }));
+}
+
+/** 式場を停止したときに使えなくなる人数と、止まる案件数。 */
+export async function venueSuspendImpactD1(db: D1Database, actor: Actor, venueId: string) {
+  requireSystemAdmin(actor);
+  const row = await db
+    .prepare(
+      `SELECT
+        (SELECT count(*) FROM user_profiles p WHERE p.venue_id=?1 AND p.role IN ('planner','admin') AND p.status IN ('active','invited')) AS staffCount,
+        (SELECT count(*) FROM user_profiles p WHERE p.venue_id=?1 AND p.role='couple' AND p.status='active') AS coupleCount,
+        (SELECT count(*) FROM wedding_cases c WHERE c.venue_id=?1 AND c.archived_at IS NULL) AS caseCount`,
+    )
+    .bind(venueId)
+    .first<{ staffCount: number; coupleCount: number; caseCount: number }>();
+  return row ?? { staffCount: 0, coupleCount: 0, caseCount: 0 };
 }
 
 /** D01 式場管理者の「準備の残り」。自式場の設定の件数だけを返す。 */
@@ -635,7 +714,10 @@ export async function adminSetupD1(db: D1Database, actor: Actor) {
           AND NOT EXISTS (SELECT 1 FROM plan_task_templates x JOIN task_templates t ON t.id=x.task_template_id
             WHERE x.plan_type_id=pt.id AND t.active=1)) AS emptyPlanCount,
         (SELECT count(*) FROM user_profiles p WHERE p.venue_id=?1 AND p.role='planner' AND p.status='active') AS plannerCount,
-        (SELECT count(*) FROM user_profiles p WHERE p.venue_id=?1 AND p.role='planner' AND p.status='invited') AS invitedCount`,
+        (SELECT count(*) FROM user_profiles p WHERE p.venue_id=?1 AND p.role='planner' AND p.status='invited') AS invitedCount,
+        (SELECT count(*) FROM venue_halls h WHERE h.venue_id=?1 AND h.active=1) AS hallCount,
+        (SELECT count(*) FROM wedding_cases c JOIN user_profiles p ON p.id=c.primary_planner_id
+          WHERE c.venue_id=?1 AND c.archived_at IS NULL AND p.status IN ('suspended','deleted')) AS orphanCaseCount`,
     )
     .bind(venueId)
     .first<{
@@ -644,8 +726,18 @@ export async function adminSetupD1(db: D1Database, actor: Actor) {
       emptyPlanCount: number;
       plannerCount: number;
       invitedCount: number;
+      hallCount: number;
+      orphanCaseCount: number;
     }>();
   return (
-    row ?? { templateCount: 0, planCount: 0, emptyPlanCount: 0, plannerCount: 0, invitedCount: 0 }
+    row ?? {
+      templateCount: 0,
+      planCount: 0,
+      emptyPlanCount: 0,
+      plannerCount: 0,
+      invitedCount: 0,
+      hallCount: 0,
+      orphanCaseCount: 0,
+    }
   );
 }

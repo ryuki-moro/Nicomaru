@@ -23,12 +23,15 @@ import {
   PARTNER_ROLES,
   PASSWORD_MIN_LENGTH,
   REVIEW_DECISIONS,
+  REVIEW_STATUSES,
   SENDABLE_CHANNELS,
   SUBMISSION_FORMATS,
 } from '@/lib/constants';
+import { CHOICE_DETAIL_MAX_LENGTH } from '@/lib/choice-details';
 import { type ErrorDetail } from '@/lib/errors';
 import { todayInJst } from '@/lib/format';
 import { GUEST_TAG_MAX_PER_CASE, GUEST_TAG_NAME_MAX } from '@/lib/guest-tags';
+import { linkAnswerProblem } from '@/lib/link-answer';
 import { NOTIFICATION_TYPES } from '@/lib/notify/templates';
 import { PANORAMA_HEIGHT_MAX, PANORAMA_HEIGHT_MIN } from '@/lib/panorama';
 import {
@@ -166,14 +169,21 @@ export const caseCreateSchema = z.object({
   contactEmail: email,
   /** K03「主連絡先」。選択した側に is_primary_contact=true と recipient_email を設定する（6-6-1） */
   primaryContact: z.enum(PARTNER_ROLES),
-  contactChannel: z.enum(SENDABLE_CHANNELS),
+  /** 連絡手段はメールだけなので画面では入力しない。省略するとメール（#730） */
+  contactChannel: z.enum(SENDABLE_CHANNELS).default('email'),
   guestCount: z.number().int().min(0).optional().nullable(),
-  planTypeId: z.string().uuid('プラン種別を選択してください'),
+  planTypeId: z.string().uuid('プランを選択してください'),
   venueRoom: z.string().trim().max(INPUT_LIMITS.shortText).optional().nullable(),
   notes: optionalTextArea,
+  /** 担当プランナー（#495）。省略すると登録した本人。式場管理者だけが他のプランナーを指定できる */
+  primaryPlannerId: z.string().uuid('担当プランナーを選び直してください').optional(),
+  /** 案件の会場（#412）。同じ式場の利用中の会場だけ */
+  hallId: z.string().uuid('会場を選び直してください').optional().nullable(),
 });
 
 export const caseUpdateSchema = caseCreateSchema.partial().extend({
+  /** partial() 後も既定値が入らないよう、変更しないときは省略のままにする */
+  contactChannel: z.enum(SENDABLE_CHANNELS).optional(),
   primaryPlannerId: z.string().uuid().optional(),
   /** 案件の会場（#412）。同じ式場の会場だけ。null で未設定に戻す */
   hallId: z.string().uuid('会場を選び直してください').optional().nullable(),
@@ -185,6 +195,29 @@ export const caseUpdateSchema = caseCreateSchema.partial().extend({
 const optionsSchema = z
   .object({
     choices: z.array(z.string().trim().min(1).max(INPUT_LIMITS.shortText)).optional(),
+    /** 選択肢ごとの内容とカタログなどのリンク（src/lib/choice-details.ts） */
+    choiceDetails: z
+      .record(
+        z.string(),
+        z.object({
+          description: z
+            .string()
+            .trim()
+            .max(
+              CHOICE_DETAIL_MAX_LENGTH,
+              `説明は${CHOICE_DETAIL_MAX_LENGTH}文字以内で入力してください`,
+            )
+            .optional(),
+          url: z
+            .string()
+            .trim()
+            .refine((value) => value === '' || linkAnswerProblem(value) === null, {
+              message: 'リンクは「https://」から始まるURLを入力してください',
+            })
+            .optional(),
+        }),
+      )
+      .optional(),
   })
   .passthrough();
 
@@ -287,17 +320,25 @@ export const submitTaskSchema = z.object({
   draft: z.boolean().default(false),
   /** 開いたときの最新提出の submitted_at（無ければ null）。省略すると競合を確認しない */
   baseSubmittedAt: z.string().nullable().optional(),
+  /** 開いたときの最新提出の review_status（無ければ null）。確認・差し戻しは submitted_at を変えないため別に比べる */
+  baseReviewStatus: z.enum(REVIEW_STATUSES).nullable().optional(),
 });
 
 /** D02 提出物確認（表4-15）。不備あり時はコメント必須。 */
 export const reviewSubmissionSchema = z
   .object({
+    /** 確認画面に表示していた提出の submitted_at。出し直されていたら 409 にする */
+    baseSubmittedAt: z.string(),
     decision: z.enum(REVIEW_DECISIONS),
     comment: z.string().trim().max(INPUT_LIMITS.textArea).optional().nullable(),
   })
   .superRefine((v, ctx) => {
     if (v.decision === 'needs_fix' && !v.comment) {
-      ctx.addIssue({ code: 'custom', path: ['comment'], message: '不備の内容を入力してください' });
+      ctx.addIssue({
+        code: 'custom',
+        path: ['comment'],
+        message: '直していただきたい点を入力してください',
+      });
     }
   });
 
@@ -323,12 +364,34 @@ const guestPersonSchema = z
     message: '「その他」を選んだ場合は内容をご記入ください',
   });
 
+const POSTAL_CODE = /^\d{3}-?\d{4}$/;
+
 /** 先頭が回答者本人、2人目以降が同伴者。欠席の回答に同伴者は付けない。 */
 export const guestResponseSchema = z
   .object({
     attending: z.boolean({ message: 'ご出席・ご欠席を選択してください' }),
     guestSide: z.enum(PARTNER_ROLES, { message: '新郎側・新婦側を選択してください' }),
     relationship: z.enum(GUEST_RELATIONSHIPS, { message: 'ご関係を選択してください' }),
+    /**
+     * 回答者本人の送付先（引出物・お礼状などの発送に使う）。1回の回答に1つ。
+     * ご出席のときだけ伺う（必須の確認は下の superRefine）。ご欠席の回答では送られても保存しない。
+     * 郵便番号は全角数字やハイフン違いでも受け付け、「123-4567」の形にそろえて保存する。
+     */
+    postalCode: z
+      .string()
+      .max(20)
+      .nullish()
+      .transform((value) =>
+        (value ?? '')
+          .normalize('NFKC')
+          .replace(/\s/g, '')
+          .replace(/[‐‑–—―ー−]/g, '-'),
+      ),
+    address: z
+      .string()
+      .max(INPUT_LIMITS.guestAddress)
+      .nullish()
+      .transform((value) => (value ?? '').trim()),
     guests: z.array(guestPersonSchema).min(1).max(GUEST_RESPONSE_MAX_PEOPLE),
   })
   .refine((v) => v.attending || v.guests.length === 1, {
@@ -337,6 +400,18 @@ export const guestResponseSchema = z
   })
   .superRefine((v, ctx) => {
     if (!v.attending) return;
+    if (!v.postalCode) {
+      ctx.addIssue({ code: 'custom', path: ['postalCode'], message: '郵便番号をご記入ください' });
+    } else if (!POSTAL_CODE.test(v.postalCode)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['postalCode'],
+        message: '郵便番号は「123-4567」の形でご記入ください',
+      });
+    }
+    if (!v.address) {
+      ctx.addIssue({ code: 'custom', path: ['address'], message: 'ご住所をご記入ください' });
+    }
     v.guests.forEach((guest, index) => {
       if (!guest.ageCategory) {
         ctx.addIssue({
@@ -353,7 +428,15 @@ export const guestResponseSchema = z
         });
       }
     });
-  });
+  })
+  // ご欠席の回答には送付先を持たせない。郵便番号は「123-4567」の形にそろえる
+  .transform((v) => ({
+    ...v,
+    postalCode: v.attending
+      ? `${v.postalCode.replace('-', '').slice(0, 3)}-${v.postalCode.slice(-4)}`
+      : null,
+    address: v.attending ? v.address : null,
+  }));
 
 /** ゲストの自由タグ（作成・名前変更）。 */
 export const guestTagSchema = z.object({
@@ -369,6 +452,9 @@ export const guestTagAssignmentSchema = z.object({
   tagIds: z.array(z.string().uuid()).max(GUEST_TAG_MAX_PER_CASE),
 });
 
+/** 回答（本人＋同伴者）を「まとめた回答」にする／元に戻す（#726）。 */
+export const guestResponseMergeSchema = z.object({ merged: z.boolean() });
+
 /**
  * ゲスト1人の確認・修正（#179）。送った項目だけを更新する。
  * seatRole／seatTitle は null で「なし」「自動の候補に戻す」。
@@ -376,6 +462,14 @@ export const guestTagAssignmentSchema = z.object({
 export const guestReviewSchema = z
   .object({
     checked: z.boolean().optional(),
+    /** 表記の直し（「様」付き・誤字など）。AIの一次チェックで見つかったものを新郎新婦が直す */
+    fullName: z
+      .string()
+      .trim()
+      .min(1, 'お名前を入力してください')
+      .max(INPUT_LIMITS.shortText)
+      .optional(),
+    kana: z.string().trim().max(INPUT_LIMITS.shortText).nullable().optional(),
     relationship: z.enum(GUEST_RELATIONSHIPS, { message: 'ご関係を選択してください' }).optional(),
     seatRole: z.enum(GUEST_SEAT_ROLES, { message: '役割が正しくありません' }).nullable().optional(),
     seatTitle: z

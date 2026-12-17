@@ -7,8 +7,6 @@
  *     （パストラバーサル対策・衝突回避）。
  *   - サイズ上限（1件5MB／案件合計100MB）・拡張子・MIMEタイプを検証する。
  *     クライアント側の検証は体感速度のためのものにすぎないので、ここが唯一の関門になる。
- *   - CSV は UTF-8 であることを確認する（3-3-3）。内容は原文のまま保存し、
- *     CSVインジェクション対策は出力（生成）側で行う（9章）。
  *   - visibility は 'case_private'。クライアントが Storage へ直接アクセスする経路は設けない。
  *
  * 表6-6 には現れないが、Storage への書き込みと storage_files への記録という
@@ -22,7 +20,7 @@ import {
   INPUT_LIMITS,
   type AllowedFileType,
 } from '@/lib/constants';
-import { badRequest, fromPostgresError, notFound, unprocessable } from '@/lib/errors';
+import { badRequest, unprocessable } from '@/lib/errors';
 import { isUuid } from '@/lib/uuid';
 // node:crypto を使うため Edge ではなく Node ランタイムで動かす
 export const runtime = 'nodejs';
@@ -66,24 +64,16 @@ export const POST = route(async (request: Request) => {
   }
   const taskId = form.get('taskId');
   const file = form.get('file');
-  if (typeof taskId !== 'string' || (!isUuid(taskId) && !true)) {
+  if (typeof taskId !== 'string' || !isUuid(taskId)) {
     throw badRequest([{ field: 'taskId', reason: 'やることを特定できませんでした' }]);
   }
   if (!(file instanceof File) || file.size === 0) {
     throw badRequest([{ field: 'file', reason: 'ファイルを選んでください' }]);
   }
-  const d1 = true;
-  const taskResult = {
-    data: await (async () => {
-      const { localDB } = await import('@/lib/d1/runtime');
-      const { taskRow } = await import('@/lib/d1/tasks');
-      return taskRow(await localDB(), user, taskId);
-    })(),
-    error: null,
-  };
-  if (taskResult.error) throw fromPostgresError(taskResult.error);
-  if (!taskResult.data) throw notFound();
-  const task = taskResult.data as CaseTaskRow;
+  const { localDB, localFiles } = await import('@/lib/d1/runtime');
+  const { taskRow } = await import('@/lib/d1/tasks');
+  // 見えない・存在しないやることは taskRow が 404 を投げる
+  const task = (await taskRow(await localDB(), user, taskId)) as CaseTaskRow;
   if (task.status === 'waived') {
     throw unprocessable('このやることは対応不要になっているためファイルを添付できません');
   }
@@ -115,23 +105,6 @@ export const POST = route(async (request: Request) => {
     ]);
   }
   const bytes = await file.arrayBuffer();
-  // CSV は UTF-8 であることを確認する（3-3-3）。Shift_JIS のまま上げると
-  // 後段の取り込み・PDF出力で文字化けし、原因追跡が難しくなる。
-  if (ext === 'csv') {
-    try {
-      new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-    } catch {
-      throw unprocessable('CSVは UTF-8 で保存してからアップロードしてください', [
-        { field: 'file', reason: '文字コードを UTF-8 にしてください' },
-      ]);
-    }
-  }
-  {
-    const { localDB, localFiles } = await import('@/lib/d1/runtime');
-    const { uploadFile } = await import('@/lib/d1/files');
-    return ok(
-      await uploadFile(await localDB(), await localFiles(), user, taskId, file, bytes),
-      201,
-    );
-  }
+  const { uploadFile } = await import('@/lib/d1/files');
+  return ok(await uploadFile(await localDB(), await localFiles(), user, taskId, file, bytes), 201);
 });

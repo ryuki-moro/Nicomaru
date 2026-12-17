@@ -11,6 +11,7 @@
  *
  * 状態の表示名は表6-9 を唯一の対応表とする。waived は「対応不要」と表示する。
  */
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
@@ -30,6 +31,12 @@ import {
   type TaskStatus,
 } from '@/lib/constants';
 import { formatDate } from '@/lib/format';
+import {
+  LIST_SHEET_EXAMPLE,
+  LIST_SHEET_LIMITS,
+  linesToListSheet,
+  type ListSheetLines,
+} from '@/lib/list-sheet';
 
 export interface CaseTaskRow {
   id: string;
@@ -38,6 +45,10 @@ export interface CaseTaskRow {
   status: TaskStatus;
   importance: Importance;
   submissionFormat: SubmissionFormat;
+  /** 下書きを除く最後の提出の id（提出内容の画面へ移る） */
+  submissionId: string | null;
+  /** 期限を過ぎていて、まだ確認済み・対応不要になっていない */
+  overdue: boolean;
   /**
    * 9-1 の分類ラベル（7-2「画面: D02, K02」）。
    * 一覧では「どの話題の宿題か」を掴むための補助なので、
@@ -71,6 +82,12 @@ const emptyDraft = {
   submissionFormat: 'text' as SubmissionFormat,
   allowedFileTypes: [] as AllowedFileType[],
   choices: '',
+  useListSheet: false,
+  listLines: {
+    itemLabel: '',
+    columns: '',
+    maxRows: String(LIST_SHEET_LIMITS.defaultMaxRows),
+  } as ListSheetLines,
   importance: 'normal' as Importance,
   isRequired: true,
   dueDate: '',
@@ -157,6 +174,14 @@ export function TaskSection({ caseId, tasks, hasPlanType, readOnly }: Props) {
 
   const addTask = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    const listSheet =
+      draft.submissionFormat === 'text' && draft.useListSheet
+        ? linesToListSheet(draft.listLines)
+        : null;
+    if (draft.submissionFormat === 'text' && draft.useListSheet && !listSheet) {
+      setFieldErrors({ listSheet: '入力項目を1行以上入力してください' });
+      return;
+    }
     return run(async () => {
       const choices = draft.choices
         .split('\n')
@@ -168,7 +193,7 @@ export function TaskSection({ caseId, tasks, hasPlanType, readOnly }: Props) {
         description: draft.description === '' ? null : draft.description,
         submissionFormat: draft.submissionFormat,
         allowedFileTypes: draft.allowedFileTypes,
-        options: draft.submissionFormat === 'select' ? { choices } : {},
+        options: draft.submissionFormat === 'select' ? { choices } : listSheet ? { listSheet } : {},
         importance: draft.importance,
         isRequired: draft.isRequired,
         dueDate: draft.dueDate,
@@ -194,7 +219,7 @@ export function TaskSection({ caseId, tasks, hasPlanType, readOnly }: Props) {
         {!readOnly && (
           <button
             type="button"
-            className="btn-secondary w-auto px-4 py-2"
+            className="btn-secondary min-h-[44px] w-auto px-4 py-2"
             onClick={() => setAdding((prev) => !prev)}
             disabled={busy}
           >
@@ -215,12 +240,12 @@ export function TaskSection({ caseId, tasks, hasPlanType, readOnly }: Props) {
           <p className="text-body text-text-secondary">まだやることが割り当てられていません。</p>
           {!readOnly && hasPlanType && (
             <button type="button" className="btn-primary" onClick={assignTasks} disabled={busy}>
-              プラン種別のやることを割り当てる
+              プランのやることを割り当てる
             </button>
           )}
           {!hasPlanType && (
             <p className="text-label text-text-muted">
-              プラン種別が設定されていないため一括割当ができません。案件変更から設定してください。
+              プランが設定されていないため一括割当ができません。案件変更から設定してください。
             </p>
           )}
         </div>
@@ -280,11 +305,26 @@ export function TaskSection({ caseId, tasks, hasPlanType, readOnly }: Props) {
                         onChange={(e) => setEditingDate(e.target.value)}
                       />
                     ) : (
-                      formatDate(task.dueDate)
+                      <>
+                        <span className="block whitespace-nowrap">{formatDate(task.dueDate)}</span>
+                        {/* 色だけに頼らず文字でも期限切れを示す */}
+                        {task.overdue && (
+                          <span className="badge-danger mt-1 whitespace-nowrap">期限切れ</span>
+                        )}
+                      </>
                     )}
                   </td>
                   <td className="stack-end order-1">
                     <TaskStatusBadge status={task.status} />
+                    {/* アーカイブ済みの案件では、行き先の画面が開けないので出さない */}
+                    {!readOnly && task.submissionId && (
+                      <Link
+                        href={`/submissions/${task.submissionId}`}
+                        className="mt-1 flex min-h-[44px] items-center font-bold text-link underline"
+                      >
+                        {task.status === 'submitted' ? '提出物を確認' : '提出内容を見る'}
+                      </Link>
+                    )}
                   </td>
                   {!readOnly && (
                     <td className="stack-full order-3">
@@ -332,7 +372,7 @@ export function TaskSection({ caseId, tasks, hasPlanType, readOnly }: Props) {
       )}
 
       {adding && !readOnly && (
-        <form onSubmit={addTask} className="card space-y-3" noValidate>
+        <form method="post" onSubmit={addTask} className="card space-y-3" noValidate>
           <h3 className="text-body font-medium">やることを追加</h3>
 
           <div>
@@ -388,7 +428,7 @@ export function TaskSection({ caseId, tasks, hasPlanType, readOnly }: Props) {
 
           {draft.submissionFormat === 'file' && (
             <fieldset>
-              <legend className="field-label">受入ファイル形式（1つ以上）</legend>
+              <legend className="field-label">受入画像形式（1つ以上）</legend>
               <div className="flex gap-4">
                 {ALLOWED_FILE_TYPES.map((type) => (
                   <label key={type} className="flex items-center gap-1 text-body">
@@ -403,6 +443,67 @@ export function TaskSection({ caseId, tasks, hasPlanType, readOnly }: Props) {
               </div>
               <FieldError message={fieldErrors.allowedFileTypes} />
             </fieldset>
+          )}
+
+          {draft.submissionFormat === 'text' && (
+            <div className="space-y-2">
+              <label className="check-row">
+                <input
+                  type="checkbox"
+                  checked={draft.useListSheet}
+                  onChange={(e) => setDraft({ ...draft, useListSheet: e.target.checked })}
+                />
+                リスト入力にする（アプリ内で項目を追加・編集してもらう）
+              </label>
+              {draft.useListSheet && (
+                <div className="space-y-2 rounded-card border border-border-light p-3">
+                  <button
+                    type="button"
+                    className="btn-ghost"
+                    onClick={() => setDraft({ ...draft, listLines: LIST_SHEET_EXAMPLE })}
+                  >
+                    定番の例を入れる
+                  </button>
+                  <div>
+                    <label htmlFor="task-list-label" className="field-label">
+                      1件の呼び名（任意）
+                    </label>
+                    <input
+                      id="task-list-label"
+                      className="field"
+                      maxLength={LIST_SHEET_LIMITS.itemLabel}
+                      placeholder="項目"
+                      value={draft.listLines.itemLabel}
+                      onChange={(e) =>
+                        setDraft({
+                          ...draft,
+                          listLines: { ...draft.listLines, itemLabel: e.target.value },
+                        })
+                      }
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="task-list-columns" className="field-label">
+                      入力項目（1行に1つ。「項目名｜入力例｜必須」）
+                    </label>
+                    <textarea
+                      id="task-list-columns"
+                      className="field"
+                      rows={4}
+                      value={draft.listLines.columns}
+                      placeholder={'品目｜例：ウェルカムボード｜必須\n数量｜例：1個｜必須'}
+                      onChange={(e) =>
+                        setDraft({
+                          ...draft,
+                          listLines: { ...draft.listLines, columns: e.target.value },
+                        })
+                      }
+                    />
+                    <FieldError message={fieldErrors.listSheet} />
+                  </div>
+                </div>
+              )}
+            </div>
           )}
 
           {draft.submissionFormat === 'select' && (

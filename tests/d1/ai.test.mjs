@@ -5,8 +5,8 @@ import { readFile } from 'node:fs/promises';
 import { getPlatformProxy } from 'wrangler';
 import { ids, seedAppFixtures } from '../../scripts/d1-fixtures.mjs';
 import { encryptPii } from '../../src/lib/crypto.ts';
-import { requireAiWorkerCall } from '../../src/lib/api/internal.ts';
 import {
+  AI_JOB_STALE_MS,
   aiAssistStatus,
   enqueueJob,
   enqueueTaskJob,
@@ -15,8 +15,8 @@ import {
   reviewJob,
   workerClaim,
   workerComplete,
-  workerPing,
 } from '../../src/lib/d1/ai.ts';
+import { runAiJobs } from '../../src/lib/d1/aiRunner.ts';
 
 let platform, db;
 const planner = { id: ids.plannerA },
@@ -48,15 +48,8 @@ before(async () => {
 });
 after(async () => platform?.dispose());
 
-test('心拍が10分以内のときだけ利用可能', async () => {
-  assert.equal((await aiAssistStatus(db)).available, false);
-  await workerPing(db, 'gpu-1', 'gemma3:12b');
-  assert.equal((await aiAssistStatus(db)).available, true);
-  await db
-    .prepare('UPDATE ai_worker_heartbeats SET last_seen_at=?')
-    .bind(new Date(Date.now() - 11 * 60_000).toISOString())
-    .run();
-  assert.equal((await aiAssistStatus(db)).available, false);
+test('Workers AI の束縛が無い環境では利用不可。返すのは可否だけ', async () => {
+  assert.deepEqual(await aiAssistStatus(db), { available: false });
 });
 
 test('投入→取得→完了→採用。入力は暗号化し、他式場からは見えない', async () => {
@@ -103,7 +96,7 @@ test('投入→取得→完了→採用。入力は暗号化し、他式場か�
     true,
   );
 
-  const done = await latestJobForTask(db, planner, task, 'classification');
+  const done = await latestJobForTask(db, planner, task, 'classification', '衣装の相談です');
   assert.equal(done.status, 'done');
   assert.deepEqual(done.output.labels, ['衣装']);
   await assert.rejects(reviewJob(db, planner, id, 'confirmed', { labels: ['謎'] }), {
@@ -114,7 +107,7 @@ test('投入→取得→完了→採用。入力は暗号化し、他式場か�
   await assert.rejects(reviewJob(db, planner, id, 'discarded'), { status: 409 });
 });
 
-test('30分応答のないジョブは戻し、3回目で失敗にする', async () => {
+test('3分応答のないジョブは戻し、3回目で失敗にする', async () => {
   const id = await enqueueJob(db, planner, {
     caseId: ids.caseA,
     jobType: 'draft',
@@ -125,7 +118,7 @@ test('30分応答のないジョブは戻し、3回目で失敗にする', async
     enqueueJob(db, otherVenue, { caseId: ids.caseA, jobType: 'draft', input: { params: {} } }),
     { status: 404 },
   );
-  const old = new Date(Date.now() - 31 * 60_000).toISOString();
+  const old = new Date(Date.now() - AI_JOB_STALE_MS - 1000).toISOString();
   for (let attempt = 1; attempt <= 3; attempt += 1) {
     assert.equal((await workerClaim(db, 'gpu-1', ['draft'])).id, id);
     await db.prepare('UPDATE ai_jobs SET locked_at=? WHERE id=?').bind(old, id).run();
@@ -134,15 +127,88 @@ test('30分応答のないジョブは戻し、3回目で失敗にする', async
   assert.equal((await jobRow(db, planner, id)).status, 'failed');
 });
 
-test('ワーカーの共有トークンは一致し32文字以上のときだけ通す', () => {
-  const call = (auth) =>
-    new Request('http://x/api/internal/ai-worker', {
-      headers: auth ? { authorization: auth } : {},
+test('Workers AI でアプリ内処理する。形式違いは作り直し、応答なしは3分で回収する', async () => {
+  await db
+    .prepare("UPDATE ai_jobs SET status='discarded' WHERE status IN ('queued','processing')")
+    .run();
+  const id = await enqueueJob(db, planner, {
+    caseId: ids.caseA,
+    jobType: 'draft',
+    relatedTaskId: task,
+    input: { text: 'お礼の下書き', params: {} },
+  });
+  const calls = [];
+  const replies = [{ response: { wrong: true } }, { response: { text: 'ありがとうございました' } }];
+  const ai = {
+    run: async (model, input) => {
+      calls.push({ model, input });
+      return replies.shift();
+    },
+  };
+  assert.equal(await runAiJobs(db, ai), 1);
+  assert.equal(calls.length, 2);
+  // テンプレートに残る旧モデル名（Ollama 用）ではなく Workers AI のモデルを使う
+  assert.match(calls[0].model, /^@cf\//);
+  assert.equal(calls[0].input.messages[1].content, 'お礼の下書き');
+  const done = await jobRow(db, planner, id);
+  assert.equal(done.status, 'done');
+  assert.equal(done.output.text, 'ありがとうございました');
+  assert.equal(await runAiJobs(db, ai), 0);
+
+  // 応答後の処理が途中で打ち切られたジョブは、3分たったら取り直す
+  const stuck = await enqueueJob(db, planner, {
+    caseId: ids.caseA,
+    jobType: 'draft',
+    relatedTaskId: task,
+    input: { text: '途中で止まる', params: {} },
+  });
+  await workerClaim(db, 'workers-ai', ['draft']);
+  await db
+    .prepare('UPDATE ai_jobs SET locked_at=? WHERE id=?')
+    .bind(new Date(Date.now() - AI_JOB_STALE_MS - 1000).toISOString(), stuck)
+    .run();
+  const fail = { run: async () => ({ response: 'not json' }) };
+  assert.equal(await runAiJobs(db, fail, 1), 1);
+  const retried = await db
+    .prepare('SELECT status,attempts FROM ai_jobs WHERE id=?')
+    .bind(stuck)
+    .first();
+  assert.deepEqual({ ...retried }, { status: 'processing', attempts: 2 });
+});
+
+// #746: 前の提出への指摘を、出し直した提出の指摘として見せない
+test('不備チェックは、いまの提出内容に対する結果だけを返し、出し直した内容もすぐ依頼できる', async () => {
+  const request = (text, submissionId) =>
+    enqueueTaskJob(db, planner, task, 'defect_check', {
+      ref: { table: 'task_submissions', id: submissionId },
+      text,
+      params: {},
     });
-  process.env.AI_WORKER_TOKEN = 'short';
-  assert.throws(() => requireAiWorkerCall(call('Bearer short')), { status: 401 });
-  process.env.AI_WORKER_TOKEN = 'a'.repeat(32);
-  assert.throws(() => requireAiWorkerCall(call()), { status: 401 });
-  assert.throws(() => requireAiWorkerCall(call(`Bearer ${'b'.repeat(32)}`)), { status: 401 });
-  assert.doesNotThrow(() => requireAiWorkerCall(call(`Bearer ${'a'.repeat(32)}`)));
+  const shown = (text) => latestJobForTask(db, planner, task, 'defect_check', text);
+  const finish = async (id) => {
+    assert.equal((await workerClaim(db, 'gpu-1', ['defect_check'])).id, id);
+    assert.equal(await workerComplete(db, 'gpu-1', { id, output: { findings: [] } }), true);
+  };
+
+  const first = '氏名\n1,山田 太郎様';
+  const firstJob = await request(first, 'submission-1');
+  await finish(firstJob);
+  assert.equal((await shown(first)).id, firstJob);
+
+  // 差し戻し後の再提出（別の提出）。前の結果は採用も破棄もしていない
+  const second = '氏名\n1,山田 太郎';
+  assert.equal(await shown(second), null);
+  const secondJob = await request(second, 'submission-2');
+  assert.notEqual(secondJob, firstJob);
+  assert.equal((await shown(second)).status, 'queued');
+  await finish(secondJob);
+  assert.equal((await shown(second)).status, 'done');
+
+  // 確認前の差し替え（同じ提出の上書き）
+  const third = '氏名\n1,山田 次郎';
+  assert.equal(await shown(third), null);
+  const thirdJob = await request(third, 'submission-2');
+  assert.equal((await shown(third)).id, thirdJob);
+  // 差し戻した提出の画面では、その提出への結果を引き続き見られる
+  assert.equal((await shown(first)).id, firstJob);
 });

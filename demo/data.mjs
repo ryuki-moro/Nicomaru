@@ -29,12 +29,13 @@ export function shiftDate(date, days) {
 export function defaultTasks(weddingDate) {
   return [
     {
-      id: 'guests',
-      title: 'ゲストリスト提出',
+      id: 'items',
+      title: '持ち込みアイテムの連絡',
       days: -90,
       important: true,
-      description: 'ゲストの人数と内訳を教えてください。デモではテキストで入力できます。',
-      type: 'text',
+      description: '式場に持ち込むウェルカムグッズや演出アイテムを1件ずつ入力してください。',
+      type: 'list',
+      columns: ['品目', '数量', '備考'],
     },
     {
       id: 'seating',
@@ -110,7 +111,7 @@ export function seedData(now = new Date()) {
   };
   set(0, 'meal', 'confirmed', 'スタンダード');
   set(0, 'bgm', 'submitted', '入場：明るいピアノ曲\n歓談：ボサノバ\n退場：アップテンポな曲');
-  set(1, 'guests', 'confirmed', 'ご家族12名、ご友人12名、合計24名です。');
+  set(1, 'items', 'confirmed', '【1】\n品目：ウェルカムボード\n数量：1個\n備考：受付に設置');
   set(
     1,
     'bgm',
@@ -120,12 +121,17 @@ export function seedData(now = new Date()) {
   );
   set(1, 'meal', 'submitted', 'グレードアップ');
   set(1, 'gift', 'confirmed', 'カタログギフトA');
-  set(2, 'guests', 'confirmed', 'ご家族12名です。');
+  set(2, 'items', 'confirmed', '【1】\n品目：リングピロー\n数量：1個');
   set(2, 'meal', 'submitted', 'シェフのおまかせ');
   set(2, 'gift', 'submitted', '食器セット');
   for (const task of cases[3].tasks) {
     task.status = 'confirmed';
-    task.answer = task.type === 'select' ? task.options[1] : '内容を打ち合わせで確認しました。';
+    task.answer =
+      task.type === 'select'
+        ? task.options[1]
+        : task.type === 'list'
+          ? '【1】\n品目：ウェルカムボード\n数量：1個'
+          : '内容を打ち合わせで確認しました。';
   }
   return { version: VERSION, cases, activity: [] };
 }

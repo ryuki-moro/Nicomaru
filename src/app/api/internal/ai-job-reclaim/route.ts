@@ -4,7 +4,7 @@
  * 正本: 基本設計書 Version 1.2 6-12 表6-12／7-3。
  *
  *   契機・頻度   : 10分ごと
- *   対象範囲     : locked_at が閾値（例30分）を超えた processing を queued へ戻す。
+ *   対象範囲     : locked_at が3分（AI_JOB_STALE_MS）を超えた processing を queued へ戻す。
  *                  attempts 上限超過で failed
  *   失敗時の扱い : attempts 上限で failed 固定
  *   失敗の検知先 : ai_jobs.status・S03
@@ -14,9 +14,6 @@
  */
 import { ok, route } from '@/lib/api/route';
 export const runtime = 'nodejs';
-/** 7-3「locked_at が30分を超えた processing」「上限3回で failed」 */
-const STALE_MINUTES = 30;
-const MAX_ATTEMPTS = 3;
 // 内部呼び出しはOriginではなく、共通wrapperで共有シークレットを検証する。
 export const POST = route(
   async () => {

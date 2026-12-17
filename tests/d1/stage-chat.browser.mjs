@@ -1,5 +1,5 @@
 // チャットから演出ピンを開く（#418）: 添付して送り、新郎新婦・スタッフがリンクを開くとそのピンが選ばれた状態で出る。
-// ピンを消すと「削除された演出ピン」になる。API で権限と案件の境目も確かめる。
+// ピンを消すと「削除された目印」になる。API で権限と案件の境目も確かめる。
 // npm run dev:d1（:3104）を起動してから実行する。SCREENSHOT_DIR を指定すると途中の画面を保存する。
 import { after, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -129,7 +129,7 @@ async function assertFocused(scope) {
 }
 
 test(
-  'チャットに演出ピンを付けて送り、リンクを開くとそのピンが選ばれた状態で出る。消すと「削除された演出ピン」',
+  'チャットに演出ピンを付けて送り、リンクを開くとそのピンが選ばれた状態で出る。消すと「削除された目印」',
   { timeout: 300000 },
   async () => {
     const pins = await preparePins();
@@ -158,12 +158,12 @@ test(
       await page.goto('/mypage/chat');
       await page.getByRole('button', { name: '添付', exact: true }).click();
       const dialog = page.getByRole('dialog', { name: '添付する項目を選ぶ' });
-      await dialog.getByRole('button', { name: '演出ピン' }).click();
+      await dialog.getByRole('button', { name: '目印' }).click();
       await dialog.getByRole('button', { name: /相談するスクリーン/ }).click();
       await dialog.getByRole('button', { name: '閉じる' }).click();
       await page
         .getByRole('list', { name: '添付する項目' })
-        .getByText('演出ピン: スクリーン・映像「相談するスクリーン」')
+        .getByText('目印: スクリーン・映像「相談するスクリーン」')
         .waitFor();
       await page.getByRole('textbox', { name: 'メッセージ' }).fill(body);
       await shot(page, 'couple-chat-attach');
@@ -212,7 +212,7 @@ test(
       await section.scrollIntoViewIfNeeded();
       await shot(staff, 'staff-stage-from-chat');
 
-      // 新郎新婦がスクリーンのピンを消すと、カードは「削除された演出ピン」になりリンクも消える
+      // 新郎新婦がスクリーンのピンを消すと、カードは「削除された目印」になりリンクも消える
       const removed = await couple.put(`/api/cases/${ids.caseA}/stage-plan`, {
         data: {
           version: 1,
@@ -233,7 +233,7 @@ test(
       assert.equal(removed.status(), 200, await removed.text());
       await page.goto('/mypage/chat');
       const message = page.locator('div.flex.justify-end', { hasText: body }).last();
-      await message.getByText('削除された演出ピン').waitFor();
+      await message.getByText('削除された目印').waitFor();
       assert.equal(await message.getByRole('link', { name: /相談するスクリーン/ }).count(), 0);
       await shot(page, 'couple-chat-deleted');
 

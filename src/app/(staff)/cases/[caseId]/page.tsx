@@ -10,7 +10,10 @@
  * リスクスコアは Phase 2 のため表示しない。
  * couple 向けの K02 は (couple) 側の画面として別に用意する（本画面は (staff) レイアウト配下）。
  */
+import Link from 'next/link';
 import { CaseAiPanels } from './CaseAiPanels';
+import { GuestCheckPanel } from './GuestCheckPanel';
+import { checkGuestResponses } from '@/lib/ai/guestCheck';
 import { GuestResponseList } from '@/components/guests/GuestResponseList';
 import { Breadcrumbs, DASHBOARD_CRUMB } from '@/components/layout/Breadcrumbs';
 import { SeatingChartReview } from '@/components/seating/SeatingChartReview';
@@ -20,23 +23,25 @@ import type { RiskReasonView } from '@/components/ui/RiskBadge';
 import { requirePageUser } from '@/lib/auth/session';
 import {
   CASE_STATUS_LABEL,
-  CONTACT_CHANNEL_LABEL,
   COUPLE_PROFILE_COLUMNS,
   INCOMPLETE_TASK_STATUSES,
   PARTNER_ROLE_LABEL,
   type CaseStatus,
-  type ContactChannel,
   type Importance,
   type PartnerRole,
   type RiskLevel,
   type SubmissionFormat,
   type TaskStatus,
 } from '@/lib/constants';
+import { isPostWedding } from '@/lib/case-display';
 import { readPii } from '@/lib/crypto';
 import { demoLogin } from '@/lib/d1/mode';
-import { formatDate } from '@/lib/format';
+import { formatCoupleNames, formatDate, sortPartnersByRole, todayInJst } from '@/lib/format';
 import { AUTO_GUEST_TAGS, customTagKey } from '@/lib/guest-tags';
+import { compareGuestCount } from '@/lib/guest-count';
+import { summarizeGuestResponses } from '@/lib/services/guests';
 import { seatGuestsFromBook } from '@/lib/seating/guests';
+import { countedResponses } from '@/lib/services/guests';
 import { needsFrom } from '@/lib/seating/layout';
 import { redirect } from 'next/navigation';
 import {
@@ -68,10 +73,9 @@ interface CaseRow {
   case_code: string;
   wedding_date: string;
   wedding_time: string | null;
-  contact_channel: ContactChannel;
   status: CaseStatus;
   guest_count: number | null;
-  venue_room: string | null;
+  hall_name: string | null;
   plan_type_id: string | null;
   archived_at: string | null;
   plan_types: {
@@ -94,6 +98,7 @@ interface CaseRow {
     importance: Importance;
     display_order: number;
     submission_format: SubmissionFormat;
+    submission_id: string | null;
   }[];
   /** 現在値は case_id ごと1件だが、埋め込みは配列で返るので is_current で絞る（6-8） */
   risk_score_snapshots: {
@@ -227,16 +232,16 @@ export default async function CaseDetailPage({
         calculatedAt: snapshot.calculated_at,
       }
     : null;
-  const partners = row.couple_profiles
-    .map((profile) => ({
+  const partners = sortPartnersByRole(
+    row.couple_profiles.map((profile) => ({
       partnerRole: profile.partner_role,
       // 氏名・メールは暗号化列。表示時に復号する（13-1）。
       // 復号できない値で画面ごと 500 にしないよう readPii を使う（読めない値はそのまま出す）
       fullName: readPii(profile.full_name),
       email: readPii(profile.email),
       isPrimaryContact: profile.is_primary_contact,
-    }))
-    .sort((a, b) => a.partnerRole.localeCompare(b.partnerRole));
+    })),
+  );
   // 9-1 の分類（7-2「画面: D02, K02」）。
   // 一覧の補助表示なので、取得に失敗しても案件詳細は出す。
   const classifications = new Map<string, string[]>();
@@ -255,6 +260,9 @@ export default async function CaseDetailPage({
       status: task.status,
       importance: task.importance,
       submissionFormat: task.submission_format,
+      submissionId: task.submission_id,
+      // 期限日の当日はまだ期限内。翌日から期限切れ（提出物確認と同じ）
+      overdue: INCOMPLETE_TASK_STATUSES.includes(task.status) && task.due_date < todayInJst(),
       aiLabels: classifications.get(task.id) ?? [],
     }));
 
@@ -262,7 +270,6 @@ export default async function CaseDetailPage({
   // 集約は ai-ext ヘルパー（D1）で行い、純関数でフォールバックも作る（投入は画面のボタンから汎用APIへ）。
   let aiExt: {
     aiAvailable: boolean;
-    lastSeenAt: string | null;
     handoverFallback: import('@/lib/ai/handover').HandoverSummaryOutput;
     handoverJob: import('@/components/ai/useAiJob').AiJobView | null;
     rescheduleFallback: import('@/lib/ai/reschedule').ReschedulePlanOutput;
@@ -274,7 +281,6 @@ export default async function CaseDetailPage({
   } | null = null;
   if (!row.archived_at) {
     try {
-      const { todayInJst } = await import('@/lib/format');
       const today = todayInJst();
       const { aggregateHandover, buildHandoverFallback } = await import('@/lib/ai/handover');
       const { buildReschedulePlan } = await import('@/lib/ai/reschedule');
@@ -300,7 +306,6 @@ export default async function CaseDetailPage({
         planName: row.plan_types?.name ?? null,
       });
       let aiAvailable = false;
-      let lastSeenAt: string | null = null;
       let handoverJob: import('@/components/ai/useAiJob').AiJobView | null = null;
       let rescheduleJob: import('@/components/ai/useAiJob').AiJobView | null = null;
       let templateJob: import('@/components/ai/useAiJob').AiJobView | null = null;
@@ -309,12 +314,8 @@ export default async function CaseDetailPage({
         const db = await localDB();
         const { aiAssistStatus } = await import('@/lib/d1/ai');
         const { latestExtJob } = await import('@/lib/d1/ai-ext');
-        const status = await aiAssistStatus(db).catch(() => ({
-          available: false,
-          lastSeenAt: null,
-        }));
+        const status = await aiAssistStatus(db).catch(() => ({ available: false }));
         aiAvailable = status.available;
-        lastSeenAt = status.lastSeenAt;
         const toView = (
           j: Awaited<ReturnType<typeof latestExtJob>>,
         ): import('@/components/ai/useAiJob').AiJobView | null =>
@@ -341,7 +342,6 @@ export default async function CaseDetailPage({
       }
       aiExt = {
         aiAvailable,
-        lastSeenAt,
         handoverFallback: buildHandoverFallback({
           caseCode: row.case_code,
           weddingDate: row.wedding_date,
@@ -371,21 +371,51 @@ export default async function CaseDetailPage({
   const isAdmin = user.role === 'admin' || user.role === 'system_admin';
   // ゲストの出欠回答とタグ。回答の追加は新郎新婦が配るURLから行い、タグは新郎新婦が付けたものを確認・修正できる。
   const guestBook = await loadD1GuestBook(user, row.id);
+  // 回答の一次チェック（①ルールは毎回かけ直す）と、AIの最新ジョブ・ワーカーの死活。
+  // 取れなければ AI 部分を出さないだけで、ルールの指摘は出す。
+  const guestCheck = guestBook
+    ? await (async () => {
+        const result = checkGuestResponses(guestBook.responses);
+        const { localDB } = await import('@/lib/d1/runtime');
+        const { aiAssistStatus, latestJobForCase } = await import('@/lib/d1/ai');
+        const db = await localDB();
+        const [status, job] = await Promise.all([
+          aiAssistStatus(db).catch(() => ({ available: false })),
+          latestJobForCase(db, user, row.id, 'defect_check').catch(() => null),
+        ]);
+        return {
+          ...result,
+          aiAvailable: status.available,
+          job: job
+            ? {
+                id: job.id,
+                status: job.status,
+                output: job.output,
+                reviewed_output: job.reviewed_output,
+                error_message: job.error_message,
+              }
+            : null,
+        };
+      })()
+    : null;
   // 席次（#180 配置パターン / #182 承認・差し戻し）。D1版でのみ提供する。
   // 席次のルールに渡す出席人数と「座れる人」の候補は、読み込んだ回答から数える
   const seating = await loadD1Seating(user, row.id);
   const stage = await loadD1Stage(user, row.id);
   const seatingNeeds = needsFrom(
-    (guestBook?.responses ?? []).map((r) => ({
+    countedResponses(guestBook?.responses ?? []).map((r) => ({
       attending: r.attending,
       guestSide: r.guestSide,
       relationship: r.relationship,
       people: r.people.length,
     })),
   );
-  const attendingPeople = (guestBook?.responses ?? [])
+  const attendingPeople = countedResponses(guestBook?.responses ?? [])
     .filter((r) => r.attending)
     .reduce((sum, r) => sum + r.people.length, 0);
+  const guestCountCompare = guestBook
+    ? compareGuestCount(row.guest_count, summarizeGuestResponses(guestBook.responses))
+    : null;
   const seatingTagOptions = [
     ...AUTO_GUEST_TAGS.filter(
       (tag) => tag.key.startsWith('side:') || tag.key.startsWith('relationship:'),
@@ -408,12 +438,10 @@ export default async function CaseDetailPage({
 
       <div>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="page-title">
-            {partners
-              .map((partner) => partner.fullName)
-              .filter(Boolean)
-              .join('・') || '案件詳細'}
-          </h1>
+          <h1 className="page-title">{formatCoupleNames(partners) || '案件詳細'}</h1>
+          {!archived && isPostWedding(row.wedding_date) && (
+            <span className="badge-neutral">式後</span>
+          )}
         </div>
         {/* 案件変更で保存して戻った直後だけ、見出しの下に「案件情報を更新しました」を出す（#395）。
             知らせの枠は空でも置くので、見出しと同じ囲みに入れて余白を増やさない。
@@ -439,7 +467,30 @@ export default async function CaseDetailPage({
 
       {archived && (
         <div className="banner-info">
-          <span>この案件はアーカイブ済みです。内容の変更はできません。</span>
+          <span>
+            この案件はアーカイブ済みです。内容の変更はできません。
+            {user.role === 'admin' && (
+              <>
+                元に戻すときは、
+                <Link href="/cases?scope=archived" className="underline">
+                  アーカイブ済みの案件一覧
+                </Link>
+                で「復元する」を押してください。
+              </>
+            )}
+          </span>
+        </div>
+      )}
+
+      {!archived && isAdmin && isPostWedding(row.wedding_date) && (
+        <div className="banner-info">
+          <span>
+            挙式日を過ぎました。やり取りが済んだら
+            <Link href={`/cases/${row.id}/archive`} className="underline">
+              アーカイブ
+            </Link>
+            してください。
+          </span>
         </div>
       )}
 
@@ -453,18 +504,19 @@ export default async function CaseDetailPage({
         className="no-print sticky top-0 z-10 -mx-4 border-b border-border-light bg-bg px-4"
       >
         <ul className="flex gap-1 overflow-x-auto">
-          {SECTION_LINKS.filter((link) => link.id !== 'stage' || stage !== undefined).map(
-            (link) => (
-              <li key={link.id} className="shrink-0">
-                <a
-                  href={`#${link.id}`}
-                  className="flex min-h-[44px] items-center px-3 text-body text-text-secondary underline-offset-4 hover:text-text-primary hover:underline"
-                >
-                  {link.label}
-                </a>
-              </li>
-            ),
-          )}
+          {SECTION_LINKS.filter(
+            (link) =>
+              (link.id !== 'stage' || stage !== undefined) && (link.id !== 'risk' || !archived),
+          ).map((link) => (
+            <li key={link.id} className="shrink-0">
+              <a
+                href={`#${link.id}`}
+                className="flex min-h-[44px] items-center px-3 text-body text-text-secondary underline-offset-4 hover:text-text-primary hover:underline"
+              >
+                {link.label}
+              </a>
+            </li>
+          ))}
         </ul>
       </nav>
 
@@ -482,18 +534,20 @@ export default async function CaseDetailPage({
                 value: `${formatDate(row.wedding_date)}${row.wedding_time ? ` ${row.wedding_time.slice(0, 5)}` : ''}`,
                 essential: true,
               },
-              { label: 'プラン種別', value: row.plan_types?.name ?? '未設定', essential: true },
+              { label: 'プラン', value: row.plan_types?.name ?? '未設定', essential: true },
               ...partners.map((partner) => ({
                 label: `${PARTNER_ROLE_LABEL[partner.partnerRole]}${partner.isPrimaryContact ? '（主連絡先）' : ''}`,
                 value: partner.fullName || '（未登録）',
                 note: partner.email || undefined,
               })),
+              { label: '会場', value: row.hall_name ?? '未設定' },
               {
                 label: '人数',
-                value: row.guest_count == null ? '未定' : `${row.guest_count}名`,
+                value: row.guest_count == null ? '未設定' : `${row.guest_count}名`,
+                note: guestCountCompare?.attending,
+                warn: guestCountCompare?.mismatch ?? undefined,
                 essential: true,
               },
-              { label: '連絡起点', value: CONTACT_CHANNEL_LABEL[row.contact_channel] },
               { label: '担当プランナー', value: row.user_profiles?.display_name ?? '未設定' },
               {
                 label: 'やることの進捗',
@@ -508,9 +562,16 @@ export default async function CaseDetailPage({
         </section>
 
         {/* 4-3 K02: リスクは planner／admin のみ。couple 向けの案件詳細では表示しない（6-3） */}
-        <div id="risk" className="scroll-mt-14">
-          <RiskSection caseId={row.id} risk={currentRisk} />
-        </div>
+        {/* アーカイブ済みは算出の対象外（再計算も拒否される）なので出さない */}
+        {!archived && (
+          <div id="risk" className="scroll-mt-14">
+            <RiskSection
+              caseId={row.id}
+              risk={currentRisk}
+              postWedding={isPostWedding(row.wedding_date)}
+            />
+          </div>
+        )}
       </div>
 
       {/* 宿題は毎日見るので、招待状況より先に置く */}
@@ -535,7 +596,19 @@ export default async function CaseDetailPage({
               <span>ゲストの回答を読み込めませんでした。</span>
             </div>
           ) : (
-            <GuestResponseList caseId={row.id} book={guestBook} editable={!archived} />
+            <>
+              <GuestResponseList caseId={row.id} book={guestBook} editable={!archived} />
+              {guestCheck && guestCheck.rows.length > 0 && (
+                <GuestCheckPanel
+                  caseId={row.id}
+                  rows={guestCheck.rows}
+                  ruleFindings={guestCheck.findings}
+                  initialJob={guestCheck.job}
+                  aiAvailable={guestCheck.aiAvailable}
+                  readOnly={archived}
+                />
+              )}
+            </>
           )}
         </section>
       )}
@@ -601,7 +674,6 @@ export default async function CaseDetailPage({
         <CaseAiPanels
           caseId={row.id}
           aiAvailable={aiExt.aiAvailable}
-          lastSeenAt={aiExt.lastSeenAt}
           handoverFallback={aiExt.handoverFallback}
           handoverJob={aiExt.handoverJob}
           rescheduleFallback={aiExt.rescheduleFallback}

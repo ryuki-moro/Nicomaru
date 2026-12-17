@@ -1,8 +1,12 @@
 import type { AppUser } from '@/lib/auth/session';
+import { bgmAnswerProblem, bgmSheetOf, parseBgmAnswer } from '@/lib/bgm-sheet';
+import { linkAnswerOf, linkAnswerProblem } from '@/lib/link-answer';
+import { listAnswerProblem, listSheetOf, parseListAnswer } from '@/lib/list-sheet';
 import type { AllowedFileType, ReviewStatus, SubmissionFormat, TaskStatus } from '@/lib/constants';
 import { LIST_PAGE_SIZE } from '@/lib/constants';
 import { encryptPii, readPii } from '@/lib/crypto';
 import { badRequest, conflict, forbidden, notFound, unprocessable } from '@/lib/errors';
+import { readJson } from '@/lib/json';
 import { phaseNameFor } from '@/lib/services/schedule';
 import { MISSING_ANSWER_REASON } from '@/lib/task-display';
 import {
@@ -16,6 +20,7 @@ import { randomUUID } from 'node:crypto';
 import type { z } from 'zod';
 import { scope } from './cases';
 import { logCommunication } from './follow';
+import { recalculateCaseRiskD1 } from './risk';
 import { announceSystemMessage } from './system-messages';
 
 type Actor = Pick<AppUser, 'id'>;
@@ -54,8 +59,8 @@ interface Submission {
 function decodeTask(row: StoredTask): TaskRow {
   return {
     ...row,
-    options: row.options ? JSON.parse(row.options) : null,
-    allowed_file_types: JSON.parse(row.allowed_file_types),
+    options: readJson<TaskRow['options']>(row.options, null),
+    allowed_file_types: readJson<AllowedFileType[]>(row.allowed_file_types, []),
   };
 }
 export async function taskRole(db: D1Database, user: Actor, couple: boolean) {
@@ -124,6 +129,19 @@ export async function latestSubmission(db: D1Database, user: Actor, id: string) 
     ? { ...row, comment: readPii(row.comment), planner_feedback: readPii(row.planner_feedback) }
     : null;
 }
+/** 最後に確認（差し戻し・確認済み）された提出。出し直しの下書きが最新のあいだ、そのコメントと回答を見せるために使う。 */
+export async function lastReviewedSubmission(db: D1Database, user: Actor, id: string) {
+  await taskRow(db, user, id);
+  const row = await db
+    .prepare(
+      `SELECT * FROM task_submissions WHERE case_task_id=? AND review_status IN ('needs_fix','confirmed') ORDER BY submitted_at DESC LIMIT 1`,
+    )
+    .bind(id)
+    .first<Submission>();
+  return row
+    ? { ...row, comment: readPii(row.comment), planner_feedback: readPii(row.planner_feedback) }
+    : null;
+}
 // 全文の書込みを同じtask.versionとDB現在値で囲み、最後のversion更新までbatchで原子的に行う。
 function guard(task: TaskRow, user: Actor, couple: boolean) {
   return {
@@ -166,6 +184,9 @@ async function commit(
   if (!results.at(-1)?.meta.changes)
     throw conflict('やることの内容が更新されました。開き直してください');
 }
+/** 提出・確認で状態が変わったあとに遅れの度合いを計算し直す。失敗しても提出・確認は取り消さない。 */
+const recalculateRisk = (db: D1Database, caseId: string) =>
+  recalculateCaseRiskD1(db, caseId).catch(() => console.warn('[risk] 再計算できませんでした'));
 export async function submitTask(
   db: D1Database,
   user: Actor,
@@ -205,6 +226,27 @@ export async function submitTask(
         reason: MISSING_ANSWER_REASON[task.submission_format],
       },
     ]);
+  // BGMシート（options.bgmSheet）付きのやることは、プランの曲数上限などをサーバーでも確かめる
+  const bgmSheet = text && !body.draft ? bgmSheetOf(task.options) : null;
+  if (bgmSheet) {
+    const answer = parseBgmAnswer(text, bgmSheet);
+    const problem = answer
+      ? bgmAnswerProblem(answer, bgmSheet)
+      : 'シーンごとの曲を選び直してください';
+    if (problem) throw badRequest([{ field: 'textValue', reason: problem }]);
+  }
+  // リスト入力シート（options.listSheet）付きのやることは、必須項目や件数上限をサーバーでも確かめる
+  const listSheet = text && !body.draft ? listSheetOf(task.options) : null;
+  if (listSheet) {
+    const rows = parseListAnswer(text, listSheet);
+    const problem = rows ? listAnswerProblem(rows, listSheet) : '一覧の項目を入力し直してください';
+    if (problem) throw badRequest([{ field: 'textValue', reason: problem }]);
+  }
+  // 共有リンクで受け取るやること（options.linkAnswer）は、URLの形かをサーバーでも確かめる
+  if (text && !body.draft && linkAnswerOf(task.options)) {
+    const problem = linkAnswerProblem(text);
+    if (problem) throw badRequest([{ field: 'textValue', reason: problem }]);
+  }
   if (
     selected &&
     (!Array.isArray(task.options?.choices) || !task.options.choices.includes(selected))
@@ -225,6 +267,13 @@ export async function submitTask(
   // 開いた後にパートナーが保存・提出していたら、入力中の内容を上書きせず知らせる
   if (body.baseSubmittedAt !== undefined && (latest?.submitted_at ?? null) !== body.baseSubmittedAt)
     throw conflict('パートナーが先に保存・提出しました。内容を確認して、開き直してください');
+  if (
+    body.baseReviewStatus !== undefined &&
+    (latest?.review_status ?? null) !== body.baseReviewStatus
+  )
+    throw conflict(
+      'プランナーの確認が済みました。入力中の内容を控えてから、開き直して結果をご確認ください',
+    );
   if (body.draft && latest?.review_status === 'submitted')
     throw unprocessable('提出済みの内容は一時保存に戻せません');
   const overwrite = latest && ['draft', 'submitted'].includes(latest.review_status);
@@ -284,8 +333,11 @@ export async function submitTask(
       [{ type: 'task', id }],
       user.id,
     );
+    await recalculateRisk(db, task.case_id);
   }
-  return { id: submissionId, reviewStatus: status, submittedAt };
+  // 上書きで外れた添付。呼び出し側が removeReplacedFile へ渡して消す（#745）
+  const replacedFileId = overwrite && latest.file_id !== file ? latest.file_id : null;
+  return { id: submissionId, reviewStatus: status, submittedAt, replacedFileId };
 }
 export async function submissionRow(db: D1Database, user: Actor, id: string) {
   await taskRole(db, user, false);
@@ -339,8 +391,18 @@ export async function reviewSubmission(
     task = row.case_tasks;
   if (row.task_version !== task.version || !row.is_latest || row.review_status !== 'submitted')
     throw conflict('この提出は確認できる状態ではありません');
+  // 画面を開いた後に新郎新婦が出し直していたら、見ていない内容を確定させない
+  if (row.submitted_at !== input.baseSubmittedAt)
+    throw conflict('提出内容が変わりました。画面を開き直して、新しい内容をご確認ください');
   if (task.status === 'waived') throw unprocessable('このやることは対応不要です');
   const g = guard(task, user, false);
+  const now = new Date().toISOString();
+  const approved = input.decision === 'confirmed';
+  const comment = input.comment?.trim();
+  const couples = await db
+    .prepare('SELECT user_id FROM couple_profiles WHERE case_id=? AND user_id IS NOT NULL')
+    .bind(task.case_id)
+    .all<{ user_id: string }>();
   await commit(
     db,
     user,
@@ -351,14 +413,30 @@ export async function reviewSubmission(
         .prepare(
           `UPDATE task_submissions SET review_status=?,planner_feedback=?,reviewed_by=?,reviewed_at=? WHERE id=? AND is_latest=1 AND review_status='submitted' AND ${g.sql}`,
         )
-        .bind(
-          input.decision,
-          encryptPii(input.comment ?? null),
-          user.id,
-          new Date().toISOString(),
-          id,
-          ...g.args,
-        ),
+        .bind(input.decision, encryptPii(input.comment ?? null), user.id, now, id, ...g.args),
+      ...couples.results.map((c) =>
+        db
+          .prepare(
+            `INSERT INTO notifications (id, case_id, recipient_user_id, channel, notification_type, title, body, link_path, status, sent_at, created_at)
+             SELECT ?,?,?,'in_app',?,?,?,?,'sent',?,? WHERE ${g.sql}`,
+          )
+          .bind(
+            randomUUID(),
+            task.case_id,
+            c.user_id,
+            approved ? 'info' : 'needs_fix',
+            approved ? `「${task.title}」を確認しました` : `「${task.title}」の修正のお願い`,
+            approved
+              ? comment
+                ? `「${task.title}」を確認しました。プランナーから: ${comment}`
+                : `「${task.title}」を確認しました。ありがとうございます。`
+              : `「${task.title}」の修正をお願いします。${comment ?? ''}`,
+            `/mypage/tasks/${task.id}`,
+            now,
+            now,
+            ...g.args,
+          ),
+      ),
       db
         .prepare(`INSERT INTO case_audit(case_id,actor_id,action) SELECT ?,?,? WHERE ${g.sql}`)
         .bind(task.case_id, user.id, 'task_' + input.decision, ...g.args),
@@ -377,24 +455,31 @@ export async function reviewSubmission(
     [{ type: 'task', id: task.id }],
     user.id,
   );
+  await recalculateRisk(db, task.case_id);
   return { id, caseId: task.case_id, caseTaskId: task.id, reviewStatus: input.decision };
 }
 /** D02 確認待ち一覧。急ぐものから確認できるよう、宿題の期限が近い順（同じ期限は提出の早い順）に返す。 */
-export async function pendingSubmissions(db: D1Database, user: Actor, offset: number) {
+export async function pendingSubmissions(
+  db: D1Database,
+  user: Actor,
+  offset: number,
+  caseId?: string,
+) {
   await taskRole(db, user, false);
-  const where = `s.review_status='submitted' AND s.is_latest=1 AND t.status<>'waived' AND ${access}`;
+  const where = `s.review_status='submitted' AND s.is_latest=1 AND t.status<>'waived' AND ${access}${caseId ? ' AND t.case_id=?' : ''}`;
+  const args = caseId ? [user.id, caseId] : [user.id];
   const total = await db
     .prepare(
       `SELECT COUNT(*) n FROM task_submissions s JOIN case_tasks t ON t.id=s.case_task_id WHERE ${where}`,
     )
-    .bind(user.id)
+    .bind(...args)
     .first<{ n: number }>();
   // resubmitted: 同じやることに「不備あり」で差し戻した前回の提出がある（＝再提出）。一覧で例外として示す（#344）
   const ids = await db
     .prepare(
       `SELECT s.id,EXISTS(SELECT 1 FROM task_submissions p WHERE p.case_task_id=s.case_task_id AND p.id<>s.id AND p.review_status='needs_fix') AS resubmitted FROM task_submissions s JOIN case_tasks t ON t.id=s.case_task_id WHERE ${where} ORDER BY t.due_date,s.submitted_at,s.id LIMIT ? OFFSET ?`,
     )
-    .bind(user.id, LIST_PAGE_SIZE, offset)
+    .bind(...args, LIST_PAGE_SIZE, offset)
     .all<{ id: string; resubmitted: number }>();
   return {
     data: await Promise.all(

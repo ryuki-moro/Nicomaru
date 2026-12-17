@@ -7,7 +7,7 @@
 import * as React from 'react';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ReviewForm } from '@/app/(staff)/submissions/[submissionId]/ReviewForm';
 import { StagePlanReview } from '@/components/stage/StagePlanReview';
@@ -35,33 +35,43 @@ const REVIEW_STATE = {
   pending: 2,
   summaryError: 3,
   fieldErrors: 4,
+  baseSubmittedAt: 5,
 } as const;
 
 let overrides: Partial<Record<number, unknown>> = {};
 const setters: ReturnType<typeof vi.fn>[] = [];
+const focused: string[] = [];
 
 beforeEach(() => {
   overrides = {};
   setters.length = 0;
+  focused.length = 0;
   vi.clearAllMocks();
   let index = 0;
   vi.mocked(React.useState).mockImplementation(((initial: unknown) => {
-    const i = index++ % 5;
+    const i = index++ % 6;
     const value =
       i in overrides ? overrides[i] : typeof initial === 'function' ? initial() : initial;
     const set = vi.fn();
     setters[i] = set;
     return [value, set];
   }) as unknown as typeof React.useState);
+  vi.stubGlobal('document', {
+    getElementById: (id: string) => ({ focus: () => focused.push(id) }),
+  });
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
 });
 
 const reviewProps = {
+  submittedAt: '2026-12-17T00:00:00.000Z',
   submissionId: 'sub-1',
   caseId: 'case-1',
   taskId: 'task-1',
   taskTitle: '料理コースの選択',
   aiAvailable: false,
-  lastSeenAt: null,
 };
 
 type AnyProps = Record<string, unknown> & { children?: unknown };
@@ -88,19 +98,20 @@ describe('ReviewForm（提出物確認フォーム）', () => {
     for (const label of labels) {
       expect(label).toContain('min-h-[44px]');
     }
+    expect(markup).toContain('id="review-decision-confirmed"');
     expect(markup).not.toContain('aria-invalid');
     expect(markup).not.toContain('aria-describedby');
   });
 
   it('コメントにエラーがあるとき textarea に aria-invalid="true" と aria-describedby を付ける', () => {
     overrides[REVIEW_STATE.decision] = 'needs_fix';
-    overrides[REVIEW_STATE.fieldErrors] = { comment: '不備の内容を入力してください' };
+    overrides[REVIEW_STATE.fieldErrors] = { comment: '直していただきたい点を入力してください' };
     const markup = renderToStaticMarkup(createElement(ReviewForm, reviewProps));
     expect(markup).toMatch(
       /<textarea id="review-comment"[^>]*class="field"[^>]*aria-invalid="true" aria-describedby="review-comment-error"/,
     );
     expect(markup).toContain(
-      '<p id="review-comment-error" class="field-error">不備の内容を入力してください</p>',
+      '<p id="review-comment-error" class="field-error">直していただきたい点を入力してください</p>',
     );
   });
 
@@ -115,16 +126,27 @@ describe('ReviewForm（提出物確認フォーム）', () => {
     );
   });
 
-  it('不備ありでコメントが空のまま確定するとエラーを出し、コメント入力でエラーを解除する', () => {
+  it('確認結果が未選択のまま確定するとエラーを出し、先頭ラジオボタンへフォーカスを移す', () => {
+    const tree = ReviewForm(reviewProps);
+    const formProps = findProps(tree, (p) => typeof p.onSubmit === 'function')!;
+    (formProps.onSubmit as (e: unknown) => void)({ preventDefault: () => {} });
+    expect(setters[REVIEW_STATE.fieldErrors]).toHaveBeenLastCalledWith({
+      decision: '確認結果を選択してください',
+    });
+    expect(focused).toEqual(['review-decision-confirmed']);
+  });
+
+  it('不備ありでコメントが空のまま確定するとエラーを出してコメント欄へフォーカスを移し、コメント入力でエラーを解除する', () => {
     overrides[REVIEW_STATE.decision] = 'needs_fix';
     const tree = ReviewForm(reviewProps);
     const formProps = findProps(tree, (p) => typeof p.onSubmit === 'function')!;
     (formProps.onSubmit as (e: unknown) => void)({ preventDefault: () => {} });
     expect(setters[REVIEW_STATE.fieldErrors]).toHaveBeenLastCalledWith({
-      comment: '不備の内容を入力してください',
+      comment: '直していただきたい点を入力してください',
     });
+    expect(focused).toEqual(['review-comment']);
 
-    overrides[REVIEW_STATE.fieldErrors] = { comment: '不備の内容を入力してください' };
+    overrides[REVIEW_STATE.fieldErrors] = { comment: '直していただきたい点を入力してください' };
     setters.length = 0;
     const errorTree = ReviewForm(reviewProps);
     const textareaProps = findProps(errorTree, (p) => p.id === 'review-comment')!;
@@ -135,14 +157,30 @@ describe('ReviewForm（提出物確認フォーム）', () => {
     const updater = setters[REVIEW_STATE.fieldErrors]!.mock.calls.at(-1)![0] as (
       current: Record<string, string>,
     ) => Record<string, string>;
-    expect(updater({ comment: '不備の内容を入力してください' })).toEqual({});
+    expect(updater({ comment: '直していただきたい点を入力してください' })).toEqual({});
+  });
+
+  it('確定時は、画面を開いたときの提出日時を送る（描き直されても変えない #743）', async () => {
+    const fetchMock = vi.fn(async () => Response.json({ ok: true }));
+    vi.stubGlobal('fetch', fetchMock);
+    overrides[REVIEW_STATE.decision] = 'confirmed';
+    overrides[REVIEW_STATE.baseSubmittedAt] = '開いたときの日時';
+    const tree = ReviewForm(reviewProps);
+    const formProps = findProps(tree, (p) => typeof p.onSubmit === 'function')!;
+    (formProps.onSubmit as (e: unknown) => void)({ preventDefault: () => {} });
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(init.body as string)).toMatchObject({
+      baseSubmittedAt: '開いたときの日時',
+      decision: 'confirmed',
+    });
   });
 
   it('確認済に切り替えると確認結果とコメントのエラーを解除する', () => {
     overrides[REVIEW_STATE.decision] = 'needs_fix';
     overrides[REVIEW_STATE.fieldErrors] = {
       decision: '確認結果を選択してください',
-      comment: '不備の内容を入力してください',
+      comment: '直していただきたい点を入力してください',
     };
     const tree = ReviewForm(reviewProps);
     const confirmedRadio = findProps(tree, (p) => p.type === 'radio' && p.value === 'confirmed')!;
@@ -154,7 +192,7 @@ describe('ReviewForm（提出物確認フォーム）', () => {
     expect(
       updater({
         decision: '確認結果を選択してください',
-        comment: '不備の内容を入力してください',
+        comment: '直していただきたい点を入力してください',
       }),
     ).toEqual({});
   });

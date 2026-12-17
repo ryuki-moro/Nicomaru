@@ -31,7 +31,15 @@ export interface CaseRisk {
   calculatedAt: string;
 }
 
-export function RiskSection({ caseId, risk }: { caseId: string; risk: CaseRisk | null }) {
+export function RiskSection({
+  caseId,
+  risk,
+  postWedding,
+}: {
+  caseId: string;
+  risk: CaseRisk | null;
+  postWedding: boolean;
+}) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -47,6 +55,16 @@ export function RiskSection({ caseId, risk }: { caseId: string; risk: CaseRisk |
     } finally {
       setPending(false);
     }
+  }
+
+  // 挙式日を過ぎた案件には遅れの度合いを付けない（案件一覧・ダッシュボードと同じ）
+  if (postWedding) {
+    return (
+      <section className="card flex items-center justify-between gap-3">
+        <h2 className="section-head">遅れの度合い</h2>
+        <span className="badge-neutral">式後</span>
+      </section>
+    );
   }
 
   return (

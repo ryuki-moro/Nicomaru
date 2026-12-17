@@ -97,6 +97,9 @@ test(
         .fill(`${code.toLowerCase()}-new@example.test`);
       await form.getByRole('checkbox', { name: '利用中' }).uncheck();
       await form.getByRole('button', { name: '変更を保存', exact: true }).click();
+      // 停止して保存する前に、影響する人数と案件数を示す確認が出る
+      await form.getByRole('alert').filter({ hasText: '職員0人と新郎新婦0人' }).waitFor();
+      await form.getByRole('button', { name: '停止して保存', exact: true }).click();
       await form.getByRole('status').filter({ hasText: '変更を保存しました。' }).waitFor();
 
       // 再読み込みしても変更が残る
@@ -136,10 +139,14 @@ test(
 
       // 利用者登録（式場管理者が登録するとプランナーになる）
       await page.goto('/users/new');
+      // 記入漏れのまま送ると、最初のエラー欄へ移る（#750）
+      const submit = page.getByRole('button', { name: '登録して案内メールを送る', exact: true });
+      await submit.click();
+      await page.waitForFunction(() => document.activeElement?.id === 'user-name');
       await page.getByLabel('氏名（必須）').fill(displayName);
       await page.getByLabel('メールアドレス（必須）').fill(email);
       await page.getByLabel(/^電話番号（任意/).fill('090-1234-5678');
-      await page.getByRole('button', { name: '登録して案内メールを送る', exact: true }).click();
+      await submit.click();
       await page.getByRole('heading', { name: '登録が完了しました', exact: true }).waitFor();
       await page
         .getByText(`${displayName} さん（${email}）をプランナーとして登録しました。`)
@@ -173,14 +180,19 @@ test(
       await planner
         .getByRole('button', { name: 'パスワードを設定してログインへ', exact: true })
         .click();
-      await planner.waitForURL('**/login?mode=password&reset=done');
+      await planner.waitForURL('**/login/staff?reset=done');
       await planner.getByLabel('メールアドレス', { exact: true }).fill(email);
       await planner.getByLabel('パスワード', { exact: true }).fill(password);
       await planner.getByRole('button', { name: 'パスワードでログイン', exact: true }).click();
       await planner.waitForURL('**/cases');
       await planner.getByRole('heading', { name: '案件一覧', exact: true }).waitFor();
       // 登録した本人としてログインしている
-      await planner.getByText(`プランナー / ${displayName}`).first().waitFor();
+      // （ヘッダーは立場の札と氏名を別々に出し、title に「立場として操作中（…） / 氏名」が入る）
+      await planner
+        .locator(`[title^="プランナーとして操作中"][title$=" / ${displayName}"]`)
+        .first()
+        .waitFor({ state: 'attached' });
+      await planner.getByText(displayName, { exact: true }).first().waitFor();
 
       assert.deepEqual([...errors, ...plannerWatch.errors], []);
       assert.deepEqual([...external, ...plannerWatch.external], []);

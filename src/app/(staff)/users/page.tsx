@@ -18,6 +18,7 @@ import { LIST_PAGE_SIZE } from '@/lib/constants';
 import { resolvePage } from '@/lib/pagination';
 import { sanitizeKeyword, type UserProfileRow } from '@/lib/services/users';
 import Link from 'next/link';
+import { UserDeletedNotice } from './UserDeletedNotice';
 import { UserTable, type UserListRow } from './UserTable';
 /** 検索条件を保ったままページを送る。q は利用者が入力した文字列をそのまま持ち回す。 */
 function pageHref(q: string | undefined, page: number): string {
@@ -44,6 +45,7 @@ export default async function UserListPage({
   // 同じ処理が GET /api/admin/users にもあり、片方だけ直す事故が起こりうる形だった（#18）。
   let profiles: (UserProfileRow & {
     venue_name?: string | null;
+    manageable: boolean;
   })[] = [];
   let hasNext = false;
   let loadError = false;
@@ -68,6 +70,7 @@ export default async function UserListPage({
     role: profile.role,
     status: profile.status,
     venueName: profile.venue_id ? (venueNames.get(profile.venue_id) ?? null) : null,
+    manageable: profile.manageable,
   }));
   return (
     <div className="space-y-4">
@@ -79,6 +82,8 @@ export default async function UserListPage({
           {createdRoleLabelFor(user.role)}を登録
         </Link>
       </div>
+
+      <UserDeletedNotice />
 
       <form method="get" className="card flex flex-wrap items-end gap-3">
         <div className="min-w-[14rem] flex-1">

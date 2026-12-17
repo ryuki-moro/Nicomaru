@@ -22,6 +22,7 @@ import {
   type Importance,
   type SubmissionFormat,
 } from '@/lib/constants';
+import { buildTemplateDraft } from '@/lib/ai/template-draft';
 import { resolvePage } from '@/lib/pagination';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -105,6 +106,8 @@ export default async function TemplateListPage({
   }
   const hasNext = d1HasNext ?? fetched.length > LIST_PAGE_SIZE;
   const templates = fetched.slice(0, LIST_PAGE_SIZE);
+  const existing = templates.map((t) => ({ name: t.name, due_offset_days: t.due_offset_days }));
+  const hasCandidates = buildTemplateDraft({ existing }).templates.length > 0;
   // PostgREST の埋め込み（!inner 等）に頼らず JS 側で突き合わせる。件数が小さく、
   // 埋め込み名の揺れで一覧が落ちるリスクを避けたいため（6-4 の想定規模は式場あたり数十件）
   const planTypeName = new Map(planTypes.map((p) => [p.id, p.name]));
@@ -154,7 +157,7 @@ export default async function TemplateListPage({
         />
       ) : (
         <div className="table-wrap">
-          <table className="table">
+          <table className="table table-stack">
             <thead>
               <tr>
                 <th scope="col">やることの名前</th>
@@ -176,13 +179,22 @@ export default async function TemplateListPage({
                       </Link>
                       {!template.is_required && <span className="ml-2 badge-neutral">任意</span>}
                     </td>
-                    <td className={planNames.length === 0 ? 'text-text-muted' : undefined}>
+                    <td
+                      data-label="使っているプラン"
+                      className={`stack-full order-1 ${planNames.length === 0 ? 'text-text-muted' : ''}`}
+                    >
                       {planNames.length === 0 ? '未割当' : planNames.join('／')}
                     </td>
-                    <td>{formatDueOffset(template.due_offset_days)}</td>
-                    <td>{SUBMISSION_FORMAT_LABEL[template.submission_format]}</td>
-                    <td>{IMPORTANCE_LABEL[template.importance]}</td>
-                    <td>
+                    <td data-label="逆算日数" className="order-1">
+                      {formatDueOffset(template.due_offset_days)}
+                    </td>
+                    <td data-label="提出フォーマット" className="stack-full order-2">
+                      {SUBMISSION_FORMAT_LABEL[template.submission_format]}
+                    </td>
+                    <td data-label="重要度" className="stack-end order-1">
+                      {IMPORTANCE_LABEL[template.importance]}
+                    </td>
+                    <td className="stack-end">
                       <span className={template.active ? 'badge-success' : 'badge-neutral'}>
                         {template.active ? '利用中' : '停止中'}
                       </span>
@@ -212,17 +224,17 @@ export default async function TemplateListPage({
         </nav>
       )}
 
-      {/* 既存の一覧を先に見せ、候補は必要なときだけ開く。無いときは最初から開いておく */}
-      <details open={templates.length === 0} className="card">
-        <summary className="cursor-pointer text-label font-bold text-text-primary">
-          よく使うやることの候補（AI）
-        </summary>
-        <div className="mt-3">
-          <TemplateDraftPanel
-            existing={templates.map((t) => ({ name: t.name, due_offset_days: t.due_offset_days }))}
-          />
-        </div>
-      </details>
+      {/* 既存の一覧の下に置く。候補が残っている間は開いたままにして、続けて登録できるようにする（#780） */}
+      {hasCandidates && (
+        <details open className="card">
+          <summary className="cursor-pointer text-label font-bold text-text-primary">
+            よく使うやることの候補
+          </summary>
+          <div className="mt-3">
+            <TemplateDraftPanel existing={existing} />
+          </div>
+        </details>
+      )}
     </div>
   );
 }

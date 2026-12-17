@@ -13,7 +13,7 @@ import Link from 'next/link';
 
 interface Props {
   /** 読み取り表示する回答。値が無い項目は呼び出し側で除く */
-  items: readonly { label: string; value: string }[];
+  items: readonly { label: string; value: string; detail?: ReactNode; content?: ReactNode }[];
   /** 「戻る」の行き先。M03 へ入ってきた画面（taskBackHref） */
   backHref: string;
   /** 確認のみの宿題は変える内容が無いので、変更ボタンを出さない */
@@ -43,7 +43,8 @@ export function ConfirmedAnswer({ items, backHref, canChange, children }: Props)
             <div key={item.label}>
               <dt className="text-body text-text-muted">{item.label}</dt>
               <dd className="mt-1 whitespace-pre-wrap break-words text-base text-text-primary">
-                {item.value}
+                {item.content ?? item.value}
+                {item.detail}
               </dd>
             </div>
           ))}

@@ -1,7 +1,8 @@
 /**
  * D01 式場管理者の「準備の残り」。
  *
- * 案件を登録する前に必要な設定（やること・プラン・プランナー）が足りないときだけ出す。
+ * 案件を登録する前に必要な設定（やること・プラン・プランナー・会場）と、担当者のいない案件が
+ * あるときだけ出す。
  * すべて済んでいれば何も表示しない。
  */
 import type { AppUser } from '@/lib/auth/session';
@@ -25,9 +26,19 @@ export async function AdminSetupChecklist({ user }: { user: AppUser }) {
       href: '/plan-types',
       text: `利用中のやることが1件も無いプランが${setup.emptyPlanCount}種類あります`,
     },
-    setup.plannerCount === 0 && {
-      href: '/users/new',
-      text: '利用中のプランナーがいません。プランナーを登録してください',
+    // 招待済みで初回設定を待っているだけなら、下の「初回設定を待っている」行で案内する（#777）
+    setup.plannerCount === 0 &&
+      setup.invitedCount === 0 && {
+        href: '/users/new',
+        text: '利用中のプランナーがいません。プランナーを登録してください',
+      },
+    setup.hallCount === 0 && {
+      href: '/halls',
+      text: '会場（ホール）が登録されていません。案件の会場を選べるよう登録してください',
+    },
+    setup.orphanCaseCount > 0 && {
+      href: '/cases?scope=orphan',
+      text: `停止・削除済みの担当者の案件が${setup.orphanCaseCount}件あります。担当者を変更してください`,
     },
     setup.invitedCount > 0 && {
       href: '/users',
@@ -44,7 +55,7 @@ export async function AdminSetupChecklist({ user }: { user: AppUser }) {
             <Link
               href={todo.href}
               prefetch={false}
-              className="flex items-center gap-3 px-4 py-3 text-label text-text-primary transition-colors hover:bg-field-filled-bg"
+              className="flex items-center gap-3 px-4 py-3 text-body text-text-primary transition-colors hover:bg-field-filled-bg"
             >
               <span className="min-w-0 flex-1">{todo.text}</span>
               <ChevronRight />

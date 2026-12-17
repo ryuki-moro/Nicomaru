@@ -66,6 +66,11 @@
            disabled:cursor-not-allowed disabled:opacity-50;
   }
 
+  /* チェックと文字を並べた行。ラベルごと押せるよう、押せる高さを44px以上にする */
+  .check-row {
+    @apply flex min-h-[44px] cursor-pointer items-center gap-2 text-body;
+  }
+
   /* ---- 入力欄 ---- */
   .field-label {
     @apply mb-1 block text-label font-medium text-text-secondary;
@@ -163,6 +168,11 @@
   /* 表は毎日長く読むので、本文（text-body 14px）を基準にする。見出し行だけ 13px */
   .table {
     @apply w-full min-w-[640px] border-collapse text-body;
+  }
+
+  /* プランナーの提出物確認一覧は毎日見るので、本文だけ他の表より1段大きくする（#569）。見出し行は .table th の text-label のまま。 */
+  .table.submissions-review-list {
+    @apply text-base;
   }
 
   .table th {
@@ -290,6 +300,17 @@
   }
 }
 
+/* 360度ビュー上部の操作ボタン（縮小・拡大・移動・全画面）。標準は40pxなので、押せる大きさを44pxにする */
+.venue-tour .psv-navbar {
+  height: 44px;
+  bottom: -44px;
+}
+.venue-tour .psv-navbar--open {
+  bottom: 0;
+}
+.venue-tour .psv-navbar .psv-button {
+  padding: 12px;
+}
 /* 会場の360度ビュー（#414）。ミニ会場図は会場全体が収まるので、拡大・縮小の帯は出さない（現在地を隠すため） */
 .venue-tour .psv-map__toolbar {
   display: none;
@@ -330,26 +351,37 @@
 .venue-tour .seat-marker--takasago strong {
   color: #fff;
 }
-/* 360度写真に重ねる演出ピン（#417）。会場図のピンと同じ見た目にする */
+/* 360度写真に重ねる演出ピン（#417）。見た目は会場図のピンと同じ30pxの丸。押せる範囲は44px（#493）。
+   Photo Sphere Viewer が要素に display: block を直接付けるため、flex を使わずに中央へそろえる（#753） */
 .stage-pin {
-  display: flex;
-  width: 30px;
-  height: 30px;
-  align-items: center;
-  justify-content: center;
-  border: 2px solid #7a4655;
-  border-radius: 9999px;
-  background: #fff;
+  position: relative;
+  isolation: isolate;
+  width: 44px;
+  height: 44px;
   color: #7a4655;
   font-size: 13px;
   font-weight: 700;
-  box-shadow: 0 1px 4px rgb(0 0 0 / 0.45);
+  line-height: 44px;
+  text-align: center;
   cursor: pointer;
 }
+.stage-pin::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 7px;
+  border: 2px solid #7a4655;
+  border-radius: 9999px;
+  background: #fff;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.45);
+  box-sizing: border-box;
+}
 .stage-pin.is-selected {
+  color: #fff;
+}
+.stage-pin.is-selected::before {
   border-color: #fff;
   background: #b25a6e;
-  color: #fff;
 }
 .stage-placing .psv-canvas-container {
   cursor: crosshair;
