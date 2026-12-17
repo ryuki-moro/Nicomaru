@@ -19,10 +19,10 @@ import {
 
 const template = (over: Partial<TemplateForAssign> = {}): TemplateForAssign => ({
   taskTemplateId: 't1',
-  title: 'ゲストリスト提出',
+  title: '衣装写真の提出',
   description: null,
   submissionFormat: 'file',
-  allowedFileTypes: ['csv'],
+  allowedFileTypes: ['png'],
   options: {},
   importance: 'critical',
   dueOffsetDays: 60,

@@ -16,11 +16,8 @@ import {
   classifyText,
   draftMessage,
   draftMeetingSheet,
-  checkCsvDefects,
-  looksLikeCsv,
   extractTaskProposals,
   resolveProposalDate,
-  DEFECT_TYPE_LABEL,
 } from './ai.mjs';
 
 const app = document.getElementById('app');
@@ -248,15 +245,9 @@ function aiPanelForTask(item, task) {
     : '';
   const analysis = aiWork[item.id]?.analysis?.[task.id];
   if (!analysis)
-    return `<div class="ai-panel"><h4>デモ用AI補助（分類・不備チェック）</h4>${AI_NOTE}${adopted}<div class="task-actions">${button('AIで分類・チェックする', 'ai-analyze', taskAttrs(item, task), 'secondary small')}</div></div>`;
-  const findings = analysis.isCsv
-    ? analysis.findings.length
-      ? `<ul class="reason-list">${analysis.findings.map((f) => `<li>${f.row ? `${f.row}行目` : '全体'} / ${e(f.column || '-')} / ${e(DEFECT_TYPE_LABEL[f.type] ?? f.type)}: ${e(f.detail)}</li>`).join('')}</ul>`
-      : '<p class="meta">ルールチェック①で不備は見つかりませんでした。</p>'
-    : '<p class="meta">CSV形式の提出ではないため、不備チェック①（列・形式の判定）は対象外です。</p>';
-  return `<div class="ai-panel"><h4>デモ用AI補助（分類・不備チェック）</h4>${AI_NOTE}${adopted}
+    return `<div class="ai-panel"><h4>デモ用AI補助（分類）</h4>${AI_NOTE}${adopted}<div class="task-actions">${button('AIで分類する', 'ai-analyze', taskAttrs(item, task), 'secondary small')}</div></div>`;
+  return `<div class="ai-panel"><h4>デモ用AI補助（分類）</h4>${AI_NOTE}${adopted}
     <p class="meta">分類の候補: ${analysis.labels.map((label) => `<span class="badge warning">${e(label)}</span>`).join(' ')} <span>確信度 ${Math.round(analysis.confidence * 100)}%</span></p>
-    ${findings}
     <div class="task-actions">${button('この分類を採用する', 'ai-adopt-labels', taskAttrs(item, task), 'secondary small')}</div></div>`;
 }
 
@@ -362,6 +353,66 @@ function closeModal() {
   }
 }
 
+function parseListRows(answer, columns) {
+  const empty = () => Object.fromEntries(columns.map((c) => [c, '']));
+  const rows = [];
+  let current = null;
+  for (const rawLine of String(answer ?? '').split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    if (/^【\d+】$/.test(line)) {
+      current = empty();
+      rows.push(current);
+      continue;
+    }
+    const at = line.indexOf('：');
+    if (current && at > 0) {
+      const key = line.slice(0, at).trim();
+      if (columns.includes(key)) current[key] = line.slice(at + 1).trim();
+    }
+  }
+  return rows.length ? rows : [empty()];
+}
+
+function formatListRows(rows, columns) {
+  const filled = rows.filter((row) => columns.some((c) => String(row[c] ?? '').trim() !== ''));
+  return filled
+    .map((row, index) => {
+      const lines = [`【${index + 1}】`];
+      for (const col of columns) {
+        const value = String(row[col] ?? '').trim();
+        if (value) lines.push(`${col}：${value}`);
+      }
+      return lines.join('\n');
+    })
+    .join('\n\n');
+}
+
+function renderListRows(columns, rows) {
+  return `<div id="list-rows" class="stack">${rows
+    .map(
+      (row, index) =>
+        `<div class="card stack" data-list-row="${index}"><div class="card-header"><strong>項目 ${index + 1}</strong>${rows.length > 1 ? button('削除', 'list-remove', `data-row="${index}"`, 'secondary small') : ''}</div>${columns
+          .map(
+            (col, colIndex) =>
+              `<div><label class="field-label" for="list-${index}-${colIndex}">${e(col)}</label><input class="field" id="list-${index}-${colIndex}" data-col="${e(col)}" maxlength="120" value="${e(row[col] ?? '')}"></div>`,
+          )
+          .join('')}</div>`,
+    )
+    .join('')}</div>${button('＋ 項目を追加', 'list-add', '', 'secondary small')}`;
+}
+
+function readListRowsFromDom(columns) {
+  return [...app.querySelectorAll('[data-list-row]')].map((rowEl) => {
+    const row = {};
+    for (const col of columns) {
+      const input = [...rowEl.querySelectorAll('input')].find((el) => el.dataset.col === col);
+      row[col] = input?.value ?? '';
+    }
+    return row;
+  });
+}
+
 function renderModal() {
   let title;
   let content;
@@ -376,12 +427,18 @@ function renderModal() {
     const item = caseFor(modal.caseId);
     const task = item.tasks.find((entry) => entry.id === modal.taskId);
     title = modal.kind === 'submit' ? `${e(task.title)}を提出` : '修正をお願いする';
+    const listRows =
+      modal.kind === 'submit' && task.type === 'list'
+        ? (modal.rows ?? parseListRows(task.answer, task.columns))
+        : null;
     const field =
       modal.kind === 'return'
         ? '<label class="field-label" for="answer">修正してほしい内容</label><textarea class="field" id="answer" name="answer" rows="5" maxlength="1000" required placeholder="新郎新婦に伝えたい内容を入力してください"></textarea>'
         : task.type === 'select'
           ? `<label class="field-label" for="answer">回答</label><select id="answer" class="field" name="answer" required><option value="">選んでください</option>${task.options.map((option) => `<option value="${e(option)}" ${task.answer === option ? 'selected' : ''}>${e(option)}</option>`).join('')}</select>`
-          : `<label class="field-label" for="answer">回答</label><textarea class="field" id="answer" name="answer" rows="6" maxlength="2000" required>${e(task.answer)}</textarea>`;
+          : task.type === 'list'
+            ? renderListRows(task.columns, listRows)
+            : `<label class="field-label" for="answer">回答</label><textarea class="field" id="answer" name="answer" rows="6" maxlength="2000" required>${e(task.answer)}</textarea>`;
     const aiDraft =
       modal.kind === 'return'
         ? `<div class="ai-panel"><h4>デモ用AI補助（文面の下書き）</h4>${AI_NOTE}<div class="task-actions">${button('差し戻しの下書きを作る', 'ai-draft', 'data-purpose="return"', 'secondary small')}${button('お礼の下書きを作る', 'ai-draft', 'data-purpose="thanks"', 'secondary small')}</div><div id="ai-draft-cautions"></div></div>`
@@ -421,18 +478,27 @@ app.addEventListener('click', (event) => {
       const saved = persist(transitionTask(state, caseId, taskId, 'confirm'));
       render();
       if (saved) showNotice('提出内容を確認済にしました。');
+    } else if (action === 'list-add' || action === 'list-remove') {
+      const item = caseFor(modal?.caseId);
+      const task = item?.tasks.find((entry) => entry.id === modal?.taskId);
+      if (!item || !task || task.type !== 'list') return;
+      const rows = readListRowsFromDom(task.columns);
+      if (action === 'list-add') {
+        rows.push(Object.fromEntries(task.columns.map((c) => [c, ''])));
+      } else {
+        rows.splice(Number(control.dataset.row), 1);
+      }
+      modal = { ...modal, rows };
+      render();
     } else if (action === 'ai-analyze') {
       const item = caseFor(caseId);
       const task = item?.tasks.find((entry) => entry.id === taskId);
       if (!item || !task) throw new Error('やることが見つかりません。');
       const classified = classifyText(task.answer);
-      const isCsv = looksLikeCsv(task.answer);
       const work = aiWorkFor(item.id);
       (work.analysis ??= {})[task.id] = {
         labels: classified.labels,
         confidence: classified.confidence,
-        isCsv,
-        findings: isCsv ? checkCsvDefects(task.answer) : [],
       };
       render();
     } else if (action === 'ai-adopt-labels') {
@@ -522,13 +588,19 @@ app.addEventListener('submit', (event) => {
       modal = null;
       location.hash = `case/${selectedId}`;
     } else if (event.target.id === 'task-form') {
+      const item = caseFor(modal.caseId);
+      const task = item?.tasks.find((entry) => entry.id === modal.taskId);
+      const answer =
+        modal.kind === 'submit' && task?.type === 'list'
+          ? formatListRows(readListRowsFromDom(task.columns), task.columns)
+          : fields.answer;
       saved = persist(
         transitionTask(
           state,
           modal.caseId,
           modal.taskId,
           modal.kind === 'submit' ? 'submit' : 'return',
-          fields.answer,
+          answer,
         ),
       );
       message =

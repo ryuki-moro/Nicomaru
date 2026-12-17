@@ -5,9 +5,6 @@ import {
   classifyText,
   draftMessage,
   draftMeetingSheet,
-  parseCsv,
-  checkCsvDefects,
-  looksLikeCsv,
   extractTaskProposals,
   extractDueHint,
   resolveProposalDate,
@@ -85,50 +82,6 @@ test('準備シート下書き: 未提出・確認待ち・メモの分類が文
   assert.match(sheet.text, /確認待ちの提出は 1 件/);
   assert.match(sheet.text, /衣装/);
   assert.ok(sheet.cautions.some((c) => c.includes('期限を過ぎたやること')));
-});
-
-test('不備チェック: CSV解析は引用とカンマを含む住所を壊さない', () => {
-  const rows = parseCsv('氏名,住所\n"架空, 太郎","東京都, 架空市"\n架空 花子,架空市');
-  assert.equal(rows.length, 3);
-  assert.equal(rows[1][0], '架空, 太郎');
-  assert.equal(rows[1][1], '東京都, 架空市');
-});
-
-test('不備チェック: 必須空欄・必須列欠損・形式違反・重複を決定的に判定する', () => {
-  const schema = {
-    columns: [
-      { name: '氏名', required: true },
-      {
-        name: '郵便番号',
-        required: true,
-        pattern: '^\\d{3}-?\\d{4}$',
-        patternHint: '郵便番号の形式',
-      },
-    ],
-    uniqueBy: ['氏名'],
-    maxRows: 10,
-  };
-  const findings = checkCsvDefects(
-    '氏名,郵便番号\n架空 太郎,123-4567\n,999\n架空 太郎,123-4567',
-    schema,
-  );
-  const byType = (type) => findings.filter((f) => f.type === type);
-  assert.equal(byType('missing').length, 1); // 2行目の氏名が空
-  assert.equal(byType('missing')[0].row, 2);
-  assert.equal(byType('inconsistent_notation').length, 1); // 999 は形式違反
-  assert.equal(byType('duplicate').length, 1); // 3行目は1行目と重複
-  assert.ok(findings.every((f) => f.confidence === 1));
-
-  const noColumn = checkCsvDefects('名前\n架空 太郎', schema);
-  assert.ok(noColumn.some((f) => f.type === 'missing' && f.column === '氏名' && f.row === 0));
-  assert.deepEqual(checkCsvDefects('氏名,郵便番号\n架空 太郎,123-4567', schema), []);
-  const tooMany = checkCsvDefects(
-    `氏名,郵便番号\n${Array.from({ length: 11 }, (_, i) => `架空${i} 太郎,123-4567`).join('\n')}`,
-    schema,
-  );
-  assert.ok(tooMany.some((f) => f.detail.includes('行数')));
-  assert.equal(looksLikeCsv('氏名,住所\n架空,東京'), true);
-  assert.equal(looksLikeCsv('ただの文章です'), false);
 });
 
 test('やること起票案: 文分割と期限表現の抽出、重複の除去', () => {

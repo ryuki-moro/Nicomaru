@@ -11,6 +11,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { useState } from 'react';
 
 import { ErrorSummary, FieldError } from '@/components/ui/ErrorSummary';
@@ -86,9 +87,9 @@ export function VenueForm() {
           </p>
         )}
         <div className="flex flex-wrap gap-3">
-          <a href="/venues" className="btn-secondary w-auto px-5 text-center">
+          <Link href="/venues" className="btn-secondary w-auto px-5 text-center">
             式場一覧へ戻る
-          </a>
+          </Link>
           <a href={`/venues/${result.id}`} className="btn-ghost">
             この式場を開く
           </a>

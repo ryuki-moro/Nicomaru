@@ -20,11 +20,6 @@ export interface ExistingTemplateLike {
  */
 const STANDARD_ITEMS: readonly { name: string; description: string; due_offset_days: number }[] = [
   {
-    name: '招待客リストの作成',
-    description: '招待する方の氏名・人数をリストにまとめて提出してください',
-    due_offset_days: 90,
-  },
-  {
     name: '衣装の試着と決定',
     description: '試着の結果と決定した衣装をお知らせください',
     due_offset_days: 60,
@@ -35,8 +30,8 @@ const STANDARD_ITEMS: readonly { name: string; description: string; due_offset_d
     due_offset_days: 45,
   },
   {
-    name: '席次の作成',
-    description: '卓ごとの配置案を作成して提出してください',
+    name: '持ち込みアイテムの一覧',
+    description: '式場に持ち込むウェルカムグッズや演出アイテムを一覧でお知らせください',
     due_offset_days: 30,
   },
   {

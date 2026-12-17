@@ -127,7 +127,7 @@ export async function middleware(request: NextRequest) {
         path,
       );
     const tasks =
-      /^\/(?:mypage\/tasks\/[^/]+|submissions\/[^/]+|api\/tasks\/[^/]+\/submit|api\/submissions\/[^/]+\/(?:review|defect-check)|api\/ai\/jobs\/[^/]+|api\/ai\/knowledge\/[^/]+|api\/ai\/conversations\/[^/]+|api\/cases\/[^/]+\/tasks(?:\/[^/]+)?|api\/files\/[^/]+\/download)$/.test(
+      /^\/(?:mypage\/tasks\/[^/]+|submissions\/[^/]+|api\/tasks\/[^/]+\/submit|api\/submissions\/[^/]+\/review|api\/ai\/jobs\/[^/]+|api\/ai\/knowledge\/[^/]+|api\/ai\/conversations\/[^/]+|api\/cases\/[^/]+\/tasks(?:\/[^/]+)?|api\/files\/[^/]+\/download)$/.test(
         path,
       );
     const registration = /^\/register\/[^/]+$/.test(path);

@@ -121,19 +121,16 @@ export type SubmissionFormat = (typeof SUBMISSION_FORMATS)[number];
 export const SUBMISSION_FORMAT_LABEL: Record<SubmissionFormat, string> = {
   text: 'テキスト',
   select: '選択肢',
-  file: 'ファイル',
+  file: '画像',
   // 宿題定義上の提出形式。案件ごとの免除である waived とは別概念（表6-9）
   none: '提出不要',
 };
 
-/** 受入ファイル拡張子。ファイルの種別は submission_format ではなくこちらで表現する（表5-10）。 */
-export const ALLOWED_FILE_TYPES = ['csv', 'jpg', 'png'] as const;
+/** 受入画像拡張子。CSV提出は廃止し、アプリ内の入力画面へ一本化した。 */
+export const ALLOWED_FILE_TYPES = ['jpg', 'png'] as const;
 export type AllowedFileType = (typeof ALLOWED_FILE_TYPES)[number];
 
 export const FILE_TYPE_MIME: Record<AllowedFileType, readonly string[]> = {
-  // Windows の Chrome／Edge は .csv を application/vnd.ms-excel として送るため受け入れる。
-  // 拡張子と中身（UTF-8 として読めるか）は別途サーバー側で検証する。
-  csv: ['text/csv', 'application/csv', 'text/plain', 'application/vnd.ms-excel'],
   jpg: ['image/jpeg'],
   png: ['image/png'],
 };

@@ -11,6 +11,8 @@ import { BatchFailure, type BatchOutcome } from './batches';
 
 const PAGE_SIZE = 200;
 const MAX_FAILURE_DETAILS = 20;
+/** 空にできない列の自由記述を置き換える文言 */
+const REDACTED = '（削除済み）';
 
 export async function purgeCasesD1(db: D1Database, files?: R2Bucket | null): Promise<BatchOutcome> {
   const cutoff = new Date(Date.now() - CASE_RETENTION_DAYS * 86_400_000).toISOString();
@@ -44,7 +46,7 @@ export async function purgeCasesD1(db: D1Database, files?: R2Bucket | null): Pro
         await db.prepare('DELETE FROM storage_files WHERE id=?').bind(file.id).run();
       }
     }
-    // ---- ゲスト・通知・AI (案件に紐づくもの)
+    // ---- ゲスト・演出ピン・通知・AI (案件に紐づくもの)
     // 参照は case_id を持たないため、メッセージより先にたどって消す
     await db
       .prepare(
@@ -56,6 +58,7 @@ export async function purgeCasesD1(db: D1Database, files?: R2Bucket | null): Pro
       'case_guests',
       'case_guest_forms',
       'case_guest_tags',
+      'stage_pins',
       'meeting_notes',
       'ai_jobs',
       'follow_logs',
@@ -69,11 +72,31 @@ export async function purgeCasesD1(db: D1Database, files?: R2Bucket | null): Pro
     // ---- 匿名化 (行は残す)
     await db
       .prepare('UPDATE couple_profiles SET full_name=?,email=NULL WHERE case_id=?')
-      .bind(encryptPii('（削除済み）'), caseId)
+      .bind(encryptPii(REDACTED), caseId)
       .run();
     await db
       .prepare('UPDATE case_invitations SET recipient_email_hash=NULL WHERE case_id=?')
       .bind(caseId)
+      .run();
+    // 演出・席次は提出・確定の状態だけを実績として残す
+    for (const table of ['stage_plans', 'seating_charts']) {
+      await db.prepare(`UPDATE ${table} SET feedback=NULL WHERE case_id=?`).bind(caseId).run();
+    }
+    await db.prepare('UPDATE wedding_cases SET notes=NULL WHERE id=?').bind(caseId).run();
+    // 雛形から作ったやることも職員が書き換えられるので、雛形かどうかで分けない
+    await db
+      .prepare('UPDATE case_tasks SET title=?,description=NULL,options=NULL WHERE case_id=?')
+      .bind(REDACTED, caseId)
+      .run();
+    await db
+      .prepare('UPDATE seating_layouts SET name=? WHERE case_id=?')
+      .bind(REDACTED, caseId)
+      .run();
+    await db
+      .prepare(
+        'UPDATE seating_tables SET name=? WHERE layout_id IN (SELECT id FROM seating_layouts WHERE case_id=?)',
+      )
+      .bind(REDACTED, caseId)
       .run();
   }
 
@@ -87,6 +110,12 @@ export async function purgeCasesD1(db: D1Database, files?: R2Bucket | null): Pro
       .all<{ id: string }>();
     for (const target of targets) {
       try {
+        // 対象を調べたあとに復元された案件は消さない (消すと戻せない)
+        const stillDue = await db
+          .prepare('SELECT 1 FROM wedding_cases WHERE id=? AND archived_at<?')
+          .bind(target.id, cutoff)
+          .first();
+        if (!stillDue) continue;
         await purgeCase(target.id);
         purged += 1;
       } catch {

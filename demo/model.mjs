@@ -59,7 +59,7 @@ export function validState(state) {
         taskIds.has(task.id) ||
         !text(task.title, 120) ||
         !text(task.description, 1000) ||
-        !['text', 'select'].includes(task.type) ||
+        !['text', 'select', 'list'].includes(task.type) ||
         typeof task.important !== 'boolean' ||
         !isDate(task.dueDate) ||
         typeof task.status !== 'string' ||
@@ -78,6 +78,14 @@ export function validState(state) {
           task.options.length < 1 ||
           task.options.length > 20 ||
           !task.options.every((option) => text(option, 100)))
+      )
+        return false;
+      if (
+        task.type === 'list' &&
+        (!Array.isArray(task.columns) ||
+          task.columns.length < 1 ||
+          task.columns.length > 8 ||
+          !task.columns.every((column) => text(column, 40)))
       )
         return false;
       taskIds.add(task.id);

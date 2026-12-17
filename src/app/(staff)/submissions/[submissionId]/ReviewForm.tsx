@@ -48,8 +48,6 @@ interface Props {
   sourceText?: string;
   /** 9-11 新郎新婦の画面で訳と切り替えて見せる、宿題の説明 */
   taskDescription?: string;
-  /** 一次チェックの指摘（行番号つき）。差し戻し文の下書きの材料にする */
-  defectNotes?: string[];
 }
 export function ReviewForm({
   submissionId,
@@ -60,7 +58,6 @@ export function ReviewForm({
   aiAvailable,
   sourceText = '',
   taskDescription = '',
-  defectNotes = [],
 }: Props) {
   const router = useRouter();
   const [decision, setDecision] = useState<ReviewDecision | null>(null);
@@ -213,7 +210,6 @@ export function ReviewForm({
           taskTitle={taskTitle}
           decision={decision}
           memo={comment}
-          defectNotes={defectNotes}
           aiAvailable={aiAvailable}
           onAdopt={updateComment}
         />

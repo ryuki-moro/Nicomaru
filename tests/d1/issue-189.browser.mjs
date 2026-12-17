@@ -34,7 +34,7 @@ test(
         dueDate: '2027-05-20',
         importance: 'normal',
         isRequired: true,
-        allowedFileTypes: ['csv'],
+        allowedFileTypes: ['png'],
         options: {},
       },
     });
@@ -117,33 +117,33 @@ test(
       const chooseFile = async (name) =>
         page.locator('#answer-file').setInputFiles({
           name,
-          mimeType: 'text/csv',
-          buffer: Buffer.from('name,count\ncheck,1\n'),
+          mimeType: 'image/png',
+          buffer: Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
         });
       const saveDraft = () => page.getByRole('button', { name: '一時保存', exact: true }).click();
       const savedNotice = '入力中の内容を保存しました。あとから続きを入力できます。';
 
-      await chooseFile('initial.csv');
+      await chooseFile('initial.png');
       holdNextRefresh();
       await saveDraft();
       await page.getByText(savedNotice, { exact: true }).waitFor();
       await rscSeen;
-      assert.match(await page.locator('[aria-live="polite"]').innerText(), /initial\.csv/);
+      assert.match(await page.locator('[aria-live="polite"]').innerText(), /initial\.png/);
       await page.screenshot({
         path: 'docs/ui-review/issue-189/initial-save-before-refresh.png',
         fullPage: true,
       });
       releaseRefresh();
-      await page.getByText('現在の添付: initial.csv', { exact: false }).waitFor();
+      await page.getByText('現在の添付: initial.png', { exact: false }).waitFor();
       await page.screenshot({ path: 'docs/ui-review/issue-189/initial-saved.png', fullPage: true });
-      await chooseFile('initial.csv');
-      assert.match(await page.locator('[aria-live="polite"]').innerText(), /initial\.csv/);
+      await chooseFile('initial.png');
+      assert.match(await page.locator('[aria-live="polite"]').innerText(), /initial\.png/);
 
-      await chooseFile('replacement.csv');
+      await chooseFile('replacement.png');
       failNextSubmit = true;
       await saveDraft();
       await page.getByText('一時保存に失敗しました。', { exact: true }).waitFor();
-      assert.match(await page.locator('[aria-live="polite"]').innerText(), /replacement\.csv/);
+      assert.match(await page.locator('[aria-live="polite"]').innerText(), /replacement\.png/);
       assert.equal(await page.getByText(savedNotice, { exact: true }).count(), 0);
       assert.equal(uploadCount, 2, '差し替えファイルは一度だけアップロードする');
       await page.screenshot({
@@ -151,28 +151,28 @@ test(
         fullPage: true,
       });
       await page.locator('#answer-file').setInputFiles([]);
-      assert.match(await page.locator('[aria-live="polite"]').innerText(), /replacement\.csv/);
+      assert.match(await page.locator('[aria-live="polite"]').innerText(), /replacement\.png/);
 
       holdNextRefresh();
       await saveDraft();
       await page.getByText(savedNotice, { exact: true }).waitFor();
       await rscSeen;
-      assert.match(await page.locator('[aria-live="polite"]').innerText(), /replacement\.csv/);
+      assert.match(await page.locator('[aria-live="polite"]').innerText(), /replacement\.png/);
       assert.equal(uploadCount, 2, '保存の再試行で差し替えファイルを再送しない');
       await page.screenshot({
         path: 'docs/ui-review/issue-189/replacement-save-before-refresh.png',
         fullPage: true,
       });
       releaseRefresh();
-      await page.getByText('現在の添付: replacement.csv', { exact: false }).waitFor();
+      await page.getByText('現在の添付: replacement.png', { exact: false }).waitFor();
       await page.reload();
-      await page.getByText('現在の添付: replacement.csv', { exact: false }).waitFor();
+      await page.getByText('現在の添付: replacement.png', { exact: false }).waitFor();
       await page.screenshot({
         path: 'docs/ui-review/issue-189/replacement-reloaded.png',
         fullPage: true,
       });
 
-      await chooseFile('retry.csv');
+      await chooseFile('retry.png');
       failNextUpload = true;
       await saveDraft();
       await page
@@ -180,10 +180,10 @@ test(
         .filter({ hasText: 'ファイルを送信できませんでした。' })
         .waitFor();
       assert.equal(await page.getByText(savedNotice, { exact: true }).count(), 0);
-      assert.match(await page.locator('[aria-live="polite"]').innerText(), /retry\.csv/);
+      assert.match(await page.locator('[aria-live="polite"]').innerText(), /retry\.png/);
       await saveDraft();
       await page.getByText(savedNotice, { exact: true }).waitFor();
-      await page.getByText('現在の添付: retry.csv', { exact: false }).waitFor();
+      await page.getByText('現在の添付: retry.png', { exact: false }).waitFor();
       assert.equal(uploadCount, 4, 'アップロード失敗後の再試行で再送する');
       await page.screenshot({
         path: 'docs/ui-review/issue-189/upload-retry-saved.png',

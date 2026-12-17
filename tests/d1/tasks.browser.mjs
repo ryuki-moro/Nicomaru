@@ -229,14 +229,14 @@ test(
         ).status(),
         200,
       );
-      const fileTask = await add(planner, 'file', { allowedFileTypes: ['csv'] });
+      const fileTask = await add(planner, 'file', { allowedFileTypes: ['png'] });
       const upload = await couple.post('/api/files/upload', {
         multipart: {
           taskId: fileTask,
           file: {
-            name: '出席者.csv',
-            mimeType: 'text/csv',
-            buffer: Buffer.from('名前,人数\n検証,2\n'),
+            name: '衣装写真.png',
+            mimeType: 'image/png',
+            buffer: Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
           },
         },
       });
@@ -265,7 +265,7 @@ test(
       assert.equal(download.status(), 200);
       const raw = await planner.get((await download.json()).url);
       assert.equal(raw.status(), 200);
-      assert.match(await raw.text(), /検証,2/);
+      assert.deepEqual(await raw.body(), Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
       assert.match(raw.headers()['cache-control'], /no-store/);
       assert.equal((await foreign.get(`/api/files/${fileId}/download?raw=1`)).status(), 404);
       assert.equal(

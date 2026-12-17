@@ -33,7 +33,7 @@ test(
         dueDate: '2027-05-20',
         importance: 'normal',
         isRequired: true,
-        allowedFileTypes: ['csv'],
+        allowedFileTypes: ['png'],
         options: {},
       },
     });
@@ -55,10 +55,10 @@ test(
       page.setDefaultTimeout(120_000);
       await mkdir('docs/ui-review/issue-300', { recursive: true });
       const status = page.locator('[aria-live="polite"]');
-      const csv = (name) => ({
+      const png = (name) => ({
         name,
-        mimeType: 'text/csv',
-        buffer: Buffer.from('name,count\ncheck,1\n'),
+        mimeType: 'image/png',
+        buffer: Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
       });
       const detail = `${origin}/mypage/tasks/${taskId}`;
       const submitted = /\/mypage\/tasks(?:\?submitted=[^&]+)?$/;
@@ -67,60 +67,60 @@ test(
       await page.goto(detail);
       assert.equal(await page.getByRole('button', { name: '再提出する', exact: true }).count(), 0);
       await page.locator('#answer-file').setInputFiles({
-        name: 'wrong.txt',
-        mimeType: 'text/plain',
+        name: 'wrong.csv',
+        mimeType: 'text/csv',
         buffer: Buffer.from('x'),
       });
       await page.getByRole('button', { name: '提出する', exact: true }).click();
-      await page.getByText('csv のファイルを選んでください', { exact: true }).waitFor();
+      await page.getByText('png のファイルを選んでください', { exact: true }).waitFor();
       await page.locator('#answer-file').setInputFiles({
-        name: 'large.csv',
-        mimeType: 'text/csv',
-        buffer: Buffer.alloc(5 * 1024 * 1024 + 1, 'a'),
+        name: 'large.png',
+        mimeType: 'image/png',
+        buffer: Buffer.alloc(5 * 1024 * 1024 + 1, 1),
       });
       await page.getByRole('button', { name: '提出する', exact: true }).click();
       await page.getByText('ファイルは1件5MBまでにしてください', { exact: true }).waitFor();
-      await page.locator('#answer-file').setInputFiles(csv('initial.csv'));
+      await page.locator('#answer-file').setInputFiles(png('initial.png'));
       await page.getByRole('button', { name: '提出する', exact: true }).click();
       await page.waitForURL(submitted);
 
       // 提出済み: 添付名は1か所だけ、主ボタンは「再提出する」。
       await page.goto(detail);
-      await page.getByText('提出済みの添付: initial.csv', { exact: true }).waitFor();
-      assert.equal(await page.getByText('initial.csv', { exact: false }).count(), 1);
+      await page.getByText('提出済みの添付: initial.png', { exact: true }).waitFor();
+      assert.equal(await page.getByText('initial.png', { exact: false }).count(), 1);
       assert.equal(await page.getByText('現在の添付', { exact: false }).count(), 0);
       assert.equal(await page.getByRole('button', { name: '提出する', exact: true }).count(), 0);
       await page.getByRole('button', { name: '再提出する', exact: true }).waitFor();
       await page.screenshot({ path: 'docs/ui-review/issue-300/submitted.png', fullPage: true });
 
       // 差し替え候補を選んでも、確定するまで提出済みの添付は変わらない。
-      await page.locator('#answer-file').setInputFiles(csv('replacement.csv'));
-      assert.match(await status.innerText(), /^差し替え候補: replacement\.csv/);
+      await page.locator('#answer-file').setInputFiles(png('replacement.png'));
+      assert.match(await status.innerText(), /^差し替え候補: replacement\.png/);
       await page
-        .getByText('提出済みの添付: initial.csv（「再提出する」を押すまで変わりません）', {
+        .getByText('提出済みの添付: initial.png（「再提出する」を押すまで変わりません）', {
           exact: true,
         })
         .waitFor();
       await page.screenshot({ path: 'docs/ui-review/issue-300/candidate.png', fullPage: true });
       await page.reload();
-      await page.getByText('提出済みの添付: initial.csv', { exact: true }).waitFor();
+      await page.getByText('提出済みの添付: initial.png', { exact: true }).waitFor();
 
       // 差し替えにも形式チェックが働く。
       await page.locator('#answer-file').setInputFiles({
-        name: 'wrong.txt',
-        mimeType: 'text/plain',
+        name: 'wrong.csv',
+        mimeType: 'text/csv',
         buffer: Buffer.from('x'),
       });
       await page.getByRole('button', { name: '再提出する', exact: true }).click();
-      await page.getByText('csv のファイルを選んでください', { exact: true }).waitFor();
+      await page.getByText('png のファイルを選んでください', { exact: true }).waitFor();
 
       // 再提出すると新しい添付名が提出済みとして見える。
-      await page.locator('#answer-file').setInputFiles(csv('replacement.csv'));
+      await page.locator('#answer-file').setInputFiles(png('replacement.png'));
       await page.getByRole('button', { name: '再提出する', exact: true }).click();
       await page.waitForURL(submitted);
       await page.goto(detail);
-      await page.getByText('提出済みの添付: replacement.csv', { exact: true }).waitFor();
-      assert.equal(await page.getByText('initial.csv', { exact: false }).count(), 0);
+      await page.getByText('提出済みの添付: replacement.png', { exact: true }).waitFor();
+      assert.equal(await page.getByText('initial.png', { exact: false }).count(), 0);
       await page.screenshot({ path: 'docs/ui-review/issue-300/resubmitted.png', fullPage: true });
       const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
       assert.ok(scrollWidth <= 390, `横スクロールが出ない（${scrollWidth}px）`);

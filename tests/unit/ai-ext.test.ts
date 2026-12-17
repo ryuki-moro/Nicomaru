@@ -23,12 +23,15 @@ describe('translation fallback', () => {
 });
 
 describe('template draft rule', () => {
-  it('既存と同名は出さず、残期間を超える項目は出さない', () => {
+  it('既存と同名・専用機能と重複する項目は出さず、残期間を超える項目は出さない', () => {
     const r = buildTemplateDraft({
-      existing: [{ name: '席次の作成', due_offset_days: 30 }],
+      existing: [{ name: '持ち込みアイテムの一覧', due_offset_days: 30 }],
       daysUntilWedding: 40,
     });
-    expect(r.templates.map((t) => t.name)).not.toContain('席次の作成');
+    const names = r.templates.map((t) => t.name);
+    expect(names).not.toContain('持ち込みアイテムの一覧');
+    expect(names).not.toContain('招待客リストの作成');
+    expect(names).not.toContain('席次の作成');
     expect(r.templates.every((t) => t.due_offset_days <= 40)).toBe(true);
   });
 });

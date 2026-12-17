@@ -30,41 +30,41 @@ test('submit, request correction, resubmit and confirm share state without mutat
   const submitted = transitionTask(
     initial,
     'demo-01',
-    'guests',
+    'items',
     'submit',
-    'ご家族10名、ご友人8名です。',
+    '【1】\n品目：ウェルカムボード\n数量：1個',
     now,
   );
   assert.equal(initial.cases[0].tasks[0].status, 'not_started');
   assert.equal(submitted.cases[0].tasks[0].status, 'submitted');
   assert.throws(
-    () => transitionTask(submitted, 'demo-01', 'guests', 'submit', '再提出', now),
+    () => transitionTask(submitted, 'demo-01', 'items', 'submit', '再提出', now),
     /このやることはすでに提出されています/,
   );
-  assert.throws(() => transitionTask(submitted, 'demo-01', 'guests', 'return', '  ', now));
+  assert.throws(() => transitionTask(submitted, 'demo-01', 'items', 'return', '  ', now));
   const returned = transitionTask(
     submitted,
     'demo-01',
-    'guests',
+    'items',
     'return',
-    'お子様の人数を教えてください。',
+    'イーゼルの要否を教えてください。',
     now,
   );
   assert.equal(returned.cases[0].tasks[0].status, 'needs_fix');
   assert.equal(
-    pendingTasks(returned.cases[0]).some((task) => task.id === 'guests'),
+    pendingTasks(returned.cases[0]).some((task) => task.id === 'items'),
     true,
   );
   const resubmitted = transitionTask(
     returned,
     'demo-01',
-    'guests',
+    'items',
     'submit',
-    'うちお子様は2名です。',
+    '【1】\n品目：ウェルカムボード\n数量：1個\n備考：イーゼル借用希望',
     now,
   );
   assert.equal(resubmitted.cases[0].tasks[0].feedback, '');
-  const confirmed = transitionTask(resubmitted, 'demo-01', 'guests', 'confirm', '', now);
+  const confirmed = transitionTask(resubmitted, 'demo-01', 'items', 'confirm', '', now);
   assert.equal(confirmed.cases[0].tasks[0].status, 'confirmed');
   assert.equal(confirmed.activity.length, 4);
   assert.equal(validState(confirmed), true);
@@ -72,11 +72,11 @@ test('submit, request correction, resubmit and confirm share state without mutat
 
 test('invalid actions and select answers are rejected', () => {
   const state = seedData(now);
-  assert.throws(() => transitionTask(state, 'missing', 'guests', 'submit', '回答', now));
-  assert.throws(() => transitionTask(state, 'demo-01', 'guests', 'confirm', '', now));
+  assert.throws(() => transitionTask(state, 'missing', 'items', 'submit', '回答', now));
+  assert.throws(() => transitionTask(state, 'demo-01', 'items', 'confirm', '', now));
   assert.throws(() => transitionTask(state, 'demo-01', 'gift', 'submit', '存在しない選択肢', now));
-  assert.throws(() => transitionTask(state, 'demo-01', 'guests', 'submit', ' '.repeat(10), now));
-  assert.throws(() => transitionTask(state, 'demo-01', 'guests', 'submit', 'A'.repeat(2001), now));
+  assert.throws(() => transitionTask(state, 'demo-01', 'items', 'submit', ' '.repeat(10), now));
+  assert.throws(() => transitionTask(state, 'demo-01', 'items', 'submit', 'A'.repeat(2001), now));
 });
 
 test('saved data is validated and malformed or inaccessible storage recovers', () => {
@@ -148,7 +148,7 @@ test('case creation validates inputs and date edits recalculate deadlines while 
     edited.tasks.find((task) => task.id === 'bgm').answer,
     original.tasks.find((task) => task.id === 'bgm').answer,
   );
-  assert.equal(edited.tasks.find((task) => task.id === 'guests').dueDate, '2026-10-03');
+  assert.equal(edited.tasks.find((task) => task.id === 'items').dueDate, '2026-10-03');
 });
 
 test('text shown in HTML escapes markup and attribute boundaries', () => {

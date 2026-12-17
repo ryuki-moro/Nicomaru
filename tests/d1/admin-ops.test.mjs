@@ -55,6 +55,7 @@ const MIGRATIONS = [
   '0013_notifications_extra.sql',
   '0014_sheet.sql',
   '0015_meeting.sql',
+  '0017_seating.sql',
   '0020_usage.sql',
   '0021_admin.sql',
   '0022_follow.sql',
@@ -62,6 +63,7 @@ const MIGRATIONS = [
   '0029_chat_links.sql',
   '0030_notification_delivery.sql',
   '0033_venue_halls.sql',
+  '0036_stage_plans.sql',
   '0041_template_set_ai.sql',
 ];
 
@@ -401,6 +403,114 @@ test('case-purge: 提出・準備シート・打ち合わせ記録がある案�
   assert.ok(await db.prepare("SELECT id FROM wedding_cases WHERE id='case-full'").first());
 });
 
+test('case-purge: 演出ピンと、演出・席次のフィードバックを消し、保持期間内と進行中の案件では変えない', async () => {
+  // 前のテストで作った、180日を過ぎた案件・保持期間内の案件と、進行中の案件
+  const cases = ['case-full', 'case-recent', ids.caseA];
+  const now = new Date().toISOString();
+  await db.batch(
+    cases.flatMap((caseId) => [
+      db
+        .prepare(
+          "INSERT INTO stage_plans(case_id,status,version,feedback,submitted_at,created_at,updated_at) VALUES (?,'approved',3,'花子さまの立ち位置を確認しました',?,?,?)",
+        )
+        .bind(caseId, now, now, now),
+      db
+        .prepare(
+          "INSERT INTO stage_pins(id,case_id,kind,label,note,x,y,sort_order,created_at,updated_at) VALUES (?,?,'position','花子の立ち位置','祖父の一郎さんの隣',0.5,0.5,0,?,?)",
+        )
+        .bind(`pin-${caseId}`, caseId, now, now),
+      db
+        .prepare(
+          "INSERT INTO seating_charts(case_id,status,version,feedback,submitted_at,created_at,updated_at) VALUES (?,'returned',2,'一郎さまの席を前へお願いします',?,?,?)",
+        )
+        .bind(caseId, now, now, now),
+    ]),
+  );
+  const read = async (caseId) => {
+    const results = await db.batch(
+      ['stage_plans', 'stage_pins', 'seating_charts'].map((table) =>
+        db.prepare(`SELECT * FROM ${table} WHERE case_id=?`).bind(caseId),
+      ),
+    );
+    const [plans, pins, charts] = results.map((r) => r.results);
+    return { plans, pins, charts };
+  };
+  const before = new Map();
+  for (const caseId of cases) before.set(caseId, await read(caseId));
+
+  await purgeCasesD1(db, { delete: async () => {} });
+
+  // 提出・確定の状態は実績として残し、自由記述だけを消す
+  const old = before.get('case-full');
+  assert.deepEqual(await read('case-full'), {
+    plans: [{ ...old.plans[0], feedback: null }],
+    pins: [],
+    charts: [{ ...old.charts[0], feedback: null }],
+  });
+  for (const caseId of ['case-recent', ids.caseA]) {
+    assert.equal(before.get(caseId).pins.length, 1);
+    assert.deepEqual(await read(caseId), before.get(caseId), caseId);
+  }
+});
+
+test('case-purge: 備考・やること・席次の名前を消し、保持期間内と進行中の案件では変えない', async () => {
+  // 前のテストで作った、180日を過ぎた案件・保持期間内の案件と、進行中の案件
+  const cases = ['case-full', 'case-recent', ids.caseA];
+  const now = new Date().toISOString();
+  await db.batch(
+    cases.flatMap((caseId) => [
+      db.prepare("UPDATE wedding_cases SET notes='花子さまの祖父は車いす' WHERE id=?").bind(caseId),
+      db
+        .prepare(
+          `INSERT INTO case_tasks(id,case_id,title,description,options,due_date,status,submission_format) VALUES (?,?,'花子さまの祖父の席','一郎さんの車いすの件','{"choices":["一郎さんの隣"]}','2025-01-01','confirmed','select')`,
+        )
+        .bind(`task-chat-${caseId}`, caseId),
+      db
+        .prepare(
+          "INSERT INTO seating_layouts(id,case_id,name,hall_shape,offered_at,created_at,updated_at) VALUES (?,?,'花子さま案','wide',?,?,?)",
+        )
+        .bind(`layout-${caseId}`, caseId, now, now, now),
+      ...['花子さま親族', '一郎さま友人'].map((name, i) =>
+        db
+          .prepare(
+            "INSERT INTO seating_tables(id,layout_id,name,capacity,shape,pos_x,pos_y,sort_order,created_at,updated_at) VALUES (?,?,?,8,'round',0.5,0.5,?,?,?)",
+          )
+          .bind(`table-${caseId}-${i}`, `layout-${caseId}`, name, i, now, now),
+      ),
+    ]),
+  );
+  const read = async (caseId) => {
+    const results = await db.batch(
+      [
+        'SELECT * FROM wedding_cases WHERE id=?',
+        'SELECT * FROM case_tasks WHERE case_id=? ORDER BY id',
+        'SELECT * FROM seating_layouts WHERE case_id=? ORDER BY id',
+        'SELECT t.* FROM seating_tables t JOIN seating_layouts l ON l.id=t.layout_id WHERE l.case_id=? ORDER BY t.id',
+      ].map((sql) => db.prepare(sql).bind(caseId)),
+    );
+    const [cases, tasks, layouts, tables] = results.map((r) => r.results);
+    return { cases, tasks, layouts, tables };
+  };
+  const before = new Map();
+  for (const caseId of cases) before.set(caseId, await read(caseId));
+
+  await purgeCasesD1(db, { delete: async () => {} });
+
+  // 行・状態・期限・卓の数と定員は実績として残し、自由記述だけを消す
+  const old = before.get('case-full');
+  const name = '（削除済み）';
+  assert.deepEqual(await read('case-full'), {
+    cases: [{ ...old.cases[0], notes: null }],
+    tasks: old.tasks.map((t) => ({ ...t, title: name, description: null, options: null })),
+    layouts: old.layouts.map((l) => ({ ...l, name })),
+    tables: old.tables.map((t) => ({ ...t, name })),
+  });
+  for (const caseId of ['case-recent', ids.caseA]) {
+    assert.equal(before.get(caseId).tables.length, 2);
+    assert.deepEqual(await read(caseId), before.get(caseId), caseId);
+  }
+});
+
 test('case-purge: 進行中の案件の準備シートが参照していても、90日を過ぎたAIジョブを消す', async () => {
   const old = new Date(Date.now() - 91 * 86_400_000).toISOString();
   await db.batch([
@@ -422,6 +532,58 @@ test('case-purge: 進行中の案件の準備シートが参照していても�
     .prepare("SELECT ai_draft_job_id FROM meeting_sheets WHERE id='sheet-active'")
     .first();
   assert.equal(sheet.ai_draft_job_id, null);
+});
+
+test('case-purge: 処理中に復元された案件は消さず、ほかの180日超の案件は最後まで消す', async () => {
+  const old = new Date(Date.now() - 200 * 86_400_000).toISOString();
+  const cases = ['case-race-1', 'case-race-2', 'case-race-3'];
+  await db.batch(
+    cases.flatMap((caseId) => [
+      db
+        .prepare(
+          "INSERT INTO wedding_cases(id,venue_id,primary_planner_id,plan_type_id,case_code,wedding_date,status,archived_at) VALUES (?,?,?,?,?,'2025-01-01','archived',?)",
+        )
+        .bind(caseId, ids.venueA, ids.plannerA, ids.planA, caseId, old),
+      db
+        .prepare(
+          "INSERT INTO couple_profiles(case_id,partner_role,full_name,email) VALUES (?,'bride',?,?)",
+        )
+        .bind(caseId, encryptPii('旧 花子'), encryptPii('race@example.test')),
+      db
+        .prepare(
+          "INSERT INTO case_tasks(id,case_id,title,due_date) VALUES (?,?,'名簿','2025-01-01')",
+        )
+        .bind(`task-${caseId}`, caseId),
+      db
+        .prepare(
+          "INSERT INTO storage_files(id,case_id,task_id,uploaded_by,object_path,original_filename,mime_type,file_size_bytes) VALUES (?,?,?,?,?,'race.csv','text/csv',123)",
+        )
+        .bind(`file-${caseId}`, caseId, `task-${caseId}`, ids.plannerA, `file-${caseId}`),
+    ]),
+  );
+  const deleted = [];
+  await purgeCasesD1(db, {
+    delete: async (key) => {
+      deleted.push(key);
+      // 1件目の処理中に、管理者が2件目を復元する
+      if (key === 'file-case-race-1')
+        await db
+          .prepare(
+            "UPDATE wedding_cases SET archived_at=NULL,status='active' WHERE id='case-race-2'",
+          )
+          .run();
+    },
+  });
+  assert.deepEqual(deleted, ['file-case-race-1', 'file-case-race-3']);
+  const { results } = await db
+    .prepare(
+      "SELECT case_id,full_name FROM couple_profiles WHERE case_id LIKE 'case-race-%' ORDER BY case_id",
+    )
+    .all();
+  assert.deepEqual(
+    results.map((r) => readPii(r.full_name)),
+    ['（削除済み）', '旧 花子', '（削除済み）'],
+  );
 });
 
 test('venues CRUD: system_admin のみ作成・編集でき、コード重複は 409', async () => {

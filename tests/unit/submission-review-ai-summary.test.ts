@@ -11,15 +11,12 @@ const { submissionRow, aiAssistStatus, latestJobForTask } = vi.hoisted(() => ({
 vi.mock('@/lib/auth/session', () => ({ requirePageUser: async () => ({ id: 'u1' }) }));
 vi.mock('@/lib/d1/runtime', () => ({ localDB: async () => ({}), localFiles: async () => ({}) }));
 vi.mock('@/lib/d1/tasks', () => ({ submissionRow, coupleNames: async () => [] }));
-vi.mock('@/lib/d1/ai', () => ({ aiAssistStatus, latestJobForTask, checkStoredCsv: vi.fn() }));
+vi.mock('@/lib/d1/ai', () => ({ aiAssistStatus, latestJobForTask }));
 vi.mock('@/app/(staff)/submissions/[submissionId]/AiAssistDetails', () => ({
   AiAssistDetails: () => null,
 }));
 vi.mock('@/app/(staff)/submissions/[submissionId]/ClassificationPanel', () => ({
   ClassificationPanel: () => null,
-}));
-vi.mock('@/app/(staff)/submissions/[submissionId]/DefectPanel', () => ({
-  DefectPanel: () => null,
 }));
 vi.mock('@/app/(staff)/submissions/[submissionId]/ReviewForm', () => ({
   ReviewForm: () => null,
@@ -33,7 +30,7 @@ function row(reviewStatus: 'submitted') {
     id: 's1',
     submission_type: 'text',
     // 分類ジョブは提出内容の文章に紐づけて探すので、文章のある提出にする（#746）
-    text_value: '乾杯の曲はおまかせでお願いします',
+    text_value: '入場曲は明るい曲がいいです',
     selected_value: null,
     content_json: null,
     file_id: null,

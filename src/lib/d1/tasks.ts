@@ -1,6 +1,7 @@
 import type { AppUser } from '@/lib/auth/session';
 import { bgmAnswerProblem, bgmSheetOf, parseBgmAnswer } from '@/lib/bgm-sheet';
 import { linkAnswerOf, linkAnswerProblem } from '@/lib/link-answer';
+import { listAnswerProblem, listSheetOf, parseListAnswer } from '@/lib/list-sheet';
 import type { AllowedFileType, ReviewStatus, SubmissionFormat, TaskStatus } from '@/lib/constants';
 import { LIST_PAGE_SIZE } from '@/lib/constants';
 import { encryptPii, readPii } from '@/lib/crypto';
@@ -232,6 +233,13 @@ export async function submitTask(
     const problem = answer
       ? bgmAnswerProblem(answer, bgmSheet)
       : 'シーンごとの曲を選び直してください';
+    if (problem) throw badRequest([{ field: 'textValue', reason: problem }]);
+  }
+  // リスト入力シート（options.listSheet）付きのやることは、必須項目や件数上限をサーバーでも確かめる
+  const listSheet = text && !body.draft ? listSheetOf(task.options) : null;
+  if (listSheet) {
+    const rows = parseListAnswer(text, listSheet);
+    const problem = rows ? listAnswerProblem(rows, listSheet) : '一覧の項目を入力し直してください';
     if (problem) throw badRequest([{ field: 'textValue', reason: problem }]);
   }
   // 共有リンクで受け取るやること（options.linkAnswer）は、URLの形かをサーバーでも確かめる
