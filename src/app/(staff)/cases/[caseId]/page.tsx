@@ -534,7 +534,7 @@ export default async function CaseDetailPage({
                 value: `${formatDate(row.wedding_date)}${row.wedding_time ? ` ${row.wedding_time.slice(0, 5)}` : ''}`,
                 essential: true,
               },
-              { label: 'プラン種別', value: row.plan_types?.name ?? '未設定', essential: true },
+              { label: 'プラン', value: row.plan_types?.name ?? '未設定', essential: true },
               ...partners.map((partner) => ({
                 label: `${PARTNER_ROLE_LABEL[partner.partnerRole]}${partner.isPrimaryContact ? '（主連絡先）' : ''}`,
                 value: partner.fullName || '（未登録）',
