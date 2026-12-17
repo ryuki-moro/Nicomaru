@@ -160,12 +160,10 @@ export default async function SubmissionReviewPage({
   const [aiStatus, classificationJob] = await Promise.all([
     aiAssistStatus(d1).catch(() => ({ available: false })),
     classificationText
-      ? d1AiJob(d1, user, task.id, 'classification', classificationText).catch(
-          (error: unknown) => {
-            console.warn('[ai] ジョブを取得できませんでした', 'classification', error);
-            return null;
-          },
-        )
+      ? d1AiJob(d1, user, task.id, 'classification', classificationText).catch((error: unknown) => {
+          console.warn('[ai] ジョブを取得できませんでした', 'classification', error);
+          return null;
+        })
       : null,
   ]);
   // 開いているあいだに出し直されたら、前の内容のジョブを画面に残さないよう key で作り直す
