@@ -14,7 +14,7 @@ import { CASE_WORK_ROLES, INPUT_LIMITS } from '@/lib/constants';
 import { caseRow } from '@/lib/d1/cases';
 import { extractionState, listNotes, saveNote } from '@/lib/d1/meeting';
 import { localDB } from '@/lib/d1/runtime';
-import { formatDate, formatDateTime, todayInJst } from '@/lib/format';
+import { formatCoupleNames, formatDate, formatDateTime, todayInJst } from '@/lib/format';
 import { meetingNoteCopy } from './meetingNoteCopy';
 import { TaskProposalPanel } from './TaskProposalPanel';
 
@@ -63,6 +63,12 @@ export async function MeetingNotesPageD1({
     listNotes(db, actor, caseId).catch(() => []),
     extractionState(db, actor, caseId),
   ]);
+  const coupleName = formatCoupleNames(
+    t.couple_profiles.map((profile) => ({
+      partnerRole: profile.partner_role,
+      fullName: profile.full_name,
+    })),
+  );
   const archived = t.archived_at !== null;
   const aiAvailable = aiStatus.available;
   const copy = meetingNoteCopy(aiAvailable);
@@ -78,6 +84,10 @@ export async function MeetingNotesPageD1({
         ]}
       />
       <h1 className="page-title">打ち合わせ記録</h1>
+      <p className="mt-1 text-label text-text-muted">
+        {t.case_code}
+        {coupleName && ` / ${coupleName} さま`} ・ 挙式日 {formatDate(t.wedding_date)}
+      </p>
 
       {archived ? (
         <p className="banner-info">
