@@ -14,6 +14,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
 import { ErrorSummary, FieldError } from '@/components/ui/ErrorSummary';
+import { useFocusFirstError } from '@/components/ui/useFocusFirstError';
 import { api, handleApiError } from '@/lib/api/client';
 import { INPUT_LIMITS } from '@/lib/constants';
 
@@ -59,6 +60,7 @@ export function UserForm({ roleLabel, fixedVenueName, venueOptions, initialVenue
   const [summary, setSummary] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [created, setCreated] = useState<CreatedUser | null>(null);
+  const { formRef, focusFirstError } = useFocusFirstError();
 
   const needsVenueChoice = fixedVenueName === null;
 
@@ -69,6 +71,7 @@ export function UserForm({ roleLabel, fixedVenueName, venueOptions, initialVenue
 
     if (needsVenueChoice && !venueId) {
       setFieldErrors({ venueId: '登録先の式場を選んでください' });
+      focusFirstError();
       return;
     }
 
@@ -98,6 +101,7 @@ export function UserForm({ roleLabel, fixedVenueName, venueOptions, initialVenue
         onSummary: setSummary,
         onFieldErrors: setFieldErrors,
       });
+      focusFirstError();
     } finally {
       setSaving(false);
     }
@@ -134,7 +138,7 @@ export function UserForm({ roleLabel, fixedVenueName, venueOptions, initialVenue
   }
 
   return (
-    <form method="post" onSubmit={handleSubmit} noValidate className="card space-y-4">
+    <form ref={formRef} method="post" onSubmit={handleSubmit} noValidate className="card space-y-4">
       <ErrorSummary message={summary} />
 
       <p className="banner-info">
@@ -153,8 +157,9 @@ export function UserForm({ roleLabel, fixedVenueName, venueOptions, initialVenue
           maxLength={INPUT_LIMITS.shortText}
           onChange={(e) => setDisplayName(e.target.value)}
           aria-invalid={fieldErrors.displayName ? true : undefined}
+          aria-describedby={fieldErrors.displayName ? 'user-displayName-error' : undefined}
         />
-        <FieldError message={fieldErrors.displayName} />
+        <FieldError id="user-displayName-error" message={fieldErrors.displayName} />
       </div>
 
       <div>
@@ -172,8 +177,9 @@ export function UserForm({ roleLabel, fixedVenueName, venueOptions, initialVenue
           maxLength={255}
           onChange={(e) => setEmail(e.target.value)}
           aria-invalid={fieldErrors.email ? true : undefined}
+          aria-describedby={fieldErrors.email ? 'user-email-error' : undefined}
         />
-        <FieldError message={fieldErrors.email} />
+        <FieldError id="user-email-error" message={fieldErrors.email} />
       </div>
 
       <div>
@@ -188,8 +194,9 @@ export function UserForm({ roleLabel, fixedVenueName, venueOptions, initialVenue
           maxLength={30}
           onChange={(e) => setPhone(e.target.value)}
           aria-invalid={fieldErrors.phone ? true : undefined}
+          aria-describedby={fieldErrors.phone ? 'user-phone-error' : undefined}
         />
-        <FieldError message={fieldErrors.phone} />
+        <FieldError id="user-phone-error" message={fieldErrors.phone} />
       </div>
 
       <div>
@@ -211,6 +218,7 @@ export function UserForm({ roleLabel, fixedVenueName, venueOptions, initialVenue
             value={venueId}
             onChange={(e) => setVenueId(e.target.value)}
             aria-invalid={fieldErrors.venueId ? true : undefined}
+            aria-describedby={fieldErrors.venueId ? 'user-venueId-error' : undefined}
           >
             <option value="">選択してください</option>
             {venueOptions.map((venue) => (
@@ -219,7 +227,7 @@ export function UserForm({ roleLabel, fixedVenueName, venueOptions, initialVenue
               </option>
             ))}
           </select>
-          <FieldError message={fieldErrors.venueId} />
+          <FieldError id="user-venueId-error" message={fieldErrors.venueId} />
         </div>
       ) : (
         <div>

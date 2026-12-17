@@ -2,8 +2,6 @@
  * 案件終了後の自動削除・匿名化の D1 版 (6-11 / 6-12)。
  * archived_at から180日を超えた案件の個人情報・提出ファイルを消し、
  * 案件行そのものは実績として残す。ファイル実体は R2 から消す。
- * D1 に無いテーブル (meeting_notes / meeting_sheets) は
- * それらの D1 移行 (別 Wave) が入った時点で削除対象へ足す。
  */
 import type { D1Database, R2Bucket } from '@cloudflare/workers-types';
 
@@ -23,6 +21,14 @@ export async function purgeCasesD1(db: D1Database, files?: R2Bucket | null): Pro
   const failures: { caseId: string; stage: string }[] = [];
 
   async function purgeCase(caseId: string) {
+    // ---- 提出・準備シート: storage_files と ai_jobs を外部キーで参照しているので、それらより先に消す
+    await db
+      .prepare(
+        'DELETE FROM task_submissions WHERE case_task_id IN (SELECT id FROM case_tasks WHERE case_id=?)',
+      )
+      .bind(caseId)
+      .run();
+    await db.prepare('DELETE FROM meeting_sheets WHERE case_id=?').bind(caseId).run();
     // ---- 提出ファイル: R2 実体 → メタの順に消す (片方だけ消えた状態で止めない)
     for (;;) {
       const { results } = await db
@@ -38,13 +44,7 @@ export async function purgeCasesD1(db: D1Database, files?: R2Bucket | null): Pro
         await db.prepare('DELETE FROM storage_files WHERE id=?').bind(file.id).run();
       }
     }
-    // ---- 提出・ゲスト・通知・AI (案件に紐づくもの)
-    await db
-      .prepare(
-        'DELETE FROM task_submissions WHERE case_task_id IN (SELECT id FROM case_tasks WHERE case_id=?)',
-      )
-      .bind(caseId)
-      .run();
+    // ---- ゲスト・通知・AI (案件に紐づくもの)
     // 参照は case_id を持たないため、メッセージより先にたどって消す
     await db
       .prepare(
@@ -56,6 +56,7 @@ export async function purgeCasesD1(db: D1Database, files?: R2Bucket | null): Pro
       'case_guests',
       'case_guest_forms',
       'case_guest_tags',
+      'meeting_notes',
       'ai_jobs',
       'follow_logs',
       'communication_logs',
@@ -112,10 +113,15 @@ export async function purgeCasesD1(db: D1Database, files?: R2Bucket | null): Pro
       .bind(encryptPii('{}'), payloadCutoff)
       .run();
     aiPayloadsCleared = cleared.meta.changes ?? 0;
-    const deleted = await db
-      .prepare('DELETE FROM ai_jobs WHERE created_at<?')
-      .bind(rowCutoff)
-      .run();
+    // 準備シートは残すので、消すジョブへの参照（外部キー）だけを外す
+    const [, deleted] = await db.batch([
+      db
+        .prepare(
+          'UPDATE meeting_sheets SET ai_draft_job_id=NULL WHERE ai_draft_job_id IN (SELECT id FROM ai_jobs WHERE created_at<?)',
+        )
+        .bind(rowCutoff),
+      db.prepare('DELETE FROM ai_jobs WHERE created_at<?').bind(rowCutoff),
+    ]);
     aiRowsDeleted = deleted.meta.changes ?? 0;
   } catch {
     aiRetentionSucceeded = false;

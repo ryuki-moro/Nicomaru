@@ -46,9 +46,11 @@ const toRow = (row: Stored): D1StaffRow => ({
   phone: row.phone ? readPii(row.phone) : null,
   created_at: new Date(Number(row.created_at) || row.created_at).toISOString(),
 });
-const select = `SELECT t.id,u.name AS display_name,u.email,t.phone,t.role,t.venue_id,v.name AS venue_name,t.status,t.version,u.createdAt AS created_at
-  FROM user_profiles t JOIN "user" u ON u.id=t.id LEFT JOIN venues v ON v.id=t.venue_id`;
+const columns = `t.id,u.name AS display_name,u.email,t.phone,t.role,t.venue_id,v.name AS venue_name,t.status,t.version,u.createdAt AS created_at`;
+const source = `FROM user_profiles t JOIN "user" u ON u.id=t.id LEFT JOIN venues v ON v.id=t.venue_id`;
+const select = `SELECT ${columns} ${source}`;
 
+/** 見える範囲は編集できる範囲より広い（式場管理者には自分や同僚の管理者も見える）ため、行ごとに manageable を返す。 */
 export async function listStaff(
   db: D1Database,
   actor: AppUser,
@@ -59,10 +61,11 @@ export async function listStaff(
   const page = Math.max(options.page ?? 1, 1);
   const result = await db
     .prepare(
-      `${select} WHERE ${visible} AND t.status<>'deleted' AND (?='' OR u.name LIKE ? ESCAPE '\\' OR u.email LIKE ? ESCAPE '\\')
+      `SELECT ${columns},${manageable} AS manageable ${source} WHERE ${visible} AND t.status<>'deleted' AND (?='' OR u.name LIKE ? ESCAPE '\\' OR u.email LIKE ? ESCAPE '\\')
       AND (? IS NULL OR t.venue_id=?) ORDER BY t.role,u.name,t.id LIMIT ? OFFSET ?`,
     )
     .bind(
+      actor.id,
       actor.id,
       keyword,
       like,
@@ -72,8 +75,8 @@ export async function listStaff(
       LIST_PAGE_SIZE + 1,
       (page - 1) * LIST_PAGE_SIZE,
     )
-    .all<Stored>();
-  const rows = result.results.map(toRow);
+    .all<Stored & { manageable: number }>();
+  const rows = result.results.map((row) => ({ ...toRow(row), manageable: row.manageable === 1 }));
   return { rows: rows.slice(0, LIST_PAGE_SIZE), hasNext: rows.length > LIST_PAGE_SIZE };
 }
 

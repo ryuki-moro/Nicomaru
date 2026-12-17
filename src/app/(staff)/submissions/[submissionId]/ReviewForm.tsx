@@ -16,18 +16,18 @@ import { TranslationPanel } from '@/app/(staff)/submissions/[submissionId]/Trans
 import { AiUnavailable } from '@/components/ai/AiNotice';
 import { ErrorSummary, FieldError } from '@/components/ui/ErrorSummary';
 import { ApiCallError, api, handleApiError } from '@/lib/api/client';
-import { INPUT_LIMITS, REVIEW_DECISIONS, type ReviewDecision } from '@/lib/constants';
+import {
+  INPUT_LIMITS,
+  REVIEW_CHOICE_LABEL,
+  REVIEW_DECISIONS,
+  type ReviewDecision,
+} from '@/lib/constants';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { flushSync } from 'react-dom';
 
 const REVIEW_DECISION_FIRST_ID = `review-decision-${REVIEW_DECISIONS[0]}`;
 const REVIEW_COMMENT_ID = 'review-comment';
-/** 選ぶ操作の名前。席次・演出の確認ボタン（修正をお願いする）とそろえる。一覧の状態ラベルは変えない */
-const REVIEW_CHOICE_LABEL: Record<ReviewDecision, string> = {
-  confirmed: '確認済み',
-  needs_fix: '修正をお願いする',
-};
 
 /** 検証エラー後に該当欄へフォーカスを移す。flushSync で aria-invalid／aria-describedby を反映してから呼ぶ。 */
 function focusElement(id: string) {
@@ -36,6 +36,8 @@ function focusElement(id: string) {
 }
 interface Props {
   submissionId: string;
+  /** 表示している提出の submitted_at。出し直されていたら確定時に 409 にする */
+  submittedAt: string;
   /** 9-3 の下書き依頼に使う */
   caseId: string;
   /** 9-3 の下書き依頼に使う（ジョブを宿題に紐づける） */
@@ -51,6 +53,7 @@ interface Props {
 }
 export function ReviewForm({
   submissionId,
+  submittedAt,
   caseId,
   taskId,
   taskTitle,
@@ -65,6 +68,8 @@ export function ReviewForm({
   const [pending, setPending] = useState(false);
   const [summaryError, setSummaryError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  // AIの結果が出て画面が描き直されても、開いたときに見ていた提出を基準にする
+  const [baseSubmittedAt] = useState(submittedAt);
   function clearFieldErrors(...keys: string[]) {
     if (!keys.some((key) => fieldErrors[key])) return;
     setFieldErrors((current) => {
@@ -88,13 +93,14 @@ export function ReviewForm({
       return;
     }
     if (decision === 'needs_fix' && comment.trim() === '') {
-      flushSync(() => setFieldErrors({ comment: '不備の内容を入力してください' }));
+      flushSync(() => setFieldErrors({ comment: '直していただきたい点を入力してください' }));
       focusElement(REVIEW_COMMENT_ID);
       return;
     }
     setPending(true);
     try {
       await api.post(`/api/submissions/${submissionId}/review`, {
+        baseSubmittedAt,
         decision,
         comment: comment.trim() === '' ? null : comment.trim(),
       });

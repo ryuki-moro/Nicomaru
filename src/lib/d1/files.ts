@@ -53,6 +53,20 @@ export async function uploadFile(
   return { fileId: id, originalFilename: file.name, sizeBytes: file.size };
 }
 
+/**
+ * 差し替えで外れた添付を消す。過去の提出がまだ参照しているものは残す。
+ * R2 の削除は巻き戻せないため、提出が確定し、参照が無いことを確かめて行を消せたときだけ実体を消す。
+ */
+export async function removeReplacedFile(db: D1Database, bucket: R2Bucket, fileId: string) {
+  const removed = await db
+    .prepare(
+      'DELETE FROM storage_files WHERE id=? AND NOT EXISTS(SELECT 1 FROM task_submissions WHERE file_id=storage_files.id) RETURNING object_path',
+    )
+    .bind(fileId)
+    .first<{ object_path: string }>();
+  if (removed) await bucket.delete(removed.object_path);
+}
+
 export async function downloadFile(
   db: D1Database,
   bucket: R2Bucket,

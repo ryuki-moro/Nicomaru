@@ -39,7 +39,7 @@ export interface CaseTaskRow {
   status: TaskStatus;
   importance: Importance;
   submissionFormat: SubmissionFormat;
-  /** 確認待ちの提出があるとき、その確認画面へ移るための id */
+  /** 下書きを除く最後の提出の id（提出内容の画面へ移る） */
   submissionId: string | null;
   /** 期限を過ぎていて、まだ確認済み・対応不要になっていない */
   overdue: boolean;
@@ -220,12 +220,12 @@ export function TaskSection({ caseId, tasks, hasPlanType, readOnly }: Props) {
           <p className="text-body text-text-secondary">まだやることが割り当てられていません。</p>
           {!readOnly && hasPlanType && (
             <button type="button" className="btn-primary" onClick={assignTasks} disabled={busy}>
-              プラン種別のやることを割り当てる
+              プランのやることを割り当てる
             </button>
           )}
           {!hasPlanType && (
             <p className="text-label text-text-muted">
-              プラン種別が設定されていないため一括割当ができません。案件変更から設定してください。
+              プランが設定されていないため一括割当ができません。案件変更から設定してください。
             </p>
           )}
         </div>
@@ -296,12 +296,13 @@ export function TaskSection({ caseId, tasks, hasPlanType, readOnly }: Props) {
                   </td>
                   <td className="stack-end order-1">
                     <TaskStatusBadge status={task.status} />
-                    {task.submissionId && (
+                    {/* アーカイブ済みの案件では、行き先の画面が開けないので出さない */}
+                    {!readOnly && task.submissionId && (
                       <Link
                         href={`/submissions/${task.submissionId}`}
                         className="mt-1 flex min-h-[44px] items-center font-bold text-link underline"
                       >
-                        提出物を確認
+                        {task.status === 'submitted' ? '提出物を確認' : '提出内容を見る'}
                       </Link>
                     )}
                   </td>

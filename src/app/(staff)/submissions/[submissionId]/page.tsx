@@ -26,7 +26,7 @@ import {
 } from '@/app/(staff)/submissions/[submissionId]/ReviewForm';
 import { Breadcrumbs, DASHBOARD_CRUMB } from '@/components/layout/Breadcrumbs';
 import { ReviewStatusBadge } from '@/components/ui/StatusBadge';
-import { adoptedOutput, type AiJobStatus } from '@/lib/ai/assist';
+import { adoptedOutput, trimForAi, type AiJobStatus } from '@/lib/ai/assist';
 import type { DefectFinding } from '@/lib/ai/defectCheck';
 import { csvSchemaOf } from '@/lib/ai/submissionCheck';
 import { requirePageUser } from '@/lib/auth/session';
@@ -130,6 +130,8 @@ export default async function SubmissionReviewPage({
   // API 側も 422 で弾くが（/api/submissions/{id}/review）、押せるボタンを出したまま
   // エラーで返すのは導線として不親切なので、フォーム自体を出さない（表6-9）。
   const isWaived = task.status === 'waived';
+  // 「修正をお願いする」で差し戻した提出は、確認済みと読み違えない見出しにする（#790）
+  const isReturned = submission.review_status === 'needs_fix';
   const isPending =
     Boolean(
       (
@@ -153,29 +155,35 @@ export default async function SubmissionReviewPage({
     ? choiceDetailsOf(task.options, [submission.selected_value])[submission.selected_value]
     : undefined;
   // ---------------------------------------------------------------- AI補助（7-2）
-  // ワーカーの死活と、この宿題に紐づく最新ジョブ。
-  // どれも取得に失敗したら null（＝出さない）に倒れるので、ここで例外にはならない。
-  const d1 = await localDB();
-  const d1Job = (jobType: 'classification' | 'defect_check') =>
-    d1AiJob(d1!, user, task.id, jobType).catch((error: unknown) => {
-      console.warn('[ai] ジョブを取得できませんでした', jobType, error);
-      return null;
-    });
-  const [aiStatus, classificationJob, defectJob] = await Promise.all([
-    aiAssistStatus(d1).catch(() => ({ available: false })),
-    d1Job('classification'),
-    d1Job('defect_check'),
-  ]);
   // 9-4 ①ルールベースは描画のたびにかけ直す（保存しない。submissionCheck.ts の冒頭を参照）。
   // 検査できない宿題（csvSchema 未設定・CSV以外）は null のままにして、欄ごと出さない。
   let ruleFindings: DefectFinding[] | null = null;
+  let defectInput: string | null = null;
   const csvSchema = csvSchemaOf(task.options);
   if (csvSchema && submission.submission_type === 'file' && submission.storage_files) {
     const checked = await localFiles()
       .then((files) => checkStoredCsv(files, submission.storage_files!, task.options))
       .catch(() => null);
-    if (checked) ruleFindings = checked.findings;
+    if (checked) {
+      ruleFindings = checked.findings;
+      defectInput = checked.llmInput;
+    }
   }
+  // ワーカーの死活と、いま表示している提出内容に対する最新ジョブ（前の提出への結果は出さない）。
+  // どれも取得に失敗したら null（＝出さない）に倒れるので、ここで例外にはならない。
+  const d1 = await localDB();
+  const d1Job = async (jobType: 'classification' | 'defect_check', text: string | null) =>
+    text
+      ? d1AiJob(d1, user, task.id, jobType, text).catch((error: unknown) => {
+          console.warn('[ai] ジョブを取得できませんでした', jobType, error);
+          return null;
+        })
+      : null;
+  const [aiStatus, classificationJob, defectJob] = await Promise.all([
+    aiAssistStatus(d1).catch(() => ({ available: false })),
+    d1Job('classification', trimForAi(textValue)),
+    d1Job('defect_check', defectInput),
+  ]);
   // 差し戻し文の下書き（9-3）の材料。ルールの指摘と、確認待ち・採用済みのAIの指摘を行番号つきで渡す
   const aiDefects =
     defectJob?.status === 'done' || defectJob?.status === 'confirmed'
@@ -185,11 +193,17 @@ export default async function SubmissionReviewPage({
     (f) =>
       `${f.row === 0 ? 'ファイル全体' : `${f.row}行目`}${f.column ? `「${f.column}」` : ''}: ${f.detail}`,
   );
+  // 開いているあいだに出し直されたら、前の内容のジョブを画面に残さないよう key で作り直す
   const classificationPanel = (
-    <ClassificationPanel initialJob={classificationJob} aiAvailable={aiStatus.available} />
+    <ClassificationPanel
+      key={submission.submitted_at}
+      initialJob={classificationJob}
+      aiAvailable={aiStatus.available}
+    />
   );
   const defectPanel = (
     <DefectPanel
+      key={submission.submitted_at}
       submissionId={submission.id}
       ruleFindings={ruleFindings}
       initialJob={defectJob}
@@ -210,7 +224,13 @@ export default async function SubmissionReviewPage({
             ? '（AIの確認はできませんでした）'
             : ''),
     showClassification &&
-      (classificationJob ? CLASSIFICATION_STATE_LABEL[classificationJob.status] : '分類 未依頼'),
+      (!classificationJob
+        ? '分類 未依頼'
+        : // AI停止中は終わっていない分類が進まないので「作成中」と言わない（#792）
+          !aiStatus.available &&
+            (classificationJob.status === 'queued' || classificationJob.status === 'processing')
+          ? '分類 AIが使えるようになると作成します'
+          : CLASSIFICATION_STATE_LABEL[classificationJob.status]),
     !aiStatus.available && 'AIは現在使えません',
   ]
     .filter(Boolean)
@@ -339,10 +359,11 @@ export default async function SubmissionReviewPage({
         <section className="card mt-4">
           <h2 className="text-body font-bold text-text-primary">確認結果を登録する</h2>
           <p className="mb-3 mt-1 text-label text-text-muted">
-            「不備あり」を選んだ場合は、どこを直していただきたいかをコメントに書いてください。
+            「修正をお願いする」を選んだ場合は、どこを直していただきたいかをコメントに書いてください。
           </p>
           <ReviewForm
             submissionId={submission.id}
+            submittedAt={submission.submitted_at}
             caseId={task.case_id}
             taskId={task.id}
             taskTitle={task.title}
@@ -355,14 +376,18 @@ export default async function SubmissionReviewPage({
       ) : (
         <section className="card mt-4">
           <h2 className="text-body font-bold text-text-primary">
-            {isWaived ? 'このやることは「対応不要」です' : '確認済みの内容'}
+            {isWaived
+              ? 'このやることは「対応不要」です'
+              : isReturned
+                ? '修正をお願いした内容'
+                : '確認済みの内容'}
           </h2>
           <p className="mt-1 text-body text-text-secondary">
             {isWaived
               ? '案件詳細で「対応不要」に設定されているため、確認の必要はありません。' +
                 '確認が必要な場合は、案件詳細で対応不要を解除してください。'
               : submission.reviewed_at
-                ? `${formatDateTime(submission.reviewed_at)} に確認結果を登録しました。`
+                ? `${formatDateTime(submission.reviewed_at)} に${isReturned ? '修正をお願いしました' : '確認結果を登録しました'}。`
                 : 'この提出はすでに確認が終わっています。'}
           </p>
           {submission.planner_feedback && (
