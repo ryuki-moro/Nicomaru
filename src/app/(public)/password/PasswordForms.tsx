@@ -6,6 +6,7 @@ import { navigateAfterSessionChange, PASSWORD_TOKEN_KEY } from '@/lib/auth/navig
 import { PASSWORD_MIN_LENGTH } from '@/lib/constants';
 import { spamFolderHint } from '@/lib/spam-folder-hint';
 import { passwordUpdateSchema, toErrorDetails } from '@/lib/validation';
+import { STAFF_LOGIN_PATH } from '@/lib/auth/login-path';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 type Mode = 'reset' | 'invite';
@@ -128,7 +129,7 @@ export function PasswordForms({ mode }: { mode: Mode }) {
       }
       // router.replace + router.refresh の並走は、URL が移らないまま止まることがある
       // （navigate.ts の説明のとおり）。ページ全体の遷移にする。トークンの削除も中で行う。
-      navigateAfterSessionChange('/login?mode=password&reset=done');
+      navigateAfterSessionChange(`${STAFF_LOGIN_PATH}?reset=done`);
       return;
     }
     setPending(false);
@@ -247,7 +248,7 @@ export function PasswordForms({ mode }: { mode: Mode }) {
       <p className="text-caption text-text-muted">
         新郎新婦さまはパスワード不要です（確認コードでログイン）。
       </p>
-      <Link href="/login" className="btn-secondary">
+      <Link href={STAFF_LOGIN_PATH} className="btn-secondary">
         ログイン画面へ戻る
       </Link>
     </div>

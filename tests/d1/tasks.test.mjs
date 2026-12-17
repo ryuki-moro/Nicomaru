@@ -55,7 +55,12 @@ before(async () => {
 after(async () => platform?.dispose());
 
 test('一時保存→提出→差し戻し→再提出→確認、暗号化と履歴を保つ', async () => {
+  // 案件詳細のやること表が持つ、提出内容の画面へ移るための id（#747）
+  const linkedId = async () =>
+    (await caseRow(db, planner, ids.caseA)).case_tasks.find((t) => t.id === task).submission_id;
+  assert.equal(await linkedId(), null);
   const draft = await submitTask(db, couple, task, { ...answer('下書き'), draft: true });
+  assert.equal(await linkedId(), null);
   assert.equal((await taskRow(db, couple, task)).status, 'not_started');
   await assert.rejects(submissionRow(db, planner, draft.id), { code: 'NOT_FOUND' });
   const first = await submitTask(db, couple, task, answer('最初の回答'));
@@ -68,17 +73,19 @@ test('一時保存→提出→差し戻し→再提出→確認、暗号化と�
   // 案件で絞り込める。別の案件で絞れば出ない
   assert.equal((await pendingSubmissions(db, planner, 0, ids.caseA)).count, 1);
   assert.equal((await pendingSubmissions(db, planner, 0, 'case-none')).count, 0);
-  // 案件詳細のやること表は、確認待ちの提出の id を持つ
-  const submittedRow = (await caseRow(db, planner, ids.caseA)).case_tasks.find(
-    (t) => t.id === task,
-  );
-  assert.equal(submittedRow.submission_id, first.id);
+  assert.equal(await linkedId(), first.id);
   await assert.rejects(reviewSubmission(db, planner, first.id, { decision: 'needs_fix' }), {
     code: 'VALIDATION_ERROR',
   });
   await reviewSubmission(db, planner, first.id, { decision: 'needs_fix', comment: '人数を追記' });
   assert.equal((await taskRow(db, couple, task)).status, 'needs_fix');
+  assert.equal(await linkedId(), first.id);
+  // 出し直しの下書き中は、下書きではなく差し戻した提出を指し、その画面を開ける
+  await submitTask(db, couple, task, { ...answer('修正の下書き'), draft: true });
+  assert.equal(await linkedId(), first.id);
+  assert.equal((await submissionRow(db, planner, first.id)).review_status, 'needs_fix');
   const second = await submitTask(db, couple, task, answer('修正した回答'));
+  assert.equal(await linkedId(), second.id);
   assert.notEqual(second.id, first.id);
   // 差し戻し後の出し直しは、確認待ち一覧で「再提出」として示す（#344）
   const pendingSecond = await pendingSubmissions(db, planner, 0);
@@ -91,6 +98,7 @@ test('一時保存→提出→差し戻し→再提出→確認、暗号化と�
   });
   await reviewSubmission(db, planner, second.id, { decision: 'confirmed' });
   assert.equal((await taskRow(db, couple, task)).status, 'confirmed');
+  assert.equal(await linkedId(), second.id);
   const stored = await db
     .prepare('SELECT * FROM task_submissions WHERE id=?')
     .bind(second.id)
