@@ -18,6 +18,8 @@ export interface UserListRow {
   role: Role;
   status: UserStatus;
   venueName: string | null;
+  /** 変更画面を開けるか。開けない人の名前はリンクにしない */
+  manageable: boolean;
   /** 初回設定待ちの人の設定リンクが期限切れか。渡したときだけ再送ボタンを出す */
   inviteExpired?: boolean;
 }
@@ -59,9 +61,13 @@ export function UserTable({
           {rows.map((row) => (
             <tr key={row.id}>
               <td>
-                <Link href={`/users/${row.id}`} className="table-link">
-                  {row.displayName}
-                </Link>
+                {row.manageable ? (
+                  <Link href={`/users/${row.id}`} className="table-link">
+                    {row.displayName}
+                  </Link>
+                ) : (
+                  row.displayName
+                )}
                 {row.id === currentUserId && <span className="ml-2 badge-neutral">ご自身</span>}
               </td>
               <td className="break-all">{row.email}</td>
