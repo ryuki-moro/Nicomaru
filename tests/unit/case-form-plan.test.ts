@@ -35,7 +35,7 @@ describe('caseCreateSchema のプラン種別', () => {
     const result = caseCreateSchema.strict().safeParse({ ...valid, planTypeId: '' });
     expect(result.success).toBe(false);
     expect(result.error?.issues).toEqual([
-      expect.objectContaining({ path: ['planTypeId'], message: 'プラン種別を選択してください' }),
+      expect.objectContaining({ path: ['planTypeId'], message: 'プランを選択してください' }),
     ]);
   });
 
