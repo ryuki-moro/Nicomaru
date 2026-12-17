@@ -103,13 +103,13 @@ describe('ReviewForm（提出物確認フォーム）', () => {
 
   it('コメントにエラーがあるとき textarea に aria-invalid="true" と aria-describedby を付ける', () => {
     overrides[REVIEW_STATE.decision] = 'needs_fix';
-    overrides[REVIEW_STATE.fieldErrors] = { comment: '不備の内容を入力してください' };
+    overrides[REVIEW_STATE.fieldErrors] = { comment: '直していただきたい点を入力してください' };
     const markup = renderToStaticMarkup(createElement(ReviewForm, reviewProps));
     expect(markup).toMatch(
       /<textarea id="review-comment"[^>]*class="field"[^>]*aria-invalid="true" aria-describedby="review-comment-error"/,
     );
     expect(markup).toContain(
-      '<p id="review-comment-error" class="field-error">不備の内容を入力してください</p>',
+      '<p id="review-comment-error" class="field-error">直していただきたい点を入力してください</p>',
     );
   });
 
@@ -140,11 +140,11 @@ describe('ReviewForm（提出物確認フォーム）', () => {
     const formProps = findProps(tree, (p) => typeof p.onSubmit === 'function')!;
     (formProps.onSubmit as (e: unknown) => void)({ preventDefault: () => {} });
     expect(setters[REVIEW_STATE.fieldErrors]).toHaveBeenLastCalledWith({
-      comment: '不備の内容を入力してください',
+      comment: '直していただきたい点を入力してください',
     });
     expect(focused).toEqual(['review-comment']);
 
-    overrides[REVIEW_STATE.fieldErrors] = { comment: '不備の内容を入力してください' };
+    overrides[REVIEW_STATE.fieldErrors] = { comment: '直していただきたい点を入力してください' };
     setters.length = 0;
     const errorTree = ReviewForm(reviewProps);
     const textareaProps = findProps(errorTree, (p) => p.id === 'review-comment')!;
@@ -155,14 +155,14 @@ describe('ReviewForm（提出物確認フォーム）', () => {
     const updater = setters[REVIEW_STATE.fieldErrors]!.mock.calls.at(-1)![0] as (
       current: Record<string, string>,
     ) => Record<string, string>;
-    expect(updater({ comment: '不備の内容を入力してください' })).toEqual({});
+    expect(updater({ comment: '直していただきたい点を入力してください' })).toEqual({});
   });
 
   it('確認済に切り替えると確認結果とコメントのエラーを解除する', () => {
     overrides[REVIEW_STATE.decision] = 'needs_fix';
     overrides[REVIEW_STATE.fieldErrors] = {
       decision: '確認結果を選択してください',
-      comment: '不備の内容を入力してください',
+      comment: '直していただきたい点を入力してください',
     };
     const tree = ReviewForm(reviewProps);
     const confirmedRadio = findProps(tree, (p) => p.type === 'radio' && p.value === 'confirmed')!;
@@ -174,7 +174,7 @@ describe('ReviewForm（提出物確認フォーム）', () => {
     expect(
       updater({
         decision: '確認結果を選択してください',
-        comment: '不備の内容を入力してください',
+        comment: '直していただきたい点を入力してください',
       }),
     ).toEqual({});
   });
