@@ -399,6 +399,35 @@ test('D1 dashboard: 挙式日を過ぎた案件は今日フォローすべき案
   }
 });
 
+test('D1 dashboard: 未提出のやることの件数は挙式前の案件だけを数える (#752)', async () => {
+  const users = [actor('planner', ids.plannerA2), actor('admin', ids.adminA)];
+  const { wedding_date: original } = await db
+    .prepare('SELECT wedding_date FROM wedding_cases WHERE id=?')
+    .bind(ids.caseA2)
+    .first();
+  const { n: unsubmitted } = await db
+    .prepare(
+      "SELECT count(*) AS n FROM case_tasks WHERE case_id=? AND status IN ('not_started','needs_fix')",
+    )
+    .bind(ids.caseA2)
+    .first();
+  assert.ok(unsubmitted > 0);
+  const setDate = (date) =>
+    db.prepare('UPDATE wedding_cases SET wedding_date=? WHERE id=?').bind(date, ids.caseA2).run();
+  const counts = () =>
+    Promise.all(users.map(async (user) => (await dashboard(db, user)).unsubmittedCount));
+  try {
+    // 挙式日の当日はまだ挙式前として数える
+    await setDate(todayInJst());
+    const [planner, admin] = await counts();
+    assert.equal(planner, unsubmitted);
+    await setDate('2020-01-01');
+    assert.deepEqual(await counts(), [0, admin - unsubmitted]);
+  } finally {
+    await setDate(original);
+  }
+});
+
 test('D1 案件一覧: 遅れそうな案件の一覧はダッシュボードのカードと同じ件数になる', async () => {
   const planner = actor('planner', ids.plannerA2);
   const { wedding_date: original } = await db

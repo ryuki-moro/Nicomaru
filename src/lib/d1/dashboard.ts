@@ -118,7 +118,11 @@ export async function dashboard(db: D1Database, user: AppUser) {
     })),
     dueTasks: dueTop.results.map((r) => ({ ...toWork(r), taskId: r.task_id, status: r.status })),
     caseCount: rows.results.length,
-    unsubmittedCount: rows.results.reduce((n, r) => n + r.unsubmitted, 0),
+    // 下の「期限が近いやること」と同じ数え方（挙式前）。件数と一覧をずらさない
+    unsubmittedCount: rows.results.reduce(
+      (n, r) => (r.wedding_date >= today ? n + r.unsubmitted : n),
+      0,
+    ),
     // D02 の確認待ち一覧（pendingSubmissions）と同じ条件で数える。件数と一覧がずれないようにする
     pendingReviewCount: rows.results.reduce((n, r) => n + r.pending_review, 0),
     // 下の一覧と同じ数え方（注意以上・挙式前）。カードと一覧の件数をずらさない
