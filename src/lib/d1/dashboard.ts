@@ -21,6 +21,16 @@ interface TodayWorkRow {
   due_date: string;
 }
 
+/** couple_profiles を JSON で引いたもの（PARTNERS_JSON）を、新郎・新婦の順の表示名にする */
+const coupleNameFrom = (json: string) =>
+  formatCoupleNames(
+    readJson<{ partnerRole: string; fullName: string | null }[]>(json, []).map((p) => ({
+      partnerRole: p.partnerRole,
+      fullName: readPii(p.fullName),
+    })),
+  );
+const PARTNERS_JSON = `(SELECT json_group_array(json_object('partnerRole',cp.partner_role,'fullName',cp.full_name)) FROM couple_profiles cp WHERE cp.case_id=c.id)`;
+
 export async function dashboard(db: D1Database, user: AppUser) {
   if (user.role === 'couple') throw forbidden();
   const loadRows = () =>
@@ -29,7 +39,7 @@ export async function dashboard(db: D1Database, user: AppUser) {
         `SELECT c.id,c.case_code,c.wedding_date,c.primary_planner_id,
     (SELECT count(*) FROM case_tasks t WHERE t.case_id=c.id AND t.status IN ('not_started','needs_fix')) AS unsubmitted,
     (SELECT count(*) FROM task_submissions s JOIN case_tasks t ON t.id=s.case_task_id WHERE t.case_id=c.id AND s.review_status='submitted' AND s.is_latest=1 AND t.status<>'waived') AS pending_review,
-    (SELECT json_group_array(json_object('partnerRole',cp.partner_role,'fullName',cp.full_name)) FROM couple_profiles cp WHERE cp.case_id=c.id) AS names,
+    ${PARTNERS_JSON} AS names,
     r.score_value,r.score_level,r.reasons,r.calculated_at
     FROM wedding_cases c LEFT JOIN risk_score_snapshots r ON r.case_id=c.id AND r.is_current=1
     WHERE c.archived_at IS NULL AND ${scope}`,
@@ -63,12 +73,7 @@ export async function dashboard(db: D1Database, user: AppUser) {
       caseId: r.id,
       caseCode: r.case_code,
       weddingDate: r.wedding_date,
-      coupleName: formatCoupleNames(
-        readJson<{ partnerRole: string; fullName: string | null }[]>(r.names, []).map((p) => ({
-          partnerRole: p.partnerRole,
-          fullName: readPii(p.fullName),
-        })),
-      ),
+      coupleName: coupleNameFrom(r.names),
       scoreValue: r.score_value ?? 0,
       scoreLevel: r.score_level!,
       reasons: readJson<RiskReasonView[]>(r.reasons, []),
@@ -83,11 +88,10 @@ export async function dashboard(db: D1Database, user: AppUser) {
         a.caseId.localeCompare(b.caseId),
     );
   // 今日の作業。確認待ちの提出物と未提出のやることを、期限の近い順に上位数件だけ引く
-  const names = `(SELECT json_group_array(cp.full_name) FROM (SELECT full_name FROM couple_profiles WHERE case_id=c.id ORDER BY is_primary_contact DESC) cp)`;
   const [pendingTop, dueTop] = await Promise.all([
     db
       .prepare(
-        `SELECT s.id AS submission_id,t.title,t.due_date,c.id AS case_id,c.case_code,${names} AS names
+        `SELECT s.id AS submission_id,t.title,t.due_date,c.id AS case_id,c.case_code,${PARTNERS_JSON} AS names
     FROM task_submissions s JOIN case_tasks t ON t.id=s.case_task_id JOIN wedding_cases c ON c.id=t.case_id
     WHERE s.review_status='submitted' AND s.is_latest=1 AND t.status<>'waived' AND c.archived_at IS NULL AND ${scope}
     ORDER BY t.due_date,s.submitted_at,s.id LIMIT ?`,
@@ -96,7 +100,7 @@ export async function dashboard(db: D1Database, user: AppUser) {
       .all<TodayWorkRow & { submission_id: string }>(),
     db
       .prepare(
-        `SELECT t.id AS task_id,t.title,t.due_date,t.status,c.id AS case_id,c.case_code,${names} AS names
+        `SELECT t.id AS task_id,t.title,t.due_date,t.status,c.id AS case_id,c.case_code,${PARTNERS_JSON} AS names
     FROM case_tasks t JOIN wedding_cases c ON c.id=t.case_id
     WHERE t.status IN ('not_started','needs_fix') AND c.archived_at IS NULL AND c.wedding_date>=? AND ${scope}
     ORDER BY t.due_date,t.display_order,t.id LIMIT ?`,
@@ -107,7 +111,7 @@ export async function dashboard(db: D1Database, user: AppUser) {
   const toWork = (r: TodayWorkRow) => ({
     caseId: r.case_id,
     caseCode: r.case_code,
-    coupleName: readJson<string[]>(r.names, []).map(readPii).join('・'),
+    coupleName: coupleNameFrom(r.names),
     title: r.title,
     dueDate: r.due_date,
   });
