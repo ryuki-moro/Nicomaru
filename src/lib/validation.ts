@@ -168,7 +168,8 @@ export const caseCreateSchema = z.object({
   contactEmail: email,
   /** K03「主連絡先」。選択した側に is_primary_contact=true と recipient_email を設定する（6-6-1） */
   primaryContact: z.enum(PARTNER_ROLES),
-  contactChannel: z.enum(SENDABLE_CHANNELS),
+  /** 連絡手段はメールだけなので画面では入力しない。省略するとメール（#730） */
+  contactChannel: z.enum(SENDABLE_CHANNELS).default('email'),
   guestCount: z.number().int().min(0).optional().nullable(),
   planTypeId: z.string().uuid('プラン種別を選択してください'),
   venueRoom: z.string().trim().max(INPUT_LIMITS.shortText).optional().nullable(),
@@ -180,6 +181,8 @@ export const caseCreateSchema = z.object({
 });
 
 export const caseUpdateSchema = caseCreateSchema.partial().extend({
+  /** partial() 後も既定値が入らないよう、変更しないときは省略のままにする */
+  contactChannel: z.enum(SENDABLE_CHANNELS).optional(),
   primaryPlannerId: z.string().uuid().optional(),
   /** 案件の会場（#412）。同じ式場の会場だけ。null で未設定に戻す */
   hallId: z.string().uuid('会場を選び直してください').optional().nullable(),
@@ -439,6 +442,9 @@ export const guestTagSchema = z.object({
 export const guestTagAssignmentSchema = z.object({
   tagIds: z.array(z.string().uuid()).max(GUEST_TAG_MAX_PER_CASE),
 });
+
+/** 回答（本人＋同伴者）を「まとめた回答」にする／元に戻す（#726）。 */
+export const guestResponseMergeSchema = z.object({ merged: z.boolean() });
 
 /**
  * ゲスト1人の確認・修正（#179）。送った項目だけを更新する。

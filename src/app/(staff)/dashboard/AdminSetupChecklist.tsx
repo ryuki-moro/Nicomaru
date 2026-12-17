@@ -53,7 +53,7 @@ export async function AdminSetupChecklist({ user }: { user: AppUser }) {
             <Link
               href={todo.href}
               prefetch={false}
-              className="flex items-center gap-3 px-4 py-3 text-label text-text-primary transition-colors hover:bg-field-filled-bg"
+              className="flex items-center gap-3 px-4 py-3 text-body text-text-primary transition-colors hover:bg-field-filled-bg"
             >
               <span className="min-w-0 flex-1">{todo.text}</span>
               <ChevronRight />

@@ -38,7 +38,6 @@ interface Props {
   caseId: string;
   initialJob: AiJobView | null;
   aiAvailable: boolean;
-  lastSeenAt: string | null;
 }
 
 interface Proposal {
@@ -49,7 +48,7 @@ interface Proposal {
   registered: boolean;
 }
 
-export function TaskProposalPanel({ caseId, initialJob, aiAvailable, lastSeenAt }: Props) {
+export function TaskProposalPanel({ caseId, initialJob, aiAvailable }: Props) {
   const router = useRouter();
   const { job, setJob, timedOut, unavailable } = useAiJob(initialJob, aiAvailable);
   const [proposals, setProposals] = useState<Proposal[] | null>(null);
@@ -125,18 +124,22 @@ export function TaskProposalPanel({ caseId, initialJob, aiAvailable, lastSeenAt 
     }
   }
 
+  // AIが使えず、見せるジョブも無いときは、見出しのカードを出さず1行の案内だけにする
+  // （提出物確認の #217 と同じ。docs/ui-review/p2 低-5・#566）。
+  if (!aiAvailable && !job) {
+    return (
+      <AiUnavailable
+        summary="ただいまAI補助（起票案）を利用できません（詳細）"
+        fallback="起票案は出せませんが、やることは案件詳細から手で追加できます。"
+      />
+    );
+  }
+
   return (
     <section className="card">
       <AiHeading note="打ち合わせメモから起こした案です。登録するかどうかはプランナーが決めてください。">
         AIによる起票案（要確認）
       </AiHeading>
-
-      {!aiAvailable && !job && (
-        <AiUnavailable
-          lastSeenAt={lastSeenAt}
-          fallback="起票案は出せませんが、やることは案件詳細から手で追加できます。"
-        />
-      )}
 
       {!job && aiAvailable && (
         <p className="text-body text-text-muted">

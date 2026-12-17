@@ -14,7 +14,7 @@ import { SubmitForm } from '@/app/(couple)/mypage/tasks/[taskId]/SubmitForm';
 import { taskBackHref, type TaskBackQuery } from '@/app/(couple)/mypage/tasks/taskLinks';
 import { ChoiceDetailView } from '@/components/tasks/ChoiceDetailView';
 import { TaskStatusBadge } from '@/components/ui/StatusBadge';
-import { requireRole } from '@/lib/auth/session';
+import { requirePageUser } from '@/lib/auth/session';
 import { bgmSheetOf } from '@/lib/bgm-sheet';
 import { choiceDetailsOf } from '@/lib/choice-details';
 import { linkAnswerOf } from '@/lib/link-answer';
@@ -29,9 +29,14 @@ import { isEncrypted, readPii } from '@/lib/crypto';
 import { confirmedTranslations } from '@/lib/d1/ai';
 import { localDB } from '@/lib/d1/runtime';
 import { latestSubmission, taskRow } from '@/lib/d1/tasks';
-import { formatDateJp } from '@/lib/format';
+import { formatDateJp, formatDateTime } from '@/lib/format';
 import { type IsoDate } from '@/lib/services/schedule';
-import { isResubmission, submitButtonLabel, TASK_ANSWER_METHOD_LABEL } from '@/lib/task-display';
+import {
+  isConfirmOnlyDone,
+  isResubmission,
+  submitButtonLabel,
+  TASK_ANSWER_METHOD_LABEL,
+} from '@/lib/task-display';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 export const metadata = { title: 'やることの詳細' };
@@ -91,7 +96,7 @@ export default async function TaskDetailPage({
 }) {
   const { taskId } = await params;
   const backHref = taskBackHref(await searchParams);
-  const user = await requireRole('couple');
+  const user = await requirePageUser('couple');
   const taskResult = {
     data: await taskRow(await localDB(), user, taskId).catch((error: unknown) => {
       if (error && typeof error === 'object' && 'status' in error && error.status === 404)
@@ -146,6 +151,7 @@ export default async function TaskDetailPage({
   const defaultText = initialText(latest?.text_value ?? null);
   const defaultComment = latest?.comment ?? '';
   // 確認済の宿題で読み取り表示する回答。空の項目は出さない。
+  const confirmOnlyDone = isConfirmOnlyDone(format, task.status, latest?.review_status);
   const choices = choicesOf(task.options);
   const choiceDetails = format === 'select' ? choiceDetailsOf(task.options, choices) : {};
   const selectedDetail = latest?.selected_value ? choiceDetails[latest.selected_value] : undefined;
@@ -161,7 +167,7 @@ export default async function TaskDetailPage({
       ) : undefined,
     },
     { label: '添付ファイル', value: attachedFileName ?? '' },
-    { label: '補足', value: defaultComment },
+    { label: format === 'none' ? 'ひとこと' : '補足', value: defaultComment },
   ].filter((item) => item.value !== '');
   const form = (
     <SubmitForm
@@ -191,7 +197,7 @@ export default async function TaskDetailPage({
       <header>
         <h1 className="page-title">{task.title}</h1>
         <div className="mt-2 flex items-center gap-2">
-          <TaskStatusBadge status={task.status} />
+          <TaskStatusBadge status={task.status} audience="couple" />
           <span className="text-body text-text-muted">
             {formatDateJp(task.due_date)}まで・{TASK_ANSWER_METHOD_LABEL[format]}
           </span>
@@ -231,7 +237,13 @@ export default async function TaskDetailPage({
         </div>
       )}
 
-      {task.status === 'confirmed' && (
+      {confirmOnlyDone && (
+        <div className="banner-info">
+          <span>確認済み（{formatDateTime(latest?.submitted_at)}）</span>
+        </div>
+      )}
+
+      {task.status === 'confirmed' && !confirmOnlyDone && (
         <div className="banner-info">
           <span>
             {format === 'none'
@@ -251,7 +263,7 @@ export default async function TaskDetailPage({
             戻る
           </Link>
         </>
-      ) : task.status === 'confirmed' ? (
+      ) : task.status === 'confirmed' || confirmOnlyDone ? (
         <ConfirmedAnswer items={answerItems} backHref={backHref} canChange={format !== 'none'}>
           {form}
         </ConfirmedAnswer>

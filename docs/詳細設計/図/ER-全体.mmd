@@ -1,494 +1,671 @@
 erDiagram
+  account {
+    TEXT id PK
+    TEXT accountId
+    TEXT providerId
+    TEXT userId FK
+    TEXT accessToken
+    TEXT refreshToken
+    TEXT idToken
+    date accessTokenExpiresAt
+    date refreshTokenExpiresAt
+    TEXT scope
+    TEXT password
+    date createdAt
+    date updatedAt
+  }
   ai_jobs {
-    uuid id PK
-    uuid venue_id FK
-    uuid case_id FK
-    uuid related_task_id FK
-    character_varying job_type
-    jsonb input_ref
-    jsonb output
-    character_varying status
-    character_varying model_name
-    uuid prompt_template_id FK
-    integer attempts
-    timestamp_with_time_zone started_at
-    timestamp_with_time_zone finished_at
-    character_varying locked_by
-    timestamp_with_time_zone locked_at
-    uuid confirmed_by FK
-    timestamp_with_time_zone confirmed_at
-    text error_message
-    timestamp_with_time_zone created_at
-    timestamp_with_time_zone updated_at
-    jsonb reviewed_output
+    TEXT id PK
+    TEXT venue_id FK
+    TEXT case_id FK
+    TEXT related_task_id FK
+    TEXT job_type
+    TEXT input_ref
+    TEXT output
+    TEXT reviewed_output
+    TEXT status
+    TEXT model_name
+    TEXT prompt_template_id
+    INTEGER attempts
+    TEXT started_at
+    TEXT finished_at
+    TEXT locked_by
+    TEXT locked_at
+    TEXT confirmed_by FK
+    TEXT confirmed_at
+    TEXT error_message
+    TEXT created_at
+    TEXT updated_at
   }
   ai_prompt_templates {
-    uuid id PK
-    uuid venue_id FK
-    character_varying job_type
-    character_varying name
-    character_varying model_name
-    text prompt_text
-    integer version
-    boolean active
-    timestamp_with_time_zone created_at
-    timestamp_with_time_zone updated_at
+    TEXT id PK
+    TEXT venue_id FK
+    TEXT job_type
+    TEXT name
+    TEXT model_name
+    TEXT prompt_text
+    INTEGER version
+    INTEGER active
   }
   ai_worker_heartbeats {
-    character_varying worker_name PK
-    character_varying model_name
-    timestamp_with_time_zone last_seen_at
+    TEXT worker_name PK
+    TEXT model_name
+    TEXT last_seen_at
+  }
+  app_auth_limits {
+    TEXT key PK
+    INTEGER count
+    INTEGER window_start
   }
   audit_logs {
-    uuid id PK
-    uuid actor_user_id FK
-    character_varying action
-    character_varying target_type
-    uuid target_id
-    jsonb detail_json
-    timestamp_with_time_zone created_at
-  }
-  auth_rate_limits {
-    uuid id PK
-    character_varying key_type
-    text key_hash
-    timestamp_with_time_zone window_start
-    integer attempt_count
-    timestamp_with_time_zone locked_until
-    timestamp_with_time_zone created_at
-    timestamp_with_time_zone updated_at
+    INTEGER id PK
+    TEXT actor_id
+    TEXT action
+    TEXT target_type
+    TEXT target_id
+    TEXT detail
+    TEXT created_at
   }
   batch_runs {
-    uuid id PK
-    character_varying job_type
-    timestamp_with_time_zone started_at
-    timestamp_with_time_zone finished_at
-    integer target_count
-    integer http_status
-    jsonb detail
-    text error_message
+    TEXT id PK
+    TEXT job_type
+    TEXT started_at
+    TEXT finished_at
+    INTEGER target_count
+    INTEGER http_status
+    TEXT detail
+    TEXT error_message
+  }
+  case_audit {
+    INTEGER id PK
+    TEXT case_id
+    TEXT actor_id
+    TEXT action
+    TEXT created_at
+  }
+  case_counters {
+    TEXT venue_id PK, FK
+    INTEGER year PK
+    INTEGER value
+  }
+  case_guest_forms {
+    TEXT id PK
+    TEXT case_id FK
+    TEXT token_hash
+    TEXT token_enc
+    TEXT created_by_user_id FK
+    TEXT revoked_at
+    TEXT created_at
+  }
+  case_guest_tag_links {
+    TEXT guest_id PK, FK
+    TEXT tag_id PK, FK
+  }
+  case_guest_tags {
+    TEXT id PK
+    TEXT case_id FK
+    TEXT name
+    TEXT created_at
   }
   case_guests {
-    uuid id PK
-    uuid case_id FK
-    uuid created_by_user_id FK
-    text full_name
-    text kana
-    character_varying relationship
-    text address
-    text allergy_note
-    character_varying invitation_status
-    character_varying table_name
-    character_varying seat_no
-    timestamp_with_time_zone created_at
-    timestamp_with_time_zone updated_at
+    TEXT id PK
+    TEXT case_id FK
+    TEXT full_name
+    TEXT kana
+    TEXT relationship
+    TEXT allergy_note
+    TEXT invitation_status
+    TEXT response_group_id
+    INTEGER is_companion
+    TEXT guest_side
+    TEXT age_category
+    TEXT gender
+    TEXT assistance_needs
+    TEXT assistance_note
+    TEXT responded_at
+    TEXT created_at
+    TEXT checked_at
+    TEXT relationship_override
+    TEXT seat_role
+    TEXT seat_title
   }
   case_invitations {
-    uuid id PK
-    uuid case_id FK
-    uuid invited_by FK
-    character_varying target_partner_role
-    text recipient_email
-    text recipient_email_hash
-    character_varying channel
-    text token_hash
-    character_varying purpose
-    timestamp_with_time_zone expires_at
-    timestamp_with_time_zone used_at
-    timestamp_with_time_zone revoked_at
-    timestamp_with_time_zone sent_at
-    integer use_count
-    integer max_uses
-    timestamp_with_time_zone created_at
-    timestamp_with_time_zone updated_at
+    TEXT id PK
+    TEXT case_id FK
+    TEXT target_partner_role FK
+    TEXT purpose
+    TEXT token_hash
+    TEXT recipient_email_hash
+    TEXT channel
+    TEXT expires_at
+    TEXT used_at
+    TEXT revoked_at
+    TEXT sent_at
+    INTEGER use_count
+    INTEGER max_uses
+    TEXT claim_id
+    TEXT created_at
   }
   case_message_reads {
-    text case_id PK,FK
-    text user_id PK,FK
-    text last_read_at
-    text last_read_id
-    text updated_at
-  }
-  case_messages {
-    text id PK
-    text case_id FK
-    text sender_user_id FK
-    text body_enc
-    text created_at
-    text deleted_at
-    text kind
-    text event_type
-    text actor_user_id FK
+    TEXT case_id PK, FK
+    TEXT user_id PK, FK
+    TEXT last_read_at
+    TEXT last_read_id
+    TEXT updated_at
   }
   case_message_refs {
-    text message_id PK,FK
-    integer position PK
-    text ref_type
-    text ref_id
+    TEXT message_id PK, FK
+    INTEGER position PK
+    TEXT ref_type
+    TEXT ref_id
+  }
+  case_messages {
+    TEXT id PK
+    TEXT case_id FK
+    TEXT sender_user_id FK
+    TEXT body_enc
+    TEXT created_at
+    TEXT deleted_at
+    TEXT kind
+    TEXT event_type
+    TEXT actor_user_id FK
+    TEXT dedupe_key
   }
   case_tasks {
-    uuid id PK
-    uuid case_id FK
-    uuid task_template_id FK
-    character_varying title
-    text description
-    character_varying submission_format
-    jsonb allowed_file_types
-    jsonb options
-    boolean is_required
-    date due_date
-    character_varying status
-    character_varying importance
-    uuid assigned_to FK
-    integer display_order
-    uuid confirmed_by FK
-    timestamp_with_time_zone confirmed_at
-    timestamp_with_time_zone last_submitted_at
-    timestamp_with_time_zone created_at
-    timestamp_with_time_zone updated_at
+    TEXT id PK
+    TEXT case_id FK
+    TEXT task_template_id
+    TEXT title
+    TEXT due_date
+    INTEGER due_offset_days
+    TEXT status
+    TEXT importance
+    INTEGER display_order
+    TEXT submission_format
+    TEXT phase_name
+    TEXT description
+    TEXT options
+    TEXT allowed_file_types
+    INTEGER is_required
+    TEXT confirmed_by FK
+    TEXT confirmed_at
+    INTEGER version
+    TEXT source_message_id FK
   }
   communication_logs {
-    uuid id PK
-    uuid case_id FK
-    character_varying channel
-    character_varying direction
-    character_varying source
-    text summary
-    timestamp_with_time_zone occurred_at
-    uuid created_by FK
+    TEXT id PK
+    TEXT case_id FK
+    TEXT channel
+    TEXT direction
+    TEXT summary
+    TEXT created_by FK
+    TEXT created_at
   }
   couple_profiles {
-    uuid id PK
-    uuid case_id FK
-    uuid user_profile_id FK
-    character_varying partner_role
-    text full_name
-    text kana
-    text email
-    text email_hash
-    text phone
-    text address
-    boolean is_primary_contact
-    text memo
-    timestamp_with_time_zone created_at
-    timestamp_with_time_zone updated_at
+    TEXT case_id PK, FK
+    TEXT partner_role PK
+    TEXT user_id FK
+    TEXT full_name
+    TEXT email
+    INTEGER is_primary_contact
   }
   follow_logs {
-    uuid id PK
-    uuid case_id FK
-    uuid planner_id FK
-    character_varying method
-    text note
-    timestamp_with_time_zone followed_at
-    timestamp_with_time_zone created_at
+    TEXT id PK
+    TEXT case_id FK
+    TEXT planner_id FK
+    TEXT method
+    TEXT note
+    TEXT followed_at
+    TEXT created_at
   }
-  line_link_nonces {
-    uuid id PK
-    text nonce_hash
-    uuid user_profile_id FK
-    text link_token
-    timestamp_with_time_zone expires_at
-    timestamp_with_time_zone used_at
-    timestamp_with_time_zone created_at
+  hall_panorama_links {
+    TEXT from_id PK, FK
+    TEXT to_id PK, FK
   }
-  line_webhook_events {
-    text event_id PK
-    character_varying event_type
-    timestamp_with_time_zone received_at
+  hall_panorama_photos {
+    TEXT panorama_id PK, FK
+    TEXT variant PK
+    TEXT object_key
+    INTEGER size_bytes
+    TEXT created_at
+    TEXT updated_at
+  }
+  hall_panoramas {
+    TEXT id PK
+    TEXT hall_id FK
+    REAL x
+    REAL y
+    REAL height_m
+    REAL yaw_offset
+    TEXT captured_at
+    INTEGER sort_order
+    INTEGER active
+    TEXT created_at
+    TEXT updated_at
+  }
+  local_mailbox {
+    TEXT id PK
+    TEXT payload
+    TEXT created_at
   }
   meeting_notes {
-    uuid id PK
-    uuid case_id FK
-    uuid created_by FK
-    date meeting_date
-    text participants
-    text body
-    timestamp_with_time_zone created_at
-    timestamp_with_time_zone updated_at
+    TEXT id PK
+    TEXT case_id FK
+    TEXT created_by FK
+    TEXT meeting_date
+    TEXT participants
+    TEXT body
+    TEXT created_at
+    TEXT updated_at
   }
   meeting_sheets {
-    uuid id PK
-    uuid case_id FK
-    uuid generated_by FK
-    date target_meeting_date
-    jsonb summary_json
-    uuid ai_draft_job_id FK
-    uuid pdf_file_id FK
-    timestamp_with_time_zone generated_at
-    timestamp_with_time_zone created_at
+    TEXT id PK
+    TEXT case_id FK
+    TEXT generated_by FK
+    TEXT target_meeting_date
+    TEXT summary_json
+    TEXT ai_draft_job_id FK
+    TEXT pdf_file_id FK
+    TEXT generated_at
+    TEXT created_at
   }
   notification_logs {
-    uuid id PK
-    uuid notification_id FK
-    character_varying provider
-    character_varying provider_message_id
-    jsonb response_json
-    character_varying status
-    integer attempt_no
-    timestamp_with_time_zone created_at
+    TEXT id PK
+    TEXT notification_id FK
+    TEXT provider
+    TEXT provider_message_id
+    TEXT response_json
+    TEXT status
+    INTEGER attempt_no
+    TEXT created_at
   }
   notification_quota_counters {
-    uuid id PK
-    character_varying scope
-    uuid scope_id
-    date window_start
-    integer sent_count
-    timestamp_with_time_zone created_at
-    timestamp_with_time_zone updated_at
+    TEXT id PK
+    TEXT scope
+    TEXT scope_id
+    TEXT window_start
+    INTEGER sent_count
+    TEXT created_at
+    TEXT updated_at
   }
   notification_settings {
-    uuid id PK
-    uuid venue_id FK
-    integer line_per_case_per_week
-    integer line_per_venue_per_month
-    integer due_reminder_days_before
-    timestamp_with_time_zone created_at
-    timestamp_with_time_zone updated_at
+    TEXT id PK
+    TEXT venue_id FK
+    INTEGER line_per_case_per_week
+    INTEGER line_per_venue_per_month
+    INTEGER due_reminder_days_before
+    TEXT created_at
+    TEXT updated_at
   }
   notifications {
-    uuid id PK
-    uuid venue_id FK
-    uuid case_id FK
-    uuid recipient_user_id FK
-    uuid created_by FK
-    character_varying channel
-    character_varying notification_type
-    character_varying title
-    text body
-    character_varying status
-    timestamp_with_time_zone scheduled_at
-    timestamp_with_time_zone sent_at
-    timestamp_with_time_zone read_at
-    timestamp_with_time_zone created_at
+    TEXT id PK
+    TEXT case_id FK
+    TEXT recipient_user_id FK
+    TEXT channel
+    TEXT notification_type
+    TEXT title
+    TEXT body
+    TEXT link_path
+    TEXT status
+    TEXT sent_at
+    TEXT read_at
+    TEXT created_at
+    TEXT task_id FK
+    TEXT event_on
+    TEXT event_key
+    TEXT event_hash
+    TEXT claim_token
+    TEXT lease_until
+    INTEGER attempt_count
+    TEXT next_attempt_at
   }
   plan_task_templates {
-    uuid id PK
-    uuid plan_type_id FK
-    uuid task_template_id FK
-    integer display_order
-    boolean is_required
-    integer due_offset_days_override
-    timestamp_with_time_zone created_at
-    timestamp_with_time_zone updated_at
+    TEXT plan_type_id PK, FK
+    TEXT task_template_id PK, FK
+    INTEGER display_order
+    INTEGER due_offset_days_override
+    INTEGER is_required
   }
   plan_types {
-    uuid id PK
-    uuid venue_id FK
-    character_varying name
-    text description
-    integer default_guest_count_min
-    integer default_guest_count_max
-    integer display_order
-    boolean active
-    timestamp_with_time_zone created_at
-    timestamp_with_time_zone updated_at
+    TEXT id PK
+    TEXT venue_id FK
+    TEXT name
+    INTEGER active
+    TEXT templates_json
+    TEXT description
+    INTEGER default_guest_count_min
+    INTEGER default_guest_count_max
+    INTEGER display_order
+    TEXT updated_at
+  }
+  rateLimit {
+    TEXT id PK
+    TEXT key
+    INTEGER count
+    bigint lastRequest
   }
   risk_rules {
-    uuid id PK
-    uuid venue_id FK
-    character_varying name
-    character_varying condition_key
-    character_varying level
-    integer score_delta
-    integer priority
-    jsonb params
-    boolean active
-    text description
-    timestamp_with_time_zone created_at
-    timestamp_with_time_zone updated_at
+    TEXT id PK
+    TEXT venue_id FK
+    TEXT name
+    TEXT condition_key
+    TEXT level
+    INTEGER score_delta
+    INTEGER priority
+    TEXT params
+    INTEGER active
+    TEXT description
+    TEXT created_at
+    TEXT updated_at
   }
   risk_score_snapshots {
-    uuid id PK
-    uuid case_id FK
-    uuid risk_rule_id FK
-    integer score_value
-    character_varying score_level
-    jsonb reasons
-    boolean is_current
-    timestamp_with_time_zone calculated_at
-    timestamp_with_time_zone created_at
+    TEXT id PK
+    TEXT case_id FK
+    TEXT risk_rule_id FK
+    INTEGER score_value
+    TEXT score_level
+    TEXT reasons
+    INTEGER is_current
+    TEXT calculated_at
+    TEXT created_at
+  }
+  seating_assignments {
+    TEXT guest_id PK, FK
+    TEXT case_id FK
+    TEXT table_id FK
+    INTEGER seat_order
+    TEXT created_at
+  }
+  seating_charts {
+    TEXT case_id PK, FK
+    TEXT layout_id FK
+    TEXT status
+    INTEGER version
+    TEXT feedback
+    TEXT submitted_at
+    TEXT updated_by_user_id FK
+    TEXT created_at
+    TEXT updated_at
+  }
+  seating_layouts {
+    TEXT id PK
+    TEXT case_id FK
+    TEXT name
+    TEXT hall_shape
+    TEXT offered_at
+    TEXT created_by_user_id FK
+    TEXT created_at
+    TEXT updated_at
+  }
+  seating_tables {
+    TEXT id PK
+    TEXT layout_id FK
+    TEXT name
+    INTEGER capacity
+    TEXT shape
+    REAL pos_x
+    REAL pos_y
+    TEXT allowed_tags
+    INTEGER sort_order
+    TEXT created_at
+    TEXT updated_at
+    REAL scale
+  }
+  session {
+    TEXT id PK
+    date expiresAt
+    TEXT token
+    date createdAt
+    date updatedAt
+    TEXT ipAddress
+    TEXT userAgent
+    TEXT userId FK
+  }
+  stage_pins {
+    TEXT id PK
+    TEXT case_id FK
+    TEXT kind
+    TEXT label
+    TEXT note
+    REAL x
+    REAL y
+    REAL height_m
+    TEXT path_json
+    INTEGER sort_order
+    TEXT created_at
+    TEXT updated_at
+  }
+  stage_plans {
+    TEXT case_id PK, FK
+    TEXT status
+    INTEGER version
+    TEXT feedback
+    TEXT submitted_at
+    TEXT updated_by_user_id FK
+    TEXT created_at
+    TEXT updated_at
   }
   storage_files {
-    uuid id PK
-    uuid case_id FK
-    uuid uploaded_by FK
-    character_varying bucket
-    text object_path
-    character_varying original_filename
-    character_varying mime_type
-    bigint file_size_bytes
-    character_varying visibility
-    timestamp_with_time_zone created_at
+    TEXT id PK
+    TEXT case_id FK
+    TEXT task_id FK
+    TEXT uploaded_by FK
+    TEXT object_path
+    TEXT original_filename
+    TEXT mime_type
+    INTEGER file_size_bytes
   }
   system_alerts {
-    text alert_key PK
-    text category
-    text source
-    integer occurrence_count
-    bigint affected_count
-    timestamp_with_time_zone first_detected_at
-    timestamp_with_time_zone last_detected_at
-    timestamp_with_time_zone published_at
-    timestamp_with_time_zone resolved_at
+    TEXT alert_key PK
+    TEXT category
+    TEXT source
+    INTEGER occurrence_count
+    INTEGER affected_count
+    TEXT first_detected_at
+    TEXT last_detected_at
+    TEXT published_at
+    TEXT resolved_at
   }
   task_submissions {
-    uuid id PK
-    uuid case_task_id FK
-    uuid submitted_by FK
-    character_varying submission_type
-    text text_value
-    text selected_value
-    jsonb content_json
-    uuid file_id FK
-    text comment
-    character_varying review_status
-    text planner_feedback
-    timestamp_with_time_zone submitted_at
-    boolean is_latest
-    uuid reviewed_by FK
-    timestamp_with_time_zone reviewed_at
+    TEXT id PK
+    TEXT case_task_id FK
+    TEXT submitted_by FK
+    TEXT submission_type
+    TEXT text_value
+    TEXT selected_value
+    TEXT file_id FK
+    TEXT comment
+    TEXT review_status
+    TEXT planner_feedback
+    TEXT reviewed_by FK
+    TEXT reviewed_at
+    TEXT submitted_at
+    INTEGER is_latest
   }
   task_templates {
-    uuid id PK
-    uuid venue_id FK
-    character_varying name
-    text description
-    character_varying submission_format
-    jsonb allowed_file_types
-    integer due_offset_days
-    character_varying importance
-    jsonb default_options
-    boolean is_required
-    boolean active
-    timestamp_with_time_zone created_at
-    timestamp_with_time_zone updated_at
-  }
-  timeline_items {
-    uuid id PK
-    uuid case_id FK
-    uuid related_task_id FK
-    character_varying title
-    text description
-    date due_date
-    character_varying phase_name
-    character_varying status
-    character_varying source
-    integer display_order
-    timestamp_with_time_zone created_at
-    timestamp_with_time_zone updated_at
+    TEXT id PK
+    TEXT venue_id FK
+    TEXT name
+    TEXT description
+    TEXT submission_format
+    TEXT allowed_file_types
+    TEXT default_options
+    INTEGER due_offset_days
+    TEXT importance
+    INTEGER is_required
+    INTEGER active
+    TEXT created_at
+    TEXT updated_at
   }
   usage_snapshots {
-    date measured_on PK
-    timestamp_with_time_zone measured_at
-    bigint database_bytes
-    bigint storage_bytes
-    bigint database_limit_bytes
-    bigint storage_limit_bytes
-    bigint venue_count
-    bigint case_count
-    bigint user_count
-    bigint file_count
-    bigint notification_count
-    bigint notification_failure_count
+    TEXT measured_on PK
+    TEXT measured_at
+    INTEGER database_bytes
+    INTEGER storage_bytes
+    INTEGER database_limit_bytes
+    INTEGER storage_limit_bytes
+    INTEGER venue_count
+    INTEGER case_count
+    INTEGER user_count
+    INTEGER file_count
+    INTEGER notification_count
+    INTEGER notification_failure_count
+  }
+  user {
+    TEXT id PK
+    TEXT name
+    TEXT email
+    INTEGER emailVerified
+    TEXT image
+    date createdAt
+    date updatedAt
   }
   user_profiles {
-    uuid id PK
-    uuid auth_user_id FK
-    uuid venue_id FK
-    character_varying role
-    character_varying display_name
-    character_varying email
-    character_varying phone
-    character_varying line_user_id
-    character_varying status
-    timestamp_with_time_zone last_login_at
-    timestamp_with_time_zone created_at
-    timestamp_with_time_zone updated_at
+    TEXT id PK, FK
+    TEXT venue_id FK
+    TEXT role
+    TEXT status
+    TEXT phone
+    INTEGER version
+  }
+  venue_halls {
+    TEXT id PK
+    TEXT venue_id FK
+    TEXT name
+    TEXT hall_shape
+    REAL width_m
+    REAL depth_m
+    REAL takasago_x
+    REAL takasago_y
+    INTEGER active
+    TEXT created_at
+    TEXT updated_at
+    TEXT splat_object_key
+    INTEGER splat_size_bytes
+  }
+  venue_knowledge {
+    TEXT id PK
+    TEXT venue_id FK
+    TEXT title
+    TEXT body
+    INTEGER active
+    TEXT created_by FK
+    TEXT created_at
+    TEXT updated_at
   }
   venues {
-    uuid id PK
-    character_varying name
-    character_varying code
-    character_varying official_line_channel_id
-    character_varying contact_email
-    boolean active
-    timestamp_with_time_zone created_at
-    timestamp_with_time_zone updated_at
+    TEXT id PK
+    TEXT name
+    TEXT code
+    TEXT contact_email
+    INTEGER active
+    TEXT created_at
+    TEXT updated_at
+  }
+  verification {
+    TEXT id PK
+    TEXT identifier
+    TEXT value
+    date expiresAt
+    date createdAt
+    date updatedAt
   }
   wedding_cases {
-    uuid id PK
-    uuid venue_id FK
-    uuid plan_type_id FK
-    uuid primary_planner_id FK
-    character_varying case_code
-    date wedding_date
-    time_without_time_zone wedding_time
-    character_varying contact_channel
-    character_varying status
-    integer guest_count
-    character_varying venue_room
-    text notes
-    timestamp_with_time_zone archived_at
-    timestamp_with_time_zone created_at
-    timestamp_with_time_zone updated_at
+    TEXT id PK
+    TEXT venue_id FK
+    TEXT primary_planner_id FK
+    TEXT plan_type_id FK
+    TEXT case_code
+    TEXT wedding_date
+    TEXT wedding_time
+    TEXT contact_channel
+    TEXT status
+    INTEGER guest_count
+    TEXT venue_room
+    TEXT notes
+    TEXT archived_at
+    TEXT updated_at
+    INTEGER version
+    TEXT hall_id FK
   }
-  auth_users ||--o| user_profiles : "auth_user_id"
-  venues |o--o{ user_profiles : "venue_id"
-  venues ||--o{ plan_types : "venue_id"
-  plan_types |o--o{ wedding_cases : "plan_type_id"
-  user_profiles ||--o{ wedding_cases : "primary_planner_id"
-  venues ||--o{ wedding_cases : "venue_id"
-  wedding_cases ||--o{ couple_profiles : "case_id"
-  user_profiles |o--o| couple_profiles : "user_profile_id"
+  user ||--o{ account : "userId"
+  venues ||--o{ ai_jobs : "venue_id"
+  wedding_cases ||--o{ ai_jobs : "case_id"
+  case_tasks |o--o{ ai_jobs : "related_task_id"
+  user_profiles |o--o{ ai_jobs : "confirmed_by"
+  venues |o--o{ ai_prompt_templates : "venue_id"
+  venues ||--o{ case_counters : "venue_id"
+  wedding_cases ||--o{ case_guest_forms : "case_id"
+  user_profiles |o--o{ case_guest_forms : "created_by_user_id"
+  case_guests ||--o{ case_guest_tag_links : "guest_id"
+  case_guest_tags ||--o{ case_guest_tag_links : "tag_id"
+  wedding_cases ||--o{ case_guest_tags : "case_id"
+  wedding_cases ||--o{ case_guests : "case_id"
   wedding_cases ||--o{ case_invitations : "case_id"
-  user_profiles ||--o{ case_invitations : "invited_by"
+  couple_profiles ||--o{ case_invitations : "case_id, target_partner_role"
   wedding_cases ||--o{ case_message_reads : "case_id"
   user_profiles ||--o{ case_message_reads : "user_id"
+  case_messages ||--o{ case_message_refs : "message_id"
   wedding_cases ||--o{ case_messages : "case_id"
   user_profiles |o--o{ case_messages : "sender_user_id"
   user_profiles |o--o{ case_messages : "actor_user_id"
-  case_messages ||--o{ case_message_refs : "message_id"
-  wedding_cases ||--o{ case_guests : "case_id"
-  user_profiles |o--o{ case_guests : "created_by_user_id"
-  venues ||--o{ task_templates : "venue_id"
-  plan_types ||--o{ plan_task_templates : "plan_type_id"
-  task_templates ||--o{ plan_task_templates : "task_template_id"
-  user_profiles |o--o{ case_tasks : "assigned_to"
   wedding_cases ||--o{ case_tasks : "case_id"
   user_profiles |o--o{ case_tasks : "confirmed_by"
-  task_templates |o--o{ case_tasks : "task_template_id"
-  case_tasks ||--o{ task_submissions : "case_task_id"
-  storage_files |o--o{ task_submissions : "file_id"
-  user_profiles |o--o{ task_submissions : "reviewed_by"
-  user_profiles ||--o{ task_submissions : "submitted_by"
-  wedding_cases ||--o{ storage_files : "case_id"
-  user_profiles ||--o{ storage_files : "uploaded_by"
-  wedding_cases ||--o{ timeline_items : "case_id"
-  case_tasks |o--o{ timeline_items : "related_task_id"
+  case_messages |o--o{ case_tasks : "source_message_id"
+  wedding_cases ||--o{ communication_logs : "case_id"
+  user_profiles |o--o{ communication_logs : "created_by"
+  wedding_cases ||--o{ couple_profiles : "case_id"
+  user_profiles |o--o| couple_profiles : "user_id"
+  wedding_cases ||--o{ follow_logs : "case_id"
+  user_profiles ||--o{ follow_logs : "planner_id"
+  hall_panoramas ||--o{ hall_panorama_links : "from_id"
+  hall_panoramas ||--o{ hall_panorama_links : "to_id"
+  hall_panoramas ||--o{ hall_panorama_photos : "panorama_id"
+  venue_halls ||--o{ hall_panoramas : "hall_id"
+  wedding_cases ||--o{ meeting_notes : "case_id"
+  user_profiles ||--o{ meeting_notes : "created_by"
+  wedding_cases ||--o{ meeting_sheets : "case_id"
+  user_profiles ||--o{ meeting_sheets : "generated_by"
+  ai_jobs |o--o{ meeting_sheets : "ai_draft_job_id"
+  storage_files |o--o{ meeting_sheets : "pdf_file_id"
+  notifications ||--o{ notification_logs : "notification_id"
+  venues |o--o{ notification_settings : "venue_id"
+  wedding_cases ||--o{ notifications : "case_id"
+  user_profiles ||--o{ notifications : "recipient_user_id"
+  case_tasks |o--o{ notifications : "task_id"
+  plan_types ||--o{ plan_task_templates : "plan_type_id"
+  task_templates ||--o{ plan_task_templates : "task_template_id"
+  venues ||--o{ plan_types : "venue_id"
   venues |o--o{ risk_rules : "venue_id"
   wedding_cases ||--o{ risk_score_snapshots : "case_id"
   risk_rules |o--o{ risk_score_snapshots : "risk_rule_id"
-  wedding_cases ||--o{ communication_logs : "case_id"
-  user_profiles |o--o{ communication_logs : "created_by"
-  wedding_cases ||--o{ follow_logs : "case_id"
-  user_profiles ||--o{ follow_logs : "planner_id"
-  wedding_cases ||--o{ meeting_notes : "case_id"
-  user_profiles ||--o{ meeting_notes : "created_by"
-  ai_jobs |o--o{ meeting_sheets : "ai_draft_job_id"
-  wedding_cases ||--o{ meeting_sheets : "case_id"
-  user_profiles ||--o{ meeting_sheets : "generated_by"
-  storage_files |o--o{ meeting_sheets : "pdf_file_id"
-  wedding_cases |o--o{ notifications : "case_id"
-  user_profiles |o--o{ notifications : "created_by"
-  user_profiles ||--o{ notifications : "recipient_user_id"
-  venues ||--o{ notifications : "venue_id"
-  notifications ||--o{ notification_logs : "notification_id"
-  venues |o--o{ notification_settings : "venue_id"
-  user_profiles ||--o{ line_link_nonces : "user_profile_id"
-  wedding_cases |o--o{ ai_jobs : "case_id"
-  user_profiles |o--o{ ai_jobs : "confirmed_by"
-  ai_prompt_templates |o--o{ ai_jobs : "prompt_template_id"
-  case_tasks |o--o{ ai_jobs : "related_task_id"
-  venues ||--o{ ai_jobs : "venue_id"
-  venues |o--o{ ai_prompt_templates : "venue_id"
-  user_profiles |o--o{ audit_logs : "actor_user_id"
+  case_guests ||--o| seating_assignments : "guest_id"
+  wedding_cases ||--o{ seating_assignments : "case_id"
+  seating_tables ||--o{ seating_assignments : "table_id"
+  wedding_cases ||--o| seating_charts : "case_id"
+  seating_layouts |o--o{ seating_charts : "layout_id"
+  user_profiles |o--o{ seating_charts : "updated_by_user_id"
+  wedding_cases ||--o{ seating_layouts : "case_id"
+  user_profiles |o--o{ seating_layouts : "created_by_user_id"
+  seating_layouts ||--o{ seating_tables : "layout_id"
+  user ||--o{ session : "userId"
+  wedding_cases ||--o{ stage_pins : "case_id"
+  wedding_cases ||--o| stage_plans : "case_id"
+  user_profiles |o--o{ stage_plans : "updated_by_user_id"
+  wedding_cases ||--o{ storage_files : "case_id"
+  case_tasks ||--o{ storage_files : "task_id"
+  user_profiles ||--o{ storage_files : "uploaded_by"
+  case_tasks ||--o{ task_submissions : "case_task_id"
+  user_profiles ||--o{ task_submissions : "submitted_by"
+  storage_files |o--o{ task_submissions : "file_id"
+  user_profiles |o--o{ task_submissions : "reviewed_by"
+  venues ||--o{ task_templates : "venue_id"
+  user ||--o| user_profiles : "id"
+  venues |o--o{ user_profiles : "venue_id"
+  venues ||--o{ venue_halls : "venue_id"
+  venues ||--o{ venue_knowledge : "venue_id"
+  user_profiles |o--o{ venue_knowledge : "created_by"
+  venues ||--o{ wedding_cases : "venue_id"
+  user_profiles ||--o{ wedding_cases : "primary_planner_id"
+  plan_types |o--o{ wedding_cases : "plan_type_id"
+  venue_halls |o--o{ wedding_cases : "hall_id"

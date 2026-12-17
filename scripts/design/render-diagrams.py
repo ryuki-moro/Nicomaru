@@ -1,6 +1,6 @@
 """詳細設計のMermaid原本・SVG・PDFを同じ図データから生成する。外部通信なし。"""
 from pathlib import Path
-import json, re, math
+import json, re, math, sys
 from xml.sax.saxutils import escape
 from reportlab.pdfgen import canvas
 from reportlab.pdfbase import pdfmetrics
@@ -16,6 +16,8 @@ pdfmetrics.registerFont(TTFont("JP", "C:/Windows/Fonts/meiryo.ttc", subfontIndex
 W, H = 1200, 850
 PINK, INK, GRAY, BG = "#993556", "#2C2C2A", "#5F5E5A", "#F7F5F0"
 pages = []
+# --er-only: ER図（08〜12・ER-全体）だけを書き出す。PDFは全ページを作り直す。
+ER_ONLY = "--er-only" in sys.argv[1:]
 
 def width(s, size):
     return pdfmetrics.stringWidth(s, "JP", size)
@@ -98,7 +100,7 @@ class Diagram:
         self.source("\n".join(mermaid))
 
     def source(self, text):
-        (FIG / (self.slug + ".mmd")).write_text(text + "\n", encoding="utf-8")
+        self.mmd = text + "\n"  # 書き出しは最後にまとめる（--er-only で01〜07を上書きしないため）
 
     def svg(self):
         elements = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" role="img">',
@@ -142,7 +144,7 @@ d.line([(24,224),(24,200),(36,200)], arrow=True)
 d.text(44,545,"WebSocket（短命チケット）",11,GRAY)
 d.line([(450,245),(450,300),(372,300),(372,637.5),(341,637.5)], arrow=True)
 d.text(380,550,"新着通知（service binding）",11,GRAY)
-d.source((FIG/(d.slug+".mmd")).read_text(encoding="utf-8")+'  chat["チャットWorker<br/>Durable Object（Cloudflare）<br/>WebSocketは「新着あり」の合図だけ<br/>本文はHTTP APIで取得"]\n  client <-->|"WebSocket（短命チケット）"| chat\n  web -->|"新着通知（service binding）"| chat\n')
+d.source(d.mmd+'  chat["チャットWorker<br/>Durable Object（Cloudflare）<br/>WebSocketは「新着あり」の合図だけ<br/>本文はHTTP APIで取得"]\n  client <-->|"WebSocket（短命チケット）"| chat\n  web -->|"新着通知（service binding）"| chat\n')
 d.lines(40,749,"学校の最終発表・デモが対象。常時本番運用/商用SLAは今回の予定に含めない。",1100,14)
 
 d = Diagram("02-画面遷移", "02  公開画面と役割別の画面遷移", "31画面ID。URL・機能との完全対応は「機能画面対応.md」を参照。")
@@ -221,7 +223,7 @@ d.flow({
     "c": (875,145,275,100,"confirmed","プランナーが確認"),
     "f": (380,370,235,100,"needs_fix","不備コメント → 再提出"),
     "w": (40,580,235,100,"waived","staffが対応不要にする"),
-    "draft": (710,370,440,100,"task_submissions: draft","一時保存は本人単位。相手の提出を妨げない"),
+    "draft": (710,370,440,100,"task_submissions: draft","一時保存は2人で1件を共有（最新提出を上書き）\n開いた後に相手が保存・提出していたら409"),
     "versions": (710,580,440,100,"提出バージョンを追加","draft / submitted / needs_fix / confirmed\n最新提出(is_latest)を条件付きUPDATEで競合制御"),
 }, [("n","s","提出"),("s","c","確認"),("s","f","不備"),("f","s","再提出"),("n","w","免除"),("draft","versions","提出として確定")])
 d.lines(40,742,"旧提出の確認操作は最新状態と照合し409を返す。画面だけで状態を更新せずD1のSQL条件を正本とする。",1100,14)
@@ -237,7 +239,7 @@ d.flow({
     "suspended": (450,610,310,104,"suspended","管理者が停止 / 復帰\n担当引継ぎを確認"),
     "deleted": (880,610,280,104,"deleted","論理削除\n認証済みでも業務APIは拒否"),
 }, [("issued","check","URL利用"),("check","used","条件一致"),("issued","revoked","時間/取消"),("invited","active","設定完了"),("active","suspended","停止"),("active","deleted","削除")])
-d.source((FIG / (d.slug+".mmd")).read_text(encoding="utf-8")+"\n  suspended -->|復帰| active\n")
+d.source(d.mmd+"\n  suspended -->|復帰| active\n")
 d.text(40,774,"公開APIもOrigin・レート制限を維持。アカウントの存在を認証エラー文言から推測できないようにする。",14)
 
 d = Diagram("06-通知と定期処理", "06  通知の選択・送信結果と定期処理", "送信権はDBで行ごとに確保。失敗と未送信を「送信済み」にしない。")
@@ -264,75 +266,87 @@ d.flow({
     "failed": (445,590,315,110,"failed / 利用不可","上限到達、設定不足等を表示\nAI束縛なしで補助利用不可"),
     "manual": (880,590,280,110,"通常操作を継続","手入力・確認・提出・通知は利用可\nAIの停止で主導線を止めない"),
 }, [("input","queued","投入"),("queued","processing","claim / lock"),("processing","done","妥当な出力"),("done","human","採用前"),("processing","reclaim","タイムアウト"),("reclaim","failed","上限到達"),("failed","manual","縮退")])
-d.source((FIG/(d.slug+".mmd")).read_text(encoding="utf-8")+"\n  reclaim -->|上限未満| queued\n  human -->|採用| confirmed\n  human -->|破棄| discarded\n")
+d.source(d.mmd+"\n  reclaim -->|上限未満| queued\n  human -->|採用| confirmed\n  human -->|破棄| discarded\n")
 d.text(40,770,"FAQ/RAG、リスケジュール案、引継ぎサマリー、セット提案、翻訳は条件付き拡張で今回対象外。",13)
 
 tablemap = {t["name"]:t for t in schema["tables"]}
+# 使われなくなる表も実体どおり載せ、カードに注記する。
+UNUSED = {"ai_worker_heartbeats": "Ollamaワーカーの心拍。PR #573 の merge 後は未使用"}
 groups = [
-    ("08-ER-案件と利用者","案件と利用者",["venues","user_profiles","plan_types","wedding_cases","couple_profiles","case_invitations","case_guests"]),
-    ("09-ER-宿題と提出","宿題と提出",["task_templates","plan_task_templates","case_tasks","task_submissions","storage_files","timeline_items"]),
-    ("10-ER-進行支援","進行支援",["risk_rules","risk_score_snapshots","communication_logs","follow_logs","meeting_notes","meeting_sheets","case_messages","case_message_reads"]),
-    ("11-ER-通知とLINE","通知とLINE",["notifications","notification_logs","notification_settings","notification_quota_counters","line_link_nonces","line_webhook_events"]),
-    ("12-ER-AIと運用","AIと運用",["ai_jobs","ai_prompt_templates","ai_worker_heartbeats","audit_logs","auth_rate_limits","batch_runs","usage_snapshots","system_alerts"]),
+    ("08-ER-案件と利用者","案件・利用者・認証",["venues","user_profiles","user","account","session","verification","rateLimit","app_auth_limits","plan_types","wedding_cases","case_counters","case_audit","couple_profiles","case_invitations"]),
+    ("09-ER-宿題と進行支援","宿題・提出と進行支援",["task_templates","plan_task_templates","case_tasks","task_submissions","storage_files","risk_rules","risk_score_snapshots","communication_logs","follow_logs","meeting_notes","meeting_sheets"]),
+    ("10-ER-チャットと通知","チャット・FAQ・通知",["case_messages","case_message_reads","case_message_refs","venue_knowledge","notifications","notification_logs","notification_settings","notification_quota_counters","local_mailbox"]),
+    ("11-ER-ゲストと会場","ゲスト・席次・会場",["case_guests","case_guest_tags","case_guest_tag_links","case_guest_forms","seating_layouts","seating_tables","seating_charts","seating_assignments","venue_halls","hall_panoramas","hall_panorama_photos","hall_panorama_links","stage_plans","stage_pins"]),
+    ("12-ER-AIと運用","AIと運用",["ai_jobs","ai_prompt_templates","ai_worker_heartbeats","audit_logs","batch_runs","usage_snapshots","system_alerts"]),
 ]
-assert sorted(t for _,_,tables in groups for t in tables) == sorted(tablemap)
-all_mermaid = ["erDiagram"]
-for t in schema["tables"]:
-    all_mermaid.append("  "+t["name"]+" {")
-    for c in schema["columns"]:
-        if c["table_name"] != t["name"]: continue
-        keys = []
-        for constraint in schema["constraints"]:
-            if constraint["table_name"] != t["name"]: continue
-            head = constraint["definition"].split(")")[0]
-            if re.search(r"\b"+re.escape(c["column_name"])+r"\b",head):
-                if constraint["type"] == "p": keys.append("PK")
-                if constraint["type"] == "f": keys.append("FK")
-        datatype = c["data_type"].replace(" ","_").replace("[]","_array")
-        all_mermaid.append("    "+datatype+" "+c["column_name"]+(" "+",".join(sorted(set(keys))) if keys else ""))
-    all_mermaid.append("  }")
+assert sorted(t for _,_,tables in groups for t in tables) == sorted(tablemap), "schema.jsonの表とER分冊の表が一致しない"
 
+def mtype(column):
+    return (column["type"] or "ANY").replace(" ","_")
+
+def fk_info(t, key):
+    columns = {c["name"]:c for c in t["columns"]}
+    required = all(columns[f]["notnull"] or columns[f]["pk"] for f in key["from"])
+    unique = set(key["from"]) == set(t["primaryKey"]) or any(i["unique"] and not i["partial"] and set(i["columns"]) == set(key["from"]) for i in t["indexes"])
+    return required, unique
+
+def relation(t, key):
+    required, unique = fk_info(t, key)
+    return f'  {key["table"]} '+("||" if required else "|o")+"--"+("o|" if unique else "o{")+f' {t["name"]} : "{", ".join(key["from"])}"'
+
+all_mermaid, all_edges = ["erDiagram"], []
+for t in schema["tables"]:
+    fkcols = {f for k in t["foreignKeys"] for f in k["from"]}
+    all_mermaid.append("  "+t["name"]+" {")
+    for c in t["columns"]:
+        keys = (["PK"] if c["name"] in t["primaryKey"] else []) + (["FK"] if c["name"] in fkcols else [])
+        all_mermaid.append("    "+mtype(c)+" "+c["name"]+(" "+", ".join(keys) if keys else ""))
+    all_mermaid.append("  }")
+    all_edges += [relation(t, k) for k in t["foreignKeys"]]
+all_mermaid += all_edges
+
+TOP, BOTTOM, CARD_W, GAP, LEAD = 108, 778, 552, 8, 14
 for slug, name, tables in groups:
-    d = Diagram(slug, slug[:2]+"  ER / "+name, "public全35テーブルの分冊。PKとFK参照・多重度を示す。全列/制約/RLSはデータ辞書。")
-    group_mmd = ["erDiagram"]
-    group_edges = []
-    for index,t in enumerate(tables):
-        x,y = 36+(index%2)*574, 122+(index//2)*166
-        d.rect(x,y,552,150)
-        d.text(x+12,y+23,t,16,PINK)
-        constraints = [c for c in schema["constraints"] if c["table_name"]==t]
-        pk = [c["definition"] for c in constraints if c["type"]=="p"]
-        d.text(x+12,y+45,("PK "+pk[0].removeprefix("PRIMARY KEY ") if pk else "PKなし")+" / RLS有効",11,GRAY)
-        group_mmd.append("  "+t+" {")
-        for constraint in constraints:
-            if constraint["type"]=="p":
-                for field in re.search(r"\(([^)]+)\)",constraint["definition"]).group(1).split(", "):
-                    column=next(c for c in schema["columns"] if c["table_name"]==t and c["column_name"]==field)
-                    group_mmd.append("    "+column["data_type"].replace(" ","_")+" "+field+" PK")
-        py = y+63
-        for c in constraints:
-            if c["type"]!="f": continue
-            match = re.search(r"FOREIGN KEY \(([^)]+)\) REFERENCES ([\w.]+)\(([^)]+)\)",c["definition"])
-            if not match: continue
-            field,ref,refcol=match.groups()
-            required = all(column["is_nullable"]=="NO" for column in schema["columns"] if column["table_name"]==t and column["column_name"] in field.split(", "))
-            unique = any(co["type"] in ["u","p"] and "("+field+")" in co["definition"] for co in constraints)
+    d = Diagram(slug, slug[:2]+"  ER / "+name, f"D1全{len(tablemap)}表の分冊。PKとFK参照・多重度を示す。全列・索引・CHECKはデータ辞書。")
+    d.er = True
+    group_mmd, group_edges = ["erDiagram"], []
+    columns_y = [TOP, TOP]
+    for name_ in tables:
+        t = tablemap[name_]
+        labels = []
+        for key in t["foreignKeys"]:
+            required, unique = fk_info(t, key)
             cardinality = ("0..1" if unique else "0..N")+" → "+("1" if required else "0..1")
-            label = field+" → "+ref+"."+refcol+" ["+cardinality+"]"
-            py += d.lines(x+12,py,label,528,10.7,14)
-            mermaid = f'  {ref.replace(".","_")} '+("||" if required else "|o")+"--"+("o|" if unique else "o{")+f' {t} : "{field}"'
-            all_mermaid.append(mermaid)
-            group_edges.append(mermaid)
-            group_mmd.append("    uuid "+field.replace(", ","_")+" FK")
+            labels += wrapped(", ".join(key["from"])+" → "+key["table"]+"."+", ".join(key["to"])+" ["+cardinality+"]", CARD_W-24, 10.7)
+        body = labels or ["外部キーなし"]
+        h = 50 + len(body)*LEAD
+        col = 0 if columns_y[0] <= columns_y[1] else 1
+        x, y = 36 + col*(CARD_W+24), columns_y[col]
+        columns_y[col] += h + GAP
+        if columns_y[col] - GAP > BOTTOM: raise ValueError("ERカードが図の下端を超える: "+slug+" / "+name_)
+        d.rect(x, y, CARD_W, h, "#F1EFE8" if name_ in UNUSED else "white")
+        d.text(x+12, y+22, name_, 15, PINK)
+        if name_ in UNUSED:
+            note = UNUSED[name_]
+            if width(name_, 15) + width(note, 11) + 40 > CARD_W: raise ValueError("ERカードの注記が長すぎる: "+name_)
+            d.text(x+20+width(name_, 15), y+21, note, 11, PINK)
+        d.text(x+12, y+40, "PK ("+", ".join(t["primaryKey"])+")  /  列"+str(len(t["columns"])), 11, GRAY)
+        for index, line in enumerate(body):
+            d.text(x+12, y+58+index*LEAD, line, 10.7 if labels else 11, INK if labels else GRAY)
+        fkcols = {f for k in t["foreignKeys"] for f in k["from"]}
+        group_mmd.append("  "+name_+" {")
+        for c in t["columns"]:
+            keys = (["PK"] if c["name"] in t["primaryKey"] else []) + (["FK"] if c["name"] in fkcols else [])
+            if keys: group_mmd.append("    "+mtype(c)+" "+c["name"]+" "+", ".join(keys))
         group_mmd.append("  }")
-        if not [c for c in constraints if c["type"]=="f"]:
-            d.text(x+12,py,"外部キーなし（独立した設定/実行記録）",11,GRAY)
-        if py > y+144: raise ValueError("ERカードの文字量超過: "+t)
+        group_edges += [relation(t, k) for k in t["foreignKeys"]]
     d.source("\n".join(group_mmd+group_edges))
-    d.text(36,790,"矢印は子のFK → 親。NULL可は参照先0..1、FKが一意なら子側も0..1。式場/案件境界はRLSで検証。",11,GRAY)
+    d.text(36,800,"矢印は子のFK → 親。NULL可は参照先0..1、FKが一意なら子側も0..1。D1にRLSは無く、式場/案件の境界はアプリのSQL条件で検証する。",11,GRAY)
 
 (FIG/"ER-全体.mmd").write_text("\n".join(all_mermaid)+"\n",encoding="utf-8")
 for diagram in pages:
+    if ER_ONLY and not getattr(diagram, "er", False): continue
+    (FIG/(diagram.slug+".mmd")).write_text(diagram.mmd, encoding="utf-8")
     diagram.svg()
 
 pdf = canvas.Canvas(str(OUT/"詳細設計図.pdf"),pagesize=(W,H))
@@ -362,4 +376,5 @@ for diagram in pages:
                 path.close(); pdf.setFillColor(color); pdf.drawPath(path,fill=1,stroke=0)
     pdf.showPage()
 pdf.save()
-print(json.dumps({"pages":len(pages),"svg":len(pages),"mermaid":len(pages)+1,"tables":len(schema["tables"])},ensure_ascii=False))
+written = [p for p in pages if not ER_ONLY or getattr(p, "er", False)]
+print(json.dumps({"pages":len(pages),"svg":len(written),"mermaid":len(written)+1,"tables":len(schema["tables"])},ensure_ascii=False))

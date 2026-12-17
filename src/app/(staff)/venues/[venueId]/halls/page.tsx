@@ -60,7 +60,7 @@ export default async function VenueHallsPage({ params }: { params: Promise<{ ven
       ) : (
         <>
           <p className="text-caption text-text-muted">
-            幅と奥行きは、案件の席次で会場図の縦横比になります。案件の会場は「案件変更」で選びます。
+            幅と奥行きは、案件の席次で会場図の縦横比になります。案件の会場は案件の「編集」で選びます。
           </p>
           <HallManager venueId={venueId} halls={data.halls} />
           {systemAdmin && (

@@ -9,7 +9,7 @@
  */
 import { Breadcrumbs, DASHBOARD_CRUMB } from '@/components/layout/Breadcrumbs';
 import { requirePageUser } from '@/lib/auth/session';
-import { type ContactChannel, type PartnerRole } from '@/lib/constants';
+import { type PartnerRole } from '@/lib/constants';
 import { readPii } from '@/lib/crypto';
 import { redirect } from 'next/navigation';
 import {
@@ -26,7 +26,6 @@ interface CaseRow {
   case_code: string;
   wedding_date: string;
   wedding_time: string | null;
-  contact_channel: ContactChannel;
   guest_count: number | null;
   plan_type_id: string | null;
   primary_planner_id: string;
@@ -135,7 +134,6 @@ export default async function CaseEditPage({
     brideName: readPii(bride?.full_name),
     contactEmail: readPii(primary?.email),
     primaryContact: primary?.partner_role ?? 'bride',
-    contactChannel: row.contact_channel,
     guestCount: row.guest_count === null ? '' : String(row.guest_count),
     planTypeId: row.plan_type_id ?? '',
     hallId: row.hall_id ?? '',

@@ -9,7 +9,7 @@ import { GuestResponseList } from '@/components/guests/GuestResponseList';
 import { NoCaseNotice } from '@/components/ui/NoCaseNotice';
 import { requirePageUser } from '@/lib/auth/session';
 import { decryptPii } from '@/lib/crypto';
-import { appBaseUrl } from '@/lib/notify/mailer';
+import { appBaseUrl } from '@/lib/app-base-url';
 import { buildGuestFormUrl, type GuestBook } from '@/lib/services/guests';
 import Link from 'next/link';
 import { GuestFormLink } from './GuestFormLink';

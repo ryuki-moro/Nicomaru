@@ -58,8 +58,16 @@ const DEMO_COUPLE_KEY = 'demo-02';
 const TEMPLATES = [
   // 101「ゲストリスト提出」（お名前・ご住所の CSV）は廃止。ゲストの回答フォーム（/rsvp）で
   // 送付先まで伺い、ゲストの出欠・席決めの画面とつながっているため、CSV で出し直してもらう必要がない。
-  // 102「席次表の確認」（席次表の画像を提出）は廃止。席次は席決め画面（/mypage/seating）で
-  // 提出・確認・差し戻しまで行えるため、やることとしては二重になっていた。
+  [
+    '102',
+    '席次表の確認',
+    'ホームの「席次」で決めた席次表の最終確認です。内容に問題がなければ「確認しました」を押してください。直したいところは下の欄にお書きください。',
+    'none',
+    [],
+    21,
+    'critical',
+    {},
+  ],
   [
     '103',
     'BGMリクエスト',
@@ -138,14 +146,23 @@ const TEMPLATES = [
   [
     '107',
     '当日の進行表の確認',
-    '当日の進行表をご確認ください。ご質問があればお知らせください。',
+    'チャットでお送りした当日の進行表（PDF）をご確認ください。時間や段取りでご不明な点があれば、下の欄にお書きください。',
     'none',
     [],
     14,
     'important',
     {},
   ],
-  ['108', '最終お支払いのご確認', 'お支払い金額の最終確認です。', 'none', [], 7, 'critical', {}],
+  [
+    '108',
+    '最終お支払いのご確認',
+    'お見積書の合計金額をご確認ください。ご不明な点があれば、下の欄にお書きください。',
+    'none',
+    [],
+    7,
+    'critical',
+    {},
+  ],
 ].map(([n, title, description, format, fileTypes, offset, importance, options], index) => ({
   taskTemplateId: `31111111-1111-4111-8111-111111111${n}`,
   title,
@@ -194,7 +211,9 @@ const DEMO_SEATING = [
  * demo-02 のゲストの回答（ふりがな・送付先）。AIデモ第2幕で「回答の一次チェック」にかける。
  * わざと入れてある不備（docs/発表/AIデモ/台本.md と同じ）:
  *   - 鈴木 一郎: ふりがなが空 …… ルール
- *   - 田中 美穂: 同じお名前で2回回答（2回目は席に着いていない）…… ルール
+ *   - 田中 美穂: 同じお名前で2回回答（2回目は席に着いていない）…… ルール。
+ *     一覧に「同じ方の回答が重なっている」と出て、人数には新しい回答だけ数える。
+ *     「この回答をまとめる」で古い回答（席あり）を人数・席次から外せる（#726）
  *   - 佐藤 花子様: お名前に「様」 …… AI（敬称）
  *   - 石井 和子: 石井 正樹と同じ住所を「一丁目」と書いている …… AI（表記ゆれ）
  *   - 山本 翔: 住所の数字・記号が全角 …… AI（表記ゆれ）
@@ -296,6 +315,19 @@ const STAGE_DEMO = {
     ],
   },
 };
+
+// 模擬データの版。デモの案件・やること・アカウントなど、投入する中身を変えたら1つ上げる。
+// 手元のデモDBが古い版のままなら、--reset なしの起動時に作り直しを促す（credentials.json の dataVersion と比べる）。
+export const DEMO_DATA_VERSION = 1;
+
+/** 手元のデモデータ（credentials.json の中身）が今の模擬データと合わなければ、作り直しの案内文を返す。合えば null */
+export function demoResetMessage(credentials) {
+  if (credentials?.dataVersion !== DEMO_DATA_VERSION)
+    return `手元のデモデータが古い版です（記録: ${credentials?.dataVersion ?? 'なし'}、今: ${DEMO_DATA_VERSION}）。npm run demo -- --reset で作り直してください。`;
+  if (!(credentials.admin && credentials.systemAdmin))
+    return '既存のデモデータに式場管理者・システム管理者がありません。npm run demo -- --reset で作り直してください。';
+  return null;
+}
 
 export async function seedDemoFixtures(db, encode, password, files) {
   const hash = await hashPassword(password);
@@ -786,6 +818,7 @@ export async function seedDemoFixtures(db, encode, password, files) {
   await Promise.all(uploads);
   await db.batch(statements);
   return {
+    dataVersion: DEMO_DATA_VERSION,
     planner: DEMO_PLANNER.email,
     couple: coupleEmail,
     admin: DEMO_ADMIN.email,

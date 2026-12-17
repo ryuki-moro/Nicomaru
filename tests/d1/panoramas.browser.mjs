@@ -162,7 +162,7 @@ test(
       await couplePage.locator('.psv-loader-container').waitFor({ state: 'hidden' });
       await couplePage.waitForTimeout(1500);
       await shot(couplePage, 'couple-venue');
-      assert.match((await couplePage.locator('.psv-caption-content').textContent()) ?? '', /地点1/);
+      assert.match((await couplePage.locator('.psv-caption-content').textContent()) ?? '', /場所1/);
 
       // 照明を切り替えても、向き・ズーム・地点はそのまま（#419）
       const lighting = couplePage.getByRole('group', { name: '照明' });
@@ -204,29 +204,29 @@ test(
         `pitch ${before.pitch} → ${after.pitch}`,
       );
       assert.equal(after.zoom, before.zoom);
-      assert.match((await couplePage.locator('.psv-caption-content').textContent()) ?? '', /地点1/);
+      assert.match((await couplePage.locator('.psv-caption-content').textContent()) ?? '', /場所1/);
       // 矢印（地点間のつながり）も残る
       assert.ok(
         (await couplePage.locator('.psv-virtual-tour-arrows .psv-virtual-tour-link').count()) > 0,
       );
       await couplePage.waitForTimeout(500);
       await shot(couplePage, 'couple-venue-reception');
-      // 矢印を押して地点2へ移る
+      // 矢印を押して場所2へ移る
       await couplePage.locator('.psv-virtual-tour-arrows .psv-virtual-tour-link').first().click();
       await couplePage
         .locator('.psv-caption-content')
-        .filter({ hasText: '地点2' })
+        .filter({ hasText: '場所2' })
         .waitFor({ state: 'attached', timeout: 30000 });
       await couplePage.waitForTimeout(1500);
       await shot(couplePage, 'couple-venue-moved');
-      // 地点2には通常照明しか無いので、通常で見せ、披露宴は選べない
+      // 場所2には通常照明しか無いので、通常で見せ、披露宴は選べない
       assert.equal(await reception.isDisabled(), true);
       assert.equal(await normal.getAttribute('aria-pressed'), 'true');
-      // 地点1へ戻ると、選んでいた披露宴照明で見せる
+      // 場所1へ戻ると、選んでいた披露宴照明で見せる
       await couplePage.locator('.psv-virtual-tour-arrows .psv-virtual-tour-link').first().click();
       await couplePage
         .locator('.psv-caption-content')
-        .filter({ hasText: '地点1' })
+        .filter({ hasText: '場所1' })
         .waitFor({ state: 'attached', timeout: 30000 });
       assert.match((await view()).panorama, /variant=reception/);
       assert.equal(await reception.getAttribute('aria-pressed'), 'true');

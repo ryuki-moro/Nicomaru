@@ -21,7 +21,7 @@ export interface WorkersAiBinding {
 }
 
 /**
- * テンプレートの model_name はローカルLLM（Ollama）の名前が入っていることがある。
+ * 過去のテンプレートの model_name には、ローカルLLM（Ollama）を使っていた頃の名前が残っている。
  * Workers AI のモデル名（@cf/・@hf/）のときだけ採用し、それ以外は既定モデルにする。
  */
 export function workersAiModel(templateModel: string | null | undefined): string {

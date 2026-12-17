@@ -4,6 +4,7 @@ import { expect, it, vi } from 'vitest';
 import { dayMark } from '@/app/(couple)/mypage/timeline/TimelineCalendar';
 import TimelinePage from '@/app/(couple)/mypage/timeline/page';
 import { LIST_PAGE_SIZE } from '@/lib/constants';
+import { holidayName } from '@/lib/holidays';
 
 vi.mock('@/lib/auth/session', () => ({ requirePageUser: async () => ({ role: 'couple' }) }));
 vi.mock('@/lib/d1/runtime', () => ({ localDB: async () => ({}) }));
@@ -24,6 +25,13 @@ vi.mock('@/lib/d1/cases', () => ({
         title: '不備のある項目',
         due_date: '2028-03-10',
         status: 'needs_fix',
+        phase_name: '準備中',
+      },
+      {
+        id: 'task-submitted',
+        title: '確認待ちの項目',
+        due_date: '2028-04-01',
+        status: 'submitted',
         phase_name: '準備中',
       },
       {
@@ -53,12 +61,12 @@ it('選択日には一覧の最初の50件より後のやることもすべて�
   expect(html).not.toContain('宿題');
 });
 
-it('対応不要は月表示から外し、不備ありは件数を読み上げ名と「要修正」の札で示す', async () => {
+it('対応不要は月表示から外し、修正のお願いは件数を読み上げ名と「要修正」の札で示す', async () => {
   const html = await renderCalendar('2028-03-10');
   expect(html).toContain('不備のある項目');
   expect(html).not.toContain('対応不要の項目');
   expect(html).toContain('やること 1件');
-  expect(html).toContain('未提出1件（うち不備あり1件）');
+  expect(html).toContain('未提出1件（うち修正のお願い1件）');
   expect(html).toMatch(/bg-danger text-white[^"]*">要修正</);
 });
 
@@ -79,14 +87,14 @@ it('一覧は各カードに状態を出し、カード全体を詳細へのリ�
   const html = renderToStaticMarkup(
     await TimelinePage({ searchParams: Promise.resolve({ page: '2' }) }),
   );
-  expect(html).toContain('4件中1件済');
+  expect(html).toContain('5件中1件済・1件は確認待ち');
   expect(html).toContain('未着手');
-  expect(html).toContain('不備あり');
+  expect(html).toContain('修正のお願い');
   expect(html).toContain('対応不要');
   expect(html).not.toContain('関連するやること');
   // 詳細へのリンクの中に、題名と状態が入っている
   expect(html).toMatch(
-    /<a [^>]*href="\/mypage\/tasks\/task-fix[^>]*>[^]*?不備のある項目[^]*?不備あり/,
+    /<a [^>]*href="\/mypage\/tasks\/task-fix[^>]*>[^]*?不備のある項目[^]*?修正のお願い/,
   );
 });
 
@@ -114,4 +122,23 @@ it('件数・要修正・済の札は日付の数字の下に置く（#447）', 
   const html = await renderCalendar('2028-03-10');
   expect(html).toMatch(/>10<\/span><span aria-hidden="true" class="whitespace-nowrap rounded-full/);
   expect(html).toContain('min-w-11');
+});
+
+it('祝日・振替休日・国民の休日の名前を返し、平日は返さない', () => {
+  expect(holidayName('2026-01-12')).toBe('成人の日');
+  expect(holidayName('2026-03-20')).toBe('春分の日');
+  expect(holidayName('2026-05-06')).toBe('振替休日');
+  expect(holidayName('2026-09-22')).toBe('国民の休日');
+  expect(holidayName('2026-09-23')).toBe('秋分の日');
+  expect(holidayName('2027-03-22')).toBe('振替休日');
+  expect(holidayName('2028-07-17')).toBe('海の日');
+  expect(holidayName('2026-06-10')).toBeNull();
+});
+
+it('土曜は青、日曜と祝日は赤で示し、祝日名は読み上げ名と選択日の見出しに入る', async () => {
+  const html = await renderCalendar('2028-02-11');
+  expect(html).toContain('2028年2月11日（金）、建国記念の日');
+  expect(html).toMatch(/leading-5 text-danger[^"]*">11</);
+  expect(html).toMatch(/leading-5 text-link[^"]*">12</);
+  expect(html).toContain('text-label text-danger">建国記念の日</span>');
 });

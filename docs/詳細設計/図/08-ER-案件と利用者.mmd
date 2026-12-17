@@ -1,46 +1,70 @@
 erDiagram
   venues {
-    uuid id PK
+    TEXT id PK
   }
   user_profiles {
-    uuid id PK
-    uuid auth_user_id FK
-    uuid venue_id FK
+    TEXT id PK, FK
+    TEXT venue_id FK
+  }
+  user {
+    TEXT id PK
+  }
+  account {
+    TEXT id PK
+    TEXT userId FK
+  }
+  session {
+    TEXT id PK
+    TEXT userId FK
+  }
+  verification {
+    TEXT id PK
+  }
+  rateLimit {
+    TEXT id PK
+  }
+  app_auth_limits {
+    TEXT key PK
   }
   plan_types {
-    uuid id PK
-    uuid venue_id FK
+    TEXT id PK
+    TEXT venue_id FK
   }
   wedding_cases {
-    uuid id PK
-    uuid plan_type_id FK
-    uuid primary_planner_id FK
-    uuid venue_id FK
+    TEXT id PK
+    TEXT venue_id FK
+    TEXT primary_planner_id FK
+    TEXT plan_type_id FK
+    TEXT hall_id FK
+  }
+  case_counters {
+    TEXT venue_id PK, FK
+    INTEGER year PK
+  }
+  case_audit {
+    INTEGER id PK
   }
   couple_profiles {
-    uuid id PK
-    uuid case_id FK
-    uuid user_profile_id FK
+    TEXT case_id PK, FK
+    TEXT partner_role PK
+    TEXT user_id FK
   }
   case_invitations {
-    uuid id PK
-    uuid case_id FK
-    uuid invited_by FK
+    TEXT id PK
+    TEXT case_id FK
+    TEXT target_partner_role FK
   }
-  case_guests {
-    uuid id PK
-    uuid case_id FK
-    uuid created_by_user_id FK
-  }
-  auth_users ||--o| user_profiles : "auth_user_id"
+  user ||--o| user_profiles : "id"
   venues |o--o{ user_profiles : "venue_id"
+  user ||--o{ account : "userId"
+  user ||--o{ session : "userId"
   venues ||--o{ plan_types : "venue_id"
-  plan_types |o--o{ wedding_cases : "plan_type_id"
-  user_profiles ||--o{ wedding_cases : "primary_planner_id"
   venues ||--o{ wedding_cases : "venue_id"
+  user_profiles ||--o{ wedding_cases : "primary_planner_id"
+  plan_types |o--o{ wedding_cases : "plan_type_id"
+  venue_halls |o--o{ wedding_cases : "hall_id"
+  venues ||--o{ case_counters : "venue_id"
   wedding_cases ||--o{ couple_profiles : "case_id"
-  user_profiles |o--o| couple_profiles : "user_profile_id"
+  user_profiles |o--o| couple_profiles : "user_id"
   wedding_cases ||--o{ case_invitations : "case_id"
-  user_profiles ||--o{ case_invitations : "invited_by"
-  wedding_cases ||--o{ case_guests : "case_id"
-  user_profiles |o--o{ case_guests : "created_by_user_id"
+  couple_profiles ||--o{ case_invitations : "case_id, target_partner_role"

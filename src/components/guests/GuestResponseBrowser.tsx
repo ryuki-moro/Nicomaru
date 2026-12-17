@@ -44,12 +44,14 @@ import type { GuestPerson, GuestResponse } from '@/lib/services/guests';
 interface Props {
   caseId: string;
   responses: GuestResponse[];
+  /** まとめた回答（人数に数えない。残してあり、元に戻せる） */
+  merged: GuestResponse[];
   tags: GuestCustomTag[];
   /** アーカイブ済みの案件などで変更させない場合は false */
   editable: boolean;
 }
 
-export function GuestResponseBrowser({ caseId, responses, tags, editable }: Props) {
+export function GuestResponseBrowser({ caseId, responses, merged, tags, editable }: Props) {
   const router = useRouter();
   const [selected, setSelected] = useState<string[]>([]);
   // 確認待ちの人だけを出す（新しく届いた回答を見落とさないため）
@@ -88,13 +90,15 @@ export function GuestResponseBrowser({ caseId, responses, tags, editable }: Prop
       people: entry.people.filter(
         (p) =>
           matchesAllTags(p.tags, selected) &&
-          (!pendingOnly || (entry.response.attending && !p.person.checked)),
+          (!pendingOnly ||
+            (entry.response.attending && !entry.response.duplicateOf && !p.person.checked)),
       ),
     }))
     .filter((entry) => entry.people.length > 0);
   const visiblePeople = visible.reduce((sum, entry) => sum + entry.people.length, 0);
+  // 人数の集計（summarizeGuestResponses）と同じく、重なっている古い回答は数えない
   const pendingCount = responses
-    .filter((r) => r.attending)
+    .filter((r) => r.attending && !r.duplicateOf)
     .reduce((sum, r) => sum + r.people.filter((p) => !p.checked).length, 0);
 
   // 選択中の自由タグが消された場合に、絞り込みが空振りし続けないようにする
@@ -216,6 +220,31 @@ export function GuestResponseBrowser({ caseId, responses, tags, editable }: Prop
                   {formatDateTime(response.respondedAt)}
                 </span>
               </div>
+              {(response.duplicateOf || responses.some((r) => r.duplicateOf === response.id)) && (
+                <div className="mt-2 flex flex-wrap items-center gap-2 rounded-card bg-field-filled-bg px-3 py-2">
+                  <p className="flex-1 text-caption text-text-primary" role="status">
+                    {response.duplicateOf
+                      ? '同じ方の新しい回答があります。この回答は人数に数えていません。'
+                      : '同じ方の古い回答があります。人数にはこの回答だけを数えています。'}
+                  </p>
+                  {editable && (
+                    <button
+                      type="button"
+                      className="btn-ghost min-h-[44px] px-3 py-1 text-caption"
+                      disabled={pending}
+                      onClick={() =>
+                        mutate(() =>
+                          api.patch(`/api/cases/${caseId}/guest-responses/${response.id}`, {
+                            merged: true,
+                          }),
+                        )
+                      }
+                    >
+                      この回答をまとめる（残したまま人数から外す）
+                    </button>
+                  )}
+                </div>
+              )}
               {/* 送付先は回答に1つ（本人宛て）。ご出席の回答でだけ伺う。住所欄を足す前の回答には無い */}
               {response.attending && (
                 <p className="mt-1 text-caption text-text-secondary">
@@ -279,6 +308,43 @@ export function GuestResponseBrowser({ caseId, responses, tags, editable }: Prop
             </li>
           ))}
         </ul>
+      )}
+
+      {merged.length > 0 && (
+        <details className="rounded-card border border-border-light p-3">
+          <summary className="cursor-pointer text-caption text-text-secondary">
+            まとめた回答（{merged.length}件・人数に数えていません）
+          </summary>
+          <ul className="mt-2 flex flex-col gap-2">
+            {merged.map((response) => (
+              <li key={response.id} className="flex flex-wrap items-center gap-2 text-caption">
+                <span className={`badge ${response.attending ? 'badge-success' : 'badge-neutral'}`}>
+                  {response.attending ? 'ご出席' : 'ご欠席'}
+                </span>
+                <span className="flex-1 text-text-primary">
+                  {response.people.map((p) => p.fullName).join('・')}
+                </span>
+                <span className="text-text-muted">{formatDateTime(response.respondedAt)}</span>
+                {editable && (
+                  <button
+                    type="button"
+                    className="btn-ghost min-h-[44px] px-3 py-1 text-caption"
+                    disabled={pending}
+                    onClick={() =>
+                      mutate(() =>
+                        api.patch(`/api/cases/${caseId}/guest-responses/${response.id}`, {
+                          merged: false,
+                        }),
+                      )
+                    }
+                  >
+                    元に戻す
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
     </div>
   );
@@ -656,6 +722,7 @@ function TagManager({
               '新郎側・関係・年齢区分・アレルギーは回答から自動で付きます。'}
           </p>
           <form
+            method="post"
             className="flex gap-2"
             onSubmit={async (event) => {
               event.preventDefault();

@@ -230,12 +230,36 @@ describe('no_activity_days（最終アクティビティ）', () => {
     expect(result.reasons).toHaveLength(0);
   });
 
-  it('アクティビティが一度も無ければ成立する', () => {
+  it('やり取りが無くても、案件を登録した日から日数が足りなければ成立しない', () => {
+    const result = calculateRisk(
+      input({
+        tasks: [task({ status: 'not_started' })],
+        lastActivityAt: null,
+        caseCreatedAt: '2026-09-14',
+      }),
+      RULES,
+    );
+    expect(result.reasons.map((r) => r.conditionKey)).not.toContain('no_activity_days');
+  });
+
+  it('やり取りが無いまま、案件を登録した日から閾値の日数が経てば成立する', () => {
+    const result = calculateRisk(
+      input({
+        tasks: [task({ status: 'not_started' })],
+        lastActivityAt: null,
+        caseCreatedAt: '2026-09-08',
+      }),
+      RULES,
+    );
+    expect(result.reasons.map((r) => r.conditionKey)).toContain('no_activity_days');
+  });
+
+  it('やり取りも登録日も分からないときは成立しない', () => {
     const result = calculateRisk(
       input({ tasks: [task({ status: 'not_started' })], lastActivityAt: null }),
       RULES,
     );
-    expect(result.reasons.map((r) => r.conditionKey)).toContain('no_activity_days');
+    expect(result.reasons.map((r) => r.conditionKey)).not.toContain('no_activity_days');
   });
 });
 
@@ -302,7 +326,7 @@ describe('スコアの合成（6-8 の算出式）', () => {
       input({
         weddingDate: '2026-10-01',
         tasks: [task({ status: 'needs_fix', importance: 'critical', dueDate: '2026-09-01' })],
-        lastActivityAt: null,
+        lastActivityAt: '2026-01-01',
       }),
       RULES,
     );

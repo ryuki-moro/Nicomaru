@@ -5,6 +5,7 @@ import { api, ApiCallError } from '@/lib/api/client';
 import { navigateAfterSessionChange } from '@/lib/auth/navigate';
 import { OTP, ROLE_LABEL, type Role } from '@/lib/constants';
 import { publicDemoLogin, publicLocalD1 } from '@/lib/d1/mode';
+import { SPAM_FOLDER_HINT } from '@/lib/spam-folder-hint';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 
@@ -137,7 +138,7 @@ export function LoginForm({
       setNotice(
         publicLocalD1()
           ? `${email} 宛の6桁の確認コードをローカル受信箱に保存しました（外部送信なし）。`
-          : `${email} 宛に6桁の確認コードをお送りしました（有効期限は${Math.round(OTP.ttlSeconds / 60)}分）。`,
+          : `${email} 宛に6桁の確認コードをお送りしました（有効期限は${Math.round(OTP.ttlSeconds / 60)}分）。${SPAM_FOLDER_HINT}`,
       );
     } catch (cause) {
       handleFailure(cause, 'メールを送信できませんでした。時間をおいてお試しください');
@@ -216,6 +217,7 @@ export function LoginForm({
       )}
 
       <form
+        method="post"
         className="flex flex-col gap-4"
         onSubmit={(event) => {
           event.preventDefault();

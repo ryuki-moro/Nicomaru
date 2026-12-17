@@ -2,11 +2,11 @@
 import { ErrorSummary, FieldError } from '@/components/ui/ErrorSummary';
 import { PasswordInput } from '@/components/ui/PasswordInput';
 import { api, ApiCallError } from '@/lib/api/client';
-import { PASSWORD_TOKEN_KEY } from '@/lib/auth/navigate';
+import { navigateAfterSessionChange, PASSWORD_TOKEN_KEY } from '@/lib/auth/navigate';
 import { PASSWORD_MIN_LENGTH } from '@/lib/constants';
+import { spamFolderHint } from '@/lib/spam-folder-hint';
 import { passwordUpdateSchema, toErrorDetails } from '@/lib/validation';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 type Mode = 'reset' | 'invite';
 /** 'checking' = リンク由来のセッションを確立できるか判定中 */
@@ -42,7 +42,6 @@ const COPY: Record<
  * リストをアプリ側に持つと更新が追随できず、判定が形骸化するため。
  */
 export function PasswordForms({ mode }: { mode: Mode }) {
-  const router = useRouter();
   const [step, setStep] = useState<Step>('checking');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -83,7 +82,8 @@ export function PasswordForms({ mode }: { mode: Mode }) {
       // 送信有無で応答を変えないため、画面の文言も「送った場合は届く」という形にする
       setNotice(
         `${email} にご登録がある場合、再設定用のリンクをお送りしました。` +
-          'メールをご確認ください。',
+          'メールをご確認ください。' +
+          spamFolderHint(),
       );
     } catch (cause) {
       if (cause instanceof ApiCallError) {
@@ -126,9 +126,9 @@ export function PasswordForms({ mode }: { mode: Mode }) {
         }
         return;
       }
-      window.sessionStorage.removeItem(PASSWORD_TOKEN_KEY);
-      router.replace('/login?mode=password&reset=done');
-      router.refresh();
+      // router.replace + router.refresh の並走は、URL が移らないまま止まることがある
+      // （navigate.ts の説明のとおり）。ページ全体の遷移にする。トークンの削除も中で行う。
+      navigateAfterSessionChange('/login?mode=password&reset=done');
       return;
     }
     setPending(false);
@@ -160,6 +160,7 @@ export function PasswordForms({ mode }: { mode: Mode }) {
 
         {step === 'request' ? (
           <form
+            method="post"
             className="flex flex-col gap-4"
             onSubmit={(event) => {
               event.preventDefault();
@@ -192,6 +193,7 @@ export function PasswordForms({ mode }: { mode: Mode }) {
           </form>
         ) : (
           <form
+            method="post"
             className="flex flex-col gap-4"
             onSubmit={(event) => {
               event.preventDefault();

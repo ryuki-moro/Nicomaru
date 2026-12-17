@@ -71,7 +71,7 @@ test(
         .filter({ hasText: `「${name}」を登録しました。` })
         .waitFor();
 
-      // 案件変更で会場を選ぶ
+      // 案件の編集で会場を選ぶ
       await page.goto(`/cases/${ids.caseA}/edit`);
       await page.getByLabel('会場（任意）').selectOption({ label: name });
       await page.getByRole('button', { name: '更新する' }).click();

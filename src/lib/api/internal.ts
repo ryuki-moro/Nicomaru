@@ -35,44 +35,9 @@ export function requireInternalCall(request: Request): void {
   }
 }
 
-/**
- * ローカルLLMワーカーの認証（7-3）。D1にはDBロールが無いため、DB接続情報の代わりに
- * 「ジョブ取得・結果書込み・心拍」しかできない共有トークンを配る。短いトークンは受け付けない。
- */
-export function requireAiWorkerCall(request: Request): void {
-  const expected = process.env.AI_WORKER_TOKEN ?? '';
-  const header = request.headers.get('authorization') ?? '';
-  const given = header.startsWith('Bearer ') ? header.slice(7) : '';
-  if (expected.length < 32 || !safeEqual(given, expected)) {
-    throw unauthenticated('ワーカーの認証に失敗しました');
-  }
-}
-
-export interface BatchOutcome {
-  targetCount: number;
-  detail?: Record<string, unknown>;
-}
-
-/** 部分的に完了した処理を、成功件数を失わず失敗として記録する。 */
-export class BatchFailure extends Error {
-  constructor(
-    message: string,
-    readonly outcome: BatchOutcome,
-  ) {
-    super(message);
-    this.name = 'BatchFailure';
-  }
-}
-
 /** 内部呼び出し（定期処理）の共有シークレット検証（6-5-2）。 */
 export function verifyInternalCronSecret(headerValue: string | null): boolean {
   const expected = process.env.INTERNAL_CRON_SECRET;
   if (!expected || !headerValue) return false;
-  // 長さが違えば即座に false。同じなら定数時間で比較する。
-  if (headerValue.length !== expected.length) return false;
-  let diff = 0;
-  for (let i = 0; i < expected.length; i += 1) {
-    diff |= headerValue.charCodeAt(i) ^ expected.charCodeAt(i);
-  }
-  return diff === 0;
+  return safeEqual(headerValue, expected);
 }

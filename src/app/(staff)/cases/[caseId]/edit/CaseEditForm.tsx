@@ -21,15 +21,7 @@ import { ErrorSummary, FieldError } from '@/components/ui/ErrorSummary';
 import { Modal } from '@/components/ui/Modal';
 import { api, handleApiError } from '@/lib/api/client';
 import { preferredScrollBehavior } from '@/lib/motion';
-import {
-  CONTACT_CHANNEL_LABEL,
-  INPUT_LIMITS,
-  PARTNER_ROLES,
-  PARTNER_ROLE_LABEL,
-  SENDABLE_CHANNELS,
-  type ContactChannel,
-  type PartnerRole,
-} from '@/lib/constants';
+import { INPUT_LIMITS, PARTNER_ROLES, PARTNER_ROLE_LABEL, type PartnerRole } from '@/lib/constants';
 import { formatDate } from '@/lib/format';
 
 import { caseUpdatedHref } from '../../caseListLinks';
@@ -41,7 +33,6 @@ export interface CaseEditInitial {
   brideName: string;
   contactEmail: string;
   primaryContact: PartnerRole;
-  contactChannel: ContactChannel;
   guestCount: string;
   planTypeId: string;
   /** 会場（#412）。未設定は空文字 */
@@ -57,7 +48,6 @@ const FIELD_ORDER: (keyof CaseEditInitial)[] = [
   'brideName',
   'primaryContact',
   'contactEmail',
-  'contactChannel',
   'guestCount',
   'planTypeId',
   'hallId',
@@ -153,8 +143,6 @@ export function CaseEditForm({
     if (form.contactEmail !== initial.contactEmail) payload.contactEmail = form.contactEmail;
     if (form.primaryContact !== initial.primaryContact)
       payload.primaryContact = form.primaryContact;
-    if (form.contactChannel !== initial.contactChannel)
-      payload.contactChannel = form.contactChannel;
     if (form.guestCount !== initial.guestCount) {
       payload.guestCount = form.guestCount === '' ? null : Number(form.guestCount);
     }
@@ -182,8 +170,9 @@ export function CaseEditForm({
         return;
       }
       // 保存できたことを詳細の見出し付近で一度だけ知らせる（#395、CaseUpdatedNotice）
+      // 直後に router.refresh() を呼ぶと、詳細の読み込みが遅いときに編集画面の再取得が遷移を打ち消す。
+      // 動的な詳細ページは遷移のたびにサーバーから取り直すため、refresh は要らない。
       router.push(caseUpdatedHref(detailHref));
-      router.refresh();
     } catch (error) {
       setPreview(null);
       // 4-3 エラー表示規約: 権限エラー・不存在は P04 へ遷移する
@@ -199,6 +188,7 @@ export function CaseEditForm({
   return (
     <>
       <form
+        method="post"
         onSubmit={(event) => {
           event.preventDefault();
           void submit(false);
@@ -311,26 +301,6 @@ export function CaseEditForm({
               required
             />
             <FieldError id="contactEmail-error" message={fieldErrors.contactEmail} />
-          </div>
-
-          <div>
-            <label htmlFor="contactChannel" className="field-label">
-              連絡手段（必須）
-            </label>
-            <select
-              id="contactChannel"
-              className="field"
-              value={form.contactChannel}
-              onChange={(e) => update('contactChannel', e.target.value as ContactChannel)}
-              {...fieldA11y('contactChannel')}
-            >
-              {SENDABLE_CHANNELS.map((channel) => (
-                <option key={channel} value={channel}>
-                  {CONTACT_CHANNEL_LABEL[channel]}
-                </option>
-              ))}
-            </select>
-            <FieldError id="contactChannel-error" message={fieldErrors.contactChannel} />
           </div>
 
           <div>

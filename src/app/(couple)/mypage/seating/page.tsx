@@ -82,7 +82,10 @@ async function D1CoupleSeating() {
               : 'ご出席の回答がまだありません。'}
             「ゲストの出欠」で確認済みにすると、席次に入ります。
           </p>
-          <Link href="/mypage/guests" className="font-bold underline">
+          <Link
+            href="/mypage/guests"
+            className="inline-flex min-h-11 items-center font-bold underline"
+          >
             ゲストの出欠を見る
           </Link>
         </div>

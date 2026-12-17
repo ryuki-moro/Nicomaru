@@ -14,6 +14,8 @@ import { ERROR_SUMMARY_ID, SubmitForm } from '@/app/(couple)/mypage/tasks/[taskI
 
 const { push, refresh } = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push, refresh }) }));
+// 読み込み完了の判定は描画の外では使えない。ここでは読み込み済みとして扱う
+vi.mock('@/lib/use-hydrated', () => ({ useHydrated: () => true }));
 vi.mock('react', async (original) => ({
   ...(await original<typeof import('react')>()),
   useState: vi.fn(),
@@ -152,6 +154,16 @@ function nextFieldErrors(current: Record<string, string>) {
 }
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+describe('確認のみのやることのひとこと欄', () => {
+  it('確認のみでも任意のひとこと欄を出し、一時保存と未保存の案内は出さない', () => {
+    const markup = html('none', { submitLabel: '確認しました' });
+    expect(markup).toContain('ご質問・ひとこと（任意）');
+    expect(markup).toContain('<textarea id="answer-comment"');
+    expect(markup).not.toContain('一時保存');
+    expect(markup).not.toContain('未保存の変更があります');
+  });
+});
 
 describe('項目エラーと入力欄の関連付け', () => {
   it('エラーが無いときは aria-invalid／aria-describedby を付けない', () => {
@@ -420,12 +432,19 @@ describe('一時保存の後に入力し直したとき（#407）', () => {
     );
   });
 
-  it('補足を変えたとき、ファイルを選んだときも未保存とみなす', () => {
+  it('補足を変えたときは未保存とみなす。ファイルを選んだだけでは案内を出さない', () => {
     overrides[STATE.comment] = '補足を追加';
     expect(html('text')).toContain('未保存の変更があります');
     overrides[STATE.comment] = '';
     overrides[STATE.file] = new File(['a'], 'list.csv');
-    expect(html('file')).toContain('未保存の変更があります');
+    const markup = html('file');
+    expect(markup).not.toContain('未保存の変更があります');
+    expect(markup).toContain('list.csv');
+  });
+
+  it('ファイルを選んだだけでも、「戻る」では保存するか確認する', () => {
+    overrides[STATE.file] = new File(['a'], 'list.csv');
+    expect(handlers('file').back()).toBe(true);
   });
 
   it('変更が無ければ「戻る」はそのまま移動する', () => {
