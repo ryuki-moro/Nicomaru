@@ -222,7 +222,13 @@ export default async function SubmissionReviewPage({
             ? '（AIの確認はできませんでした）'
             : ''),
     showClassification &&
-      (classificationJob ? CLASSIFICATION_STATE_LABEL[classificationJob.status] : '分類 未依頼'),
+      (!classificationJob
+        ? '分類 未依頼'
+        : // AI停止中は終わっていない分類が進まないので「作成中」と言わない（#792）
+          !aiStatus.available &&
+            (classificationJob.status === 'queued' || classificationJob.status === 'processing')
+          ? '分類 AIが使えるようになると作成します'
+          : CLASSIFICATION_STATE_LABEL[classificationJob.status]),
     !aiStatus.available && 'AIは現在使えません',
   ]
     .filter(Boolean)
