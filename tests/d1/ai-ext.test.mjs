@@ -22,7 +22,6 @@ import {
   reviewJob,
   workerClaim,
   workerComplete,
-  workerPing,
 } from '../../src/lib/d1/ai.ts';
 
 let platform, db;
@@ -54,7 +53,6 @@ before(async () => {
     );
   }
   await seedAppFixtures(db, encryptPii);
-  await workerPing(db, 'gpu-ext', 'gemma3:12b');
 });
 
 after(async () => platform?.dispose());

@@ -40,7 +40,6 @@ interface Props {
   /** 一次チェックの指摘。「不備あり」のときは要点が空でもこれを材料に下書きできる */
   defectNotes: string[];
   aiAvailable: boolean;
-  lastSeenAt: string | null;
   onAdopt: (text: string) => void;
 }
 
@@ -66,11 +65,10 @@ export function DraftAssist({
   memo,
   defectNotes,
   aiAvailable,
-  lastSeenAt,
   onAdopt,
 }: Props) {
   const notes = decision === 'needs_fix' ? defectNotes : [];
-  const { job, track, setJob, timedOut } = useAiJob(null);
+  const { job, track, setJob, timedOut, unavailable } = useAiJob(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /** コメント欄に入力済みの文章がある状態で採用するときの上書き確認 */
@@ -169,10 +167,7 @@ export function DraftAssist({
       </AiHeading>
 
       {!aiAvailable && !output && (
-        <AiUnavailable
-          lastSeenAt={lastSeenAt}
-          fallback="下書きは使えませんが、コメントはそのまま手入力で登録できます。"
-        />
+        <AiUnavailable fallback="下書きは使えませんが、コメントはそのまま手入力で登録できます。" />
       )}
 
       {job && (
@@ -180,6 +175,7 @@ export function DraftAssist({
           status={job.status}
           errorMessage={job.error_message}
           fallback="コメントは手入力で登録できます。"
+          unavailable={unavailable}
           onRetry={job.status === 'failed' && canRequest ? request : undefined}
         />
       )}

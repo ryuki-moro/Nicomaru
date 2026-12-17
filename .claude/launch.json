@@ -14,6 +14,12 @@
       "runtimeArgs": ["run", "demo"],
       "port": 3105,
       "url": "http://127.0.0.1:3105"
+    },
+    {
+      "name": "nicomaru-demo-lan",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "demo", "--", "--lan"],
+      "port": 3105
     }
   ]
 }

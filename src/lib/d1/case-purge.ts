@@ -7,15 +7,15 @@
  */
 import type { D1Database, R2Bucket } from '@cloudflare/workers-types';
 
+import { CASE_RETENTION_DAYS } from '@/lib/constants';
 import { encryptPii } from '@/lib/crypto';
 import { BatchFailure, type BatchOutcome } from './batches';
 
-const RETENTION_DAYS = 180;
 const PAGE_SIZE = 200;
 const MAX_FAILURE_DETAILS = 20;
 
 export async function purgeCasesD1(db: D1Database, files?: R2Bucket | null): Promise<BatchOutcome> {
-  const cutoff = new Date(Date.now() - RETENTION_DAYS * 86_400_000).toISOString();
+  const cutoff = new Date(Date.now() - CASE_RETENTION_DAYS * 86_400_000).toISOString();
   let purged = 0;
   let filesRemoved = 0;
   let failedCount = 0;
@@ -125,7 +125,7 @@ export async function purgeCasesD1(db: D1Database, files?: R2Bucket | null): Pro
     targetCount: purged,
     detail: {
       filesRemoved,
-      retentionDays: RETENTION_DAYS,
+      retentionDays: CASE_RETENTION_DAYS,
       aiPayloadsCleared,
       aiRowsDeleted,
       failedCount,

@@ -5,11 +5,12 @@ import { api, ApiCallError } from '@/lib/api/client';
 import { navigateAfterSessionChange } from '@/lib/auth/navigate';
 import { OTP, ROLE_LABEL, type Role } from '@/lib/constants';
 import { publicDemoLogin, publicLocalD1 } from '@/lib/d1/mode';
+import { SPAM_FOLDER_HINT } from '@/lib/spam-folder-hint';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 
-/** デモのログインで選べる役割（権限の広い順） */
-const DEMO_ROLES: readonly Role[] = ['system_admin', 'admin', 'planner', 'couple'];
+/** デモで選べる式場側の役割（権限の広い順）。システム管理者は運営専用なので分けて出す。 */
+const DEMO_ROLES: readonly Role[] = ['admin', 'planner', 'couple'];
 type DemoRole = Role;
 /**
  * ワンタイムコード入力。
@@ -137,7 +138,7 @@ export function LoginForm({
       setNotice(
         publicLocalD1()
           ? `${email} 宛の6桁の確認コードをローカル受信箱に保存しました（外部送信なし）。`
-          : `${email} 宛に6桁の確認コードをお送りしました（有効期限は${Math.round(OTP.ttlSeconds / 60)}分）。`,
+          : `${email} 宛に6桁の確認コードをお送りしました（有効期限は${Math.round(OTP.ttlSeconds / 60)}分）。${SPAM_FOLDER_HINT}`,
       );
     } catch (cause) {
       handleFailure(cause, 'メールを送信できませんでした。時間をおいてお試しください');
@@ -216,6 +217,7 @@ export function LoginForm({
       )}
 
       <form
+        method="post"
         className="flex flex-col gap-4"
         onSubmit={(event) => {
           event.preventDefault();
@@ -352,6 +354,17 @@ export function LoginForm({
                 {ROLE_LABEL[r]}としてログイン
               </button>
             ))}
+            <p className="mt-2 text-caption text-text-muted">
+              運営（Bellink を導入・管理する側）の画面
+            </p>
+            <button
+              type="button"
+              className="btn-ghost"
+              disabled={pending}
+              onClick={() => void signInDemo('system_admin')}
+            >
+              {ROLE_LABEL.system_admin}としてログイン
+            </button>
           </div>
         )}
 

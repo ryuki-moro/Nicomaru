@@ -11,6 +11,7 @@ import type { D1Database } from '@cloudflare/workers-types';
 
 import type { Importance, RiskLevel, TaskStatus } from '@/lib/constants';
 import { notFound } from '@/lib/errors';
+import { readJson } from '@/lib/json';
 import { todayInJst } from '@/lib/format';
 import { calculateRisk, type RiskInput, type RiskResult, type RiskRule } from '@/lib/services/risk';
 import type { IsoDate } from '@/lib/services/schedule';
@@ -50,12 +51,7 @@ export async function loadRiskRulesD1(db: D1Database, venueId: string): Promise<
     (a, b) => (a.venue_id === null ? 0 : 1) - (b.venue_id === null ? 0 : 1),
   );
   for (const row of sorted) {
-    let params: Record<string, unknown> = {};
-    try {
-      params = JSON.parse(row.params) as Record<string, unknown>;
-    } catch {
-      params = {};
-    }
+    const params = readJson<Record<string, unknown>>(row.params, {});
     byKey.set(row.condition_key, {
       id: row.id,
       name: row.name,
@@ -85,14 +81,35 @@ const LOGIN_ACTIVITY_SQL = `SELECT strftime('%Y-%m-%dT%H:%M:%fZ',
     WHERE julianday(CASE WHEN typeof(ss."createdAt") IN ('integer','real') THEN ss."createdAt"/1000.0 ELSE ss."createdAt" END,
       CASE WHEN typeof(ss."createdAt") IN ('integer','real') THEN 'unixepoch' ELSE '+0 seconds' END) <= julianday('now')`;
 
+/** created_at は SQLite の `YYYY-MM-DD HH:MM:SS`（UTC）でも ISO でも読めるようにする。 */
+function caseCreatedDay(createdAt: string | null): IsoDate | null {
+  if (!createdAt) return null;
+  const iso = /[zZ]|[+-]\d\d:?\d\d$/.test(createdAt)
+    ? createdAt
+    : `${createdAt.replace(' ', 'T')}Z`;
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? null : (todayInJst(date) as IsoDate);
+}
+
 export async function collectRiskInputD1(
   db: D1Database,
   caseId: string,
 ): Promise<{ input: RiskInput; venueId: string }> {
   const target = await db
-    .prepare('SELECT id,venue_id,wedding_date,archived_at FROM wedding_cases WHERE id=?')
+    .prepare(
+      `SELECT id,venue_id,wedding_date,archived_at,
+        COALESCE((SELECT MIN(created_at) FROM case_audit WHERE case_id=wedding_cases.id AND action='case.create'),
+                 updated_at) AS created_at
+       FROM wedding_cases WHERE id=?`,
+    )
     .bind(caseId)
-    .first<{ id: string; venue_id: string; wedding_date: string; archived_at: string | null }>();
+    .first<{
+      id: string;
+      venue_id: string;
+      wedding_date: string;
+      archived_at: string | null;
+      created_at: string | null;
+    }>();
   if (!target) throw notFound('案件が見つかりません');
   const { results: taskRows } = await db
     .prepare('SELECT id,status,importance,due_date FROM case_tasks WHERE case_id=?')
@@ -133,6 +150,7 @@ export async function collectRiskInputD1(
         hasOnlyDraftSubmission: draftOnly.has(t.id),
       })),
       lastActivityAt: lastSubmitted ? (todayInJst(new Date(lastSubmitted)) as IsoDate) : null,
+      caseCreatedAt: caseCreatedDay(target.created_at),
     },
   };
 }
@@ -197,12 +215,7 @@ export async function getCurrentRiskD1(
         calculated_at: string;
       }>();
     if (!row) return null;
-    let reasons: RiskResult['reasons'] = [];
-    try {
-      reasons = JSON.parse(row.reasons) as RiskResult['reasons'];
-    } catch {
-      reasons = [];
-    }
+    const reasons = readJson<RiskResult['reasons']>(row.reasons, []);
     return {
       score_value: row.score_value,
       score_level: row.score_level,

@@ -34,7 +34,6 @@ interface Props {
   /** コメント欄の今の内容。新郎新婦へのコメントを訳す対象 */
   comment?: string;
   aiAvailable: boolean;
-  lastSeenAt: string | null;
   onAdopt: (text: string) => void;
   /** 呼び出し側が「AI補助を利用できません」をまとめて案内しているとき、この欄では重ねて出さない */
   hideUnavailableNotice?: boolean;
@@ -47,11 +46,10 @@ export function TranslationPanel({
   taskDescription = '',
   comment = '',
   aiAvailable,
-  lastSeenAt,
   onAdopt,
   hideUnavailableNotice = false,
 }: Props) {
-  const { job, track, setJob, timedOut } = useAiJob(null);
+  const { job, track, setJob, timedOut, unavailable } = useAiJob(null);
   const [target, setTarget] = useState<'en' | 'ja'>('en');
   const [text, setText] = useState(sourceText);
   const [requestedTarget, setRequestedTarget] = useState<'en' | 'ja'>('en');
@@ -134,16 +132,14 @@ export function TranslationPanel({
       </AiHeading>
 
       {!aiAvailable && !shown && !hideUnavailableNotice && (
-        <AiUnavailable
-          lastSeenAt={lastSeenAt}
-          fallback="AI翻訳は使えませんが、下の「辞書で翻訳する」で定型表現だけはその場で訳せます。コメントは手入力でも登録できます。"
-        />
+        <AiUnavailable fallback="AI翻訳は使えませんが、下の「辞書で翻訳する」で定型表現だけはその場で訳せます。コメントは手入力でも登録できます。" />
       )}
       {job && (
         <AiJobState
           status={job.status}
           errorMessage={job.error_message}
           fallback="翻訳が失敗しても、辞書翻訳と手入力は使えます。"
+          unavailable={unavailable}
         />
       )}
       {timedOut && (job?.status === 'queued' || job?.status === 'processing') && (

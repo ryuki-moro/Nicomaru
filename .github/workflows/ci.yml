@@ -10,6 +10,16 @@ on:
   # github-actions[bot] の更新後は .github/actions/follow-ci が承認待ちの pull_request 実行を承認する。
   workflow_dispatch:
 
+# 同じPRに新しいコミットが積まれたら、まだ走っている古い pull_request の実行を止めて最新のコミットだけ動かす。
+# main・develop への push と手動実行（workflow_dispatch）は実行ごとに別グループ（run_id）にして止めない。
+# 止めた実行の結論は cancelled になり、失敗扱いにはならない。ci-autofix は conclusion == 'failure' のときだけ動き、
+# 下の hand-off も !cancelled() で止まる。hand-off は失敗時も auto-merge.yml を起動するが、
+# auto-merge.sh は必須チェックが通ったPR（mergeStateStatus）しかマージしないので、どれも誤作動しない。
+# 必須チェックはPRの最新コミットの実行結果で判定されるため、古い実行の中止はマージ判定に影響しない。
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -42,6 +52,13 @@ jobs:
       - name: D1 local tests
         run: npm run test:d1
 
+      # 簡易デモ（tests/demo）とチャット（tests/chat）の検証。ブラウザを使う test:demo:browser は含めない。
+      - name: Demo tests
+        run: npm run test:demo
+
+      - name: Chat tests
+        run: npm run test:chat
+
       - name: Core branch coverage
         run: npm run test:coverage
 
@@ -58,9 +75,17 @@ jobs:
   # 12-2 結合テスト。本番と同じD1経路をローカルD1（wrangler）で立て、
   # 4ロールの権限・案件登録〜招待〜初回登録・宿題の提出〜確認をChromiumで通しで操作する（tests/d1/*.browser.mjs）。
   # 必須チェック名に合わせてジョブ名は e2e のままにする。
-  e2e:
+  # ブラウザテストは直列で15分近くかかり、その半分弱が「3Dで歩く」1本（GPU の無い環境で splat をソフトウェア描画する）。
+  # それを別のランナーに分け、残りも2つに分けて並列に走らせる。必須チェックの名前は下の e2e ジョブが引き継ぐ。
+  e2e-run:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # app-1／app-2 は walk 以外の一覧の前半／後半。交互に振ると並びが変わり、ログインの回数制限
+        # （送信元IPごとに60秒10回。テストは全部 127.0.0.1）に当たるため、一覧の並びを保ったまま半分に切る
+        part: [app-1, app-2, walk]
     steps:
       - uses: actions/checkout@v7
 
@@ -87,19 +112,51 @@ jobs:
           cat d1-server.log
           exit 1
 
+      # 一覧は package.json の test:d1:browser を正とし、walk だけを抜き出す／除く
       - name: D1 browser tests
-        run: npm run test:d1:browser
+        shell: bash
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          set -euo pipefail
+          all=$(node -p "require('./package.json').scripts['test:d1:browser']" | grep -oE 'tests/d1/[^ ]+\.mjs')
+          walk='tests/d1/walk.browser.mjs'
+          grep -qxF "$walk" <<< "$all" || { echo "::error::$walk が test:d1:browser に無い"; exit 1; }
+          if [ "$PART" = walk ]; then
+            files="$walk"
+          else
+            rest=$(grep -vxF "$walk" <<< "$all")
+            half=$(( ($(wc -l <<< "$rest") + 1) / 2 ))
+            if [ "$PART" = app-1 ]; then files=$(head -n "$half" <<< "$rest"); else files=$(tail -n +"$((half + 1))" <<< "$rest"); fi
+          fi
+          # shellcheck disable=SC2086
+          node --test --test-concurrency=1 $files
 
       - name: Upload D1 evidence
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: d1-browser-evidence
+          name: d1-browser-evidence-${{ matrix.part }}
           path: |
             .wrangler/app-local/evidence/
             d1-server.log
           include-hidden-files: true
           retention-days: 14
+
+  # 必須チェック「e2e」。上の e2e-run の全部が成功したときだけ成功にする
+  # （スキップされた必須チェックは通過扱いになるため、always() で必ず走らせて結果を確かめる）
+  e2e:
+    needs: e2e-run
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check e2e-run
+        env:
+          RESULT: ${{ needs.e2e-run.result }}
+        run: |
+          echo "e2e-run: $RESULT"
+          [ "$RESULT" = success ]
 
   security:
     runs-on: ubuntu-latest
@@ -141,3 +198,32 @@ jobs:
         uses: gitleaks/gitleaks-action@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # 自動マージ・自動修正へ引き継ぐ。GitHub の定期実行（auto-merge.yml の schedule）はほとんど動かず、
+  # bot が起動・承認・再実行したCIの完了は workflow_run を起こさないため、CI自身の最後に起動する。
+  # （workflow_dispatch は GITHUB_TOKEN からでも起動できる）
+  hand-off:
+    needs: [verify, e2e, security]
+    if: >-
+      always() && !cancelled() &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Start auto-merge / ci-autofix
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          FAILED: ${{ contains(needs.*.result, 'failure') }}
+          BY_BOT: ${{ github.triggering_actor == 'github-actions[bot]' }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          # 人が起こしたCIの失敗は workflow_run で ci-autofix が動くため、bot 起点のときだけ起動する
+          if [ "$FAILED" = "true" ] && [ "$BY_BOT" = "true" ]; then
+            gh workflow run ci-autofix.yml -f run_id="$RUN_ID"
+          fi
+          # main の auto-merge.yml が after_run を受け付けない（このPRのマージ前）ときは入力なしで起動する
+          gh workflow run auto-merge.yml -f after_run="$RUN_ID" || gh workflow run auto-merge.yml

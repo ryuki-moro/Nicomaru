@@ -61,7 +61,7 @@ async function toWebp(file: File): Promise<Blob> {
   });
   try {
     if (Math.abs(bitmap.width / bitmap.height - 2) > 0.05)
-      throw new Error('正距円筒（横:縦＝2:1）の360度写真を選んでください');
+      throw new Error('横:縦が2:1の360度写真を選んでください');
     const scale = Math.min(1, PANORAMA_MAX_WIDTH / bitmap.width);
     const canvas = document.createElement('canvas');
     canvas.width = Math.round(bitmap.width * scale);
@@ -189,9 +189,8 @@ export function PanoramaManager({ venueId, hall, panoramas, links: savedLinks, u
           写真の登録
         </h2>
         <p className="text-caption text-text-muted">
-          正距円筒（横:縦＝2:1）の360度写真を選びます。長辺{PANORAMA_MAX_WIDTH}pxの WebP
-          に縮めて送り、撮影位置などの情報は残しません。式場の使用量 {formatMb(usedBytes)} /{' '}
-          {formatMb(PANORAMA_VENUE_MAX_BYTES)}
+          360度カメラで撮影した写真を選んで登録します。サイズを自動で調整し、撮影場所などの情報は残しません。式場の使用量{' '}
+          {formatMb(usedBytes)} / {formatMb(PANORAMA_VENUE_MAX_BYTES)}
         </p>
         <label className="btn-primary inline-flex w-auto cursor-pointer px-5">
           {pending === 'upload' ? '登録中…' : '写真を選んで登録'}
@@ -207,6 +206,14 @@ export function PanoramaManager({ venueId, hall, panoramas, links: savedLinks, u
             }}
           />
         </label>
+        <details className="text-caption text-text-muted">
+          <summary className="cursor-pointer">対応形式と詳しい仕様</summary>
+          <p className="mt-1">
+            横:縦＝2:1（正距円筒）の360度写真（JPEG・PNG・WebP）に対応しています。長辺
+            {PANORAMA_MAX_WIDTH}px・{formatMb(PANORAMA_MAX_BYTES)}以下の WebP
+            に自動で変換して保存します。
+          </p>
+        </details>
       </section>
 
       {points.length > 0 && (
@@ -214,143 +221,159 @@ export function PanoramaManager({ venueId, hall, panoramas, links: savedLinks, u
           <h2 id="pano-map" className="text-body font-bold">
             地点とつながり
           </h2>
-          <HallMap
-            hall={hall.hallShape}
-            hallSize={hall}
-            tables={points.map((p) => ({
-              key: p.id,
-              name: names.get(p.id) ?? '',
-              capacity: 0,
-              shape: 'round' as const,
-              scale: 0.45,
-              x: p.x,
-              y: p.y,
-            }))}
-            selectedKey={selected}
-            editable
-            onSelect={setSelected}
-            onMove={(key, x, y) =>
-              setPoints((prev) =>
-                prev.map((p) => (p.id === key ? { ...p, x: clamp(x), y: clamp(y) } : p)),
-              )
-            }
-            renderBody={(t) => (
-              <span className="text-[11px] font-bold">{t.name.replace('地点', '')}</span>
-            )}
-            describe={(t) => `${t.name}。矢印キーで動かせます`}
-            tone={(t) => (points.find((p) => p.id === t.key)?.active ? undefined : 'dim')}
-            underlay={
-              <svg
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 h-full w-full"
-                viewBox="0 0 100 100"
-                preserveAspectRatio="none"
-              >
-                {links.map(([a, b]) => {
-                  const p = points.find((q) => q.id === a);
-                  const q = points.find((r) => r.id === b);
-                  return p && q ? (
-                    <line
-                      key={`${a}:${b}`}
-                      x1={p.x * 100}
-                      y1={p.y * 100}
-                      x2={q.x * 100}
-                      y2={q.y * 100}
-                      stroke="currentColor"
-                      strokeWidth={2}
-                      vectorEffect="non-scaling-stroke"
-                      className="text-primary"
-                    />
-                  ) : null;
-                })}
-              </svg>
-            }
-          />
-          <div className="flex flex-wrap gap-3">
-            <button
-              type="button"
-              className="btn-secondary w-auto px-5"
-              disabled={busy}
-              onClick={() =>
-                setLinks(
-                  autoLinks(
-                    points.filter((p) => p.active),
-                    hall,
-                  ),
-                )
-              }
-            >
-              近い地点同士をつなぐ
-            </button>
-            <button
-              type="button"
-              className="btn-primary w-auto px-5"
-              disabled={busy || !linksDirty}
-              onClick={() =>
-                run('links', async () => {
-                  await api.put(`${base}/panorama-links`, { links });
-                  return 'つながりを保存しました。';
-                })
-              }
-            >
-              {pending === 'links' ? '保存中…' : 'つながりを保存'}
-            </button>
-          </div>
-          {current && (
-            <PointForm
-              key={current.id}
-              point={current}
-              name={names.get(current.id) ?? ''}
-              others={points.filter((p) => p.id !== current.id)}
-              names={names}
-              links={links}
-              busy={busy}
-              onToggleLink={(other) => togglePoint(current.id, other)}
-              onPutPhoto={(variant, file) =>
-                run(`photo-${variant}`, async () => {
-                  const replaced = current.photos.some((f) => f.variant === variant);
-                  await sendPhoto(file, 'PUT', `${base}/panoramas/${current.id}/photos/${variant}`);
-                  return `${names.get(current.id)}の${variantLabel(variant)}の写真を${replaced ? '差し替えました' : '登録しました'}。`;
-                })
-              }
-              onDeletePhoto={(variant) =>
-                run(`photo-${variant}`, async () => {
-                  await api.del(`${base}/panoramas/${current.id}/photos/${variant}`);
-                  return `${names.get(current.id)}の${variantLabel(variant)}の写真を削除しました。`;
-                })
-              }
-              calibration={
-                <YawCalibration
-                  hall={hall}
+          <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,28rem)_minmax(0,1fr)] lg:items-start lg:gap-6">
+            <div className="min-w-0 space-y-3">
+              <HallMap
+                hall={hall.hallShape}
+                hallSize={hall}
+                tables={points.map((p) => ({
+                  key: p.id,
+                  name: names.get(p.id) ?? '',
+                  capacity: 0,
+                  shape: 'round' as const,
+                  scale: 0.45,
+                  x: p.x,
+                  y: p.y,
+                }))}
+                selectedKey={selected}
+                editable
+                onSelect={setSelected}
+                onMove={(key, x, y) =>
+                  setPoints((prev) =>
+                    prev.map((p) => (p.id === key ? { ...p, x: clamp(x), y: clamp(y) } : p)),
+                  )
+                }
+                renderBody={(t) => (
+                  <span className="text-[11px] font-bold">{t.name.replace('地点', '')}</span>
+                )}
+                describe={(t) => `${t.name}。矢印キーで動かせます`}
+                tone={(t) => (points.find((p) => p.id === t.key)?.active ? undefined : 'dim')}
+                underlay={
+                  <svg
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 h-full w-full"
+                    viewBox="0 0 100 100"
+                    preserveAspectRatio="none"
+                  >
+                    {links.map(([a, b]) => {
+                      const p = points.find((q) => q.id === a);
+                      const q = points.find((r) => r.id === b);
+                      return p && q ? (
+                        <line
+                          key={`${a}:${b}`}
+                          x1={p.x * 100}
+                          y1={p.y * 100}
+                          x2={q.x * 100}
+                          y2={q.y * 100}
+                          stroke="currentColor"
+                          strokeWidth={2}
+                          vectorEffect="non-scaling-stroke"
+                          className="text-primary"
+                        />
+                      ) : null;
+                    })}
+                  </svg>
+                }
+              />
+              <div className="flex flex-wrap gap-3">
+                <button
+                  type="button"
+                  className="btn-secondary w-auto px-5"
+                  disabled={busy}
+                  onClick={() =>
+                    setLinks(
+                      autoLinks(
+                        points.filter((p) => p.active),
+                        hall,
+                      ),
+                    )
+                  }
+                >
+                  近い地点同士をつなぐ
+                </button>
+                <button
+                  type="button"
+                  className="btn-primary w-auto px-5"
+                  disabled={busy || !linksDirty}
+                  onClick={() =>
+                    run('links', async () => {
+                      await api.put(`${base}/panorama-links`, { links });
+                      return 'つながりを保存しました。';
+                    })
+                  }
+                >
+                  {pending === 'links' ? '保存中…' : 'つながりを保存'}
+                </button>
+              </div>
+            </div>
+            <div className="min-w-0 border-t border-border-mid pt-3 lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0">
+              {current ? (
+                <PointForm
+                  key={current.id}
                   point={current}
+                  name={names.get(current.id) ?? ''}
+                  others={points.filter((p) => p.id !== current.id)}
+                  names={names}
+                  links={links}
                   busy={busy}
-                  onSave={(yawOffset) =>
-                    run('yaw', async () => {
-                      await api.put(`${base}/panoramas/${current.id}/yaw-offset`, { yawOffset });
-                      return `${names.get(current.id)}の向きを保存しました。高砂の印が写真の高砂に重なっているか確かめてください。`;
+                  onToggleLink={(other) => togglePoint(current.id, other)}
+                  onPutPhoto={(variant, file) =>
+                    run(`photo-${variant}`, async () => {
+                      const replaced = current.photos.some((f) => f.variant === variant);
+                      await sendPhoto(
+                        file,
+                        'PUT',
+                        `${base}/panoramas/${current.id}/photos/${variant}`,
+                      );
+                      return `${names.get(current.id)}の${variantLabel(variant)}の写真を${replaced ? '差し替えました' : '登録しました'}。`;
+                    })
+                  }
+                  onDeletePhoto={(variant) =>
+                    run(`photo-${variant}`, async () => {
+                      await api.del(`${base}/panoramas/${current.id}/photos/${variant}`);
+                      return `${names.get(current.id)}の${variantLabel(variant)}の写真を削除しました。`;
+                    })
+                  }
+                  calibration={
+                    <YawCalibration
+                      hall={hall}
+                      point={current}
+                      busy={busy}
+                      onSave={(yawOffset) =>
+                        run('yaw', async () => {
+                          await api.put(`${base}/panoramas/${current.id}/yaw-offset`, {
+                            yawOffset,
+                          });
+                          return `${names.get(current.id)}の向きを保存しました。高砂の印が写真の高砂に重なっているか確かめてください。`;
+                        })
+                      }
+                    />
+                  }
+                  onSave={(values) =>
+                    run('save', async () => {
+                      await api.patch(`${base}/panoramas/${current.id}`, {
+                        x: current.x,
+                        y: current.y,
+                        ...values,
+                      });
+                      return `${names.get(current.id)}を保存しました。`;
+                    })
+                  }
+                  onDelete={() =>
+                    run('delete', async () => {
+                      await api.del(`${base}/panoramas/${current.id}`);
+                      setSelected(null);
+                      return `${names.get(current.id)}を削除しました。`;
                     })
                   }
                 />
-              }
-              onSave={(values) =>
-                run('save', async () => {
-                  await api.patch(`${base}/panoramas/${current.id}`, {
-                    x: current.x,
-                    y: current.y,
-                    ...values,
-                  });
-                  return `${names.get(current.id)}を保存しました。`;
-                })
-              }
-              onDelete={() =>
-                run('delete', async () => {
-                  await api.del(`${base}/panoramas/${current.id}`);
-                  setSelected(null);
-                  return `${names.get(current.id)}を削除しました。`;
-                })
-              }
-            />
-          )}
+              ) : (
+                <p className="text-caption text-text-muted">
+                  会場図から地点を選ぶと、写真や位置を設定できます。
+                </p>
+              )}
+            </div>
+          </div>
         </section>
       )}
 
@@ -417,8 +440,9 @@ function PointForm({
 
   return (
     <form
+      method="post"
       aria-label={`${name}の設定`}
-      className="space-y-3 border-t border-border-mid pt-3"
+      className="space-y-3"
       noValidate
       onSubmit={(e) => {
         e.preventDefault();

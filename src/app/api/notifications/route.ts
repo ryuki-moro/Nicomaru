@@ -9,11 +9,12 @@
 import { ok, route } from '@/lib/api/route';
 import { requireRole } from '@/lib/auth/session';
 import { LIST_PAGE_SIZE } from '@/lib/constants';
+import { readOffset } from '@/lib/pagination';
 export const runtime = 'nodejs';
 export const GET = route(async (request: Request) => {
   const user = await requireRole('couple', 'planner', 'admin');
   const url = new URL(request.url);
-  const offset = Math.max(Number(url.searchParams.get('offset')) || 0, 0);
+  const offset = readOffset(url.searchParams.get('offset'));
   {
     const { localDB } = await import('@/lib/d1/runtime');
     const { listNotifications } = await import('@/lib/d1/notifications');

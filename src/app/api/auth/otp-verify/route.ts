@@ -18,6 +18,7 @@ import { ok, parseBody, route } from '@/lib/api/route';
 import { clientIp, localD1 } from '@/lib/d1/mode';
 import { unprocessable } from '@/lib/errors';
 import { otpVerifySchema } from '@/lib/validation';
+import { appBaseUrl } from '@/lib/app-base-url';
 export const POST = route(async (request) => {
   const body = await parseBody(request, otpVerifySchema);
   {
@@ -33,11 +34,11 @@ export const POST = route(async (request) => {
     if (!(await (await import('@/lib/d1/onboarding')).otpEligible(db, body.email))) throw fail();
     const auth = await (await import('@/lib/d1/auth')).d1Auth();
     const result = await auth.handler(
-      new Request(new URL('/api/auth/sign-in/email-otp', process.env.APP_BASE_URL), {
+      new Request(new URL('/api/auth/sign-in/email-otp', appBaseUrl()), {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
-          origin: process.env.APP_BASE_URL!,
+          origin: appBaseUrl(),
           'x-nicomaru-local-ip': clientIp(request.headers),
         },
         body: JSON.stringify({ email: body.email.trim().toLowerCase(), otp: body.code }),

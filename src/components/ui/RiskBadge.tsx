@@ -61,7 +61,7 @@ export function RiskSummary({
     <div>
       <div className="flex items-center gap-2">
         <RiskBadge level={level} reasons={reasons} />
-        <span className="text-caption text-text-muted">スコア {scoreValue}</span>
+        <span className="text-caption text-text-muted">遅れそう度 {scoreValue}点</span>
       </div>
       {reasons.length > 0 && (
         <ul className="mt-2 space-y-1">
@@ -76,15 +76,7 @@ export function RiskSummary({
   );
 }
 
-/**
- * まだ一度も算出されていない案件の表示。空欄にすると「低い」と読まれるので「—」を置き、
- * 一覧で目立たないよう文字は出さない。読み上げと title では「未算出」と伝える。
- */
+/** まだ一度も算出されていない案件の表示。空欄や「—」だと「低い」と読まれるので文字で出す。 */
 export function RiskNotCalculated() {
-  return (
-    <span className="text-caption text-text-muted" title="未算出">
-      <span aria-hidden>—</span>
-      <span className="sr-only">未算出</span>
-    </span>
-  );
+  return <span className="badge-neutral">未算出</span>;
 }

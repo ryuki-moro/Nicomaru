@@ -17,6 +17,7 @@ import {
   latestSubmission,
   addTask,
 } from '../../src/lib/d1/tasks.ts';
+import { getCurrentRiskD1, recalculateCaseRiskD1 } from '../../src/lib/d1/risk.ts';
 import { listMessages } from '../../src/lib/d1/messages.ts';
 
 let platform, db;
@@ -34,6 +35,8 @@ before(async () => {
     '0002_cases.sql',
     '0003_onboarding.sql',
     '0004_tasks.sql',
+    '0005_notifications.sql',
+    '0012_risk.sql',
     '0022_follow.sql',
     '0028_case_messages.sql',
     '0029_chat_links.sql',
@@ -62,6 +65,14 @@ test('一時保存→提出→差し戻し→再提出→確認、暗号化と�
   assert.equal(pendingFirst.count, 1);
   // 初回の提出は再提出ではない（#344）
   assert.equal(pendingFirst.data[0].resubmitted, false);
+  // 案件で絞り込める。別の案件で絞れば出ない
+  assert.equal((await pendingSubmissions(db, planner, 0, ids.caseA)).count, 1);
+  assert.equal((await pendingSubmissions(db, planner, 0, 'case-none')).count, 0);
+  // 案件詳細のやること表は、確認待ちの提出の id を持つ
+  const submittedRow = (await caseRow(db, planner, ids.caseA)).case_tasks.find(
+    (t) => t.id === task,
+  );
+  assert.equal(submittedRow.submission_id, first.id);
   await assert.rejects(reviewSubmission(db, planner, first.id, { decision: 'needs_fix' }), {
     code: 'VALIDATION_ERROR',
   });
@@ -316,6 +327,70 @@ test('承認と差し戻しもシステムメッセージが1件ずつ流れ、�
   const bodies = (await listMessages(db, couple, ids.caseA, { limit: 50 })).items
     .filter((m) => m.refs.some((r) => r.id === id))
     .map((m) => m.body);
-  assert.equal(bodies[1], 'plannerAさんが『チャット連携の確認』の修正を依頼しました');
-  assert.equal(bodies[3], 'plannerAさんが『チャット連携の確認』を承認しました');
+  assert.equal(bodies[1], 'plannerAさんが『チャット連携の確認』の修正をお願いしました');
+  assert.equal(bodies[3], 'plannerAさんが『チャット連携の確認』を確認済みにしました');
+});
+
+test('不備ありと確認済みは新郎新婦のお知らせに届き、コメントも載る', async () => {
+  const id = await newTask();
+  const notices = async () =>
+    (
+      await db
+        .prepare(
+          'SELECT recipient_user_id,notification_type,title,body FROM notifications WHERE link_path=? ORDER BY rowid',
+        )
+        .bind(`/mypage/tasks/${id}`)
+        .all()
+    ).results;
+  const first = await submitTask(db, couple, id, answer('1回目'));
+  await reviewSubmission(db, planner, first.id, { decision: 'needs_fix', comment: '人数を追記' });
+  const [returned] = await notices();
+  assert.equal(returned.recipient_user_id, ids.coupleA);
+  assert.equal(returned.notification_type, 'needs_fix');
+  assert.equal(returned.title, '「チャット連携の確認」の修正のお願い');
+  assert.match(returned.body, /人数を追記/);
+  const second = await submitTask(db, couple, id, answer('2回目'));
+  await reviewSubmission(db, planner, second.id, { decision: 'confirmed' });
+  const confirmed = (await notices()).at(-1);
+  assert.equal(confirmed.notification_type, 'info');
+  assert.equal(confirmed.title, '「チャット連携の確認」を確認しました');
+});
+
+test('提出と確認のあとに遅れの度合いが計算し直される', async () => {
+  await db
+    .prepare(
+      "INSERT INTO case_tasks(id,case_id,title,due_date,status,importance,submission_format) VALUES ('task-risk-recalc',?,'期限超過のやること','2020-01-01','not_started','normal','text')",
+    )
+    .bind(ids.caseA)
+    .run();
+  const reasons = async () =>
+    (await getCurrentRiskD1(db, ids.caseA))?.reasons.map((r) => r.conditionKey) ?? [];
+  await recalculateCaseRiskD1(db, ids.caseA);
+  assert.ok((await reasons()).includes('task_overdue'));
+  // 提出: 未提出ではなくなり、期限超過の理由が消える
+  const submitted = await submitTask(db, couple, 'task-risk-recalc', answer('提出'));
+  assert.ok(!(await reasons()).includes('task_overdue'));
+  // 差し戻し: 不備ありの理由が加わる
+  await reviewSubmission(db, planner, submitted.id, { decision: 'needs_fix', comment: '直して' });
+  assert.ok((await reasons()).includes('needs_fix_exists'));
+  // 再提出と確認: 不備ありの理由が消える
+  const again = await submitTask(db, couple, 'task-risk-recalc', answer('再提出'));
+  await reviewSubmission(db, planner, again.id, { decision: 'confirmed' });
+  assert.ok(!(await reasons()).includes('needs_fix_exists'));
+});
+
+test('遅れの度合いを計算し直せなくても、提出と確認は成功する', async () => {
+  const id = await newTask();
+  await db
+    .prepare(
+      "CREATE TRIGGER fail_risk_snapshot BEFORE INSERT ON risk_score_snapshots BEGIN SELECT RAISE(ABORT,'test risk'); END",
+    )
+    .run();
+  try {
+    const submitted = await submitTask(db, couple, id, answer('提出'));
+    await reviewSubmission(db, planner, submitted.id, { decision: 'confirmed' });
+  } finally {
+    await db.prepare('DROP TRIGGER fail_risk_snapshot').run();
+  }
+  assert.equal((await taskRow(db, couple, id)).status, 'confirmed');
 });

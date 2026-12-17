@@ -23,6 +23,7 @@ import {
   GUEST_SEAT_ROLES,
   GUEST_SEAT_ROLE_LABEL,
   GUEST_SEAT_TITLE_MAX,
+  INPUT_LIMITS,
   PARTNER_ROLE_LABEL,
   type GuestRelationship,
   type GuestSeatRole,
@@ -43,12 +44,14 @@ import type { GuestPerson, GuestResponse } from '@/lib/services/guests';
 interface Props {
   caseId: string;
   responses: GuestResponse[];
+  /** まとめた回答（人数に数えない。残してあり、元に戻せる） */
+  merged: GuestResponse[];
   tags: GuestCustomTag[];
   /** アーカイブ済みの案件などで変更させない場合は false */
   editable: boolean;
 }
 
-export function GuestResponseBrowser({ caseId, responses, tags, editable }: Props) {
+export function GuestResponseBrowser({ caseId, responses, merged, tags, editable }: Props) {
   const router = useRouter();
   const [selected, setSelected] = useState<string[]>([]);
   // 確認待ちの人だけを出す（新しく届いた回答を見落とさないため）
@@ -87,20 +90,27 @@ export function GuestResponseBrowser({ caseId, responses, tags, editable }: Prop
       people: entry.people.filter(
         (p) =>
           matchesAllTags(p.tags, selected) &&
-          (!pendingOnly || (entry.response.attending && !p.person.checked)),
+          (!pendingOnly ||
+            (entry.response.attending && !entry.response.duplicateOf && !p.person.checked)),
       ),
     }))
     .filter((entry) => entry.people.length > 0);
   const visiblePeople = visible.reduce((sum, entry) => sum + entry.people.length, 0);
+  // 人数の集計（summarizeGuestResponses）と同じく、重なっている古い回答は数えない
   const pendingCount = responses
-    .filter((r) => r.attending)
+    .filter((r) => r.attending && !r.duplicateOf)
     .reduce((sum, r) => sum + r.people.filter((p) => !p.checked).length, 0);
 
   // 選択中の自由タグが消された場合に、絞り込みが空振りし続けないようにする
+  // 回答が少ないうちに全部のタグを並べないよう、1人でも付いているタグだけを出す。
+  // 選んでいるタグは、使う人がいなくなっても残す（外せなくなって一覧が空のままになるのを防ぐ）
+  const usedKeys = new Set(
+    tagged.flatMap((entry) => entry.people.flatMap((p) => p.tags.map((t) => t.key))),
+  );
   const filterTags: GuestTag[] = [
     ...AUTO_GUEST_TAGS,
     ...tags.map((tag) => ({ key: customTagKey(tag.id), label: tag.name, kind: 'custom' as const })),
-  ];
+  ].filter((t) => usedKeys.has(t.key) || selected.includes(t.key));
   const activeSelected = selected.filter((key) => filterTags.some((tag) => tag.key === key));
 
   /** API を呼び、成功したらサーバーの値を読み直す。失敗はフォーム上部に出す。 */
@@ -131,7 +141,7 @@ export function GuestResponseBrowser({ caseId, responses, tags, editable }: Prop
         </p>
         <button
           type="button"
-          className="btn-ghost min-h-[36px] px-3 py-1 text-caption"
+          className="btn-ghost min-h-[44px] px-3 py-1 text-caption"
           aria-pressed={pendingOnly}
           onClick={() => setPendingOnly((v) => !v)}
         >
@@ -139,46 +149,51 @@ export function GuestResponseBrowser({ caseId, responses, tags, editable }: Prop
         </button>
       </div>
 
-      <fieldset>
-        <legend className="mb-1 text-caption text-text-muted">
-          タグで絞り込む（すべてに当てはまる方）
-        </legend>
-        <div className="flex flex-wrap gap-[6px]">
-          {filterTags.map((tag) => {
-            const on = activeSelected.includes(tag.key);
-            return (
-              <button
-                key={tag.key}
-                type="button"
-                aria-pressed={on}
-                onClick={() =>
-                  setSelected((keys) =>
-                    on ? keys.filter((key) => key !== tag.key) : [...keys, tag.key],
-                  )
-                }
-                className={`rounded-full border px-3 py-1 text-caption ${
-                  on
-                    ? 'border-primary bg-primary font-bold text-white'
-                    : tag.kind === 'custom'
-                      ? 'border-primary text-primary-dark'
-                      : 'border-border-mid text-text-secondary'
-                }`}
-              >
-                {on && '✓ '}
-                {tag.label}
+      {filterTags.length > 0 && (
+        <fieldset>
+          <legend className="mb-1 text-caption text-text-muted">
+            タグで絞り込む（すべてに当てはまる方）
+          </legend>
+          <div className="flex flex-wrap gap-2">
+            {filterTags.map((tag) => {
+              const on = activeSelected.includes(tag.key);
+              return (
+                <button
+                  key={tag.key}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() =>
+                    setSelected((keys) =>
+                      on ? keys.filter((key) => key !== tag.key) : [...keys, tag.key],
+                    )
+                  }
+                  className={`min-h-[44px] rounded-full border px-4 py-1 text-caption ${
+                    on
+                      ? 'border-primary bg-primary font-bold text-white'
+                      : tag.kind === 'custom'
+                        ? 'border-primary text-primary-dark'
+                        : 'border-border-mid text-text-secondary'
+                  }`}
+                >
+                  {on && '✓ '}
+                  {tag.label}
+                </button>
+              );
+            })}
+          </div>
+          {activeSelected.length > 0 && (
+            <p
+              className="mt-2 flex items-center gap-2 text-label text-text-secondary"
+              role="status"
+            >
+              {visiblePeople}名が当てはまります
+              <button type="button" className="btn-ghost" onClick={() => setSelected([])}>
+                絞り込みを解除
               </button>
-            );
-          })}
-        </div>
-        {activeSelected.length > 0 && (
-          <p className="mt-2 flex items-center gap-2 text-label text-text-secondary" role="status">
-            {visiblePeople}名が当てはまります
-            <button type="button" className="btn-ghost" onClick={() => setSelected([])}>
-              絞り込みを解除
-            </button>
-          </p>
-        )}
-      </fieldset>
+            </p>
+          )}
+        </fieldset>
+      )}
 
       {editable && <TagManager caseId={caseId} tags={tags} pending={pending} mutate={mutate} />}
 
@@ -205,6 +220,42 @@ export function GuestResponseBrowser({ caseId, responses, tags, editable }: Prop
                   {formatDateTime(response.respondedAt)}
                 </span>
               </div>
+              {(response.duplicateOf || responses.some((r) => r.duplicateOf === response.id)) && (
+                <div className="mt-2 flex flex-wrap items-center gap-2 rounded-card bg-field-filled-bg px-3 py-2">
+                  <p className="flex-1 text-caption text-text-primary" role="status">
+                    {response.duplicateOf
+                      ? '同じ方の新しい回答があります。この回答は人数に数えていません。'
+                      : '同じ方の古い回答があります。人数にはこの回答だけを数えています。'}
+                  </p>
+                  {editable && (
+                    <button
+                      type="button"
+                      className="btn-ghost min-h-[44px] px-3 py-1 text-caption"
+                      disabled={pending}
+                      onClick={() =>
+                        mutate(() =>
+                          api.patch(`/api/cases/${caseId}/guest-responses/${response.id}`, {
+                            merged: true,
+                          }),
+                        )
+                      }
+                    >
+                      この回答をまとめる（残したまま人数から外す）
+                    </button>
+                  )}
+                </div>
+              )}
+              {/* 送付先は回答に1つ（本人宛て）。ご出席の回答でだけ伺う。住所欄を足す前の回答には無い */}
+              {response.attending && (
+                <p className="mt-1 text-caption text-text-secondary">
+                  <span className="text-text-muted">送付先 </span>
+                  {response.address ? (
+                    `〒${response.postalCode} ${response.address}`
+                  ) : (
+                    <span className="text-text-muted">未回答</span>
+                  )}
+                </p>
+              )}
               <ul className="mt-2 flex flex-col gap-3">
                 {people.map(({ person, tags: personTags }) => (
                   <PersonRow
@@ -257,6 +308,43 @@ export function GuestResponseBrowser({ caseId, responses, tags, editable }: Prop
             </li>
           ))}
         </ul>
+      )}
+
+      {merged.length > 0 && (
+        <details className="rounded-card border border-border-light p-3">
+          <summary className="cursor-pointer text-caption text-text-secondary">
+            まとめた回答（{merged.length}件・人数に数えていません）
+          </summary>
+          <ul className="mt-2 flex flex-col gap-2">
+            {merged.map((response) => (
+              <li key={response.id} className="flex flex-wrap items-center gap-2 text-caption">
+                <span className={`badge ${response.attending ? 'badge-success' : 'badge-neutral'}`}>
+                  {response.attending ? 'ご出席' : 'ご欠席'}
+                </span>
+                <span className="flex-1 text-text-primary">
+                  {response.people.map((p) => p.fullName).join('・')}
+                </span>
+                <span className="text-text-muted">{formatDateTime(response.respondedAt)}</span>
+                {editable && (
+                  <button
+                    type="button"
+                    className="btn-ghost min-h-[44px] px-3 py-1 text-caption"
+                    disabled={pending}
+                    onClick={() =>
+                      mutate(() =>
+                        api.patch(`/api/cases/${caseId}/guest-responses/${response.id}`, {
+                          merged: false,
+                        }),
+                      )
+                    }
+                  >
+                    元に戻す
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
     </div>
   );
@@ -332,7 +420,7 @@ function PersonRow({
             {attending && !(editing && !person.checked) && (
               <button
                 type="button"
-                className={`btn-ghost min-h-[36px] px-3 py-1 text-caption ${
+                className={`btn-ghost px-3 py-1 text-caption ${
                   person.checked ? '' : 'border-primary font-bold text-primary-dark'
                 }`}
                 disabled={pending}
@@ -343,7 +431,7 @@ function PersonRow({
             )}
             <button
               type="button"
-              className="btn-ghost min-h-[36px] px-3 py-1 text-caption"
+              className="btn-ghost px-3 py-1 text-caption"
               aria-expanded={editing}
               onClick={onEdit}
             >
@@ -399,6 +487,8 @@ function PersonRow({
  */
 export interface ReviewPatch {
   checked?: boolean;
+  fullName?: string;
+  kana?: string | null;
   relationship?: GuestRelationship;
   seatRole?: GuestSeatRole | null;
   seatTitle?: string | null;
@@ -409,11 +499,24 @@ export interface ReviewPatch {
  * check が true なら、修正と一緒に確認済みにする（#405）。
  */
 export function buildGuestReview(
-  person: Pick<GuestPerson, 'relationship' | 'seatRole' | 'customSeatTitle'>,
-  input: { relationship: GuestRelationship | ''; seatRole: GuestSeatRole | ''; seatTitle: string },
+  person: Pick<GuestPerson, 'relationship' | 'seatRole' | 'customSeatTitle'> &
+    Partial<Pick<GuestPerson, 'fullName' | 'kana'>>,
+  input: {
+    /** 表記の直し（敬称を外す・誤字を直す）。省略した項目は送らない */
+    fullName?: string;
+    kana?: string;
+    relationship: GuestRelationship | '';
+    seatRole: GuestSeatRole | '';
+    seatTitle: string;
+  },
   check = false,
 ): ReviewPatch {
   const review: ReviewPatch = {};
+  const fullName = input.fullName?.trim();
+  if (fullName && fullName !== person.fullName) review.fullName = fullName;
+  if (input.kana !== undefined && input.kana.trim() !== person.kana) {
+    review.kana = input.kana.trim() || null;
+  }
   if (input.relationship && input.relationship !== person.relationship) {
     review.relationship = input.relationship;
   }
@@ -441,6 +544,8 @@ function GuestEditor({
   onSave: (review: ReviewPatch, tagIds: string[]) => void;
   onCancel: () => void;
 }) {
+  const [fullName, setFullName] = useState(person.fullName);
+  const [kana, setKana] = useState(person.kana);
   const [relationship, setRelationship] = useState<GuestRelationship | ''>(
     person.relationship ?? '',
   );
@@ -451,10 +556,40 @@ function GuestEditor({
 
   // 変わった項目だけを送る（送らない項目は保存済みの値のまま）
   const save = (check = false) =>
-    onSave(buildGuestReview(person, { relationship, seatRole, seatTitle }, check), chosen);
+    onSave(
+      buildGuestReview(person, { fullName, kana, relationship, seatRole, seatTitle }, check),
+      chosen,
+    );
 
   return (
     <div className="flex flex-col gap-3 rounded-card border border-border-mid p-3">
+      {/* 表記の直し。席次表・宛名に載るので、敬称（様）を外す・誤字を直すときに使う */}
+      <div className="flex flex-col gap-3 sm:flex-row">
+        <div className="flex-1">
+          <label className="field-label" htmlFor={id('name')}>
+            お名前（敬称は付けません）
+          </label>
+          <input
+            id={id('name')}
+            className="field"
+            maxLength={INPUT_LIMITS.shortText}
+            value={fullName}
+            onChange={(e) => setFullName(e.target.value)}
+          />
+        </div>
+        <div className="flex-1">
+          <label className="field-label" htmlFor={id('kana')}>
+            ふりがな
+          </label>
+          <input
+            id={id('kana')}
+            className="field"
+            maxLength={INPUT_LIMITS.shortText}
+            value={kana}
+            onChange={(e) => setKana(e.target.value)}
+          />
+        </div>
+      </div>
       <div>
         <label className="field-label" htmlFor={id('relationship')}>
           ご関係
@@ -494,7 +629,7 @@ function GuestEditor({
       </div>
       <div>
         <label className="field-label" htmlFor={id('title')}>
-          {`肩書き（席次表に載せます。空欄なら「${person.suggestedSeatTitle}」）`}
+          {`席次表の肩書き（お名前の上に載る「新郎友人」などの呼び名。空欄なら「${person.suggestedSeatTitle}」）`}
         </label>
         <input
           id={id('title')}
@@ -574,7 +709,7 @@ function TagManager({
     <div className="rounded-card border border-border-light p-3">
       <button
         type="button"
-        className="text-body font-bold text-text-primary"
+        className="inline-flex min-h-[44px] items-center text-body font-bold text-text-primary"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
       >
@@ -587,6 +722,7 @@ function TagManager({
               '新郎側・関係・年齢区分・アレルギーは回答から自動で付きます。'}
           </p>
           <form
+            method="post"
             className="flex gap-2"
             onSubmit={async (event) => {
               event.preventDefault();

@@ -8,6 +8,7 @@
 import type { AppUser } from '@/lib/auth/session';
 import { encryptPii } from '@/lib/crypto';
 import { notFound, unprocessable } from '@/lib/errors';
+import { readJson } from '@/lib/json';
 import { GUEST_TAG_MAX_PER_CASE, type GuestCustomTag } from '@/lib/guest-tags';
 import { groupGuestResponses, type GuestBook, type GuestRow } from '@/lib/services/guests';
 import { generateInvitationToken, hashInvitationToken } from '@/lib/services/invitations';
@@ -111,8 +112,8 @@ export async function submitGuestResponse(
     input.guests.map((guest, index) =>
       db
         .prepare(
-          `INSERT INTO case_guests (id,case_id,full_name,kana,relationship,allergy_note,invitation_status,response_group_id,is_companion,guest_side,age_category,gender,assistance_needs,assistance_note,responded_at,created_at)
-          SELECT ?,f.case_id,?,?,?,?,?,?,?,?,?,?,?,?,?,? ${activeForm}`,
+          `INSERT INTO case_guests (id,case_id,full_name,kana,relationship,allergy_note,invitation_status,response_group_id,is_companion,guest_side,age_category,gender,assistance_needs,assistance_note,postal_code,address,responded_at,created_at)
+          SELECT ?,f.case_id,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,? ${activeForm}`,
         )
         .bind(
           randomUUID(),
@@ -128,6 +129,9 @@ export async function submitGuestResponse(
           input.attending ? (guest.gender ?? null) : null,
           JSON.stringify(input.attending ? [...new Set(guest.assistanceNeeds)] : []),
           input.attending ? encryptPii(guest.assistanceNote) : null,
+          // 送付先は回答に1つ。ご出席の本人の行にだけ入れる（ご欠席の回答では伺わない）
+          input.attending && index === 0 ? encryptPii(input.postalCode) : null,
+          input.attending && index === 0 ? encryptPii(input.address) : null,
           now,
           // 同じ回答の中で本人→同伴者の順に並ぶよう、登録時刻を1msずつずらす
           new Date(Date.parse(now) + index).toISOString(),
@@ -168,17 +172,39 @@ export async function loadGuestBook(
   const tagIds = new Map<string, { tag_id: string }[]>();
   for (const link of links.results as { guest_id: string; tag_id: string }[])
     tagIds.set(link.guest_id, [...(tagIds.get(link.guest_id) ?? []), { tag_id: link.tag_id }]);
+  const all = groupGuestResponses(
+    (guests.results as unknown as StoredGuest[]).map((row) => ({
+      ...row,
+      is_companion: row.is_companion === 1,
+      assistance_needs: readJson<GuestRow['assistance_needs']>(row.assistance_needs, null),
+      case_guest_tag_links: tagIds.get(row.id) ?? [],
+    })),
+  );
   return {
-    responses: groupGuestResponses(
-      (guests.results as unknown as StoredGuest[]).map((row) => ({
-        ...row,
-        is_companion: row.is_companion === 1,
-        assistance_needs: JSON.parse(row.assistance_needs),
-        case_guest_tag_links: tagIds.get(row.id) ?? [],
-      })),
-    ),
+    responses: all.filter((response) => !response.mergedAt),
+    merged: all.filter((response) => response.mergedAt),
     tags: tags.results as unknown as GuestCustomTag[],
   };
+}
+
+/**
+ * 重なった回答（本人＋同伴者）を「まとめた回答」にする／元に戻す（#726）。回答は消さない。
+ * 席次の割り当ては消さない（席次側が、まとめた回答を表示・人数・提出の対象から外す）。
+ */
+export async function mergeGuestResponse(
+  db: D1Database,
+  user: Actor,
+  caseId: string,
+  responseId: string,
+  merged: boolean,
+) {
+  await assertEditable(db, user, caseId, '回答');
+  const group = `COALESCE(response_group_id,id)=?`;
+  const update = await db
+    .prepare(`UPDATE case_guests SET merged_at=? WHERE case_id=? AND ${group} AND ${editable}`)
+    .bind(merged ? new Date().toISOString() : null, caseId, responseId, caseId, user.id)
+    .run();
+  if (!update.meta.changes) throw notFound('回答が見つかりません');
 }
 
 const duplicateTag = (error: unknown) =>
@@ -277,6 +303,9 @@ export async function reviewGuest(
       input.checked ? (guest.checked_at ?? new Date().toISOString()) : null,
     ]);
   }
+  // 氏名・ふりがなは暗号化列（13-1）
+  if (input.fullName !== undefined) fields.push(['full_name', encryptPii(input.fullName)]);
+  if (input.kana !== undefined) fields.push(['kana', encryptPii(input.kana || null)]);
   if (input.relationship !== undefined)
     fields.push([
       'relationship_override',
