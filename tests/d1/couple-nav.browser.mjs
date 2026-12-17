@@ -163,6 +163,7 @@ test(
         [nav.getByRole('link', { name: '演出' }), '演出', '/mypage/stage'],
         [nav.getByRole('link', { name: '会場' }), '会場', '/mypage/venue'],
         [nav.getByRole('link', { name: 'よくある質問' }), 'よくある質問', '/mypage/faq'],
+        [nav.getByRole('link', { name: 'AIに質問' }), 'AIに質問', '/mypage/ai'],
         [accountLink, 'アカウント', '/mypage/account'],
         [caseLink, '挙式情報', '/mypage/case'],
       ]) {

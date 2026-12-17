@@ -12,7 +12,7 @@ describe('新郎新婦の下部ナビの項目（Issue #368・#448）', () => {
     expect(COUPLE_NAV_PRIMARY.length + 1).toBeLessThanOrEqual(5);
   });
 
-  it('挙式情報・ゲストの出欠・席次・演出・会場・よくある質問・アカウントは「その他」から2タップで開ける', () => {
+  it('挙式情報・ゲストの出欠・席次・演出・会場・よくある質問・AIに質問・アカウントは「その他」から2タップで開ける', () => {
     expect(labels(COUPLE_NAV_MORE)).toEqual([
       '挙式情報',
       'ゲストの出欠',
@@ -20,6 +20,7 @@ describe('新郎新婦の下部ナビの項目（Issue #368・#448）', () => {
       '演出',
       '会場',
       'よくある質問',
+      'AIに質問',
       'アカウント',
     ]);
   });
@@ -38,6 +39,7 @@ describe('新郎新婦の下部ナビの項目（Issue #368・#448）', () => {
         '/mypage/venue',
         '/mypage/faq',
         '/mypage/chat',
+        '/mypage/ai',
         '/mypage/account',
       ].sort(),
     );
@@ -54,6 +56,7 @@ describe('「その他」にまとめた画面の現在地', () => {
     expect(activeCoupleNavItem(COUPLE_NAV_MORE, '/mypage/stage')?.label).toBe('演出');
     expect(activeCoupleNavItem(COUPLE_NAV_MORE, '/mypage/venue')?.label).toBe('会場');
     expect(activeCoupleNavItem(COUPLE_NAV_MORE, '/mypage/faq')?.label).toBe('よくある質問');
+    expect(activeCoupleNavItem(COUPLE_NAV_MORE, '/mypage/ai')?.label).toBe('AIに質問');
   });
 
   it('常設の項目とその子画面では返さない', () => {
@@ -84,6 +87,7 @@ describe('「その他」にまとめた画面の現在地', () => {
       '/mypage/guests',
       '/mypage/seating',
       '/mypage/chat',
+      '/mypage/ai',
       '/mypage/account',
     ]) {
       expect(ALL.filter((item) => isCoupleNavActive(item, path))).toHaveLength(1);

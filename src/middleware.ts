@@ -69,6 +69,7 @@ export async function middleware(request: NextRequest) {
       '/mypage/case',
       '/mypage/notifications',
       '/mypage/faq',
+      '/mypage/ai',
       '/mypage/chat',
       '/mypage/guests',
       '/mypage/seating',

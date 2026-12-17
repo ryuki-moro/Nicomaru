@@ -96,6 +96,7 @@ const ROUTES = [
   '/error',
   '/mypage',
   '/mypage/account',
+  '/mypage/ai',
   '/mypage/case',
   '/mypage/chat',
   '/mypage/faq',
