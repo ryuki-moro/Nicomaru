@@ -34,12 +34,13 @@ export function FaqForm({ caseId }: { caseId: string }) {
     <div className="space-y-4">
       <form method="post" onSubmit={ask} className="card space-y-3" aria-busy={pending}>
         <label htmlFor="faq-question" className="text-body font-bold text-text-primary">
-          式場の資料から探します
+          聞きたいこと（式場の資料から探します）
         </label>
         <textarea
           id="faq-question"
           className="field"
           rows={3}
+          placeholder="例：当日の持ち物は何ですか？ 親族の控室は使えますか？"
           maxLength={200}
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
