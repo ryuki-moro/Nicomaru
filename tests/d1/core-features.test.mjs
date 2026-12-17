@@ -464,6 +464,9 @@ test('D1 dashboard/通知履歴: 集計・リスク根拠・送信履歴は担�
     [['sub-dash', ids.caseA]],
   );
   assert.equal(withReview.pendingReviewCount, 1);
+  // 主連絡先が新婦でも、名前は新郎・新婦の順（#765）
+  for (const work of [withReview.pendingReviews[0], withReview.dueTasks[0]])
+    assert.match(work.coupleName, /太郎・.*花子$/);
   await db.prepare("DELETE FROM task_submissions WHERE id='sub-dash'").run();
   await assert.rejects(dashboard(db, actor('couple', ids.coupleA)));
   for (const [id, caseId, userId] of [
