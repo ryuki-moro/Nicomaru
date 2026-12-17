@@ -281,7 +281,7 @@ export default async function PlanTypesPage({
         />
       ) : (
         <div className="table-wrap">
-          <table className="table">
+          <table className="table table-stack">
             <thead>
               <tr>
                 <th scope="col">プラン名</th>
@@ -299,8 +299,10 @@ export default async function PlanTypesPage({
                       {planType.name}
                     </Link>
                   </td>
-                  <td>{guestRange(planType)}</td>
-                  <td>
+                  <td data-label="想定人数" className="order-1">
+                    {guestRange(planType)}
+                  </td>
+                  <td data-label="やること" className="stack-end order-1">
                     {/* 0件のプランで案件を登録すると、やることが何も割り当てられない */}
                     {(assignedCount.get(planType.id) ?? 0) === 0 ? (
                       <span className="badge-warning">未設定</span>
@@ -308,8 +310,10 @@ export default async function PlanTypesPage({
                       `${assignedCount.get(planType.id)}件`
                     )}
                   </td>
-                  <td>{planType.display_order}</td>
-                  <td>
+                  <td data-label="表示順" className="stack-full order-1">
+                    {planType.display_order}
+                  </td>
+                  <td className="stack-end">
                     <span className={planType.active ? 'badge-success' : 'badge-neutral'}>
                       {planType.active ? '利用中' : '停止中'}
                     </span>
