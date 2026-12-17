@@ -53,7 +53,7 @@ interface Task {
   submission_format: SubmissionFormat;
   description: string | null;
   phase_name: string | null;
-  /** 確認待ちの提出があるときだけ、その提出の id（案件詳細から提出物の確認へ移る） */
+  /** 下書きを除く最後の提出の id。出し直しの下書き中は、差し戻した提出を指す */
   submission_id: string | null;
 }
 export interface D1Case {
@@ -79,6 +79,15 @@ export interface D1Case {
   case_tasks: Task[];
   risk_score_snapshots: RiskSnapshotView[];
 }
+/**
+ * 案件詳細から開ける提出（下書きを除く最後の提出）。普段は最新の1件を索引で引き、
+ * 最新が出し直しの下書きのときだけ、その前に確認した提出を探す（is_latest=0 は索引が無い）。
+ */
+const shownSubmission = `COALESCE(
+  (SELECT s.id FROM task_submissions s WHERE s.case_task_id=t.id AND s.is_latest=1 AND s.review_status<>'draft'),
+  CASE WHEN t.status IN ('needs_fix','confirmed') THEN
+    (SELECT s.id FROM task_submissions s WHERE s.case_task_id=t.id AND s.is_latest=0 AND s.review_status<>'draft' ORDER BY s.submitted_at DESC LIMIT 1)
+  END)`;
 export async function caseRow(db: D1Database, user: AppUser, id: string): Promise<D1Case> {
   const row = await db
     .prepare(`SELECT c.* FROM wedding_cases c WHERE c.id=? AND ${scope}`)
@@ -104,7 +113,7 @@ export async function caseRow(db: D1Database, user: AppUser, id: string): Promis
       .all<Profile>(),
     db
       .prepare(
-        `SELECT t.*,(SELECT s.id FROM task_submissions s WHERE s.case_task_id=t.id AND s.is_latest=1 AND s.review_status='submitted') AS submission_id FROM case_tasks t WHERE t.case_id=? AND EXISTS (SELECT 1 FROM wedding_cases c WHERE c.id=t.case_id AND ${scope}) ORDER BY t.due_date,t.display_order,t.id`,
+        `SELECT t.*,${shownSubmission} AS submission_id FROM case_tasks t WHERE t.case_id=? AND EXISTS (SELECT 1 FROM wedding_cases c WHERE c.id=t.case_id AND ${scope}) ORDER BY t.due_date,t.display_order,t.id`,
       )
       .bind(id, user.id)
       .all<Task>(),
