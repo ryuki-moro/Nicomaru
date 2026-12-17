@@ -493,9 +493,14 @@ test('case-purge: 処理中に復元された案件は消さず、ほかの180�
         .bind(caseId, encryptPii('旧 花子'), encryptPii('race@example.test')),
       db
         .prepare(
-          "INSERT INTO storage_files(id,case_id,uploaded_by,object_path,original_filename,mime_type,file_size_bytes) VALUES (?,?,?,?,'race.csv','text/csv',123)",
+          "INSERT INTO case_tasks(id,case_id,title,due_date) VALUES (?,?,'名簿','2025-01-01')",
         )
-        .bind(`file-${caseId}`, caseId, ids.plannerA, `file-${caseId}`),
+        .bind(`task-${caseId}`, caseId),
+      db
+        .prepare(
+          "INSERT INTO storage_files(id,case_id,task_id,uploaded_by,object_path,original_filename,mime_type,file_size_bytes) VALUES (?,?,?,?,?,'race.csv','text/csv',123)",
+        )
+        .bind(`file-${caseId}`, caseId, `task-${caseId}`, ids.plannerA, `file-${caseId}`),
     ]),
   );
   const deleted = [];
