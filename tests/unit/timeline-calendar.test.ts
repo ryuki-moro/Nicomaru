@@ -87,7 +87,10 @@ it('一覧は各カードに状態を出し、カード全体を詳細へのリ�
   const html = renderToStaticMarkup(
     await TimelinePage({ searchParams: Promise.resolve({ page: '2' }) }),
   );
-  expect(html).toContain('5件中1件済・1件は確認待ち');
+  // 見出しは保存済みの値でなく期限から決まるので、期限の並びで3つに分かれる（#818）
+  expect(html).toContain('3件中0件済');
+  expect(html).toContain('1件中1件済');
+  expect(html).toContain('1件中0件済・1件は確認待ち');
   expect(html).toContain('未着手');
   expect(html).toContain('修正のお願い');
   expect(html).toContain('対応不要');

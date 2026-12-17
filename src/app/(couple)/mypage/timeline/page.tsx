@@ -4,8 +4,8 @@
  * 正本: 基本設計書 Version 1.2 4-3「M04 準備タイムライン表示」。
  *   - 時系列タイムライン（縦スクロール）。タスク名・予定期日・関連宿題を表示する。
  *   - リスクスコアは非表示。「関連宿題を見る」で M03 へ。
- *   - phase_name（例：3か月前・1か月前・直前）で見出しをまとめる。値は割当時に
- *     サービス層の phaseNameFor() で決まっており、ここでは再計算しない（6-6-2）。
+ *   - phase_name（例：3か月前・1か月前・直前）で見出しをまとめる。値は期限と挙式日から
+ *     サービス層の phaseNameFor() で毎回決める（保存済みの値は使わない。見出しの修正を既存データにも反映するため）。
  *
  * 設計書の一覧表示に加え、?view=calendar で期限の月表示（TimelineCalendar）に切り替えられる。
  * 月表示は表示件数で区切らず、案件のやることを全件から日付で引く。
@@ -81,7 +81,7 @@ async function loadD1Timeline(): Promise<{ data: TimelineData | null; error: boo
           title: task.title,
           description: task.description,
           due_date: task.due_date as IsoDate,
-          phase_name: task.phase_name ?? phaseNameFor(weddingDate, task.due_date as IsoDate),
+          phase_name: phaseNameFor(weddingDate, task.due_date as IsoDate),
           status: task.status as TaskStatus,
         })),
       },
