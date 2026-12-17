@@ -908,6 +908,15 @@ export const aiConversationCreateSchema = z.object({
   caseId: z.string().min(1).max(64),
 });
 
+/** POST /api/ai/conversations/{conversationId}/messages（#812）。質問は500字まで。 */
+export const aiConversationAskSchema = z.object({
+  question: z
+    .string()
+    .trim()
+    .min(1, '質問を入力してください')
+    .max(500, '500文字以内で入力してください'),
+});
+
 /**
  * PATCH /api/ai/jobs/{jobId}（7-3）。
  *

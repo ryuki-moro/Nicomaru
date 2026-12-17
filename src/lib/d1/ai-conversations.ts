@@ -3,6 +3,14 @@
  * 会話は案件単位で、案件へのアクセス権（scope）を確かめてから作成・取得する。
  * 他の案件の会話は存在しないものとして 404 にする。
  */
+import {
+  AI_CONVERSATION_DAILY_LIMIT,
+  AI_CONVERSATION_NO_ANSWER,
+  generateAnswer,
+  selectEvidence,
+} from '@/lib/ai/conversationAnswer';
+import type { KnowledgeChunk } from '@/lib/ai/faq';
+import type { WorkersAiBinding } from '@/lib/ai/workersAi';
 import type { AppUser } from '@/lib/auth/session';
 import { notFound } from '@/lib/errors';
 import type { D1Database } from '@cloudflare/workers-types';
@@ -111,4 +119,70 @@ export async function appendMessage(
       .bind(conversation.id),
   ]);
   return id;
+}
+
+/**
+ * 新郎新婦の質問に、自式場の有効な資料と直近の履歴から答え、質問と回答を会話に保存する（#812）。
+ * 根拠が無い・1日の上限を超えたときは生成せず「担当者に確認します」を返す。
+ * AIが使えない・失敗したときは何も保存せず status=unavailable を返し、他の機能には影響させない。
+ */
+export async function askConversation(
+  db: D1Database,
+  ai: WorkersAiBinding | undefined,
+  user: AppUser,
+  conversationId: string,
+  question: string,
+) {
+  const conversation = await getConversation(db, user, conversationId);
+  const venue = await db
+    .prepare('SELECT venue_id FROM wedding_cases WHERE id=?')
+    .bind(conversation.case_id)
+    .first<{ venue_id: string }>();
+  const today = await db
+    .prepare(
+      `SELECT COUNT(*) AS n FROM ai_messages m JOIN ai_conversations v ON v.id=m.conversation_id
+       WHERE v.case_id=? AND m.role='couple' AND date(m.created_at)=date('now')`,
+    )
+    .bind(conversation.case_id)
+    .first<{ n: number }>();
+  const chunks = await db
+    .prepare('SELECT id,title,body FROM venue_knowledge WHERE venue_id=? AND active=1')
+    .bind(venue!.venue_id)
+    .all<KnowledgeChunk>();
+
+  const previousQuestion = conversation.messages.filter((m) => m.role === 'couple').at(-1)?.body;
+  const evidence = selectEvidence(question, previousQuestion, chunks.results);
+  let reply: { answer: string; sources: NonNullable<AiMessage['sources']> } | null = null;
+  if (evidence.length && today!.n < AI_CONVERSATION_DAILY_LIMIT) {
+    if (!ai) return { status: 'unavailable' as const };
+    try {
+      reply = await generateAnswer(ai, question, conversation.messages, evidence);
+    } catch (error) {
+      // 質問や回答の本文は出さない（7-4）
+      console.warn('[ai-conversation] 生成に失敗しました', {
+        conversationId,
+        reason: error instanceof Error ? error.name : 'unknown',
+      });
+      return { status: 'unavailable' as const };
+    }
+  }
+  const body = reply?.answer ?? AI_CONVERSATION_NO_ANSWER;
+  // 質問と回答は1回で保存する（片方だけ残さない）
+  const insert = db.prepare(
+    'INSERT INTO ai_messages(id,conversation_id,role,body,sources_json) VALUES (?,?,?,?,?)',
+  );
+  await db.batch([
+    insert.bind(randomUUID(), conversationId, 'couple', question, null),
+    insert.bind(
+      randomUUID(),
+      conversationId,
+      'ai',
+      body,
+      reply ? JSON.stringify(reply.sources) : null,
+    ),
+    db
+      .prepare('UPDATE ai_conversations SET updated_at=CURRENT_TIMESTAMP WHERE id=?')
+      .bind(conversationId),
+  ]);
+  return { status: reply ? ('answered' as const) : ('no_answer' as const), body };
 }
