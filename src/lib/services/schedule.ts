@@ -112,7 +112,7 @@ export function planTasks(
 export function phaseNameFor(weddingDate: IsoDate, dueDate: IsoDate): string {
   const days = daysBetween(weddingDate, dueDate);
   if (days >= 180) return '6か月前';
-  if (days >= 90) return '3か月前';
+  if (days >= 90) return '3〜5か月前';
   if (days >= 60) return '2か月前';
   if (days >= 30) return '1か月前';
   if (days >= 14) return '2週間前';
