@@ -76,6 +76,7 @@ export default async function VenueEditPage({
       role: row.role,
       status: row.status,
       venueName: row.venue_name,
+      manageable: row.manageable,
       inviteExpired: row.status === 'invited' ? expired.has(row.id) : undefined,
     }));
   } catch {
