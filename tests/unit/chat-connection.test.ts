@@ -36,6 +36,7 @@ function msg(n: number, patch: Partial<MessageView> = {}): MessageView {
     cursor: `${createdAt}_${uuid(n)}`,
     refs: [],
     linkedTaskIds: [],
+    aiHandoff: false,
     ...patch,
   };
 }

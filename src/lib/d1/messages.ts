@@ -64,6 +64,8 @@ export interface MessageView {
   refs: RefView[];
   /** このメッセージから作ったやること */
   linkedTaskIds: string[];
+  /** AI会話で答えられなかった質問を引き継いだ発言（#814） */
+  aiHandoff: boolean;
 }
 
 interface MessageRow {
@@ -79,8 +81,11 @@ interface MessageRow {
   sender_name: string | null;
   sender_role: string | null;
   actor_name: string | null;
+  dedupe_key: string | null;
 }
 
+/** AI会話からの引き継ぎは dedupe_key に元の回答の ID を入れ、同じ質問を二重に送らない（#814） */
+export const AI_HANDOFF_KEY_PREFIX = 'ai-handoff:';
 const UNAVAILABLE = '表示できない項目';
 const chunks = <T>(items: readonly T[]) =>
   Array.from({ length: Math.ceil(items.length / UNREAD_CHUNK) }, (_, i) =>
@@ -242,11 +247,12 @@ function toView(
     cursor: encodeCursor(row.created_at, row.id),
     refs: shownRefs,
     linkedTaskIds,
+    aiHandoff: !retracted && (row.dedupe_key?.startsWith(AI_HANDOFF_KEY_PREFIX) ?? false),
   };
 }
 
 // 送信者名は他の画面と同じく better-auth の "user".name、staff / couple の別は user_profiles.role から引く。
-const SELECT_MESSAGE = `SELECT m.id,m.case_id,m.kind,m.event_type,m.sender_user_id,m.actor_user_id,m.body_enc,m.created_at,m.deleted_at,
+const SELECT_MESSAGE = `SELECT m.id,m.case_id,m.kind,m.event_type,m.sender_user_id,m.actor_user_id,m.body_enc,m.created_at,m.deleted_at,m.dedupe_key,
   u.name AS sender_name,p.role AS sender_role,au.name AS actor_name
   FROM case_messages m LEFT JOIN "user" u ON u.id=m.sender_user_id LEFT JOIN user_profiles p ON p.id=m.sender_user_id
   LEFT JOIN "user" au ON au.id=m.actor_user_id`;
@@ -362,6 +368,7 @@ export async function postMessage(
   caseId: string,
   body: string,
   refs: readonly RefInput[] = [],
+  dedupeKey: string | null = null,
 ): Promise<MessageView> {
   const unique = refs.filter((r, i) => refs.findIndex((o) => refKey(o) === refKey(r)) === i);
   if (unique.length > MAX_MESSAGE_REFS)
@@ -378,10 +385,11 @@ export async function postMessage(
   const [inserted] = await db.batch([
     db
       .prepare(
-        `INSERT INTO case_messages(id,case_id,sender_user_id,body_enc,created_at)
-    SELECT ?,c.id,?,?,? FROM wedding_cases c WHERE c.id=? AND c.archived_at IS NULL AND ${scope}`,
+        `INSERT INTO case_messages(id,case_id,sender_user_id,body_enc,created_at,dedupe_key)
+    SELECT ?,c.id,?,?,?,? FROM wedding_cases c WHERE c.id=? AND c.archived_at IS NULL AND ${scope}
+    ON CONFLICT(dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING`,
       )
-      .bind(id, user.id, encryptPii(body), now, caseId, user.id),
+      .bind(id, user.id, encryptPii(body), now, dedupeKey, caseId, user.id),
     ...unique.map((ref, position) =>
       db
         .prepare(
@@ -390,7 +398,16 @@ export async function postMessage(
         .bind(position, ref.type, ref.id, id),
     ),
   ]);
-  if (!inserted.meta.changes) throw notFound();
+  if (!inserted.meta.changes) {
+    const dup =
+      dedupeKey &&
+      (await db
+        .prepare('SELECT 1 AS ok FROM case_messages WHERE dedupe_key=?')
+        .bind(dedupeKey)
+        .first());
+    if (dup) throw conflict('すでに案件チャットへ送っています');
+    throw notFound();
+  }
   // 自分の発言は既読として扱う
   await upsertRead(db, caseId, user.id, now, id, now).run();
   const row = await db.prepare(`${SELECT_MESSAGE} WHERE m.id=?`).bind(id).first<MessageRow>();
@@ -408,7 +425,7 @@ export async function retractMessage(
   const mine = `id=? AND sender_user_id=? AND EXISTS (SELECT 1 FROM wedding_cases c WHERE c.id=case_messages.case_id AND ${scope})`;
   const done = await db
     .prepare(
-      `UPDATE case_messages SET deleted_at=?,body_enc=NULL WHERE ${mine} AND deleted_at IS NULL AND created_at>=? RETURNING case_id,id,created_at`,
+      `UPDATE case_messages SET deleted_at=?,body_enc=NULL,dedupe_key=NULL WHERE ${mine} AND deleted_at IS NULL AND created_at>=? RETURNING case_id,id,created_at`,
     )
     .bind(new Date(now).toISOString(), messageId, user.id, user.id, cutoff)
     .first<{ case_id: string; id: string; created_at: string }>();
