@@ -219,7 +219,7 @@ export function PlanTypeForm({ mode, initial, templates, save, suggest }: Props)
 
       <div>
         <label className="field-label" htmlFor="plan-name">
-          プラン種別名（必須）
+          プラン名（必須）
         </label>
         <input
           id="plan-name"
@@ -301,7 +301,7 @@ export function PlanTypeForm({ mode, initial, templates, save, suggest }: Props)
       <fieldset className="min-w-0 space-y-2">
         <legend className="field-label">このプランのやること（1件以上）</legend>
         <p className="text-label text-text-muted">
-          チェックしたやることが、このプラン種別の案件に一括で割り当てられます。
+          チェックしたやることが、このプランの案件に一括で割り当てられます。
           逆算日数を空欄にすると、やることテンプレート側の日数がそのまま使われます。
         </p>
 
