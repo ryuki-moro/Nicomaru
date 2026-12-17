@@ -322,7 +322,7 @@ export function CaseEditForm({
 
           <div>
             <label htmlFor="planTypeId" className="field-label">
-              プラン種別（必須）
+              プラン（必須）
             </label>
             <select
               id="planTypeId"
@@ -414,7 +414,7 @@ export function CaseEditForm({
               変更内容の確認
             </h2>
             <p className="text-body text-text-secondary">
-              挙式日{preview.planChanged ? '・プラン種別' : ''}
+              挙式日{preview.planChanged ? '・プラン' : ''}
               の変更にともない、やることの内容が次のように変わります。
             </p>
 

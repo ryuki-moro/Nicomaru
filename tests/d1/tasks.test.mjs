@@ -15,6 +15,7 @@ import {
   taskStatusCounts,
   pendingSubmissions,
   latestSubmission,
+  lastReviewedSubmission,
   addTask,
 } from '../../src/lib/d1/tasks.ts';
 import { getCurrentRiskD1, recalculateCaseRiskD1 } from '../../src/lib/d1/risk.ts';
@@ -74,10 +75,20 @@ test('一時保存→提出→差し戻し→再提出→確認、暗号化と�
   assert.equal((await pendingSubmissions(db, planner, 0, ids.caseA)).count, 1);
   assert.equal((await pendingSubmissions(db, planner, 0, 'case-none')).count, 0);
   assert.equal(await linkedId(), first.id);
-  await assert.rejects(reviewSubmission(db, planner, first.id, { decision: 'needs_fix' }), {
-    code: 'VALIDATION_ERROR',
+  await assert.rejects(
+    reviewSubmission(db, planner, first.id, {
+      baseSubmittedAt: first.submittedAt,
+      decision: 'needs_fix',
+    }),
+    {
+      code: 'VALIDATION_ERROR',
+    },
+  );
+  await reviewSubmission(db, planner, first.id, {
+    baseSubmittedAt: first.submittedAt,
+    decision: 'needs_fix',
+    comment: '人数を追記',
   });
-  await reviewSubmission(db, planner, first.id, { decision: 'needs_fix', comment: '人数を追記' });
   assert.equal((await taskRow(db, couple, task)).status, 'needs_fix');
   assert.equal(await linkedId(), first.id);
   // 出し直しの下書き中は、下書きではなく差し戻した提出を指し、その画面を開ける
@@ -93,10 +104,19 @@ test('一時保存→提出→差し戻し→再提出→確認、暗号化と�
     pendingSecond.data.map((row) => [row.id, row.resubmitted]),
     [[second.id, true]],
   );
-  await assert.rejects(reviewSubmission(db, planner, first.id, { decision: 'confirmed' }), {
-    status: 409,
+  await assert.rejects(
+    reviewSubmission(db, planner, first.id, {
+      baseSubmittedAt: first.submittedAt,
+      decision: 'confirmed',
+    }),
+    {
+      status: 409,
+    },
+  );
+  await reviewSubmission(db, planner, second.id, {
+    baseSubmittedAt: second.submittedAt,
+    decision: 'confirmed',
   });
-  await reviewSubmission(db, planner, second.id, { decision: 'confirmed' });
   assert.equal((await taskRow(db, couple, task)).status, 'confirmed');
   assert.equal(await linkedId(), second.id);
   const stored = await db
@@ -153,12 +173,19 @@ test('同時再提出・同時確認は整合性と最新1件を維持', async (
   assert.ok(results.some((r) => r.status === 'fulfilled'));
   for (const r of results) if (r.status === 'rejected') assert.equal(r.reason.status, 409);
   const latest = await db
-    .prepare('SELECT id FROM task_submissions WHERE case_task_id=? AND is_latest=1')
+    .prepare('SELECT id,submitted_at FROM task_submissions WHERE case_task_id=? AND is_latest=1')
     .bind(task)
     .first();
   const reviews = await Promise.allSettled([
-    reviewSubmission(db, planner, latest.id, { decision: 'confirmed' }),
-    reviewSubmission(db, planner, latest.id, { decision: 'needs_fix', comment: '再確認' }),
+    reviewSubmission(db, planner, latest.id, {
+      baseSubmittedAt: latest.submitted_at,
+      decision: 'confirmed',
+    }),
+    reviewSubmission(db, planner, latest.id, {
+      baseSubmittedAt: latest.submitted_at,
+      decision: 'needs_fix',
+      comment: '再確認',
+    }),
   ]);
   assert.equal(reviews.filter((r) => r.status === 'fulfilled').length, 1);
   assert.equal(reviews.find((r) => r.status === 'rejected').reason.status, 409);
@@ -323,9 +350,16 @@ test('システムメッセージを作れなくても、提出は成功する',
 test('承認と差し戻しもシステムメッセージが1件ずつ流れ、操作者の名前が付く', async () => {
   const id = await newTask();
   const first = await submitTask(db, couple, id, answer('1回目'));
-  await reviewSubmission(db, planner, first.id, { decision: 'needs_fix', comment: '直して' });
+  await reviewSubmission(db, planner, first.id, {
+    baseSubmittedAt: first.submittedAt,
+    decision: 'needs_fix',
+    comment: '直して',
+  });
   const second = await submitTask(db, couple, id, answer('2回目'));
-  await reviewSubmission(db, planner, second.id, { decision: 'confirmed' });
+  await reviewSubmission(db, planner, second.id, {
+    baseSubmittedAt: second.submittedAt,
+    decision: 'confirmed',
+  });
   assert.deepEqual(await chatEvents(id), [
     'task_submitted',
     'task_returned',
@@ -351,14 +385,21 @@ test('不備ありと確認済みは新郎新婦のお知らせに届き、コ�
         .all()
     ).results;
   const first = await submitTask(db, couple, id, answer('1回目'));
-  await reviewSubmission(db, planner, first.id, { decision: 'needs_fix', comment: '人数を追記' });
+  await reviewSubmission(db, planner, first.id, {
+    baseSubmittedAt: first.submittedAt,
+    decision: 'needs_fix',
+    comment: '人数を追記',
+  });
   const [returned] = await notices();
   assert.equal(returned.recipient_user_id, ids.coupleA);
   assert.equal(returned.notification_type, 'needs_fix');
   assert.equal(returned.title, '「チャット連携の確認」の修正のお願い');
   assert.match(returned.body, /人数を追記/);
   const second = await submitTask(db, couple, id, answer('2回目'));
-  await reviewSubmission(db, planner, second.id, { decision: 'confirmed' });
+  await reviewSubmission(db, planner, second.id, {
+    baseSubmittedAt: second.submittedAt,
+    decision: 'confirmed',
+  });
   const confirmed = (await notices()).at(-1);
   assert.equal(confirmed.notification_type, 'info');
   assert.equal(confirmed.title, '「チャット連携の確認」を確認しました');
@@ -379,11 +420,18 @@ test('提出と確認のあとに遅れの度合いが計算し直される', as
   const submitted = await submitTask(db, couple, 'task-risk-recalc', answer('提出'));
   assert.ok(!(await reasons()).includes('task_overdue'));
   // 差し戻し: 不備ありの理由が加わる
-  await reviewSubmission(db, planner, submitted.id, { decision: 'needs_fix', comment: '直して' });
+  await reviewSubmission(db, planner, submitted.id, {
+    baseSubmittedAt: submitted.submittedAt,
+    decision: 'needs_fix',
+    comment: '直して',
+  });
   assert.ok((await reasons()).includes('needs_fix_exists'));
   // 再提出と確認: 不備ありの理由が消える
   const again = await submitTask(db, couple, 'task-risk-recalc', answer('再提出'));
-  await reviewSubmission(db, planner, again.id, { decision: 'confirmed' });
+  await reviewSubmission(db, planner, again.id, {
+    baseSubmittedAt: again.submittedAt,
+    decision: 'confirmed',
+  });
   assert.ok(!(await reasons()).includes('needs_fix_exists'));
 });
 
@@ -396,9 +444,93 @@ test('遅れの度合いを計算し直せなくても、提出と確認は成�
     .run();
   try {
     const submitted = await submitTask(db, couple, id, answer('提出'));
-    await reviewSubmission(db, planner, submitted.id, { decision: 'confirmed' });
+    await reviewSubmission(db, planner, submitted.id, {
+      baseSubmittedAt: submitted.submittedAt,
+      decision: 'confirmed',
+    });
   } finally {
     await db.prepare('DROP TRIGGER fail_risk_snapshot').run();
   }
   assert.equal((await taskRow(db, couple, id)).status, 'confirmed');
+});
+
+// #743: 画面を開いた後の変更に気づかないまま確定・再提出させない
+test('確認画面を開いた後に出し直されたら、確認は409になり何も登録しない', async () => {
+  const id = await newTask();
+  const seen = await submitTask(db, couple, id, answer('見ていた内容'));
+  // submitted_at が同じミリ秒にならないようにする
+  await new Promise((resolve) => setTimeout(resolve, 2));
+  const replaced = await submitTask(db, couple, id, answer('出し直した内容'));
+  assert.equal(replaced.id, seen.id);
+  await assert.rejects(
+    reviewSubmission(db, planner, seen.id, {
+      baseSubmittedAt: seen.submittedAt,
+      decision: 'confirmed',
+    }),
+    { status: 409, message: /提出内容が変わりました/ },
+  );
+  assert.equal((await submissionRow(db, planner, seen.id)).review_status, 'submitted');
+  assert.equal((await taskRow(db, couple, id)).status, 'submitted');
+  await reviewSubmission(db, planner, seen.id, {
+    baseSubmittedAt: replaced.submittedAt,
+    decision: 'confirmed',
+  });
+  assert.equal((await taskRow(db, couple, id)).status, 'confirmed');
+});
+
+test('提出画面を開いた後に差し戻し・確認されたら、再提出も一時保存も409になる', async () => {
+  for (const review of [{ decision: 'needs_fix', comment: '直して' }, { decision: 'confirmed' }]) {
+    const id = await newTask();
+    const seen = await submitTask(db, couple, id, answer('1回目'));
+    const base = { baseSubmittedAt: seen.submittedAt, baseReviewStatus: 'submitted' };
+    await reviewSubmission(db, planner, seen.id, {
+      baseSubmittedAt: seen.submittedAt,
+      ...review,
+    });
+    for (const draft of [false, true])
+      await assert.rejects(submitTask(db, couple, id, { ...answer('2回目'), ...base, draft }), {
+        status: 409,
+        message: /プランナーの確認が済みました/,
+      });
+    assert.equal((await latestSubmission(db, couple, id)).id, seen.id);
+    assert.equal((await taskRow(db, couple, id)).status, review.decision);
+    // 開き直して結果を見た後なら出し直せる
+    await submitTask(db, couple, id, {
+      ...answer('2回目'),
+      ...base,
+      baseReviewStatus: review.decision,
+    });
+    assert.equal((await taskRow(db, couple, id)).status, 'submitted');
+  }
+});
+
+// #744: 出し直しの下書きが最新になっても、確認された提出を読める
+test('差し戻し・確認済みのあとに一時保存しても、コメントと確認済みの回答を下書きと分けて読める', async () => {
+  const id = await newTask();
+  await submitTask(db, couple, id, { ...answer('最初の下書き'), draft: true });
+  assert.equal(await lastReviewedSubmission(db, couple, id), null);
+  for (const review of [
+    { decision: 'needs_fix', comment: '人数を追記' },
+    { decision: 'confirmed', comment: 'ありがとうございます' },
+  ]) {
+    const text = `${review.decision}になる回答`;
+    const submitted = await submitTask(db, couple, id, answer(text));
+    await reviewSubmission(db, planner, submitted.id, {
+      baseSubmittedAt: submitted.submittedAt,
+      ...review,
+    });
+    // 提出の時刻が同じミリ秒にならないようにする
+    await new Promise((resolve) => setTimeout(resolve, 2));
+    await submitTask(db, couple, id, { ...answer('書きかけ'), draft: true });
+    const latest = await latestSubmission(db, couple, id);
+    assert.equal(latest.review_status, 'draft');
+    assert.equal(readPii(latest.text_value), '書きかけ');
+    const reviewed = await lastReviewedSubmission(db, couple, id);
+    assert.equal(reviewed.id, submitted.id);
+    assert.equal(reviewed.review_status, review.decision);
+    assert.equal(reviewed.planner_feedback, review.comment);
+    assert.equal(readPii(reviewed.text_value), text);
+    assert.equal((await taskRow(db, couple, id)).status, review.decision);
+  }
+  await assert.rejects(lastReviewedSubmission(db, actor(ids.coupleB), id), { code: 'NOT_FOUND' });
 });

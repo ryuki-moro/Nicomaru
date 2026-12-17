@@ -330,7 +330,7 @@ export function CaseForm({ plans, halls, planners, today }: Props) {
 
           <div>
             <label htmlFor="planTypeId" className="field-label">
-              プラン種別（必須）
+              プラン（必須）
             </label>
             <select
               id="planTypeId"
@@ -402,7 +402,7 @@ export function CaseForm({ plans, halls, planners, today }: Props) {
           <h2 className="section-head">割り当てるやることのプレビュー</h2>
           {preview.length === 0 ? (
             <p className="text-body text-text-muted">
-              挙式日とプラン種別を選ぶと、割り当てるやることと期限を確認できます。
+              挙式日とプランを選ぶと、割り当てるやることと期限を確認できます。
             </p>
           ) : (
             <>

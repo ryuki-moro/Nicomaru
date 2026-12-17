@@ -45,6 +45,7 @@ import {
   FILE_TYPE_MIME,
   INPUT_LIMITS,
   type AllowedFileType,
+  type ReviewStatus,
   type SubmissionFormat,
 } from '@/lib/constants';
 
@@ -78,6 +79,8 @@ interface Props {
   canSaveDraft: boolean;
   /** 開いたときの最新提出の submitted_at。パートナーが先に保存・提出していたら 409 にする */
   baseSubmittedAt: string | null;
+  /** 開いたときの最新提出の review_status。プランナーの確認が済んでいたら 409 にする */
+  baseReviewStatus: ReviewStatus | null;
   /** 「戻る」の行き先。M03 へ入ってきた画面（taskBackHref） */
   backHref: string;
 }
@@ -172,6 +175,7 @@ export function SubmitForm({
   resubmission,
   canSaveDraft,
   baseSubmittedAt,
+  baseReviewStatus,
   backHref,
 }: Props) {
   const router = useRouter();
@@ -207,6 +211,7 @@ export function SubmitForm({
   // 未保存のまま「戻る」を押したときの確認
   const [confirmingBack, setConfirmingBack] = useState(false);
   const [baseAt, setBaseAt] = useState(baseSubmittedAt);
+  const [baseStatus, setBaseStatus] = useState(baseReviewStatus);
   const backLinkRef = useRef<HTMLAnchorElement>(null);
   const keepEditingRef = useRef<HTMLButtonElement>(null);
 
@@ -292,10 +297,12 @@ export function SubmitForm({
         comment: sent.comment.trim() || null,
         draft,
         baseSubmittedAt: baseAt,
+        baseReviewStatus: baseStatus,
       });
 
       if (draft) {
         setBaseAt(saved.submittedAt);
+        setBaseStatus('draft');
         // 一時保存はその場に留まる。保存済みの内容をサーバーから取り直す。
         if (submissionFormat === 'file' && attachedId) {
           setSavedFileName(attachedName);

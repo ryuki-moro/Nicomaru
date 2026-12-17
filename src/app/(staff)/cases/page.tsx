@@ -311,7 +311,7 @@ export default async function CaseListPage({ searchParams }: Props) {
               <tr>
                 <th scope="col">カップル名</th>
                 <th scope="col">挙式日</th>
-                <th scope="col">プラン種別</th>
+                <th scope="col">プラン</th>
                 {scope === 'orphan' && <th scope="col">担当者</th>}
                 <th scope="col">やることの進捗</th>
                 {scope !== 'archived' && <th scope="col">遅れの度合い</th>}

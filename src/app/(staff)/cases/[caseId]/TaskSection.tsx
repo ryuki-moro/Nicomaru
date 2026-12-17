@@ -220,12 +220,12 @@ export function TaskSection({ caseId, tasks, hasPlanType, readOnly }: Props) {
           <p className="text-body text-text-secondary">まだやることが割り当てられていません。</p>
           {!readOnly && hasPlanType && (
             <button type="button" className="btn-primary" onClick={assignTasks} disabled={busy}>
-              プラン種別のやることを割り当てる
+              プランのやることを割り当てる
             </button>
           )}
           {!hasPlanType && (
             <p className="text-label text-text-muted">
-              プラン種別が設定されていないため一括割当ができません。案件変更から設定してください。
+              プランが設定されていないため一括割当ができません。案件変更から設定してください。
             </p>
           )}
         </div>
