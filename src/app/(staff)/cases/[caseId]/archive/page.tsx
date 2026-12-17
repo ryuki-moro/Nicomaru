@@ -106,7 +106,13 @@ export default async function CaseArchivePage({
         <div className="banner-info">
           <span>
             アーカイブしても、すぐには消えません。案件一覧の表示範囲を「アーカイブ済み」に切り替えると
-            内容を確認でき、{CASE_RETENTION_DAYS}日以内なら復元できます。{CASE_RETENTION_DAYS}
+            内容を確認でき、{CASE_RETENTION_DAYS}日以内なら復元できます。
+          </span>
+        </div>
+
+        <div className="banner-warning font-bold">
+          <span>
+            注意: {CASE_RETENTION_DAYS}
             日たつと、新郎新婦の名前・提出物・やり取りは自動で消え、元に戻せません。
           </span>
         </div>
