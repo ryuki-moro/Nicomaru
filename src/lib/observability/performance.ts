@@ -25,6 +25,7 @@ const ROUTES = [
   '/api/cases/[caseId]/archive',
   '/api/cases/[caseId]/assign-tasks',
   '/api/cases/[caseId]/follow-logs',
+  '/api/cases/[caseId]/follow-logs/[logId]',
   '/api/cases/[caseId]/guest-check',
   '/api/cases/[caseId]/guest-form',
   '/api/cases/[caseId]/guest-responses/[responseId]',

@@ -38,11 +38,23 @@ function toLocalInputValue(date: Date): string {
   );
 }
 
-export function FollowForm({ caseId }: { caseId: string }) {
+/** log を渡すとその記録の修正（PATCH）になる。onDone は修正を保存できたときに呼ぶ。 */
+export function FollowForm({
+  caseId,
+  log,
+  onDone,
+}: {
+  caseId: string;
+  log?: { id: string; method: FollowMethodOption; note: string | null; followed_at: string };
+  onDone?: () => void;
+}) {
   const router = useRouter();
-  const [followedAt, setFollowedAt] = useState(() => toLocalInputValue(new Date()));
-  const [method, setMethod] = useState<FollowMethodOption>('phone');
-  const [note, setNote] = useState('');
+  const suffix = log ? `-${log.id}` : '';
+  const [followedAt, setFollowedAt] = useState(() =>
+    toLocalInputValue(log ? new Date(log.followed_at) : new Date()),
+  );
+  const [method, setMethod] = useState<FollowMethodOption>(log?.method ?? 'phone');
+  const [note, setNote] = useState(log?.note ?? '');
   const [pending, setPending] = useState(false);
   const [recorded, setRecorded] = useState(false);
   const [summaryError, setSummaryError] = useState<string | null>(null);
@@ -64,14 +76,20 @@ export function FollowForm({ caseId }: { caseId: string }) {
     try {
       // API は offset 付き ISO8601 を受け取る（followLogSchema）。
       // datetime-local は現地時刻でタイムゾーンを持たないため、ここで UTC の ISO へ正規化する。
-      await api.post(`/api/cases/${caseId}/follow-logs`, {
+      const body = {
         method,
         followedAt: parsed.toISOString(),
         note: note.trim() === '' ? null : note.trim(),
-      });
-      setNote('');
-      setFollowedAt(toLocalInputValue(new Date()));
-      setRecorded(true);
+      };
+      if (log) {
+        await api.patch(`/api/cases/${caseId}/follow-logs/${log.id}`, body);
+        onDone?.();
+      } else {
+        await api.post(`/api/cases/${caseId}/follow-logs`, body);
+        setNote('');
+        setFollowedAt(toLocalInputValue(new Date()));
+        setRecorded(true);
+      }
       router.refresh();
     } catch (error) {
       // 4-3 エラー表示規約: 権限エラー・不存在は P04 へ遷移する
@@ -90,11 +108,11 @@ export function FollowForm({ caseId }: { caseId: string }) {
 
       <div className="grid gap-3 sm:grid-cols-2">
         <div>
-          <label htmlFor="followed-at" className="field-label">
+          <label htmlFor={`followed-at${suffix}`} className="field-label">
             実施日時
           </label>
           <input
-            id="followed-at"
+            id={`followed-at${suffix}`}
             name="followedAt"
             type="datetime-local"
             className="field"
@@ -105,11 +123,11 @@ export function FollowForm({ caseId }: { caseId: string }) {
         </div>
 
         <div>
-          <label htmlFor="follow-method" className="field-label">
+          <label htmlFor={`follow-method${suffix}`} className="field-label">
             手段
           </label>
           <select
-            id="follow-method"
+            id={`follow-method${suffix}`}
             name="method"
             className="field"
             value={method}
@@ -126,11 +144,11 @@ export function FollowForm({ caseId }: { caseId: string }) {
       </div>
 
       <div className="mt-3">
-        <label htmlFor="follow-note" className="field-label">
+        <label htmlFor={`follow-note${suffix}`} className="field-label">
           メモ（任意）
         </label>
         <textarea
-          id="follow-note"
+          id={`follow-note${suffix}`}
           name="note"
           rows={4}
           className="field"
@@ -147,7 +165,7 @@ export function FollowForm({ caseId }: { caseId: string }) {
 
       <div className="mt-4">
         <button type="submit" className="btn-primary sm:w-40" disabled={pending}>
-          {pending ? '記録中…' : '記録する'}
+          {pending ? '記録中…' : log ? '修正を保存する' : '記録する'}
         </button>
         <div role="status">
           {recorded && (
