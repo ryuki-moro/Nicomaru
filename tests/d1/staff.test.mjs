@@ -371,6 +371,19 @@ test('記録の無い職員は削除するとデータベースから消え、�
   await createStaff(db, adminA, { displayName: '再登録 三郎', email });
 });
 
+test('system_admin が登録した式場管理者を、system_admin が削除できる (#754)', async () => {
+  const email = `${randomUUID()}@example.test`;
+  const { user } = await createStaff(db, system, {
+    displayName: '新任 管理者',
+    email,
+    venueId: ids.venueA,
+  });
+  assert.equal(user.role, 'admin');
+  await deleteStaff(db, system, user.id);
+  const listed = await listStaff(db, system, {});
+  assert.ok(!listed.rows.some((row) => row.id === user.id));
+});
+
 test('アーカイブ済み案件だけの職員は引き継ぎなしで削除でき、式場管理者も担当・引き継ぎ先になれる', async () => {
   const solo = await newPlanner();
   await db
