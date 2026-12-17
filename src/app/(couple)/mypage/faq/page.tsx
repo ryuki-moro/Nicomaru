@@ -13,7 +13,7 @@ export default async function FaqPage() {
   if (!caseId) return <EmptyState message="案件の情報が届くまでお待ちください。" />;
   return (
     <div className="space-y-5">
-      <h1 className="section-head">よくある質問</h1>
+      <h1 className="page-title">よくある質問</h1>
       <FaqForm caseId={caseId} />
     </div>
   );
