@@ -36,6 +36,8 @@ function focusElement(id: string) {
 }
 interface Props {
   submissionId: string;
+  /** 表示している提出の submitted_at。出し直されていたら確定時に 409 にする */
+  submittedAt: string;
   /** 9-3 の下書き依頼に使う */
   caseId: string;
   /** 9-3 の下書き依頼に使う（ジョブを宿題に紐づける） */
@@ -51,6 +53,7 @@ interface Props {
 }
 export function ReviewForm({
   submissionId,
+  submittedAt,
   caseId,
   taskId,
   taskTitle,
@@ -65,6 +68,8 @@ export function ReviewForm({
   const [pending, setPending] = useState(false);
   const [summaryError, setSummaryError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  // AIの結果が出て画面が描き直されても、開いたときに見ていた提出を基準にする
+  const [baseSubmittedAt] = useState(submittedAt);
   function clearFieldErrors(...keys: string[]) {
     if (!keys.some((key) => fieldErrors[key])) return;
     setFieldErrors((current) => {
@@ -95,6 +100,7 @@ export function ReviewForm({
     setPending(true);
     try {
       await api.post(`/api/submissions/${submissionId}/review`, {
+        baseSubmittedAt,
         decision,
         comment: comment.trim() === '' ? null : comment.trim(),
       });

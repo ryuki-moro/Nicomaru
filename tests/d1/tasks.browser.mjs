@@ -116,7 +116,7 @@ test(
         });
         try {
           return await p.env.DB.prepare(
-            'SELECT id FROM task_submissions WHERE case_task_id=? AND is_latest=1',
+            'SELECT id,submitted_at FROM task_submissions WHERE case_task_id=? AND is_latest=1',
           )
             .bind(taskId)
             .first();
@@ -124,24 +124,36 @@ test(
           await p.dispose();
         }
       };
-      const first = (await getLatest()).id,
+      const { id: first, submitted_at: baseSubmittedAt } = await getLatest(),
         review = `/api/submissions/${first}/review`;
       for (const context of [foreign, sameVenue]) {
         assert.equal(
-          (await context.post(review, { data: { decision: 'confirmed' } })).status(),
+          (
+            await context.post(review, { data: { baseSubmittedAt, decision: 'confirmed' } })
+          ).status(),
           404,
         );
         assert.equal((await context.get(`/submissions/${first}`)).status(), 404);
       }
-      assert.equal((await couple.post(review, { data: { decision: 'confirmed' } })).status(), 403);
+      assert.equal(
+        (await couple.post(review, { data: { baseSubmittedAt, decision: 'confirmed' } })).status(),
+        403,
+      );
       assert.equal((await admin.get(`/submissions/${first}`)).status(), 200);
       assert.equal((await system.get(`/submissions/${first}`)).status(), 200);
       assert.equal((await otherCouple.get(`/mypage/tasks/${taskId}`)).status(), 404);
       assert.equal(
-        (await couple.post(review, { data: { decision: 'needs_fix', comment: '偽装' } })).status(),
+        (
+          await couple.post(review, {
+            data: { baseSubmittedAt, decision: 'needs_fix', comment: '偽装' },
+          })
+        ).status(),
         403,
       );
-      assert.equal((await planner.post(review, { data: { decision: 'needs_fix' } })).status(), 400);
+      assert.equal(
+        (await planner.post(review, { data: { baseSubmittedAt, decision: 'needs_fix' } })).status(),
+        400,
+      );
       await staffPage.goto(`${origin}/submissions`);
       await staffPage.locator(`a[href="/submissions/${first}"]`).click();
       // AI翻訳パネルの翻訳元にも提出本文が初期値として入るため、段落に限定する。
@@ -157,7 +169,10 @@ test(
       await page.waitForURL(/\/mypage\/tasks(?:\?submitted=[^&]+)?$/);
       const second = (await getLatest()).id;
       assert.notEqual(first, second);
-      assert.equal((await planner.post(review, { data: { decision: 'confirmed' } })).status(), 409);
+      assert.equal(
+        (await planner.post(review, { data: { baseSubmittedAt, decision: 'confirmed' } })).status(),
+        409,
+      );
       await staffPage.goto(`${origin}/submissions/${second}`);
       await staffPage.getByRole('radio', { name: '確認済み', exact: true }).check();
       await staffPage.getByRole('button', { name: '確定する', exact: true }).click();
@@ -245,6 +260,7 @@ test(
         data: { submissionType: 'file', fileId },
       });
       assert.equal(fileSubmit.status(), 200);
+      const submittedFile = await fileSubmit.json();
       const download = await planner.get(`/api/files/${fileId}/download`);
       assert.equal(download.status(), 200);
       const raw = await planner.get((await download.json()).url);
@@ -254,8 +270,8 @@ test(
       assert.equal((await foreign.get(`/api/files/${fileId}/download?raw=1`)).status(), 404);
       assert.equal(
         (
-          await planner.post(`/api/submissions/${(await fileSubmit.json()).id}/review`, {
-            data: { decision: 'confirmed' },
+          await planner.post(`/api/submissions/${submittedFile.id}/review`, {
+            data: { baseSubmittedAt: submittedFile.submittedAt, decision: 'confirmed' },
           })
         ).status(),
         200,
