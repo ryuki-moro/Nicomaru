@@ -453,6 +453,64 @@ test('case-purge: 演出ピンと、演出・席次のフィードバックを�
   }
 });
 
+test('case-purge: 備考・やること・席次の名前を消し、保持期間内と進行中の案件では変えない', async () => {
+  // 前のテストで作った、180日を過ぎた案件・保持期間内の案件と、進行中の案件
+  const cases = ['case-full', 'case-recent', ids.caseA];
+  const now = new Date().toISOString();
+  await db.batch(
+    cases.flatMap((caseId) => [
+      db.prepare("UPDATE wedding_cases SET notes='花子さまの祖父は車いす' WHERE id=?").bind(caseId),
+      db
+        .prepare(
+          `INSERT INTO case_tasks(id,case_id,title,description,options,due_date,status,submission_format) VALUES (?,?,'花子さまの祖父の席','一郎さんの車いすの件','{"choices":["一郎さんの隣"]}','2025-01-01','confirmed','select')`,
+        )
+        .bind(`task-chat-${caseId}`, caseId),
+      db
+        .prepare(
+          "INSERT INTO seating_layouts(id,case_id,name,hall_shape,offered_at,created_at,updated_at) VALUES (?,?,'花子さま案','wide',?,?,?)",
+        )
+        .bind(`layout-${caseId}`, caseId, now, now, now),
+      ...['花子さま親族', '一郎さま友人'].map((name, i) =>
+        db
+          .prepare(
+            "INSERT INTO seating_tables(id,layout_id,name,capacity,shape,pos_x,pos_y,sort_order,created_at,updated_at) VALUES (?,?,?,8,'round',0.5,0.5,?,?,?)",
+          )
+          .bind(`table-${caseId}-${i}`, `layout-${caseId}`, name, i, now, now),
+      ),
+    ]),
+  );
+  const read = async (caseId) => {
+    const results = await db.batch(
+      [
+        'SELECT * FROM wedding_cases WHERE id=?',
+        'SELECT * FROM case_tasks WHERE case_id=? ORDER BY id',
+        'SELECT * FROM seating_layouts WHERE case_id=? ORDER BY id',
+        'SELECT t.* FROM seating_tables t JOIN seating_layouts l ON l.id=t.layout_id WHERE l.case_id=? ORDER BY t.id',
+      ].map((sql) => db.prepare(sql).bind(caseId)),
+    );
+    const [cases, tasks, layouts, tables] = results.map((r) => r.results);
+    return { cases, tasks, layouts, tables };
+  };
+  const before = new Map();
+  for (const caseId of cases) before.set(caseId, await read(caseId));
+
+  await purgeCasesD1(db, { delete: async () => {} });
+
+  // 行・状態・期限・卓の数と定員は実績として残し、自由記述だけを消す
+  const old = before.get('case-full');
+  const name = '（削除済み）';
+  assert.deepEqual(await read('case-full'), {
+    cases: [{ ...old.cases[0], notes: null }],
+    tasks: old.tasks.map((t) => ({ ...t, title: name, description: null, options: null })),
+    layouts: old.layouts.map((l) => ({ ...l, name })),
+    tables: old.tables.map((t) => ({ ...t, name })),
+  });
+  for (const caseId of ['case-recent', ids.caseA]) {
+    assert.equal(before.get(caseId).tables.length, 2);
+    assert.deepEqual(await read(caseId), before.get(caseId), caseId);
+  }
+});
+
 test('case-purge: 進行中の案件の準備シートが参照していても、90日を過ぎたAIジョブを消す', async () => {
   const old = new Date(Date.now() - 91 * 86_400_000).toISOString();
   await db.batch([
