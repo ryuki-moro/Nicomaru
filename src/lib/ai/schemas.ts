@@ -45,7 +45,7 @@ export const AI_JOB_TYPE_LABEL: Record<AiJobType, string> = {
   defect_check: '提出物の一次チェック',
   task_extraction: 'やることの起票案',
   faq_answer: 'FAQ一次回答',
-  reschedule_plan: 'リスケジュール案',
+  reschedule_plan: '日程の変更案',
   handover_summary: '引き継ぎサマリー',
   template_draft: 'テンプレート案',
   translation: '翻訳',
