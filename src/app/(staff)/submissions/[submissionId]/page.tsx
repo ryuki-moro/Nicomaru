@@ -26,7 +26,7 @@ import {
 } from '@/app/(staff)/submissions/[submissionId]/ReviewForm';
 import { Breadcrumbs, DASHBOARD_CRUMB } from '@/components/layout/Breadcrumbs';
 import { ReviewStatusBadge } from '@/components/ui/StatusBadge';
-import { adoptedOutput, type AiJobStatus } from '@/lib/ai/assist';
+import { adoptedOutput, trimForAi, type AiJobStatus } from '@/lib/ai/assist';
 import type { DefectFinding } from '@/lib/ai/defectCheck';
 import { csvSchemaOf } from '@/lib/ai/submissionCheck';
 import { requirePageUser } from '@/lib/auth/session';
@@ -153,29 +153,35 @@ export default async function SubmissionReviewPage({
     ? choiceDetailsOf(task.options, [submission.selected_value])[submission.selected_value]
     : undefined;
   // ---------------------------------------------------------------- AI補助（7-2）
-  // ワーカーの死活と、この宿題に紐づく最新ジョブ。
-  // どれも取得に失敗したら null（＝出さない）に倒れるので、ここで例外にはならない。
-  const d1 = await localDB();
-  const d1Job = (jobType: 'classification' | 'defect_check') =>
-    d1AiJob(d1!, user, task.id, jobType).catch((error: unknown) => {
-      console.warn('[ai] ジョブを取得できませんでした', jobType, error);
-      return null;
-    });
-  const [aiStatus, classificationJob, defectJob] = await Promise.all([
-    aiAssistStatus(d1).catch(() => ({ available: false })),
-    d1Job('classification'),
-    d1Job('defect_check'),
-  ]);
   // 9-4 ①ルールベースは描画のたびにかけ直す（保存しない。submissionCheck.ts の冒頭を参照）。
   // 検査できない宿題（csvSchema 未設定・CSV以外）は null のままにして、欄ごと出さない。
   let ruleFindings: DefectFinding[] | null = null;
+  let defectInput: string | null = null;
   const csvSchema = csvSchemaOf(task.options);
   if (csvSchema && submission.submission_type === 'file' && submission.storage_files) {
     const checked = await localFiles()
       .then((files) => checkStoredCsv(files, submission.storage_files!, task.options))
       .catch(() => null);
-    if (checked) ruleFindings = checked.findings;
+    if (checked) {
+      ruleFindings = checked.findings;
+      defectInput = checked.llmInput;
+    }
   }
+  // ワーカーの死活と、いま表示している提出内容に対する最新ジョブ（前の提出への結果は出さない）。
+  // どれも取得に失敗したら null（＝出さない）に倒れるので、ここで例外にはならない。
+  const d1 = await localDB();
+  const d1Job = async (jobType: 'classification' | 'defect_check', text: string | null) =>
+    text
+      ? d1AiJob(d1, user, task.id, jobType, text).catch((error: unknown) => {
+          console.warn('[ai] ジョブを取得できませんでした', jobType, error);
+          return null;
+        })
+      : null;
+  const [aiStatus, classificationJob, defectJob] = await Promise.all([
+    aiAssistStatus(d1).catch(() => ({ available: false })),
+    d1Job('classification', trimForAi(textValue)),
+    d1Job('defect_check', defectInput),
+  ]);
   // 差し戻し文の下書き（9-3）の材料。ルールの指摘と、確認待ち・採用済みのAIの指摘を行番号つきで渡す
   const aiDefects =
     defectJob?.status === 'done' || defectJob?.status === 'confirmed'
@@ -185,11 +191,17 @@ export default async function SubmissionReviewPage({
     (f) =>
       `${f.row === 0 ? 'ファイル全体' : `${f.row}行目`}${f.column ? `「${f.column}」` : ''}: ${f.detail}`,
   );
+  // 開いているあいだに出し直されたら、前の内容のジョブを画面に残さないよう key で作り直す
   const classificationPanel = (
-    <ClassificationPanel initialJob={classificationJob} aiAvailable={aiStatus.available} />
+    <ClassificationPanel
+      key={submission.submitted_at}
+      initialJob={classificationJob}
+      aiAvailable={aiStatus.available}
+    />
   );
   const defectPanel = (
     <DefectPanel
+      key={submission.submitted_at}
       submissionId={submission.id}
       ruleFindings={ruleFindings}
       initialJob={defectJob}
