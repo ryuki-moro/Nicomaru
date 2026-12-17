@@ -450,6 +450,9 @@ test('提出・確定後に座っている方の回答を変えると、席次�
     ],
   });
   await submitSeatingChart(db, coupleA, ids.caseA, v);
+  // まとめていない回答を「戻す」再送では、提出済みの席次は変わらない
+  await mergeGuestResponse(db, coupleA, ids.caseA, responseOf(bride1), false);
+  assert.equal((await chart()).status, 'submitted');
   await reviewGuest(db, plannerA, ids.caseA, groom1.id, { checked: false });
   assert.equal((await chart()).status, 'returned');
   assert.equal(await count(ids.coupleA, '席次の修正のお願い'), coupleFixes + 1);

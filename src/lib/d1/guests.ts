@@ -203,9 +203,9 @@ export async function mergeGuestResponse(
   await assertEditable(db, user, caseId, '回答');
   const group = `COALESCE(response_group_id,id)=?`;
   const people = await db
-    .prepare(`SELECT id FROM case_guests WHERE case_id=? AND ${group}`)
+    .prepare(`SELECT id, merged_at FROM case_guests WHERE case_id=? AND ${group}`)
     .bind(caseId, responseId)
-    .all<{ id: string }>();
+    .all<{ id: string; merged_at: string | null }>();
   const [update] = await db.batch([
     db
       .prepare(`UPDATE case_guests SET merged_at=? WHERE case_id=? AND ${group} AND ${editable}`)
@@ -214,7 +214,8 @@ export async function mergeGuestResponse(
       db,
       user,
       caseId,
-      people.results.map((p) => p.id),
+      // 状態が切り替わる方だけ（再送では席次を変えない）
+      people.results.filter((p) => !!p.merged_at !== merged).map((p) => p.id),
     )),
   ]);
   if (!update.meta.changes) throw notFound('回答が見つかりません');
