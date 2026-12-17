@@ -50,6 +50,61 @@ export async function createFollowLog(
   return row;
 }
 
+/**
+ * 記録した本人（planner_id=実行者）だけが、自分の記録を修正・削除できる。
+ * 本人判定・案件の所属・担当・アーカイブ状態は D1 の条件で確かめ、監査ログと同じ batch で書く。
+ * 条件に合わなければ監査ログも変更も入らず、他人の記録の有無も分からないよう 404 にする。
+ */
+const OWN_LOG_GUARD = `EXISTS (SELECT 1 FROM follow_logs f JOIN wedding_cases c ON c.id=f.case_id
+  WHERE f.id=? AND f.case_id=? AND f.planner_id=? AND c.archived_at IS NULL AND ${scope})
+  AND EXISTS (SELECT 1 FROM user_profiles a WHERE a.id=? AND a.status='active' AND a.role IN ('planner','admin'))`;
+
+/** 変更前の内容を detail に残す（修正・削除後は DB から復元できないため）。 */
+const auditStatement = (db: D1Database, action: string) =>
+  db.prepare(
+    `INSERT INTO audit_logs(actor_id,action,target_type,target_id,detail)
+    SELECT ?,'${action}','follow_logs',f.id,json_object('caseId',f.case_id,'before',json_object('method',f.method,'note',f.note,'followedAt',f.followed_at))
+    FROM follow_logs f WHERE f.id=? AND ${OWN_LOG_GUARD}`,
+  );
+
+export async function updateFollowLog(
+  db: D1Database,
+  user: AppUser,
+  caseId: string,
+  logId: string,
+  input: { method: FollowMethod; note?: string | null; followedAt: string },
+) {
+  if (user.role === 'couple') throw forbidden();
+  const guard = [logId, caseId, user.id, user.id, user.id];
+  const [, updated] = await db.batch<FollowLog>([
+    auditStatement(db, 'follow_log.update').bind(user.id, logId, ...guard),
+    db
+      .prepare(
+        `UPDATE follow_logs SET method=?,note=?,followed_at=? WHERE id=? AND ${OWN_LOG_GUARD} RETURNING *`,
+      )
+      .bind(input.method, input.note ?? null, input.followedAt, logId, ...guard),
+  ]);
+  if (!updated.results[0]) throw notFound();
+  return updated.results[0];
+}
+
+export async function deleteFollowLog(
+  db: D1Database,
+  user: AppUser,
+  caseId: string,
+  logId: string,
+) {
+  if (user.role === 'couple') throw forbidden();
+  const guard = [logId, caseId, user.id, user.id, user.id];
+  const [, deleted] = await db.batch([
+    auditStatement(db, 'follow_log.delete').bind(user.id, logId, ...guard),
+    db
+      .prepare(`DELETE FROM follow_logs WHERE id=? AND ${OWN_LOG_GUARD} RETURNING id`)
+      .bind(logId, ...guard),
+  ]);
+  if (!deleted.results[0]) throw notFound();
+}
+
 /** 実行者はセッションから確定し、他の案件の履歴を書けないようD1でも再検証する。 */
 export async function logCommunication(
   db: D1Database,

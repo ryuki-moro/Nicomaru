@@ -1,6 +1,8 @@
 import {
   createFollowLog,
+  deleteFollowLog,
   listFollowLogs,
+  updateFollowLog,
   logCommunication,
   listCommunications,
 } from '../../src/lib/d1/follow.ts';
@@ -56,6 +58,7 @@ before(async () => {
     '0003_onboarding.sql',
     '0004_tasks.sql',
     '0005_notifications.sql',
+    '0006_staff.sql',
     '0011_batch.sql',
     '0012_risk.sql',
     '0013_notifications_extra.sql',
@@ -341,6 +344,65 @@ test('D1 follow: 他式場・非担当・停止・coupleを拒否し、ページ
       .run();
   }
   await db.prepare('DELETE FROM follow_logs WHERE id IN (?,?)').bind(one.id, two.id).run();
+});
+
+test('D1 follow: 記録した本人だけが修正・削除でき、監査ログに残る (#770)', async () => {
+  const planner = actor('planner', ids.plannerA);
+  const admin = actor('admin', ids.adminA);
+  const input = { method: 'phone', note: '元のメモ', followedAt: '2026-11-06T10:00:00Z' };
+  const edited = { method: 'email', note: '直したメモ', followedAt: '2026-11-07T10:00:00Z' };
+  const log = await createFollowLog(db, planner, ids.caseA, input);
+  const audits = async (action) =>
+    (
+      await db
+        .prepare('SELECT actor_id,detail FROM audit_logs WHERE action=? AND target_id=?')
+        .bind(action, log.id)
+        .all()
+    ).results;
+  const others = [
+    actor('planner', ids.plannerA2),
+    admin,
+    actor('planner', ids.plannerB, ids.venueB),
+    actor('couple', ids.coupleA),
+  ];
+  try {
+    for (const other of others) {
+      await assert.rejects(updateFollowLog(db, other, ids.caseA, log.id, edited));
+      await assert.rejects(deleteFollowLog(db, other, ids.caseA, log.id));
+    }
+    // 案件が違えば、本人でも他案件の記録として扱う
+    await assert.rejects(updateFollowLog(db, planner, ids.caseA2, log.id, edited));
+    const untouched = (await listFollowLogs(db, planner, ids.caseA)).items.find(
+      (x) => x.id === log.id,
+    );
+    assert.equal(untouched.note, '元のメモ');
+    assert.equal((await audits('follow_log.update')).length, 0);
+    assert.equal((await audits('follow_log.delete')).length, 0);
+
+    const updated = await updateFollowLog(db, planner, ids.caseA, log.id, edited);
+    assert.equal(updated.method, 'email');
+    assert.equal(updated.note, '直したメモ');
+    assert.equal(updated.planner_id, ids.plannerA);
+    const [updateAudit] = await audits('follow_log.update');
+    assert.equal(updateAudit.actor_id, ids.plannerA);
+    assert.deepEqual(JSON.parse(updateAudit.detail), {
+      caseId: ids.caseA,
+      before: { method: 'phone', note: '元のメモ', followedAt: '2026-11-06T10:00:00Z' },
+    });
+
+    await deleteFollowLog(db, planner, ids.caseA, log.id);
+    const [deleteAudit] = await audits('follow_log.delete');
+    assert.equal(deleteAudit.actor_id, ids.plannerA);
+    assert.equal(JSON.parse(deleteAudit.detail).before.note, '直したメモ');
+    await assert.rejects(deleteFollowLog(db, planner, ids.caseA, log.id));
+    assert.equal(
+      (await listFollowLogs(db, planner, ids.caseA)).items.some((x) => x.id === log.id),
+      false,
+    );
+  } finally {
+    await db.prepare('DELETE FROM follow_logs WHERE id=?').bind(log.id).run();
+    await db.prepare('DELETE FROM audit_logs WHERE target_id=?').bind(log.id).run();
+  }
 });
 
 test('D1 archive: adminの所属範囲のみ更新・解除でき、plannerから見えなくなる', async () => {

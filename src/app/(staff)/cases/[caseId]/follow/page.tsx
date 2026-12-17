@@ -13,6 +13,7 @@
 import Link from 'next/link';
 
 import { FollowForm } from '@/app/(staff)/cases/[caseId]/follow/FollowForm';
+import { FollowLogActions } from '@/app/(staff)/cases/[caseId]/follow/FollowLogActions';
 import { Breadcrumbs, DASHBOARD_CRUMB } from '@/components/layout/Breadcrumbs';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { requirePageUser } from '@/lib/auth/session';
@@ -109,6 +110,7 @@ export default async function FollowLogPage({
                   <th scope="col">手段</th>
                   <th scope="col">担当</th>
                   <th scope="col">メモ</th>
+                  <th scope="col">操作</th>
                 </tr>
               </thead>
               <tbody>
@@ -120,6 +122,9 @@ export default async function FollowLogPage({
                       {plannerNames.get(log.planner_id) ?? '担当プランナー'}
                     </td>
                     <td className="whitespace-pre-wrap">{log.note ?? '—'}</td>
+                    <td>
+                      {log.planner_id === user.id && <FollowLogActions caseId={caseId} log={log} />}
+                    </td>
                   </tr>
                 ))}
               </tbody>
