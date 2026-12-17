@@ -15,6 +15,7 @@ import {
   taskStatusCounts,
   pendingSubmissions,
   latestSubmission,
+  lastReviewedSubmission,
   addTask,
 } from '../../src/lib/d1/tasks.ts';
 import { getCurrentRiskD1, recalculateCaseRiskD1 } from '../../src/lib/d1/risk.ts';
@@ -501,4 +502,35 @@ test('提出画面を開いた後に差し戻し・確認されたら、再提�
     });
     assert.equal((await taskRow(db, couple, id)).status, 'submitted');
   }
+});
+
+// #744: 出し直しの下書きが最新になっても、確認された提出を読める
+test('差し戻し・確認済みのあとに一時保存しても、コメントと確認済みの回答を下書きと分けて読める', async () => {
+  const id = await newTask();
+  await submitTask(db, couple, id, { ...answer('最初の下書き'), draft: true });
+  assert.equal(await lastReviewedSubmission(db, couple, id), null);
+  for (const review of [
+    { decision: 'needs_fix', comment: '人数を追記' },
+    { decision: 'confirmed', comment: 'ありがとうございます' },
+  ]) {
+    const text = `${review.decision}になる回答`;
+    const submitted = await submitTask(db, couple, id, answer(text));
+    await reviewSubmission(db, planner, submitted.id, {
+      baseSubmittedAt: submitted.submittedAt,
+      ...review,
+    });
+    // 提出の時刻が同じミリ秒にならないようにする
+    await new Promise((resolve) => setTimeout(resolve, 2));
+    await submitTask(db, couple, id, { ...answer('書きかけ'), draft: true });
+    const latest = await latestSubmission(db, couple, id);
+    assert.equal(latest.review_status, 'draft');
+    assert.equal(readPii(latest.text_value), '書きかけ');
+    const reviewed = await lastReviewedSubmission(db, couple, id);
+    assert.equal(reviewed.id, submitted.id);
+    assert.equal(reviewed.review_status, review.decision);
+    assert.equal(reviewed.planner_feedback, review.comment);
+    assert.equal(readPii(reviewed.text_value), text);
+    assert.equal((await taskRow(db, couple, id)).status, review.decision);
+  }
+  await assert.rejects(lastReviewedSubmission(db, actor(ids.coupleB), id), { code: 'NOT_FOUND' });
 });

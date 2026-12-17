@@ -128,6 +128,19 @@ export async function latestSubmission(db: D1Database, user: Actor, id: string) 
     ? { ...row, comment: readPii(row.comment), planner_feedback: readPii(row.planner_feedback) }
     : null;
 }
+/** 最後に確認（差し戻し・確認済み）された提出。出し直しの下書きが最新のあいだ、そのコメントと回答を見せるために使う。 */
+export async function lastReviewedSubmission(db: D1Database, user: Actor, id: string) {
+  await taskRow(db, user, id);
+  const row = await db
+    .prepare(
+      `SELECT * FROM task_submissions WHERE case_task_id=? AND review_status IN ('needs_fix','confirmed') ORDER BY submitted_at DESC LIMIT 1`,
+    )
+    .bind(id)
+    .first<Submission>();
+  return row
+    ? { ...row, comment: readPii(row.comment), planner_feedback: readPii(row.planner_feedback) }
+    : null;
+}
 // 全文の書込みを同じtask.versionとDB現在値で囲み、最後のversion更新までbatchで原子的に行う。
 function guard(task: TaskRow, user: Actor, couple: boolean) {
   return {
