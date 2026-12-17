@@ -329,7 +329,11 @@ export const reviewSubmissionSchema = z
   })
   .superRefine((v, ctx) => {
     if (v.decision === 'needs_fix' && !v.comment) {
-      ctx.addIssue({ code: 'custom', path: ['comment'], message: '不備の内容を入力してください' });
+      ctx.addIssue({
+        code: 'custom',
+        path: ['comment'],
+        message: '直していただきたい点を入力してください',
+      });
     }
   });
 
