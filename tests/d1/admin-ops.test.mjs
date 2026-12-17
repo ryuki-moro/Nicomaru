@@ -476,6 +476,53 @@ test('case-purge: 進行中の案件の準備シートが参照していても�
   assert.equal(sheet.ai_draft_job_id, null);
 });
 
+test('case-purge: 処理中に復元された案件は消さず、ほかの180日超の案件は最後まで消す', async () => {
+  const old = new Date(Date.now() - 200 * 86_400_000).toISOString();
+  const cases = ['case-race-1', 'case-race-2', 'case-race-3'];
+  await db.batch(
+    cases.flatMap((caseId) => [
+      db
+        .prepare(
+          "INSERT INTO wedding_cases(id,venue_id,primary_planner_id,plan_type_id,case_code,wedding_date,status,archived_at) VALUES (?,?,?,?,?,'2025-01-01','archived',?)",
+        )
+        .bind(caseId, ids.venueA, ids.plannerA, ids.planA, caseId, old),
+      db
+        .prepare(
+          "INSERT INTO couple_profiles(case_id,partner_role,full_name,email) VALUES (?,'bride',?,?)",
+        )
+        .bind(caseId, encryptPii('旧 花子'), encryptPii('race@example.test')),
+      db
+        .prepare(
+          "INSERT INTO storage_files(id,case_id,uploaded_by,object_path,original_filename,mime_type,file_size_bytes) VALUES (?,?,?,?,'race.csv','text/csv',123)",
+        )
+        .bind(`file-${caseId}`, caseId, ids.plannerA, `file-${caseId}`),
+    ]),
+  );
+  const deleted = [];
+  await purgeCasesD1(db, {
+    delete: async (key) => {
+      deleted.push(key);
+      // 1件目の処理中に、管理者が2件目を復元する
+      if (key === 'file-case-race-1')
+        await db
+          .prepare(
+            "UPDATE wedding_cases SET archived_at=NULL,status='active' WHERE id='case-race-2'",
+          )
+          .run();
+    },
+  });
+  assert.deepEqual(deleted, ['file-case-race-1', 'file-case-race-3']);
+  const { results } = await db
+    .prepare(
+      "SELECT case_id,full_name FROM couple_profiles WHERE case_id LIKE 'case-race-%' ORDER BY case_id",
+    )
+    .all();
+  assert.deepEqual(
+    results.map((r) => readPii(r.full_name)),
+    ['（削除済み）', '旧 花子', '（削除済み）'],
+  );
+});
+
 test('venues CRUD: system_admin のみ作成・編集でき、コード重複は 409', async () => {
   await assert.rejects(createVenueD1(db, adminA(), { name: 'x', code: 'NEWV1', active: true }), {
     status: 403,

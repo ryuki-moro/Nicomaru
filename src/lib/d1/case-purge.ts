@@ -92,6 +92,12 @@ export async function purgeCasesD1(db: D1Database, files?: R2Bucket | null): Pro
       .all<{ id: string }>();
     for (const target of targets) {
       try {
+        // 対象を調べたあとに復元された案件は消さない (消すと戻せない)
+        const stillDue = await db
+          .prepare('SELECT 1 FROM wedding_cases WHERE id=? AND archived_at<?')
+          .bind(target.id, cutoff)
+          .first();
+        if (!stillDue) continue;
         await purgeCase(target.id);
         purged += 1;
       } catch {
