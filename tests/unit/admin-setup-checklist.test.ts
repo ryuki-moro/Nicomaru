@@ -30,7 +30,7 @@ const render = async (setup: Partial<typeof ready>) => {
   return element ? renderToStaticMarkup(element) : '';
 };
 
-describe('準備の残りのプランナー（#777）', () => {
+describe('式場の設定の残りのプランナー（#777）', () => {
   it('利用中も招待中もいなければ登録を促す', async () => {
     expect(await render({})).toContain('利用中のプランナーがいません');
   });

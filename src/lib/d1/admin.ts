@@ -702,7 +702,7 @@ export async function venueSuspendImpactD1(db: D1Database, actor: Actor, venueId
   return row ?? { staffCount: 0, coupleCount: 0, caseCount: 0 };
 }
 
-/** D01 式場管理者の「準備の残り」。自式場の設定の件数だけを返す。 */
+/** D01 式場管理者の「式場の設定の残り」。自式場の設定の件数だけを返す。 */
 export async function adminSetupD1(db: D1Database, actor: Actor) {
   const venueId = requireAdminVenue(actor);
   const row = await db
