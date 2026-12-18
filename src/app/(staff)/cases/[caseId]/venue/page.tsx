@@ -14,6 +14,7 @@ import { STAFF_ROLES } from '@/lib/constants';
 import { caseRow } from '@/lib/d1/cases';
 import { loadCaseTour, loadSeatingOverlays } from '@/lib/d1/panoramas';
 import { localDB } from '@/lib/d1/runtime';
+import { formatCoupleNames, formatDate } from '@/lib/format';
 export const metadata = { title: '会場を360度で見る' };
 export const dynamic = 'force-dynamic';
 
@@ -34,6 +35,12 @@ export default async function CaseVenuePage({
     loadSeatingOverlays(db, user, caseId),
   ]);
   const caseHref = `/cases/${caseId}`;
+  const coupleName = formatCoupleNames(
+    weddingCase.couple_profiles.map((p) => ({
+      partnerRole: p.partner_role,
+      fullName: p.full_name,
+    })),
+  );
 
   return (
     <div className="flex flex-col gap-[14px]">
@@ -45,7 +52,13 @@ export default async function CaseVenuePage({
           { label: '会場を360度で見る' },
         ]}
       />
-      <h1 className="page-title">{tour ? tour.hall.name : '会場を360度で見る'}</h1>
+      <div>
+        <h1 className="page-title">{tour ? tour.hall.name : '会場を360度で見る'}</h1>
+        <p className="mt-1 text-label text-text-muted">
+          {weddingCase.case_code}
+          {coupleName && ` / ${coupleName} さま`} ・ 挙式日 {formatDate(weddingCase.wedding_date)}
+        </p>
+      </div>
       {tour ? (
         <SeatingTour
           tour={tour}
