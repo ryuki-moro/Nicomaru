@@ -38,7 +38,9 @@ export default async function ChatListPage() {
                   <span className="min-w-0 truncate font-bold text-text-primary">
                     {t.coupleName || '（氏名未登録）'}
                   </span>
-                  <UnreadBadge count={t.unread} />
+                  <span className="shrink-0 whitespace-nowrap">
+                    <UnreadBadge count={t.unread} />
+                  </span>
                   <span className="ml-auto shrink-0 text-caption text-text-muted">
                     {t.last ? formatDateTime(t.last.createdAt) : ''}
                   </span>
