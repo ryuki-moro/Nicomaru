@@ -63,11 +63,19 @@ describe('PWAは機微データをオフライン保存しない', () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     type Listener = (event: any) => void;
 
-    function loadServiceWorker(responses: Response[]) {
+    /**
+     * responses を順に返す SW を読み込む。fetchMs を渡すと、要求1回ごとに
+     * SW から見た時計（Date.now）をその分だけ進める（待ち時間も時計に足す）。
+     */
+    function loadServiceWorker(responses: Response[], fetchMs = 0) {
       const listeners = new Map<string, Listener>();
       const claim = vi.fn().mockResolvedValue(undefined);
       const skipWaiting = vi.fn();
-      const fetch = vi.fn(async () => responses.shift() ?? new Response('ok'));
+      let now = 0;
+      const fetch = vi.fn(async () => {
+        now += fetchMs;
+        return responses.shift() ?? new Response('ok');
+      });
       const caches = { open: vi.fn(), match: vi.fn() };
       runInNewContext(readFileSync('public/sw.js', 'utf8'), {
         self: {
@@ -79,7 +87,11 @@ describe('PWAは機微データをオフライン保存しない', () => {
         fetch,
         caches,
         URL,
-        setTimeout: (resolve: () => void) => setTimeout(resolve, 0),
+        Date: { now: () => now },
+        setTimeout: (resolve: () => void, ms: number) => {
+          now += ms;
+          setTimeout(resolve, 0);
+        },
       });
       /** fetch イベントを送り、SW が応答を引き受けたら（respondWith）その応答を返す */
       async function dispatch(request: Request) {
@@ -141,6 +153,18 @@ describe('PWAは機微データをオフライン保存しない', () => {
       expect(last!.status).toBe(503);
       expect(await last!.text()).toBe('error code: 1102');
       expect(stubborn.fetch).toHaveBeenCalledTimes(4);
+    });
+
+    it('最初の要求から5秒を過ぎたら送り直さず、1102 をそのまま返す', async () => {
+      // 止められている間は1回の失敗に数秒かかる（本番で最大約23秒待たされた）
+      const sw = loadServiceWorker(
+        [cpuLimitPage(), cpuLimitPage(), cpuLimitPage(), new Response('page')],
+        2000,
+      );
+      const response = await sw.dispatch(new Request(origin + '/dashboard'));
+      expect(response!.status).toBe(503);
+      // 2秒で失敗→0.3秒待って送り直し、4.3秒で失敗。次は0.8秒待つと5.1秒になるので送らない
+      expect(sw.fetch).toHaveBeenCalledTimes(2);
     });
 
     it('ブラウザー向けの HTML の 1102 エラー画面でも送り直す', async () => {
