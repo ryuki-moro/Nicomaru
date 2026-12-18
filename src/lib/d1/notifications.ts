@@ -207,12 +207,15 @@ export async function createNotification(
   };
 }
 
+/** チャットのメールの行は、同じチャットのアプリ内のお知らせの配信記録なので、お知らせとしては数えない。 */
+const SHOWN = "NOT (n.channel='email' AND n.notification_type='chat_message')";
+
 export async function listNotifications(db: D1Database, user: AppUser, offset: number) {
   const result = await db
     .prepare(
       `SELECT n.id,n.case_id,n.channel,n.notification_type,n.title,n.body,n.status,n.sent_at,n.read_at,n.created_at,n.link_path
     FROM notifications n JOIN wedding_cases c ON c.id=n.case_id
-    WHERE EXISTS (SELECT 1 FROM user_profiles a WHERE a.id=? AND a.status='active' AND a.role<>'system_admin' AND (n.recipient_user_id=a.id OR (a.role<>'couple' AND ${scope})))
+    WHERE ${SHOWN} AND EXISTS (SELECT 1 FROM user_profiles a WHERE a.id=? AND a.status='active' AND a.role<>'system_admin' AND (n.recipient_user_id=a.id OR (a.role<>'couple' AND ${scope})))
     ORDER BY n.created_at DESC,n.id DESC LIMIT ? OFFSET ?`,
     )
     .bind(user.id, user.id, LIST_PAGE_SIZE + 1, offset)
@@ -226,7 +229,7 @@ export async function countUnreadNotifications(db: D1Database, user: AppUser): P
     .prepare(
       `SELECT count(*) AS n
     FROM notifications n JOIN wedding_cases c ON c.id=n.case_id
-    WHERE n.recipient_user_id=? AND n.read_at IS NULL
+    WHERE n.recipient_user_id=? AND n.read_at IS NULL AND ${SHOWN}
     AND EXISTS (SELECT 1 FROM user_profiles a WHERE a.id=? AND a.status='active' AND a.role<>'system_admin')`,
     )
     .bind(user.id, user.id)
