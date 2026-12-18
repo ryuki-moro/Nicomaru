@@ -370,10 +370,24 @@ export async function submissionRow(db: D1Database, user: Actor, id: string) {
     .prepare('SELECT id,case_code,wedding_date FROM wedding_cases WHERE id=?')
     .bind(task.case_id)
     .first<{ id: string; case_code: string; wedding_date: string }>();
+  // 再提出なら、直前に差し戻したときのコメント・日時・書いた人を添える（#779）
+  const previousReturn = await db
+    .prepare(
+      `SELECT s.planner_feedback,s.reviewed_at,u.name AS reviewer_name FROM task_submissions s LEFT JOIN "user" u ON u.id=s.reviewed_by WHERE s.case_task_id=? AND s.review_status='needs_fix' AND s.submitted_at<? ORDER BY s.submitted_at DESC LIMIT 1`,
+    )
+    .bind(row.case_task_id, row.submitted_at)
+    .first<{
+      planner_feedback: string | null;
+      reviewed_at: string;
+      reviewer_name: string | null;
+    }>();
   return {
     ...row,
     comment: readPii(row.comment),
     planner_feedback: readPii(row.planner_feedback),
+    previous_return: previousReturn
+      ? { ...previousReturn, planner_feedback: readPii(previousReturn.planner_feedback) }
+      : null,
     content_json: null,
     case_tasks: { ...task, wedding_cases: c! },
     storage_files: row.file_id

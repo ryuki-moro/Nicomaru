@@ -53,6 +53,12 @@ interface SubmissionDetail {
   planner_feedback: string | null;
   submitted_at: string;
   reviewed_at: string | null;
+  /** 再提出のとき、直前に差し戻した内容（#779） */
+  previous_return: {
+    planner_feedback: string;
+    reviewed_at: string;
+    reviewer_name: string | null;
+  } | null;
   case_tasks: {
     id: string;
     title: string;
@@ -303,6 +309,20 @@ export default async function SubmissionReviewPage({
         AI補助（分類・不備チェック）は確認結果のあとの折りたたみ「AIの補助」にまとめ、
         見出しの1行で件数・状態だけを先に示す。
       */}
+      {submission.previous_return && (
+        <section className="card mt-4">
+          <h2 className="text-body font-bold text-text-primary">前回の修正のお願い</h2>
+          <p className="mt-1 text-label text-text-muted">
+            {formatDateTime(submission.previous_return.reviewed_at)}
+            {submission.previous_return.reviewer_name &&
+              `・${submission.previous_return.reviewer_name}`}
+          </p>
+          <p className="mt-2 whitespace-pre-wrap text-body text-text-primary">
+            {submission.previous_return.planner_feedback}
+          </p>
+        </section>
+      )}
+
       {isPending ? (
         <section className="card mt-4">
           <h2 className="text-body font-bold text-text-primary">確認結果を登録する</h2>

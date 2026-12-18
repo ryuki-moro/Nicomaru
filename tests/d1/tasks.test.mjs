@@ -99,6 +99,12 @@ test('一時保存→提出→差し戻し→再提出→確認、暗号化と�
   const second = await submitTask(db, couple, task, answer('修正した回答'));
   assert.equal(await linkedId(), second.id);
   assert.notEqual(second.id, first.id);
+  // 再提出の確認画面には直前の差し戻しを添え、初回の提出には何も付けない（#779）
+  const resubmitted = (await submissionRow(db, planner, second.id)).previous_return;
+  assert.equal(resubmitted.planner_feedback, '人数を追記');
+  assert.ok(resubmitted.reviewed_at);
+  assert.ok(resubmitted.reviewer_name);
+  assert.equal((await submissionRow(db, planner, first.id)).previous_return, null);
   // 差し戻し後の出し直しは、確認待ち一覧で「再提出」として示す（#344）
   const pendingSecond = await pendingSubmissions(db, planner, 0);
   assert.deepEqual(
