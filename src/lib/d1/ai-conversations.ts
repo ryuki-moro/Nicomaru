@@ -177,11 +177,11 @@ export async function askConversation(
 
   const previousQuestion = conversation.messages.filter((m) => m.role === 'couple').at(-1)?.body;
   const evidence = selectEvidence(question, previousQuestion, chunks.results);
-  let reply: { answer: string; sources: NonNullable<AiMessage['sources']> } | null = null;
+  let reply: Awaited<ReturnType<typeof generateAnswer>> = null;
   if (evidence.length && today!.n < AI_CONVERSATION_DAILY_LIMIT) {
     if (!ai) return { status: 'unavailable' as const };
     try {
-      reply = await generateAnswer(ai, question, conversation.messages, evidence);
+      reply = await generateAnswer(ai, question, conversation.messages, evidence, '');
     } catch (error) {
       // 質問や回答の本文は出さない（7-4）
       console.warn('[ai-conversation] 生成に失敗しました', {

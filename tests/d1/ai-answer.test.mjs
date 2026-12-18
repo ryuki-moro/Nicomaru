@@ -61,7 +61,10 @@ const fakeAi = (output) => {
 const messages = async () => (await getConversation(db, coupleA, conversation.id)).messages;
 
 test('資料に根拠があれば履歴と資料を渡して回答し、質問と回答を保存する', async () => {
-  const ai = fakeAi({ answer: '駐車場は80台分あり、挙式当日は無料です。', sourceIds: [parkingId] });
+  const ai = fakeAi({
+    answer: '駐車場は80台分あり、挙式当日は無料です。',
+    sources: [{ kind: 'knowledge', id: parkingId }],
+  });
   const result = await askConversation(db, ai, coupleA, conversation.id, '駐車場は使えますか？');
   assert.equal(result.status, 'answered');
   assert.equal(ai.calls.length, 1);
@@ -74,17 +77,19 @@ test('資料に根拠があれば履歴と資料を渡して回答し、質問�
     saved.map((m) => m.role),
     ['couple', 'ai'],
   );
-  assert.deepEqual(saved[1].sources, [{ title: '駐車場のご案内', knowledgeId: parkingId }]);
+  assert.deepEqual(saved[1].sources, [
+    { kind: 'knowledge', knowledgeId: parkingId, title: '駐車場のご案内' },
+  ]);
 });
 
 test('2回目の生成には前の発言が履歴として渡る', async () => {
-  const ai = fakeAi({ answer: '無料です。', sourceIds: [parkingId] });
+  const ai = fakeAi({ answer: '無料です。', sources: [{ kind: 'knowledge', id: parkingId }] });
   await askConversation(db, ai, coupleA, conversation.id, '駐車場は挙式当日も無料ですか？');
   assert.match(JSON.stringify(ai.calls[0].messages), /駐車場は使えますか/);
 });
 
 test('資料に根拠が無い質問は生成せず「担当者に確認します」を保存する', async () => {
-  const ai = fakeAi({ answer: '作り話', sourceIds: [] });
+  const ai = fakeAi({ answer: '作り話', sources: [] });
   const before = (await messages()).length;
   const result = await askConversation(
     db,
@@ -103,8 +108,8 @@ test('資料に根拠が無い質問は生成せず「担当者に確認しま�
 
 test('AIが答えない(null)・出典が無い回答は「担当者に確認します」にする', async () => {
   for (const output of [
-    { answer: null, sourceIds: [] },
-    { answer: '無料です。', sourceIds: ['unknown'] },
+    { answer: null, sources: [] },
+    { answer: '無料です。', sources: [{ kind: 'knowledge', id: 'unknown' }] },
   ]) {
     const result = await askConversation(
       db,
@@ -142,7 +147,7 @@ test('1日50往復を超えたら生成せず「担当者に確認します」�
       .prepare("INSERT INTO ai_messages(id,conversation_id,role,body) VALUES (?,?,'couple','x')")
       .bind(`filler-${i}`, conversation.id)
       .run();
-  const ai = fakeAi({ answer: '無料です。', sourceIds: [parkingId] });
+  const ai = fakeAi({ answer: '無料です。', sources: [{ kind: 'knowledge', id: parkingId }] });
   const result = await askConversation(db, ai, coupleA, conversation.id, '駐車場は使えますか？');
   assert.equal(result.status, 'no_answer');
   assert.equal(ai.calls.length, 0);

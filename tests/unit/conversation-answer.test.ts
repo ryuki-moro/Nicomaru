@@ -1,0 +1,87 @@
+import { describe, expect, it } from 'vitest';
+
+import { generateAnswer, SYSTEM_PROMPT } from '@/lib/ai/conversationAnswer';
+import type { WorkersAiBinding } from '@/lib/ai/workersAi';
+
+const evidence = [{ id: 'k1', title: '駐車場のご案内', body: '駐車場は80台分あります。' }];
+
+const fakeAi = (output: unknown) => {
+  const calls: { messages: { role: string; content: string }[] }[] = [];
+  const ai = {
+    run: async (_model: string, input: { messages: { role: string; content: string }[] }) => {
+      calls.push(input);
+      return { response: JSON.stringify(output) };
+    },
+  } as unknown as WorkersAiBinding;
+  return { ai, calls };
+};
+
+const ask = (output: unknown, chunks = evidence, context = '[app:guests] 出席3人') => {
+  const { ai, calls } = fakeAi(output);
+  return { result: generateAnswer(ai, '質問', [], chunks, context), calls };
+};
+
+describe('generateAnswer', () => {
+  it('app の出どころに題名と画面のリンクを付ける', async () => {
+    const { result } = ask({
+      answer: '出席は3人です。',
+      sources: [{ kind: 'app', section: 'guests' }],
+    });
+    expect(await result).toEqual({
+      answer: '出席は3人です。',
+      sources: [{ kind: 'app', section: 'guests', title: 'ゲストの出欠', href: '/mypage/guests' }],
+    });
+  });
+
+  it('資料の出どころは evidence にある id だけ残す', async () => {
+    const { result } = ask({
+      answer: '80台です。',
+      sources: [
+        { kind: 'knowledge', id: 'k1' },
+        { kind: 'knowledge', id: 'other' },
+      ],
+    });
+    expect((await result)?.sources).toEqual([
+      { kind: 'knowledge', knowledgeId: 'k1', title: '駐車場のご案内' },
+    ]);
+  });
+
+  it('一般の知識の出どころに固定の題名を付ける', async () => {
+    const { result } = ask({ answer: '目安です。', sources: [{ kind: 'general' }] });
+    expect((await result)?.sources).toEqual([{ kind: 'general', title: '一般的な目安' }]);
+  });
+
+  it('一覧に無い節だけ・answer が null のときは null', async () => {
+    expect(
+      await ask({ answer: '答え', sources: [{ kind: 'app', section: 'meeting' }] }).result,
+    ).toBeNull();
+    expect(await ask({ answer: null, sources: [] }).result).toBeNull();
+  });
+
+  it('案件データと資料の本文を渡し、資料が0件でも呼ぶ', async () => {
+    const withDocs = ask({ answer: 'a', sources: [{ kind: 'general' }] });
+    await withDocs.result;
+    const prompt = withDocs.calls[0].messages[1].content;
+    expect(prompt).toContain('[app:guests] 出席3人');
+    expect(prompt).toContain('駐車場は80台分あります。');
+
+    const noDocs = ask({ answer: 'a', sources: [{ kind: 'general' }] }, []);
+    expect(await noDocs.result).not.toBeNull();
+    expect(noDocs.calls).toHaveLength(1);
+  });
+
+  it('SYSTEM_PROMPT に言い方の型と式場ごとに違う事柄が入っている', () => {
+    for (const word of [
+      'の記録では',
+      'とあります',
+      '可能性が高い',
+      'おそらく',
+      '料金',
+      '持ち込み',
+      '時間',
+      '会場の設備',
+      'キャンセル',
+    ])
+      expect(SYSTEM_PROMPT).toContain(word);
+  });
+});

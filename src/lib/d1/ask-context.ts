@@ -18,28 +18,9 @@ import { loadSeatingChart } from './seating';
 import { loadStagePlan } from './stage';
 import { taskList, taskStatusCounts } from './tasks';
 
-export const ASK_SECTIONS = [
-  'case',
-  'timeline',
-  'tasks',
-  'guests',
-  'seating',
-  'stage',
-  'notifications',
-  'chat',
-] as const;
-export type AskSection = (typeof ASK_SECTIONS)[number];
+import { ASK_SECTIONS, type AskSection } from '@/lib/ai/askSections';
 
-export const ASK_SECTION_LINKS: Record<AskSection, { title: string; href: string }> = {
-  case: { title: '挙式情報', href: '/mypage/case' },
-  timeline: { title: '準備の流れ', href: '/mypage/timeline' },
-  tasks: { title: 'やること', href: '/mypage/tasks' },
-  guests: { title: 'ゲストの出欠', href: '/mypage/guests' },
-  seating: { title: '席次', href: '/mypage/seating' },
-  stage: { title: '演出', href: '/mypage/stage' },
-  notifications: { title: 'お知らせ', href: '/mypage/notifications' },
-  chat: { title: 'チャット', href: '/mypage/chat' },
-};
+export { ASK_SECTIONS, ASK_SECTION_LINKS, type AskSection } from '@/lib/ai/askSections';
 
 const STATUS_LABEL = {
   draft: '作成中',
