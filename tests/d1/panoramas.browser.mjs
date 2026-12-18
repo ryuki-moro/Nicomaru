@@ -155,7 +155,8 @@ test(
       await couplePage.goto('/mypage');
       await couplePage.getByRole('link', { name: /会場を見る/ }).click();
       await couplePage.waitForURL('**/mypage/venue');
-      await couplePage.getByRole('heading', { name: hallName }).waitFor();
+      await couplePage.getByRole('heading', { name: '会場を見る' }).waitFor();
+      await couplePage.getByText(hallName).waitFor();
       // ビューアが写真を描き、ミニ会場図と地点間の矢印が出る
       await couplePage.locator('.psv-canvas').waitFor();
       await couplePage.locator('.psv-map').waitFor();

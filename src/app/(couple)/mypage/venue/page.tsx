@@ -53,7 +53,10 @@ export default async function CoupleVenuePage({
   return (
     // PC幅では席次と同じく広げる（layout.tsx の data-wide-seating）
     <div className="flex flex-col gap-[14px]" data-wide-seating>
-      <h1 className="page-title">{tour.hall.name}</h1>
+      <div>
+        <h1 className="page-title">会場を見る</h1>
+        <p className="mt-1 text-label text-text-muted">{tour.hall.name}</p>
+      </div>
       <SeatingTour
         tour={tour}
         overlays={seating.overlays}
