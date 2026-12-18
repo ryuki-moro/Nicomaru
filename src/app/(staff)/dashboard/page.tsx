@@ -34,6 +34,8 @@ interface CaseIdRow {
   id: string;
 }
 
+export const metadata = { title: 'ダッシュボード' };
+
 export default async function PlannerDashboardPage() {
   const user = await requirePageUser(...STAFF_ROLES);
   // system_admin は案件を担当しないので、式場と職員の運営状況を出す
