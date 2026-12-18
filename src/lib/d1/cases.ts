@@ -399,7 +399,7 @@ export async function patchCase(
   // プランのやること一覧は壊れていたら止める（空として読むと旧プランのやることを対応不要にしてしまう）
   const templates: TemplateForAssign[] = plan ? JSON.parse(plan.templates_json) : [];
   const changes = changedPlan
-    ? previewPlanChange(date, existing, templates)
+    ? previewPlanChange(date, todayInJst(), existing, templates)
     : { waived: [], added: [] };
   const waived = new Set(changes.waived.map((t) => t.id));
   const dueChanges =
@@ -508,6 +508,7 @@ export async function patchCase(
   const newTasks = changedPlan
     ? planTasks(
         date,
+        todayInJst(),
         templates,
         existing.map((t) => t.taskTemplateId).filter((v): v is string => v !== null),
       )

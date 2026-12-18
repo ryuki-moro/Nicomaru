@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { buildTaskPreview } from '@/app/(staff)/cases/new/CaseForm';
 import { caseCreateSchema } from '@/lib/validation';
 
-// #495 案件登録のプレビューは期限順に並べ、期限が過去のものを示す。
+// #495 案件登録のプレビューは期限順に並べる。#909 過去になる期限は登録日に寄せて示す。
 describe('buildTaskPreview', () => {
   const plan = {
     templates: [
@@ -17,21 +17,23 @@ describe('buildTaskPreview', () => {
     const items = buildTaskPreview(plan, '2030-06-30', '2030-01-01');
     expect(items.map((i) => i.id)).toEqual(['t-early', 't-mid', 't-late']);
     expect(items.map((i) => i.dueDate)).toEqual(['2030-05-01', '2030-05-31', '2030-06-27']);
-    expect(items.some((i) => i.overdue)).toBe(false);
+    expect(items.some((i) => i.movedToToday)).toBe(false);
   });
 
-  it('挙式が近く、今日より前になる期限は overdue にする', () => {
+  it('挙式が近く、今日より前になる期限は今日に寄せて印を付ける（#909）', () => {
     const items = buildTaskPreview(plan, '2030-06-30', '2030-06-01');
-    expect(items.map((i) => [i.id, i.overdue])).toEqual([
-      ['t-early', true],
-      ['t-mid', true],
-      ['t-late', false],
-    ]);
+    // 同じ期限どうしの並びは名前の比較（ロケール依存）で決まるので、id ごとに確かめる
+    expect(Object.fromEntries(items.map((i) => [i.id, [i.dueDate, i.movedToToday]]))).toEqual({
+      't-early': ['2030-06-01', true],
+      't-mid': ['2030-06-01', true],
+      't-late': ['2030-06-27', false],
+    });
+    expect(items.at(-1)?.id).toBe('t-late');
   });
 
-  it('今日ちょうどの期限は過ぎていない', () => {
+  it('今日ちょうどの期限は寄せていない扱い', () => {
     const items = buildTaskPreview(plan, '2030-06-30', '2030-06-27');
-    expect(items.find((i) => i.id === 't-late')?.overdue).toBe(false);
+    expect(items.find((i) => i.id === 't-late')?.movedToToday).toBe(false);
   });
 
   it('挙式日が未入力やプラン未選択なら空', () => {

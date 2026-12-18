@@ -16,6 +16,7 @@ import {
   type ExistingTask,
   type TemplateForAssign,
 } from '@/lib/services/schedule';
+import { calculateRisk } from '@/lib/services/risk';
 
 const template = (over: Partial<TemplateForAssign> = {}): TemplateForAssign => ({
   taskTemplateId: 't1',
@@ -76,17 +77,17 @@ describe('daysBetween / daysUntilWedding', () => {
 
 describe('planTasks（宿題一括割当）', () => {
   it('プラン固有の逆算日数がテンプレート値を上書きする', () => {
-    const [task] = planTasks('2026-10-10', [template({ dueOffsetDaysOverride: 30 })]);
+    const [task] = planTasks('2026-10-10', '2026-01-01', [template({ dueOffsetDaysOverride: 30 })]);
     expect(task.dueDate).toBe('2026-09-10');
   });
 
   it('上書きが無ければテンプレート値を使う', () => {
-    const [task] = planTasks('2026-10-10', [template()]);
+    const [task] = planTasks('2026-10-10', '2026-01-01', [template()]);
     expect(task.dueDate).toBe('2026-08-11');
   });
 
   it('提出形式・受入形式・選択肢・必須・重要度・表示順をスナップショットする', () => {
-    const [task] = planTasks('2026-10-10', [
+    const [task] = planTasks('2026-10-10', '2026-01-01', [
       template({
         submissionFormat: 'select',
         allowedFileTypes: [],
@@ -108,13 +109,85 @@ describe('planTasks（宿題一括割当）', () => {
 
   it('再実行時は未割当のテンプレート分のみを返す（既存はエラーにしない）', () => {
     const templates = [template({ taskTemplateId: 't1' }), template({ taskTemplateId: 't2' })];
-    const planned = planTasks('2026-10-10', templates, ['t1']);
+    const planned = planTasks('2026-10-10', '2026-01-01', templates, ['t1']);
     expect(planned.map((t) => t.taskTemplateId)).toEqual(['t2']);
   });
 
   it('すべて割当済みなら空配列を返す', () => {
     const templates = [template({ taskTemplateId: 't1' })];
-    expect(planTasks('2026-10-10', templates, ['t1'])).toEqual([]);
+    expect(planTasks('2026-10-10', '2026-01-01', templates, ['t1'])).toEqual([]);
+  });
+});
+
+// #909 挙式が近い案件で、登録した直後からやることが期限切れにならないようにする。
+describe('期限が登録日より前になるときは登録日に寄せる（#909）', () => {
+  const TODAY = '2026-12-18';
+  const WEDDING = '2027-01-17'; // 30日後
+  const templates = [150, 120, 90, 60, 45, 30, 7].map((days, i) =>
+    template({ taskTemplateId: `t${days}`, dueOffsetDays: days, displayOrder: i }),
+  );
+
+  it('planTasks は今日より前の期限を今日にし、それ以外は逆算のまま', () => {
+    const planned = planTasks(WEDDING, TODAY, templates);
+    expect(planned.map((t) => t.dueDate)).toEqual([
+      TODAY,
+      TODAY,
+      TODAY,
+      TODAY,
+      TODAY,
+      '2026-12-18',
+      '2027-01-10',
+    ]);
+  });
+
+  it('割り当てた直後のやることで task_overdue が成立しない', () => {
+    const planned = planTasks(WEDDING, TODAY, templates);
+    const result = calculateRisk(
+      {
+        today: TODAY,
+        weddingDate: WEDDING,
+        tasks: planned.map((t) => ({
+          id: t.taskTemplateId,
+          status: 'not_started',
+          importance: 'normal',
+          dueDate: t.dueDate,
+        })),
+        lastActivityAt: TODAY,
+      },
+      [
+        {
+          id: 'r-overdue',
+          name: '期限超過の未提出宿題がある',
+          conditionKey: 'task_overdue',
+          level: 'high',
+          scoreDelta: 40,
+          priority: 30,
+          params: {},
+          description: null,
+          active: true,
+        },
+      ],
+    );
+    expect(result.reasons).toEqual([]);
+  });
+
+  it('previewPlanChange の追加分も今日に寄せる', () => {
+    const { added } = previewPlanChange(WEDDING, TODAY, [], [template({ dueOffsetDays: 60 })]);
+    expect(added[0].dueDate).toBe(TODAY);
+  });
+
+  it('挙式日変更の再計算（recalculateDueDates）は寄せない', () => {
+    const [change] = recalculateDueDates(WEDDING, [
+      {
+        id: 'a',
+        taskTemplateId: 't60',
+        title: 'x',
+        status: 'not_started',
+        dueDate: '2027-03-01',
+        dueOffsetDays: 60,
+      },
+    ]);
+    expect(change.to).toBe('2026-11-18');
   });
 });
 
@@ -250,17 +323,17 @@ describe('previewPlanChange（プラン種別変更）', () => {
   ];
 
   it('旧プラン由来かつ not_started を waived にする', () => {
-    const { waived } = previewPlanChange('2026-10-10', existing, newTemplates);
+    const { waived } = previewPlanChange('2026-10-10', '2026-01-01', existing, newTemplates);
     expect(waived).toEqual([{ id: 'a', title: '旧・未着手' }]);
   });
 
   it('提出済みの宿題は残す（削除も waived もしない）', () => {
-    const { kept } = previewPlanChange('2026-10-10', existing, newTemplates);
+    const { kept } = previewPlanChange('2026-10-10', '2026-01-01', existing, newTemplates);
     expect(kept.map((k) => k.id)).toEqual(['b', 'c']);
   });
 
   it('新プランで増えるテンプレートだけを追加対象にする', () => {
-    const { added } = previewPlanChange('2026-10-10', existing, newTemplates);
+    const { added } = previewPlanChange('2026-10-10', '2026-01-01', existing, newTemplates);
     expect(added).toEqual([{ taskTemplateId: 'new1', title: '新規', dueDate: '2026-08-26' }]);
   });
 
@@ -276,7 +349,12 @@ describe('previewPlanChange（プラン種別変更）', () => {
         dueOffsetDays: null,
       },
     ];
-    const { waived, kept } = previewPlanChange('2026-10-10', withManual, newTemplates);
+    const { waived, kept } = previewPlanChange(
+      '2026-10-10',
+      '2026-01-01',
+      withManual,
+      newTemplates,
+    );
     expect(waived.map((w) => w.id)).not.toContain('m');
     expect(kept.map((k) => k.id)).toContain('m');
   });

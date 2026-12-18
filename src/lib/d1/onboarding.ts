@@ -12,6 +12,7 @@ import {
   invitationState,
   maskEmail,
 } from '@/lib/services/invitations';
+import { todayInJst } from '@/lib/format';
 import { phaseNameFor, planTasks, type TemplateForAssign } from '@/lib/services/schedule';
 import type { caseCreateSchema, initialRegisterSchema } from '@/lib/validation';
 import type { D1Database } from '@cloudflare/workers-types';
@@ -204,6 +205,7 @@ export async function assignTasks(db: D1Database, user: AppUser, id: string) {
   const templates: TemplateForAssign[] = JSON.parse(plan.templates_json);
   const planned = planTasks(
     row.wedding_date,
+    todayInJst(),
     templates,
     row.case_tasks.map((t) => t.task_template_id).filter((id): id is string => id !== null),
   );

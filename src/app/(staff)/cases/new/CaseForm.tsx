@@ -17,7 +17,7 @@ import { ApiCallError, api } from '@/lib/api/client';
 import { preferredScrollBehavior } from '@/lib/motion';
 import { INPUT_LIMITS, PARTNER_ROLES, PARTNER_ROLE_LABEL, type PartnerRole } from '@/lib/constants';
 import { formatDate } from '@/lib/format';
-import { dueDateFrom } from '@/lib/services/schedule';
+import { assignedDueDate, dueDateFrom } from '@/lib/services/schedule';
 import { InvitationResultModal, type IssuedInvitation } from './InvitationResultModal';
 
 export interface PlanOption {
@@ -77,8 +77,8 @@ export function initialPlanTypeId(plans: readonly Pick<PlanOption, 'id'>[]): str
 }
 
 /**
- * 割り当てるやることのプレビュー。期限の早い順に並べ、today より前の期限は overdue とする。
- * 期限は登録時と同じ dueDateFrom で逆算する。
+ * 割り当てるやることのプレビュー。期限の早い順に並べる。
+ * 期限は登録時と同じ assignedDueDate で求め、today に寄せたものは movedToToday とする（#909）。
  */
 export function buildTaskPreview(
   plan: Pick<PlanOption, 'templates'> | undefined,
@@ -88,8 +88,9 @@ export function buildTaskPreview(
   if (!plan || !ISO_DATE.test(weddingDate)) return [];
   return plan.templates
     .map((template) => {
-      const dueDate = dueDateFrom(weddingDate, template.dueOffsetDays);
-      return { id: template.id, name: template.name, dueDate, overdue: dueDate < today };
+      const dueDate = assignedDueDate(weddingDate, template.dueOffsetDays, today);
+      const movedToToday = dueDateFrom(weddingDate, template.dueOffsetDays) < today;
+      return { id: template.id, name: template.name, dueDate, movedToToday };
     })
     .sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.name.localeCompare(b.name));
 }
@@ -137,7 +138,6 @@ export function CaseForm({ plans, halls, planners, today }: Props) {
   // 割当宿題プレビュー（4-3 K03）。期限は挙式日からの逆算（6-6-2）で、登録時と同じ関数を使う。
   const selectedPlan = plans.find((plan) => plan.id === form.planTypeId);
   const preview = buildTaskPreview(selectedPlan, form.weddingDate, today);
-  const overdueCount = preview.filter((item) => item.overdue).length;
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -405,30 +405,20 @@ export function CaseForm({ plans, halls, planners, today }: Props) {
               挙式日とプランを選ぶと、割り当てるやることと期限を確認できます。
             </p>
           ) : (
-            <>
-              {overdueCount > 0 && (
-                <p role="status" className="banner-warning">
-                  {overdueCount}
-                  件は期限がすでに過ぎています。挙式日が近いためです。登録後に期限を直してください。
-                </p>
-              )}
-              <ul className="space-y-1 text-body">
-                {preview.map((item) => (
-                  <li
-                    key={item.id}
-                    className="flex justify-between gap-3 border-b border-border-light py-1"
-                  >
-                    <span>{item.name}</span>
-                    <span
-                      className={item.overdue ? 'font-bold text-warning-text' : 'text-text-muted'}
-                    >
-                      {formatDate(item.dueDate)}
-                      {item.overdue && '（期限切れ）'}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </>
+            <ul className="space-y-1 text-body">
+              {preview.map((item) => (
+                <li
+                  key={item.id}
+                  className="flex justify-between gap-3 border-b border-border-light py-1"
+                >
+                  <span>{item.name}</span>
+                  <span className="text-text-muted">
+                    {formatDate(item.dueDate)}
+                    {item.movedToToday && '（登録日）'}
+                  </span>
+                </li>
+              ))}
+            </ul>
           )}
         </section>
 
