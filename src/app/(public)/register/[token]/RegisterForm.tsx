@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { z } from 'zod';
 
 import { OtpInput } from '@/app/(public)/login/LoginForm';
 import { ErrorSummary, FieldError } from '@/components/ui/ErrorSummary';
@@ -21,6 +22,41 @@ type RegisterResponse =
  *   - 'session' : 登録は済んだがサーバー側でセッションを確立できなかった場合の代替経路
  */
 type OtpPurpose = 'verify' | 'session';
+
+/**
+ * 確認コードを送ったことを同一タブの sessionStorage に残す（#778）。
+ * メールアプリから戻ったときや読み直したときに、最初の入力画面へ戻さずコード欄を出すため。
+ */
+const SENT_CODE_KEY = 'nicomaru:register-sent-code';
+const sentCodeSchema = z.object({
+  token: z.string(),
+  email: z.string(),
+  fullName: z.string(),
+  purpose: z.enum(['verify', 'session']),
+  sentAt: z.number(),
+});
+type SentCode = z.infer<typeof sentCodeSchema>;
+
+/** 残しておいた送信の記録を読み、再送までの残り秒数を付ける。別の招待や壊れた値は使わない。 */
+export function restoreSentCode(raw: string | null, token: string, now: number) {
+  if (!raw) return null;
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  const parsed = sentCodeSchema.safeParse(value);
+  if (!parsed.success || parsed.data.token !== token) return null;
+  const elapsed = Math.floor((now - parsed.data.sentAt) / 1000);
+  return { ...parsed.data, resendIn: Math.max(OTP.resendIntervalSeconds - elapsed, 0) };
+}
+
+function sentNotice(purpose: OtpPurpose, email: string) {
+  return purpose === 'verify'
+    ? `${email} 宛に確認コードをお送りしました。ご本人さま確認のため、6桁のコードをご入力ください。${spamFolderHint()}`
+    : `${email} 宛にログイン用の6桁のコードをお送りしました。${spamFolderHint()}`;
+}
 
 /** 送信ボタンの文言。待っている間は何をしているかを示す。 */
 export function submitLabel(otpPurpose: OtpPurpose | null, pending: boolean) {
@@ -51,6 +87,20 @@ export function RegisterForm({ token }: { token: string }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
+  // 確認コードを送ったあとに読み直したら、コード欄と再送までの秒数を戻す（#778）
+  useEffect(() => {
+    const sent = restoreSentCode(window.sessionStorage.getItem(SENT_CODE_KEY), token, Date.now());
+    if (!sent) return;
+    void Promise.resolve().then(() => {
+      setEmail(sent.email);
+      setFullName(sent.fullName);
+      setTermsAccepted(true);
+      setOtpPurpose(sent.purpose);
+      setResendIn(sent.resendIn);
+      setNotice(sentNotice(sent.purpose, sent.email));
+    });
+  }, [token]);
+
   useEffect(() => {
     if (resendIn <= 0) return;
     const timer = window.setInterval(
@@ -69,6 +119,7 @@ export function RegisterForm({ token }: { token: string }) {
 
   /** コード画面から入力画面へ戻る（#406）。氏名と同意は保持し、メール欄を直せるようにする。 */
   const editEmail = () => {
+    window.sessionStorage.removeItem(SENT_CODE_KEY);
     setOtpPurpose(null);
     setCode('');
     setError(null);
@@ -102,11 +153,9 @@ export function RegisterForm({ token }: { token: string }) {
       return;
     }
     setResendIn(OTP.resendIntervalSeconds);
-    setNotice(
-      purpose === 'verify'
-        ? `${email} 宛に確認コードをお送りしました。ご本人さま確認のため、6桁のコードをご入力ください。${spamFolderHint()}`
-        : `${email} 宛にログイン用の6桁のコードをお送りしました。${spamFolderHint()}`,
-    );
+    setNotice(sentNotice(purpose, email));
+    const sent: SentCode = { token, email, fullName, purpose, sentAt: Date.now() };
+    window.sessionStorage.setItem(SENT_CODE_KEY, JSON.stringify(sent));
   };
 
   /** 登録要求。確認コード検証後の再送信でも同じ経路を通る（サーバー側で冪等に扱う）。 */
@@ -126,6 +175,7 @@ export function RegisterForm({ token }: { token: string }) {
       await sendCode('session');
       return false;
     }
+    window.sessionStorage.removeItem(SENT_CODE_KEY);
     navigateAfterSessionChange(result.redirectTo);
     return true;
   };
@@ -159,6 +209,7 @@ export function RegisterForm({ token }: { token: string }) {
         await submitRegistration();
         return;
       }
+      window.sessionStorage.removeItem(SENT_CODE_KEY);
       navigateAfterSessionChange(result.redirectTo);
     } catch (cause) {
       handleFailure(cause, '確認できませんでした。時間をおいて再度お試しください');
