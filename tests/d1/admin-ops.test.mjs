@@ -65,6 +65,7 @@ const MIGRATIONS = [
   '0033_venue_halls.sql',
   '0036_stage_plans.sql',
   '0041_template_set_ai.sql',
+  '0043_ai_conversations.sql',
 ];
 
 before(async () => {
@@ -507,6 +508,50 @@ test('case-purge: 備考・やること・席次の名前を消し、保持期�
   });
   for (const caseId of ['case-recent', ids.caseA]) {
     assert.equal(before.get(caseId).tables.length, 2);
+    assert.deepEqual(await read(caseId), before.get(caseId), caseId);
+  }
+});
+
+test('case-purge: AI会話と発言を消し、保持期間内と進行中の案件では変えない', async () => {
+  // 前のテストで作った、180日を過ぎた案件・保持期間内の案件と、進行中の案件
+  const cases = ['case-full', 'case-recent', ids.caseA];
+  await db.batch(
+    cases.flatMap((caseId) => [
+      db
+        .prepare('INSERT INTO ai_conversations(id,case_id,created_by) VALUES (?,?,?)')
+        .bind(`conv-${caseId}`, caseId, ids.coupleA),
+      ...[
+        ['couple', '花子の祖父の一郎は車いすです'],
+        ['ai', '一郎さまのお席は出入口の近くがよいです'],
+      ].map(([role, body], i) =>
+        db
+          .prepare('INSERT INTO ai_messages(id,conversation_id,role,body) VALUES (?,?,?,?)')
+          .bind(`msg-${caseId}-${i}`, `conv-${caseId}`, role, body),
+      ),
+    ]),
+  );
+  const read = async (caseId) => {
+    const results = await db.batch(
+      [
+        'SELECT * FROM ai_conversations WHERE case_id=? ORDER BY id',
+        'SELECT m.* FROM ai_messages m JOIN ai_conversations c ON c.id=m.conversation_id WHERE c.case_id=? ORDER BY m.id',
+      ].map((sql) => db.prepare(sql).bind(caseId)),
+    );
+    const [conversations, messages] = results.map((r) => r.results);
+    return { conversations, messages };
+  };
+  const before = new Map();
+  for (const caseId of cases) before.set(caseId, await read(caseId));
+
+  await purgeCasesD1(db, { delete: async () => {} });
+
+  assert.deepEqual(await read('case-full'), { conversations: [], messages: [] });
+  const orphan = await db
+    .prepare("SELECT count(*) AS n FROM ai_messages WHERE conversation_id='conv-case-full'")
+    .first();
+  assert.equal(orphan.n, 0);
+  for (const caseId of ['case-recent', ids.caseA]) {
+    assert.equal(before.get(caseId).messages.length, 2);
     assert.deepEqual(await read(caseId), before.get(caseId), caseId);
   }
 });
