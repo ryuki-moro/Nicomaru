@@ -14,7 +14,15 @@ clone して `npm install` するだけで、Issue の立て方・担当の付�
    gh api user --jq .login   # 自分のアカウント名が出れば OK
    ```
 
-4. （任意）`gh` のログインと Issue の担当者にしたいアカウントが違う人は、`.claude/settings.local.json`（コミットされない個人設定）に書く。
+4. リポジトリのフォルダで superpowers プラグインを入れる（pull しただけでは入らない。clone ごとに1回）。
+
+   ```bash
+   claude plugin marketplace add anthropics/claude-plugins-official
+   claude plugin install superpowers@claude-plugins-official --scope project
+   claude plugin list   # superpowers@claude-plugins-official が enabled なら OK
+   ```
+
+5. （任意）`gh` のログインと Issue の担当者にしたいアカウントが違う人は、`.claude/settings.local.json`（コミットされない個人設定）に書く。
 
    ```json
    { "env": { "NICOMARU_GH_USER": "自分のGitHubアカウント名" } }
@@ -37,17 +45,17 @@ CI が落ちたら Claude が直してコミットを足します（[Issueの立
 
 ## 入っている設定
 
-| ファイル                        | 役割                                                                                    |
-| ------------------------------- | --------------------------------------------------------------------------------------- |
-| `CLAUDE.md` / `AGENTS.md`       | 作業の決まり（担当者の付け方・コーディングの約束・品質の基準）                          |
-| `.claude/skills/issue-new`      | Issue をフォームと同じ形で立て、本人を担当者にする（子Issueは担当者なし）               |
-| `.claude/skills/issue-start`    | 担当者の決まりを確かめて assign し、`main` から `種類/issue-番号-内容` のブランチを作る |
-| `.claude/skills/pr`             | 検証 → `(#番号)` 付きコミット → push → テンプレートどおりの PR                          |
-| `.claude/agents/pr-reviewer.md` | PR 前に差分を正しさ・権限・秘密情報の観点でレビューする                                 |
-| `.claude/hooks/format.mjs`      | Claude が編集したファイルを Prettier で整形する（CI の format:check で落ちないように）  |
-| `.claude/hooks/guard.mjs`       | 強制 push・main への push・`--no-verify`・`reset --hard`・手動マージなどを止める        |
-| `.claude/hooks/auto-pr.mjs`     | コミットがあるのに PR を出さずに終わろうとしたら、1回だけ止めて PR を出すよう促す       |
-| `.claude/settings.json`         | 上のフックの登録と、よく使うコマンドの許可・`.env*` を読まない設定                      |
+| ファイル                        | 役割                                                                                     |
+| ------------------------------- | ---------------------------------------------------------------------------------------- |
+| `CLAUDE.md` / `AGENTS.md`       | 作業の決まり（担当者の付け方・コーディングの約束・品質の基準）                           |
+| `.claude/skills/issue-new`      | Issue をフォームと同じ形で立て、本人を担当者にする（子Issueは担当者なし）                |
+| `.claude/skills/issue-start`    | 担当者の決まりを確かめて assign し、`main` から `種類/issue-番号-内容` のブランチを作る  |
+| `.claude/skills/pr`             | 検証 → `(#番号)` 付きコミット → push → テンプレートどおりの PR                           |
+| `.claude/agents/pr-reviewer.md` | PR 前に差分を正しさ・権限・秘密情報の観点でレビューする                                  |
+| `.claude/hooks/format.mjs`      | Claude が編集したファイルを Prettier で整形する（CI の format:check で落ちないように）   |
+| `.claude/hooks/guard.mjs`       | 強制 push・main への push・`--no-verify`・`reset --hard`・手動マージなどを止める         |
+| `.claude/hooks/auto-pr.mjs`     | コミットがあるのに PR を出さずに終わろうとしたら、1回だけ止めて PR を出すよう促す        |
+| `.claude/settings.json`         | 上のフックの登録と、よく使うコマンドの許可・`.env*` を読まない設定・superpowers の有効化 |
 
 ### 個人で変えたいとき
 

@@ -33,6 +33,7 @@
 | 完了と言う・コミットする・PR を出す前 | `superpowers:verification-before-completion`                                              |
 
 - 役割が重なるものは、このファイルの手順に従う。作業場所（`using-git-worktrees`）は `/issue-start`、レビュー依頼（`requesting-code-review`）は `pr-reviewer`、作業の統合（`finishing-a-development-branch`）は `/pr` で行い、手元で `main` にマージしない。
+- superpowers のスキルが使えないときは、作業を始める前に、[Claude Codeで開発する](docs/Claude%20Codeで開発する.md) の「準備」4 のコマンドを実行するようユーザーに頼む。
 
 ## 品質の基準
 
