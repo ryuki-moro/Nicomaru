@@ -4,7 +4,7 @@
  *   couple 側は最小構成にする。パンくずはヘッダーではなく各画面が Breadcrumbs で描画する。
  *   staff 側はヘッダー内にグローバルナビ（StaffNav）を常設する。couple 側の主要導線は下部の CoupleNav。
  */
-import Link from 'next/link';
+import Link from '@/components/Link';
 
 import { DemoRoleSwitcher } from '@/components/layout/DemoRoleSwitcher';
 import { LogoutButton } from '@/components/layout/LogoutButton';

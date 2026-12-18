@@ -6,7 +6,7 @@ import { navigateAfterSessionChange } from '@/lib/auth/navigate';
 import { OTP, ROLE_LABEL, type Role } from '@/lib/constants';
 import { publicDemoLogin, publicLocalD1 } from '@/lib/d1/mode';
 import { SPAM_FOLDER_HINT } from '@/lib/spam-folder-hint';
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { useCallback, useEffect, useState } from 'react';
 
 /**

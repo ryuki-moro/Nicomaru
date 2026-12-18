@@ -2,7 +2,7 @@
  * D01 今日の作業。確認待ちの提出物と、期限の近いやることを上位数件だけ並べる。
  * 行を押すと、その提出物の確認画面・その案件のやること表へ移る。
  */
-import Link from 'next/link';
+import Link from '@/components/Link';
 
 import { formatDate, todayInJst } from '@/lib/format';
 import { ChevronRight } from './cards';

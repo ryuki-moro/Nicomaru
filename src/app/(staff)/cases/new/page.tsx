@@ -7,7 +7,7 @@
  * Server Component で読み込み（6-5 の直アクセス原則）、入力と送信だけをクライアントへ渡す。
  */
 import { Breadcrumbs, DASHBOARD_CRUMB } from '@/components/layout/Breadcrumbs';
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { requirePageUser } from '@/lib/auth/session';
 import { todayInJst } from '@/lib/format';

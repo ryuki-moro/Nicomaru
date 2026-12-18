@@ -4,7 +4,7 @@ import { invitationRecipientHint, invitationStatus } from '@/lib/d1/onboarding';
 import { localDB } from '@/lib/d1/runtime';
 import type { Metadata } from 'next';
 import { LogoutButton } from '@/components/layout/LogoutButton';
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { RegisterForm } from './RegisterForm';
 export const metadata: Metadata = { title: '初回登録', referrer: 'no-referrer' };
 export const dynamic = 'force-dynamic';

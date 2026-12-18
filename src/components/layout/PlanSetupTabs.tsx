@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/Link';
 
 /**
  * 「プランとやること」（T01・T03）の切り替え。

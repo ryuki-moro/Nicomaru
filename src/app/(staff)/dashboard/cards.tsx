@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/Link';
 
 /** ダッシュボード（D01）の部品。プランナー向けと運営向けで共有する。 */
 export function SummaryCard({

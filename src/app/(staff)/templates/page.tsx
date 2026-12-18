@@ -24,7 +24,7 @@ import {
 } from '@/lib/constants';
 import { buildTemplateDraft } from '@/lib/ai/template-draft';
 import { resolvePage } from '@/lib/pagination';
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { redirect } from 'next/navigation';
 
 import { TemplateDraftPanel } from './TemplateDraftPanel';

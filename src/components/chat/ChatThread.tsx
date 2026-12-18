@@ -6,7 +6,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
-import Link from 'next/link';
+import Link from '@/components/Link';
 
 import { EmptyState } from '@/components/ui/EmptyState';
 

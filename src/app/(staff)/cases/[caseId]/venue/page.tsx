@@ -4,7 +4,7 @@
  * 席次の確認（SeatingChartReview）の「360度で見る」から開く。?table= があれば、その卓に近い地点から
  * 高砂を向いて開く（#416「この席からの眺め」）。
  */
-import Link from 'next/link';
+import Link from '@/components/Link';
 
 import { Breadcrumbs, DASHBOARD_CRUMB } from '@/components/layout/Breadcrumbs';
 import { EmptyState } from '@/components/ui/EmptyState';

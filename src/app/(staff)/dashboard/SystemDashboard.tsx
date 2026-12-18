@@ -9,7 +9,7 @@ import { venueOverviewD1, type VenueOverviewRow } from '@/lib/d1/admin';
 import { listBatchRuns } from '@/lib/d1/batches';
 import { listSystemAlerts } from '@/lib/d1/monitoring';
 import { localDB } from '@/lib/d1/runtime';
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { ChevronRight, SummaryCard } from './cards';
 
 interface Todo {

@@ -8,7 +8,7 @@
  *   - 保存・提出のあとは router.refresh() でサーバーの値を読み直す
  *   - 二人が同時に編集したときは、保存時の版（version）の食い違いで 409 になる
  */
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
 

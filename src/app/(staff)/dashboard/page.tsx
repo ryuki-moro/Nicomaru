@@ -15,7 +15,7 @@
  *
  * 読み取りは 6-5 の原則どおり Server Component から RLS 適用クライアントで直接 select する。
  */
-import Link from 'next/link';
+import Link from '@/components/Link';
 
 import { RiskBadge } from '@/components/ui/RiskBadge';
 import { requirePageUser } from '@/lib/auth/session';

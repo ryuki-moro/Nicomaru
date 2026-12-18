@@ -23,7 +23,7 @@ import type { ReturnedRequest } from '@/lib/d1/returned-requests';
 import { formatCoupleNames, formatDateJp, todayInJst } from '@/lib/format';
 import { daysUntilWedding, nextActions, type IsoDate } from '@/lib/services/schedule';
 import { relativeTaskDeadline } from '@/lib/task-display';
-import Link from 'next/link';
+import Link from '@/components/Link';
 export const metadata = { title: 'マイページ' };
 const MAX_NEXT_ACTIONS = 3;
 interface TaskRow {

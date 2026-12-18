@@ -7,7 +7,7 @@
 import { Breadcrumbs, homeCrumbFor } from '@/components/layout/Breadcrumbs';
 import { requirePageUser } from '@/lib/auth/session';
 import type { VenueHall } from '@/lib/d1/halls';
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { notFound, redirect } from 'next/navigation';
 import { z } from 'zod';
 import { HallManager } from './HallManager';

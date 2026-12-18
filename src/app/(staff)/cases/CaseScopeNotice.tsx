@@ -2,7 +2,7 @@
  * 一覧が「進行中」以外に絞られているときに出す表示。
  * 絞り込みを示し、scope だけを外した一覧（検索語と並び順は残す）へ戻すリンクを置く。
  */
-import Link from 'next/link';
+import Link from '@/components/Link';
 
 import { caseListHref, type CaseListScope, type CaseListState } from './caseListLinks';
 

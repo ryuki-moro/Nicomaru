@@ -28,7 +28,7 @@ import {
 } from '@/lib/constants';
 import { readPii } from '@/lib/crypto';
 import { formatDateJp } from '@/lib/format';
-import Link from 'next/link';
+import Link from '@/components/Link';
 export const metadata = { title: '挙式情報' };
 interface CaseRow {
   id: string;

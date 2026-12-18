@@ -13,7 +13,7 @@
  *     現在地だけになったら出さない（visibleCrumbs）
  */
 import { visibleCrumbs, type Crumb } from '@/components/layout/breadcrumbItems';
-import Link from 'next/link';
+import Link from '@/components/Link';
 export { DASHBOARD_CRUMB, homeCrumbFor, type Crumb } from '@/components/layout/breadcrumbItems';
 export function Breadcrumbs({
   items: given,
