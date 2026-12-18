@@ -83,6 +83,8 @@ async function reviewedD1Notice(
     throw error;
   }
 }
+export const metadata = { title: '提出物確認' };
+
 export default async function SubmissionsPage({
   searchParams,
 }: {
