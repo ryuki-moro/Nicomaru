@@ -720,6 +720,8 @@ function TaskRowActions({
             disabled={busy}
             onChange={(e) => {
               const file = e.target.files?.[0];
+              // 失敗したあと同じファイルを選び直しても送れるよう、選択を空に戻す
+              e.target.value = '';
               if (file) onAttach(file);
             }}
           />
