@@ -76,6 +76,7 @@ describe('Cloudflare本番のD1（NICOMARU_DB=d1）', () => {
     const id = '00000000-0000-4000-8000-000000000000';
     const paths = [
       `/cases/${id}/chat`,
+      '/chats',
       '/mypage/chat',
       `/api/cases/${id}/messages`,
       `/api/cases/${id}/messages/read`,
@@ -85,6 +86,7 @@ describe('Cloudflare本番のD1（NICOMARU_DB=d1）', () => {
     for (const path of paths) {
       const response = await middleware(new NextRequest(`https://nicomaru.example.test${path}`));
       expect(response.status, path).toBe(200);
+      expect(response.headers.get('x-middleware-rewrite'), path).toBeNull();
     }
     const other = await middleware(
       new NextRequest(`https://nicomaru.example.test/cases/${id}/chatx`),

@@ -2,6 +2,7 @@ import type { AppUser } from '@/lib/auth/session';
 import { encryptPii, readPii } from '@/lib/crypto';
 import { badRequest, conflict, notFound } from '@/lib/errors';
 import { isStaff } from '@/lib/constants';
+import { formatCoupleNames } from '@/lib/format';
 import { STAGE_PIN_KIND_LABEL, type StagePinKind } from '@/lib/stage';
 import { isUuid } from '@/lib/uuid';
 import type { D1Database } from '@cloudflare/workers-types';
@@ -460,6 +461,65 @@ export async function markRead(
     .bind(user.id, parsed.createdAt, parsed.id, now, caseId, user.id)
     .first();
   if (!row) throw notFound();
+}
+
+export interface ChatThread {
+  caseId: string;
+  caseCode: string;
+  weddingDate: string;
+  coupleName: string;
+  /** 取り消し・自動のお知らせを除いた最後の発言。無ければ null */
+  last: { body: string; senderName: string; createdAt: string } | null;
+  unread: number;
+}
+
+/** 担当者のチャット一覧。見られる進行中の案件を、最後の発言が新しい順（発言の無い案件は挙式日順で後ろ）に返す。 */
+export async function listChatThreads(db: D1Database, user: AppUser): Promise<ChatThread[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT c.id,c.case_code,c.wedding_date,
+    (SELECT json_group_array(json_object('partnerRole',cp.partner_role,'fullName',cp.full_name)) FROM couple_profiles cp WHERE cp.case_id=c.id) AS partners_json,
+    m.body_enc,m.created_at AS last_at,u.name AS sender_name
+    FROM wedding_cases c
+    LEFT JOIN case_messages m ON m.id=(SELECT x.id FROM case_messages x WHERE x.case_id=c.id AND x.kind='user' AND x.deleted_at IS NULL ORDER BY x.created_at DESC,x.id DESC LIMIT 1)
+    LEFT JOIN "user" u ON u.id=m.sender_user_id
+    WHERE c.archived_at IS NULL AND ${scope}
+    ORDER BY m.created_at IS NULL,m.created_at DESC,c.wedding_date,c.id`,
+    )
+    .bind(user.id)
+    .all<{
+      id: string;
+      case_code: string;
+      wedding_date: string;
+      partners_json: string;
+      body_enc: string | null;
+      last_at: string | null;
+      sender_name: string | null;
+    }>();
+  const unread = await unreadCounts(
+    db,
+    user,
+    results.map((r) => r.id),
+  );
+  return results.map((r) => ({
+    caseId: r.id,
+    caseCode: r.case_code,
+    weddingDate: r.wedding_date,
+    coupleName: formatCoupleNames(
+      (JSON.parse(r.partners_json) as { partnerRole: string; fullName: string }[]).map((p) => ({
+        partnerRole: p.partnerRole,
+        fullName: readPii(p.fullName),
+      })),
+    ),
+    last: r.last_at
+      ? {
+          body: r.body_enc ? readPii(r.body_enc) : '',
+          senderName: r.sender_name ?? '',
+          createdAt: r.last_at,
+        }
+      : null,
+    unread: unread[r.id] ?? 0,
+  }));
 }
 
 export async function unreadCounts(

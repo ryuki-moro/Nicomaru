@@ -285,6 +285,7 @@ async function warmDemo() {
     ],
     planner: [
       '/cases',
+      '/chats',
       '/dashboard',
       '/notifications',
       '/submissions',
