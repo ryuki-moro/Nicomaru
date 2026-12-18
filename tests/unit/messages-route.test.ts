@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   userRateLimit: vi.fn(),
   sendChatSignal: vi.fn(),
   notifyCouples: vi.fn(),
+  notifyPlanner: vi.fn(),
 }));
 vi.mock('@/lib/auth/session', () => ({ requireAppUser: mocks.requireAppUser }));
 vi.mock('@/lib/d1/runtime', () => ({ localDB: mocks.localDB }));
@@ -32,6 +33,7 @@ vi.mock('@/lib/chat/notify', () => ({ sendChatSignal: mocks.sendChatSignal }));
 vi.mock('@/lib/d1/chat-notifications', () => ({
   notifyCouplesOfStaffMessage: mocks.notifyCouples,
 }));
+vi.mock('@/lib/d1/staff-notices', () => ({ notifyPlanner: mocks.notifyPlanner }));
 
 const ORIGIN = 'http://127.0.0.1:3104';
 const CASE_ID = '11111111-1111-4111-8111-111111111111';
@@ -108,13 +110,21 @@ describe('POST /messages', () => {
       senderUserId: staff.id,
     });
     expect(mocks.notifyCouples).toHaveBeenCalledWith(db, staff, CASE_ID);
+    expect(mocks.notifyPlanner).not.toHaveBeenCalled();
   });
-  it('新郎新婦の投稿は合図だけで通知は作らない', async () => {
+  it('新郎新婦の投稿は担当プランナーに知らせ、新郎新婦への通知は作らない', async () => {
     mocks.requireAppUser.mockResolvedValue(couple);
     const r = await POST(post(base, { body: 'はい' }), ctx);
     expect(r.status).toBe(201);
     expect(mocks.sendChatSignal).toHaveBeenCalledOnce();
     expect(mocks.notifyCouples).not.toHaveBeenCalled();
+    expect(mocks.notifyPlanner).toHaveBeenCalledWith(
+      db,
+      CASE_ID,
+      couple.id,
+      'couple_message',
+      `/cases/${CASE_ID}/chat`,
+    );
   });
   it('通知の作成に失敗しても 201', async () => {
     mocks.notifyCouples.mockRejectedValue(new Error('db down'));

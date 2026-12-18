@@ -22,9 +22,17 @@ export const NOTIFICATION_TYPES = [
   'needs_fix',
   'info',
 ] as const;
-/** チャットの新着・やることの追加・席次の送付は担当者の操作から自動で作るため、手動送信用の NOTIFICATION_TYPES には含めない。 */
+/**
+ * チャットの新着・やることの追加・席次の送付は担当者の操作から、
+ * couple_message・task_submitted は新郎新婦の操作から担当プランナー宛てに自動で作るため、手動送信用の NOTIFICATION_TYPES には含めない。
+ */
 export type NotificationType =
-  (typeof NOTIFICATION_TYPES)[number] | 'chat_message' | 'task_added' | 'seating_offered';
+  | (typeof NOTIFICATION_TYPES)[number]
+  | 'chat_message'
+  | 'task_added'
+  | 'seating_offered'
+  | 'couple_message'
+  | 'task_submitted';
 
 export const NOTIFICATION_TYPE_LABEL: Record<NotificationType, string> = {
   due_reminder: '期限のご案内',
@@ -35,6 +43,8 @@ export const NOTIFICATION_TYPE_LABEL: Record<NotificationType, string> = {
   chat_message: 'メッセージ',
   task_added: 'やること',
   seating_offered: '席次',
+  couple_message: 'メッセージ',
+  task_submitted: '提出',
 };
 
 /** 付録D の「想定文字数」。LINE はさらに短い上限を持つ。 */
@@ -47,10 +57,12 @@ export const BODY_LIMIT: Record<NotificationType, { default: number; line: numbe
   chat_message: { default: 60, line: 60 },
   task_added: { default: 80, line: 80 },
   seating_offered: { default: 60, line: 60 },
+  couple_message: { default: 60, line: 60 },
+  task_submitted: { default: 80, line: 80 },
 };
 
 export interface TemplateVars {
-  /** 新郎新婦名（宛名。付録D は「宛名を必ず入れ」と定める） */
+  /** 新郎新婦名（宛名。付録D は「宛名を必ず入れ」と定める）。プランナー宛ての couple_message・task_submitted では送り手 */
   coupleName: string;
   /** 担当プランナー名（付録D は「担当プランナーの名前で締める」と定める） */
   plannerName: string;
@@ -144,6 +156,19 @@ export function renderNotification(
       return {
         title: '席次が届きました',
         body: `${to} 席次が届きました。マイページからご確認ください。`,
+      };
+
+    case 'couple_message':
+      // 本文は通知に載せない（chat_message と同じ）
+      return {
+        title: '新しいメッセージ',
+        body: `${to}から新しいメッセージが届きました。`,
+      };
+
+    case 'task_submitted':
+      return {
+        title: `「${task}」が提出されました`,
+        body: `${to}が「${task}」を提出しました。提出物をご確認ください。`,
       };
 
     case 'info':
