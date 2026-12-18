@@ -121,6 +121,7 @@ const ROUTES = [
   '/cases/[caseId]/venue',
   '/dashboard',
   '/notifications',
+  '/inbox',
   '/halls',
   '/plan-types',
   '/submissions',

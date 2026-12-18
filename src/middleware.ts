@@ -61,6 +61,7 @@ export async function middleware(request: NextRequest) {
       '/cases',
       '/dashboard',
       '/notifications',
+      '/inbox',
       '/api/dashboard/follow-up-today',
       '/mypage/account',
       '/mypage',
