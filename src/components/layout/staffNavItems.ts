@@ -7,7 +7,7 @@ import type { Role } from '@/lib/constants';
  *   - プランとやること（T01〜T03）は admin のみ。2画面を1項目にまとめ、画面内のタブで切り替える
  *   - 利用者管理は admin／system_admin
  *   - 式場管理・利用状況（S01〜S03）は system_admin のみ
- *   - 案件・提出物・通知は planner／admin だけ。system_admin は式場と職員の管理に絞る
+ *   - 案件・チャット・提出物・通知は planner／admin だけ。system_admin は式場と職員の管理に絞る
  *   - 会場（ホールの実寸、#412）は planner／admin。system_admin は式場詳細から開く
  * 「式場一覧」は画面のパンくず・見出しと同じ名前になるため、ナビ側は「式場管理」と短くして、
  * リンク名が重ならないようにする。
@@ -23,6 +23,7 @@ export interface NavItem {
 const ITEMS: readonly NavItem[] = [
   { href: '/dashboard', label: 'ダッシュボード', roles: ['planner', 'admin', 'system_admin'] },
   { href: '/cases', label: '案件一覧', roles: ['planner', 'admin'] },
+  { href: '/chats', label: 'チャット', roles: ['planner', 'admin'] },
   { href: '/submissions', label: '提出物確認', roles: ['planner', 'admin'] },
   { href: '/notifications', label: '通知履歴', roles: ['planner', 'admin'] },
   { href: '/halls', label: '会場', roles: ['planner', 'admin'], match: ['/venues'] },
