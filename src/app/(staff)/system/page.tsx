@@ -25,6 +25,7 @@ import {
   type UsageSnapshot,
 } from './MonitoringSummary';
 import { NotificationLogExportForm } from './NotificationLogExportForm';
+export const metadata = { title: '利用状況' };
 export const dynamic = 'force-dynamic';
 interface BatchRunRow {
   id: string;

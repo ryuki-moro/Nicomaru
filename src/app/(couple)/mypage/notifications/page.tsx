@@ -16,6 +16,7 @@ import { formatDateTime } from '@/lib/format';
 import { NOTIFICATION_TYPE_LABEL, type NotificationType } from '@/lib/notify/templates';
 import { resolvePage } from '@/lib/pagination';
 import Link from '@/components/Link';
+export const metadata = { title: 'お知らせ' };
 export const dynamic = 'force-dynamic';
 interface NotificationRow {
   id: string;

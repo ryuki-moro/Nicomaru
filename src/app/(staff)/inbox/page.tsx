@@ -18,6 +18,7 @@ import { resolvePage } from '@/lib/pagination';
 
 import { openNotificationAction } from './actions';
 
+export const metadata = { title: 'お知らせ' };
 export const dynamic = 'force-dynamic';
 
 interface Props {

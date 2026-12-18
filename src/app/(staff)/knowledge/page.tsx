@@ -12,6 +12,7 @@ import { redirect } from 'next/navigation';
 
 import { KnowledgePanel } from './KnowledgePanel';
 
+export const metadata = { title: 'よくある質問の資料' };
 export const dynamic = 'force-dynamic';
 
 export default async function KnowledgePage() {

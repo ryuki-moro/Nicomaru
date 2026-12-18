@@ -24,6 +24,7 @@ import { formatDateTime } from '@/lib/format';
 import { NOTIFICATION_TYPE_LABEL, type NotificationType } from '@/lib/notify/templates';
 import { resolvePage } from '@/lib/pagination';
 
+export const metadata = { title: '通知履歴' };
 export const dynamic = 'force-dynamic';
 
 /** 表6-9 に無い in_app を含むため、チャネル表示はここで補う。 */

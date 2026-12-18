@@ -29,6 +29,7 @@ import { redirect } from 'next/navigation';
 import { CaseArchivedNotice } from './CaseArchivedNotice';
 import { CaseScopeNotice } from './CaseScopeNotice';
 import { caseDetailHref, caseListHref, resolveScope, type CaseListState } from './caseListLinks';
+export const metadata = { title: '案件一覧' };
 export const dynamic = 'force-dynamic';
 /**
  * アーカイブ解除（機能2-6）。

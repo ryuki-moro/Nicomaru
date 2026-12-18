@@ -17,6 +17,7 @@ import { formatDate } from '@/lib/format';
 import { resolvePage } from '@/lib/pagination';
 import Link from '@/components/Link';
 import { redirect } from 'next/navigation';
+export const metadata = { title: '式場一覧' };
 export const dynamic = 'force-dynamic';
 interface VenueRow {
   id: string;
