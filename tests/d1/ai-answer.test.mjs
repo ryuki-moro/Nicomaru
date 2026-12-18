@@ -88,22 +88,55 @@ test('2回目の生成には前の発言が履歴として渡る', async () => {
   assert.match(JSON.stringify(ai.calls[0].messages), /駐車場は使えますか/);
 });
 
-test('資料に根拠が無い質問は生成せず「担当者に確認します」を保存する', async () => {
-  const ai = fakeAi({ answer: '作り話', sources: [] });
-  const before = (await messages()).length;
-  const result = await askConversation(
-    db,
-    ai,
-    coupleA,
-    conversation.id,
-    '花火の打ち上げはできますか？',
-  );
-  assert.equal(result.status, 'no_answer');
-  assert.equal(result.body, AI_CONVERSATION_NO_ANSWER);
-  assert.equal(ai.calls.length, 0);
-  const saved = await messages();
-  assert.equal(saved.length, before + 2);
-  assert.equal(saved.at(-1).body, AI_CONVERSATION_NO_ANSWER);
+test('資料が0件の式場の案件でも毎回生成し、アプリのデータの回答を保存する', async () => {
+  const empty = await createConversation(db, coupleA, ids.caseA);
+  await db.prepare('UPDATE venue_knowledge SET active=0 WHERE venue_id=?').bind(ids.venueA).run();
+  const ai = fakeAi({
+    answer: 'やることの記録では、未完了が3件です。',
+    sources: [{ kind: 'app', section: 'tasks' }],
+  });
+  const result = await askConversation(db, ai, coupleA, empty.id, '花火の打ち上げの準備は？');
+  await db.prepare('UPDATE venue_knowledge SET active=1 WHERE venue_id=?').bind(ids.venueA).run();
+  assert.equal(result.status, 'answered');
+  assert.equal(ai.calls.length, 1);
+  const saved = (await getConversation(db, coupleA, empty.id)).messages;
+  assert.equal(saved[1].sources[0].kind, 'app');
+  assert.equal(saved[1].sources[0].section, 'tasks');
+  assert.equal(saved[1].handoff, null);
+});
+
+test('一般の知識だけの回答は answered で保存され、プランナー確認に送れる', async () => {
+  const general = await createConversation(db, coupleA, ids.caseA);
+  const ai = fakeAi({
+    answer: '一般的には会場の許可が必要とされています。おそらく確認が要ります。',
+    sources: [{ kind: 'general' }],
+  });
+  const result = await askConversation(db, ai, coupleA, general.id, '花火の打ち上げはできますか？');
+  assert.equal(result.status, 'answered');
+  const saved = (await getConversation(db, coupleA, general.id)).messages;
+  assert.deepEqual(saved[1].sources, [{ kind: 'general', title: '一般的な目安' }]);
+  assert.equal(saved[1].handoff, 'sendable');
+});
+
+test('古い形式の出典は資料の出どころとして読める', async () => {
+  const old = await createConversation(db, coupleA, ids.caseA);
+  await db
+    .prepare(
+      "INSERT INTO ai_messages(id,conversation_id,role,body) VALUES ('old-q',?,'couple','Q')",
+    )
+    .bind(old.id)
+    .run();
+  await db
+    .prepare(
+      `INSERT INTO ai_messages(id,conversation_id,role,body,sources_json) VALUES ('old-a',?,'ai','A',?)`,
+    )
+    .bind(old.id, '[{"title":"駐車場のご案内","knowledgeId":"k1"}]')
+    .run();
+  const saved = (await getConversation(db, coupleA, old.id)).messages;
+  assert.deepEqual(saved[1].sources, [
+    { kind: 'knowledge', knowledgeId: 'k1', title: '駐車場のご案内' },
+  ]);
+  assert.equal(saved[1].handoff, null);
 });
 
 test('AIが答えない(null)・出典が無い回答は「担当者に確認します」にする', async () => {

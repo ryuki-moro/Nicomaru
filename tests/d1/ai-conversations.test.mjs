@@ -53,7 +53,7 @@ test('自分の案件の会話を作成し、発言を保存して取得でき�
   await appendMessage(db, coupleA, conversation.id, {
     role: 'ai',
     body: '駐車場は80台分あり、挙式当日は無料です。',
-    sources: [{ title: '駐車場のご案内', knowledgeId: 'knowledge-1' }],
+    sources: [{ kind: 'knowledge', title: '駐車場のご案内', knowledgeId: 'knowledge-1' }],
   });
 
   const fetched = await getConversation(db, coupleA, conversation.id);
@@ -61,7 +61,7 @@ test('自分の案件の会話を作成し、発言を保存して取得でき�
   assert.equal(fetched.messages[0].role, 'couple');
   assert.equal(fetched.messages[1].role, 'ai');
   assert.deepEqual(fetched.messages[1].sources, [
-    { title: '駐車場のご案内', knowledgeId: 'knowledge-1' },
+    { kind: 'knowledge', title: '駐車場のご案内', knowledgeId: 'knowledge-1' },
   ]);
 
   const list = await listConversations(db, coupleA, ids.caseA);
