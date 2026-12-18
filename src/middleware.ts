@@ -59,7 +59,6 @@ export async function middleware(request: NextRequest) {
       '/login/staff',
       '/error',
       '/cases',
-      '/chats',
       '/dashboard',
       '/notifications',
       '/api/dashboard/follow-up-today',
