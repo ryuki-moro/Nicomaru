@@ -379,7 +379,7 @@ test('不備ありと確認済みは新郎新婦のお知らせに届き、コ�
     (
       await db
         .prepare(
-          'SELECT recipient_user_id,notification_type,title,body FROM notifications WHERE link_path=? ORDER BY rowid',
+          "SELECT recipient_user_id,notification_type,title,body FROM notifications WHERE link_path=? AND notification_type<>'task_added' ORDER BY rowid",
         )
         .bind(`/mypage/tasks/${id}`)
         .all()

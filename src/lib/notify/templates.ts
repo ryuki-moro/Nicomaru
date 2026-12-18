@@ -22,8 +22,9 @@ export const NOTIFICATION_TYPES = [
   'needs_fix',
   'info',
 ] as const;
-/** チャットの新着通知は担当者の投稿から自動で作るため、手動送信用の NOTIFICATION_TYPES には含めない。 */
-export type NotificationType = (typeof NOTIFICATION_TYPES)[number] | 'chat_message';
+/** チャットの新着・やることの追加・席次の送付は担当者の操作から自動で作るため、手動送信用の NOTIFICATION_TYPES には含めない。 */
+export type NotificationType =
+  (typeof NOTIFICATION_TYPES)[number] | 'chat_message' | 'task_added' | 'seating_offered';
 
 export const NOTIFICATION_TYPE_LABEL: Record<NotificationType, string> = {
   due_reminder: '期限のご案内',
@@ -32,6 +33,8 @@ export const NOTIFICATION_TYPE_LABEL: Record<NotificationType, string> = {
   needs_fix: 'ご確認のお願い',
   info: 'お知らせ',
   chat_message: 'メッセージ',
+  task_added: 'やること',
+  seating_offered: '席次',
 };
 
 /** 付録D の「想定文字数」。LINE はさらに短い上限を持つ。 */
@@ -42,6 +45,8 @@ export const BODY_LIMIT: Record<NotificationType, { default: number; line: numbe
   needs_fix: { default: 140, line: 140 },
   info: { default: 200, line: 200 },
   chat_message: { default: 60, line: 60 },
+  task_added: { default: 80, line: 80 },
+  seating_offered: { default: 60, line: 60 },
 };
 
 export interface TemplateVars {
@@ -50,6 +55,8 @@ export interface TemplateVars {
   /** 担当プランナー名（付録D は「担当プランナーの名前で締める」と定める） */
   plannerName: string;
   taskName?: string;
+  /** task_added でまとめて配った件数。taskName が無いときに使う */
+  taskCount?: number;
   dueDate?: string;
   daysLeft?: number;
   /** needs_fix の「確認内容」。プランナーが D02 で入力したコメント */
@@ -120,6 +127,23 @@ export function renderNotification(
       return {
         title: '新しいメッセージ',
         body: `${to} 担当${planner}から新しいメッセージが届きました。`,
+      };
+
+    case 'task_added':
+      return vars.taskName
+        ? {
+            title: '新しいやること',
+            body: `${to} 新しいやること「${vars.taskName}」が届きました。マイページからご確認ください。`,
+          }
+        : {
+            title: `新しいやることが${vars.taskCount ?? 0}件届きました`,
+            body: `${to} 新しいやることが${vars.taskCount ?? 0}件届きました。マイページからご確認ください。`,
+          };
+
+    case 'seating_offered':
+      return {
+        title: '席次が届きました',
+        body: `${to} 席次が届きました。マイページからご確認ください。`,
       };
 
     case 'info':
