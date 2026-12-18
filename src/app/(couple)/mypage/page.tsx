@@ -322,8 +322,11 @@ export default async function MyPage() {
 
       <InstallGuide />
 
-      {/* よくある質問は下部ナビの「その他」にもある */}
-      <nav aria-label="そのほかのメニュー" className="flex justify-center">
+      {/* AIに質問・よくある質問は下部ナビの「その他」にもある */}
+      <nav aria-label="そのほかのメニュー" className="flex flex-wrap justify-center gap-2">
+        <Link href="/mypage/ai" prefetch={false} className="btn-ghost">
+          AIに質問
+        </Link>
         <Link href="/mypage/faq" prefetch={false} className="btn-ghost">
           よくある質問
         </Link>
