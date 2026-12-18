@@ -3,7 +3,7 @@
  *
  * 質問を2文字ずつに区切り（ひらがなだけの組は助詞・語尾なので捨てる）、
  * 資料（タイトル+本文）にその組がどれだけ含まれるかで根拠の有無を決める。
- * 基準を満たす資料が無ければ回答せず、「担当者に確認します」を返す（7-5 低確信時の無回答）。
+ * 基準を満たす資料が無ければ回答しない（7-5 低確信時の無回答）。質問は新郎新婦が担当者へ送れる（#874）。
  * 回答文は資料の本文をそのまま返す。言い換えや補足は生成しないので、資料に無いことは言わない。
  */
 import type { z } from 'zod';
@@ -22,7 +22,7 @@ export interface KnowledgeChunk {
 export const FAQ_MIN_COVERAGE = 0.6;
 /** 一致した2文字組の最低数。「駐車場」だけの一致のような偶然を根拠にしない。 */
 export const FAQ_MIN_MATCHES = 3;
-export const FAQ_NO_ANSWER_MESSAGE = '資料に記載が見つかりませんでした。担当者に確認します。';
+export const FAQ_NO_ANSWER_MESSAGE = '資料に記載が見つかりませんでした。';
 export const FAQ_QUESTION_MAX = 200;
 
 const HIRAGANA_ONLY = /^[ぁ-ゟ]+$/;

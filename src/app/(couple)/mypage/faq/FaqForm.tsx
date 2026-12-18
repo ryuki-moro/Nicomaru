@@ -6,6 +6,7 @@ import { ErrorSummary } from '@/components/ui/ErrorSummary';
 import { ApiCallError, api } from '@/lib/api/client';
 
 interface Result {
+  question: string;
   answer: string | null;
   sources: { title: string }[];
   message: string | null;
@@ -16,17 +17,41 @@ export function FaqForm({ caseId }: { caseId: string }) {
   const [result, setResult] = useState<Result | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [handoff, setHandoff] = useState<'idle' | 'sending' | 'sent'>('idle');
+  const [handoffError, setHandoffError] = useState<string | null>(null);
 
   const ask = async (event: React.FormEvent) => {
     event.preventDefault();
     setPending(true);
     setError(null);
+    setHandoff('idle');
+    setHandoffError(null);
     try {
-      setResult(await api.post<Result>('/api/ai/faq', { caseId, question }));
+      const asked = question.trim();
+      const answer = await api.post<Omit<Result, 'question'>>('/api/ai/faq', {
+        caseId,
+        question: asked,
+      });
+      setResult({ ...answer, question: asked });
     } catch (cause) {
       setError(cause instanceof ApiCallError ? cause.message : '回答を取得できませんでした。');
     } finally {
       setPending(false);
+    }
+  };
+
+  // 答えが無かった質問を案件チャットへ送る（#874）
+  const sendToPlanner = async (asked: string) => {
+    setHandoff('sending');
+    setHandoffError(null);
+    try {
+      await api.post('/api/ai/faq/handoff', { caseId, question: asked });
+      setHandoff('sent');
+    } catch (cause) {
+      setHandoff('idle');
+      setHandoffError(
+        cause instanceof ApiCallError ? cause.message : '案件チャットへ送れませんでした。',
+      );
     }
   };
 
@@ -61,7 +86,22 @@ export function FaqForm({ caseId }: { caseId: string }) {
               </p>
             </>
           ) : (
-            <p className="text-body">{result.message}</p>
+            <>
+              <p className="text-body">{result.message}</p>
+              {handoff === 'sent' ? (
+                <p className="text-label text-text-muted">案件チャットに送りました</p>
+              ) : (
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  disabled={handoff === 'sending'}
+                  onClick={() => void sendToPlanner(result.question)}
+                >
+                  {handoff === 'sending' ? '送っています…' : 'この質問を担当者に送る'}
+                </button>
+              )}
+              <ErrorSummary message={handoffError} />
+            </>
           )}
         </section>
       )}

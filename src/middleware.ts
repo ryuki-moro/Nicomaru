@@ -99,6 +99,7 @@ export async function middleware(request: NextRequest) {
       '/api/ai/status',
       '/api/ai/jobs',
       '/api/ai/faq',
+      '/api/ai/faq/handoff',
       '/api/ai/conversations',
       '/api/ai/knowledge',
       // Wave1 で D1 化した定期処理と通知ログ出力 (認証は各ハンドラ側: 内部 secret / system_admin)
