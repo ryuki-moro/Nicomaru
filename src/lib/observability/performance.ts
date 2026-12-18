@@ -115,6 +115,7 @@ const ROUTES = [
   '/cases/[caseId]/archive',
   '/cases/[caseId]/edit',
   '/cases/[caseId]/chat',
+  '/cases/[caseId]/ai',
   '/cases/[caseId]/follow',
   '/cases/[caseId]/meeting-notes',
   '/cases/[caseId]/sheet',
