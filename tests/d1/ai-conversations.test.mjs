@@ -85,3 +85,22 @@ test('他の案件の会話は作成・取得・一覧のいずれも404にな�
     isNotFound,
   );
 });
+
+// Issue #873: プランナーが案件の画面から会話を読む。読めるのは担当プランナーと自式場の管理者だけ
+test('自式場の管理者は会話を読める', async () => {
+  const adminA = user('adminA', 'admin', ids.venueA);
+  const [conversation] = await listConversations(db, adminA, ids.caseA);
+  const fetched = await getConversation(db, adminA, conversation.id);
+  assert.equal(fetched.messages.length, 2);
+});
+
+test('担当外のプランナー・他式場の管理者は会話を一覧・取得できない', async () => {
+  const [conversation] = await listConversations(db, coupleA, ids.caseA);
+  for (const outsider of [
+    user('plannerA2', 'planner', ids.venueA),
+    user('adminB', 'admin', ids.venueB),
+  ]) {
+    await assert.rejects(listConversations(db, outsider, ids.caseA), isNotFound);
+    await assert.rejects(getConversation(db, outsider, conversation.id), isNotFound);
+  }
+});
