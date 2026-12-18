@@ -8,6 +8,7 @@ import {
   AI_CONVERSATION_NO_ANSWER,
   generateAnswer,
   selectEvidence,
+  type AskSource,
 } from '@/lib/ai/conversationAnswer';
 import type { KnowledgeChunk } from '@/lib/ai/faq';
 import type { WorkersAiBinding } from '@/lib/ai/workersAi';
@@ -15,6 +16,7 @@ import type { AppUser } from '@/lib/auth/session';
 import { badRequest, notFound } from '@/lib/errors';
 import type { D1Database } from '@cloudflare/workers-types';
 import { randomUUID } from 'node:crypto';
+import { loadAskContext } from './ask-context';
 import { scope } from './cases';
 import { AI_HANDOFF_KEY_PREFIX, postMessage, type MessageView } from './messages';
 
@@ -31,9 +33,9 @@ export interface AiMessage {
   conversation_id: string;
   role: 'couple' | 'ai';
   body: string;
-  sources: { title: string; knowledgeId: string }[] | null;
+  sources: AskSource[] | null;
   created_at: string;
-  /** 答えられなかった質問への回答に付く。sendable=案件チャットへ送れる、sent=送信済み（#814） */
+  /** 答えられなかった質問・一般の知識の回答に付く。sendable=案件チャットへ送れる、sent=送信済み（#814） */
   handoff: 'sendable' | 'sent' | null;
 }
 
@@ -43,15 +45,16 @@ interface AiMessageRow extends Omit<AiMessage, 'sources' | 'handoff'> {
 
 const handoffKey = (aiMessageId: string) => `${AI_HANDOFF_KEY_PREFIX}${aiMessageId}`;
 
-/** 「担当者に確認します」と返した回答で、直前が新郎新婦の質問のもの */
-const isUnanswered = (
-  message: Pick<AiMessageRow, 'role' | 'body' | 'sources_json'>,
-  previous?: Pick<AiMessageRow, 'role'>,
+/** 「担当者に確認します」と返した回答、または一般の知識を出どころに含む回答で、直前が新郎新婦の質問のもの */
+const needsPlanner = (
+  message: Pick<AiMessage, 'role' | 'body' | 'sources'>,
+  previous?: Pick<AiMessage, 'role'>,
 ) =>
   message.role === 'ai' &&
-  message.body === AI_CONVERSATION_NO_ANSWER &&
-  !message.sources_json &&
-  previous?.role === 'couple';
+  previous?.role === 'couple' &&
+  (message.sources
+    ? message.sources.some((s) => s.kind === 'general')
+    : message.body === AI_CONVERSATION_NO_ANSWER);
 
 async function requireCase(db: D1Database, user: AppUser, caseId: string) {
   const owned = await db
@@ -106,15 +109,19 @@ export async function getConversation(db: D1Database, user: AppUser, conversatio
     .bind(conversation.case_id, `${AI_HANDOFF_KEY_PREFIX}%`)
     .all<{ dedupe_key: string }>();
   const sentKeys = new Set(sent.results.map((r) => r.dedupe_key));
-  const messages: AiMessage[] = rows.results.map(({ sources_json, ...row }, index) => ({
-    ...row,
-    sources: sources_json ? JSON.parse(sources_json) : null,
-    handoff: isUnanswered(rows.results[index], rows.results[index - 1])
-      ? sentKeys.has(handoffKey(row.id))
-        ? 'sent'
-        : 'sendable'
-      : null,
-  }));
+  const messages: AiMessage[] = [];
+  for (const { sources_json, ...row } of rows.results) {
+    // 古い形式（kind なしの {title, knowledgeId}）は資料の出どころとして読む
+    const sources: AskSource[] | null = sources_json
+      ? JSON.parse(sources_json).map((s: AskSource | { title: string; knowledgeId: string }) =>
+          'kind' in s ? s : { kind: 'knowledge', knowledgeId: s.knowledgeId, title: s.title },
+        )
+      : null;
+    const message = { ...row, sources, handoff: null as AiMessage['handoff'] };
+    if (needsPlanner(message, messages.at(-1)))
+      message.handoff = sentKeys.has(handoffKey(row.id)) ? 'sent' : 'sendable';
+    messages.push(message);
+  }
   return { ...conversation, messages };
 }
 
@@ -147,8 +154,8 @@ export async function appendMessage(
 }
 
 /**
- * 新郎新婦の質問に、自式場の有効な資料と直近の履歴から答え、質問と回答を会話に保存する（#812）。
- * 根拠が無い・1日の上限を超えたときは生成せず「担当者に確認します」を返す。
+ * 新郎新婦の質問に、案件のデータ・自式場の有効な資料・直近の履歴から答え、質問と回答を会話に保存する（#812、#893）。
+ * 毎回生成する。出どころを示せない・答えない条件に当たる・1日の上限を超えたときは「担当者に確認します」を返す。
  * AIが使えない・失敗したときは何も保存せず status=unavailable を返し、他の機能には影響させない。
  */
 export async function askConversation(
@@ -177,11 +184,12 @@ export async function askConversation(
 
   const previousQuestion = conversation.messages.filter((m) => m.role === 'couple').at(-1)?.body;
   const evidence = selectEvidence(question, previousQuestion, chunks.results);
-  let reply: { answer: string; sources: NonNullable<AiMessage['sources']> } | null = null;
-  if (evidence.length && today!.n < AI_CONVERSATION_DAILY_LIMIT) {
+  let reply: Awaited<ReturnType<typeof generateAnswer>> = null;
+  if (today!.n < AI_CONVERSATION_DAILY_LIMIT) {
     if (!ai) return { status: 'unavailable' as const };
     try {
-      reply = await generateAnswer(ai, question, conversation.messages, evidence);
+      const context = await loadAskContext(db, user, conversation.case_id);
+      reply = await generateAnswer(ai, question, conversation.messages, evidence, context);
     } catch (error) {
       // 質問や回答の本文は出さない（7-4）
       console.warn('[ai-conversation] 生成に失敗しました', {
@@ -214,7 +222,7 @@ export async function askConversation(
 
 /**
  * 答えられなかった質問を、元の文面のまま案件チャットへ送る（#814）。
- * 会話が自分の案件のもので、指定の回答が「担当者に確認します」で直前が質問のときだけ送れる。
+ * 会話が自分の案件のもので、指定の回答が「担当者に確認します」または一般の知識の回答で、直前が質問のときだけ送れる。
  * 同じ回答からの二重送信は 409。取り消した後は送り直せる。
  */
 export async function handoffToChat(
@@ -229,7 +237,7 @@ export async function handoffToChat(
   if (index < 0) throw notFound();
   const answer = conversation.messages[index];
   if (!answer.handoff)
-    throw badRequest([{ field: 'messageId', reason: '答えられなかった質問ではありません' }]);
+    throw badRequest([{ field: 'messageId', reason: '担当者に送れる回答ではありません' }]);
   return postMessage(
     db,
     user,

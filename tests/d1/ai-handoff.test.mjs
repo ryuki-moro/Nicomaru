@@ -44,9 +44,14 @@ before(async () => {
     title: '駐車場のご案内',
     body: '駐車場は80台分あり、挙式当日は無料でご利用いただけます。',
   });
+  // 花火の質問は一般の知識で答える（プランナー確認の対象）。それ以外は資料で答える
   const ai = {
-    run: async () => ({
-      response: JSON.stringify({ answer: '無料です。', sourceIds: [knowledgeId] }),
+    run: async (_model, input) => ({
+      response: JSON.stringify(
+        JSON.stringify(input.messages).includes('花火')
+          ? { answer: '一般的には会場の許可が必要とされています。', sources: [{ kind: 'general' }] }
+          : { answer: '無料です。', sources: [{ kind: 'knowledge', id: knowledgeId }] },
+      ),
     }),
   };
   conversation = await createConversation(db, coupleA, ids.caseA);

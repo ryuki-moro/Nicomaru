@@ -94,7 +94,7 @@ describe('新郎新婦マイページとAI会話画面のUI（#885）', () => {
         conversation_id: 'c1',
         role: 'ai',
         body: '無料でご利用いただけます。',
-        sources: [{ title: '駐車場のご案内', knowledgeId: 'k1' }],
+        sources: [{ kind: 'knowledge', title: '駐車場のご案内', knowledgeId: 'k1' }],
         created_at: '2026-12-18T00:00:01Z',
         handoff: null,
       },
