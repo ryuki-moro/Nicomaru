@@ -50,6 +50,7 @@ function row(reviewStatus: 'needs_fix' | 'confirmed') {
       wedding_cases: { id: 'c1', case_code: 'C-1', wedding_date: '2027-03-01' },
     },
     storage_files: null,
+    previous_return: null as null | Record<string, unknown>,
   };
 }
 
@@ -78,5 +79,32 @@ describe('提出物確認画面の確認後の見出し（#790）', () => {
     expect(html).toContain('確認済みの内容');
     expect(html).toContain('に確認結果を登録しました。');
     expect(html).not.toContain('修正をお願いした内容');
+  });
+});
+
+describe('再提出の確認画面（#779）', () => {
+  beforeEach(() => {
+    aiAssistStatus.mockResolvedValue({ available: true });
+    latestJobForTask.mockResolvedValue(null);
+  });
+
+  it('直前の差し戻しコメントを日時・書いた人と一緒に出す', async () => {
+    submissionRow.mockResolvedValue({
+      ...row('confirmed'),
+      previous_return: {
+        planner_feedback: '乾杯の曲名を指定してください',
+        reviewed_at: '2026-12-01T03:00:00Z',
+        reviewer_name: '佐藤 花子',
+      },
+    });
+    const html = await render();
+    expect(html).toContain('前回の修正のお願い');
+    expect(html).toContain('乾杯の曲名を指定してください');
+    expect(html).toContain('佐藤 花子');
+  });
+
+  it('初回の提出では出さない', async () => {
+    submissionRow.mockResolvedValue(row('confirmed'));
+    expect(await render()).not.toContain('前回の修正のお願い');
   });
 });
