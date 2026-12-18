@@ -42,6 +42,15 @@ export function dueDateFrom(weddingDate: IsoDate, offsetDays: number): IsoDate {
   return formatIsoDate(base);
 }
 
+/**
+ * やることを割り当てるときの期限（#909）。逆算した期限が today（JST の暦日）より前なら today にする。
+ * 挙式が近い案件で、登録した直後から期限切れになるのを防ぐ。挙式日変更の再計算では使わない。
+ */
+export function assignedDueDate(weddingDate: IsoDate, offsetDays: number, today: IsoDate): IsoDate {
+  const due = dueDateFrom(weddingDate, offsetDays);
+  return due < today ? today : due;
+}
+
 /** 日数差（a - b）。負値は a が b より前。 */
 export function daysBetween(a: IsoDate, b: IsoDate): number {
   const MS_PER_DAY = 24 * 60 * 60 * 1000;
@@ -85,9 +94,11 @@ export interface PlannedTask {
  * - submission_format／allowed_file_types／options／is_required／importance／display_order を
  *   スナップショットする（テンプレートを後から変更しても既存案件の宿題は変わらない）。
  * - 再実行時は未割当のテンプレート分のみを返し、既存 case_tasks は変更しない（エラーにしない）。
+ * - 期限は assignedDueDate で、today より前にしない（#909）。
  */
 export function planTasks(
   weddingDate: IsoDate,
+  today: IsoDate,
   templates: readonly TemplateForAssign[],
   alreadyAssignedTemplateIds: readonly string[] = [],
 ): PlannedTask[] {
@@ -103,7 +114,7 @@ export function planTasks(
       options: t.options,
       isRequired: t.isRequired,
       importance: t.importance,
-      dueDate: dueDateFrom(weddingDate, t.dueOffsetDaysOverride ?? t.dueOffsetDays),
+      dueDate: assignedDueDate(weddingDate, t.dueOffsetDaysOverride ?? t.dueOffsetDays, today),
       displayOrder: t.displayOrder,
     }));
 }
@@ -174,11 +185,12 @@ export interface PlanChangePreview {
  * プラン種別を変更したときの差分（6-6-2、K04 の差分確認ダイアログ）。
  *
  * - 旧プラン由来かつ not_started の宿題を waived にする（削除はしない）。
- * - 新プラン分のテンプレートを追加する。
+ * - 新プラン分のテンプレートを追加する（期限は planTasks と同じく today より前にしない）。
  * - 提出済みの宿題はそのまま残す。
  */
 export function previewPlanChange(
   weddingDate: IsoDate,
+  today: IsoDate,
   existing: readonly ExistingTask[],
   newTemplates: readonly TemplateForAssign[],
 ): PlanChangePreview {
@@ -204,7 +216,7 @@ export function previewPlanChange(
     .map((t) => ({
       taskTemplateId: t.taskTemplateId,
       title: t.title,
-      dueDate: dueDateFrom(weddingDate, t.dueOffsetDaysOverride ?? t.dueOffsetDays),
+      dueDate: assignedDueDate(weddingDate, t.dueOffsetDaysOverride ?? t.dueOffsetDays, today),
     }));
 
   return { waived, added, kept };
