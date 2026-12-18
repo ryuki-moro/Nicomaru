@@ -24,6 +24,7 @@ import {
 } from '@/lib/constants';
 import { buildTemplateDraft } from '@/lib/ai/template-draft';
 import { resolvePage } from '@/lib/pagination';
+import { isUuid } from '@/lib/uuid';
 import Link from '@/components/Link';
 import { redirect } from 'next/navigation';
 
@@ -62,9 +63,12 @@ export default async function TemplateListPage({
 }: {
   searchParams: Promise<{
     page?: string | string[];
+    /** 登録した直後のやること（TemplateForm から渡す）。一覧の上で結果を知らせる（#791） */
+    created?: string;
   }>;
 }) {
-  const page = resolvePage((await searchParams).page);
+  const { page: pageParam, created: createdParam } = await searchParams;
+  const page = resolvePage(pageParam);
   const user = await getAppUser();
   // テンプレートは式場ごとの運用差を吸収する仕組み（11章）であり、管理者のみが編集する（表4-10 T01）
   if (!user) return redirectToLogin();
@@ -82,9 +86,10 @@ export default async function TemplateListPage({
   let assignments: AssignmentRow[] = assignmentsResult.data ?? [];
   let planTypes: PlanTypeRow[] = planTypesResult.data ?? [];
   let d1HasNext: boolean | null = null;
+  let created: { name: string } | null = null;
   {
     const { localDB } = await import('@/lib/d1/runtime');
-    const { listTemplatesD1, listPlanTypesD1 } = await import('@/lib/d1/admin');
+    const { listTemplatesD1, listPlanTypesD1, getTemplateD1 } = await import('@/lib/d1/admin');
     const db = await localDB();
     const d1 = await listTemplatesD1(db, user, page);
     fetched = d1.rows.map((r) => ({
@@ -103,6 +108,7 @@ export default async function TemplateListPage({
       .prepare('SELECT task_template_id, plan_type_id FROM plan_task_templates')
       .all<AssignmentRow>();
     assignments = assignRows;
+    if (isUuid(createdParam)) created = await getTemplateD1(db, user, createdParam);
   }
   const hasNext = d1HasNext ?? fetched.length > LIST_PAGE_SIZE;
   const templates = fetched.slice(0, LIST_PAGE_SIZE);
@@ -120,6 +126,10 @@ export default async function TemplateListPage({
     planNamesByTemplate.set(a.task_template_id, list);
   }
   const loadFailed = false;
+  // 登録したやることがどのプランにも入っていなければ、案件に割り当てられないことと追加先を示す（#791）
+  const createdUnassigned =
+    created !== null && !assignments.some((a) => a.task_template_id === createdParam);
+  const planHref = planTypes.length === 1 ? `/plan-types?edit=${planTypes[0]!.id}` : '/plan-types';
   return (
     <div className="space-y-4">
       <Breadcrumbs
@@ -140,6 +150,21 @@ export default async function TemplateListPage({
           やることを登録
         </Link>
       </div>
+
+      {created && (
+        <div role="status" className="banner-info">
+          <span>
+            『{created.name}』を登録しました。
+            {createdUnassigned &&
+              'まだどのプランにも入っていないため、このままでは案件に割り当てられません。'}
+          </span>
+          {createdUnassigned && (
+            <Link href={planHref} className="btn-ghost ml-2 w-auto">
+              プランに追加する
+            </Link>
+          )}
+        </div>
+      )}
 
       {loadFailed && (
         <p role="alert" className="banner-error">
