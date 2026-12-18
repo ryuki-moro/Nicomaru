@@ -116,17 +116,38 @@ describe('PWAは機微データをオフライン保存しない', () => {
       expect(claim).toHaveBeenCalledOnce();
     });
 
-    it('同じ配信元の GET が 1102 で失敗したら、最大2回まで送り直す', async () => {
+    // ブラウザーに返る Cloudflare のエラー画面（2026-12-18 に本番で受け取った HTML の該当部分）
+    const cpuLimitPage = () =>
+      new Response(
+        '<!DOCTYPE html><title>Worker exceeded resource limits | Cloudflare</title>' +
+          '<h1><span class="cf-error-type">Error</span> <span class="cf-error-code">1102</span></h1>',
+        { status: 503, headers: { 'content-type': 'text/html; charset=UTF-8' } },
+      );
+
+    it('同じ配信元の GET が 1102 で失敗したら、最大3回まで送り直す', async () => {
       const sw = loadServiceWorker([cpuLimit(), new Response('page')]);
       const response = await sw.dispatch(new Request(origin + '/mypage'));
       expect(await response!.text()).toBe('page');
       expect(sw.fetch).toHaveBeenCalledTimes(2);
 
-      const stubborn = loadServiceWorker([cpuLimit(), cpuLimit(), cpuLimit(), new Response('x')]);
+      const stubborn = loadServiceWorker([
+        cpuLimit(),
+        cpuLimit(),
+        cpuLimit(),
+        cpuLimit(),
+        new Response('x'),
+      ]);
       const last = await stubborn.dispatch(new Request(origin + '/mypage'));
       expect(last!.status).toBe(503);
       expect(await last!.text()).toBe('error code: 1102');
-      expect(stubborn.fetch).toHaveBeenCalledTimes(3);
+      expect(stubborn.fetch).toHaveBeenCalledTimes(4);
+    });
+
+    it('ブラウザー向けの HTML の 1102 エラー画面でも送り直す', async () => {
+      const sw = loadServiceWorker([cpuLimitPage(), cpuLimitPage(), new Response('page')]);
+      const response = await sw.dispatch(new Request(origin + '/dashboard'));
+      expect(await response!.text()).toBe('page');
+      expect(sw.fetch).toHaveBeenCalledTimes(3);
     });
 
     it('1102 以外のエラーや成功は1回で返す', async () => {
