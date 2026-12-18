@@ -232,7 +232,8 @@ export function TemplateForm({ mode, initial, save }: Props) {
     setSaving(false);
 
     if (result.ok) {
-      router.push('/templates');
+      // 新規登録なら一覧の上で結果とプランへの追加を案内する（#791）
+      router.push(mode === 'new' ? `/templates?created=${result.id}` : '/templates');
       router.refresh();
       return;
     }
