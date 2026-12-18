@@ -119,7 +119,6 @@ const ROUTES = [
   '/cases/[caseId]/meeting-notes',
   '/cases/[caseId]/sheet',
   '/cases/[caseId]/venue',
-  '/chats',
   '/dashboard',
   '/notifications',
   '/halls',
