@@ -10,7 +10,7 @@ import { requirePageUser } from '@/lib/auth/session';
 import { caseRow } from '@/lib/d1/cases';
 import { listMessages, MESSAGE_RETRACT_WINDOW_MS } from '@/lib/d1/messages';
 import { localDB } from '@/lib/d1/runtime';
-import { formatCoupleNames } from '@/lib/format';
+import { formatCoupleNames, formatDate } from '@/lib/format';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'チャット' };
@@ -50,7 +50,7 @@ export default async function CaseChatPage({ params }: { params: Promise<{ caseI
       <h1 className="page-title">チャット</h1>
       <p className="mb-3 mt-1 text-label text-text-muted">
         {weddingCase.case_code}
-        {coupleName && ` / ${coupleName} さま`}
+        {coupleName && ` / ${coupleName} さま`} ・ 挙式日 {formatDate(weddingCase.wedding_date)}
       </p>
       <ChatPanel
         caseId={caseId}
