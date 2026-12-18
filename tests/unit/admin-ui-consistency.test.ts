@@ -23,6 +23,7 @@ const {
 vi.mock('@/lib/auth/session', () => ({ getAppUser, requirePageUser }));
 vi.mock('@/lib/d1/runtime', () => ({ localDB: async () => ({}) }));
 vi.mock('@/lib/d1/dashboard', () => ({ dashboard }));
+vi.mock('@/lib/d1/messages', () => ({ listChatThreads: async () => [] }));
 vi.mock('@/lib/d1/admin', () => ({ venueOverviewD1, listVenuesAdmin }));
 vi.mock('@/lib/d1/monitoring', () => ({ listSystemAlerts }));
 vi.mock('@/lib/d1/batches', () => ({ listBatchRuns }));
