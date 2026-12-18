@@ -66,6 +66,7 @@ const MIGRATIONS = [
   '0036_stage_plans.sql',
   '0041_template_set_ai.sql',
   '0043_ai_conversations.sql',
+  '0044_task_attachment.sql',
 ];
 
 before(async () => {

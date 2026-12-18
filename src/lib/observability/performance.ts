@@ -54,6 +54,7 @@ const ROUTES = [
   '/api/cases/[caseId]/stage-plan/submit',
   '/api/cases/[caseId]/tasks',
   '/api/cases/[caseId]/tasks/[taskId]',
+  '/api/cases/[caseId]/tasks/[taskId]/attachment',
   '/api/dashboard/follow-up-today',
   '/api/files/upload',
   '/api/messages/[messageId]',
