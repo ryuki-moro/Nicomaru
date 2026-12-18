@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { submitLabel } from '@/app/(public)/register/[token]/RegisterForm';
+import { restoreSentCode, submitLabel } from '@/app/(public)/register/[token]/RegisterForm';
 import { OTP } from '@/lib/constants';
 import { rateLimitedAfter } from '@/lib/d1/auth-limits';
 
@@ -16,6 +16,29 @@ describe('submitLabel', () => {
     expect(submitLabel(null, true)).toBe('送信中…');
     expect(submitLabel('verify', false)).toBe('確認してマイページへ');
     expect(submitLabel('verify', true)).toBe('確認中…');
+  });
+});
+
+describe('restoreSentCode（#778 読み直してもコード欄を残す）', () => {
+  const sent = {
+    token: 't1',
+    email: 'a@example.test',
+    fullName: '山田 花子',
+    purpose: 'verify',
+    sentAt: 1_000_000,
+  };
+  const raw = JSON.stringify(sent);
+
+  it('送ってからの経過に合わせて、再送までの秒数を減らす', () => {
+    expect(restoreSentCode(raw, 't1', 1_000_000 + 25_000)).toEqual({ ...sent, resendIn: 35 });
+    expect(restoreSentCode(raw, 't1', 1_000_000 + 90_000)?.resendIn).toBe(0);
+  });
+
+  it('記録がない・別の招待・壊れた値なら戻さない', () => {
+    expect(restoreSentCode(null, 't1', 0)).toBeNull();
+    expect(restoreSentCode(raw, 't2', 0)).toBeNull();
+    expect(restoreSentCode('{', 't1', 0)).toBeNull();
+    expect(restoreSentCode(JSON.stringify({ ...sent, purpose: 'x' }), 't1', 0)).toBeNull();
   });
 });
 
