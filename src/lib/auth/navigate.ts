@@ -17,6 +17,12 @@
 /** /password のメールリンク由来トークンを同一タブの再読込まで保持する sessionStorage のキー。 */
 export const PASSWORD_TOKEN_KEY = 'nicomaru:password-token';
 
+/**
+ * パスワード設定の直後のログイン画面に入れておくメールアドレス（#783）。
+ * URL に載せると履歴やリファラーに残るため、同一タブの sessionStorage で受け渡し、読んだら消す。
+ */
+export const LOGIN_EMAIL_KEY = 'nicomaru:login-email';
+
 export function navigateAfterSessionChange(path: string): void {
   window.sessionStorage.removeItem(PASSWORD_TOKEN_KEY);
   window.location.replace(path);

@@ -486,17 +486,26 @@ export async function passwordResettable(db: D1Database, email: string) {
     .first());
 }
 
-/** 再設定・初回設定の共通着地。初回設定なら利用開始にし、既存セッションは失効させる。 */
-export async function completePasswordSetup(db: D1Database, token: string, password: string) {
+/**
+ * 再設定・初回設定の共通着地。初回設定なら利用開始にし、既存セッションは失効させる。
+ * 設定したアカウントのメールアドレスを返す（直後のログイン画面に入れておくため。#783）
+ */
+export async function completePasswordSetup(
+  db: D1Database,
+  token: string,
+  password: string,
+): Promise<{ email: string }> {
   const auth = createD1Auth(db);
   const { internalAdapter } = await auth.$context;
   const verification = await internalAdapter.findVerificationValue(`${RESET_PREFIX}${token}`);
   if (!verification || verification.expiresAt < new Date()) throw linkExpired();
   const userId = verification.value;
   const profile = await db
-    .prepare('SELECT role,status FROM user_profiles WHERE id=?')
+    .prepare(
+      'SELECT p.role,p.status,u.email FROM user_profiles p JOIN "user" u ON u.id=p.id WHERE p.id=?',
+    )
     .bind(userId)
-    .first<{ role: Role; status: UserStatus }>();
+    .first<{ role: Role; status: UserStatus; email: string }>();
   if (!profile || profile.role === 'couple' || !['active', 'invited'].includes(profile.status))
     throw linkExpired();
   await auth.api.resetPassword({ body: { newPassword: password, token } }).catch(() => {
@@ -515,4 +524,5 @@ export async function completePasswordSetup(db: D1Database, token: string, passw
       )
       .bind(userId, userId),
   ]);
+  return { email: profile.email };
 }
