@@ -5,7 +5,7 @@
  * 一覧を開いただけでは既読にしない。押した1件を Server Action で既読にして該当画面へ送る
  * （プランナーは何件もたまるので、見に行ったものだけを消したい）。
  */
-import Link from 'next/link';
+import Link from '@/components/Link';
 
 import { Breadcrumbs, DASHBOARD_CRUMB } from '@/components/layout/Breadcrumbs';
 import { EmptyState } from '@/components/ui/EmptyState';
