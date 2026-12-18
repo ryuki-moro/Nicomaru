@@ -7,7 +7,7 @@
 import { SeatingTour } from '@/components/venue/SeatingTour';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { requirePageUser } from '@/lib/auth/session';
-import Link from 'next/link';
+import Link from '@/components/Link';
 export const metadata = { title: '会場を見る' };
 export const dynamic = 'force-dynamic';
 

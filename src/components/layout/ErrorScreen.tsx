@@ -14,7 +14,7 @@
  *
  * page.tsx から default 以外を export できない（Next.js の型検証）ため、ページではなく部品として置く。
  */
-import Link from 'next/link';
+import Link from '@/components/Link';
 
 import { CoupleNav } from '@/components/couple/CoupleNav';
 import { AppHeader } from '@/components/layout/AppHeader';

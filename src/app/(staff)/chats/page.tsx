@@ -2,7 +2,7 @@
  * チャット一覧（planner／admin、#865）。担当案件のチャットを、最後の発言が新しい順に並べる。
  * 行を押すと案件チャット（/cases/[caseId]/chat）を開く。アーカイブ済みの案件は投稿できないので出さない。
  */
-import Link from 'next/link';
+import Link from '@/components/Link';
 
 import { UnreadBadge } from '@/components/chat/UnreadBadge';
 import { Breadcrumbs, DASHBOARD_CRUMB } from '@/components/layout/Breadcrumbs';

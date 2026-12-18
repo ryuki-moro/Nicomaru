@@ -11,7 +11,7 @@
  *
  * 状態の表示名は表6-9 を唯一の対応表とする。waived は「対応不要」と表示する。
  */
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 

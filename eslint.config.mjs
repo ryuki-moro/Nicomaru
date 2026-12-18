@@ -44,6 +44,24 @@ const config = [
     },
     ...nextTypescript,
   ]),
+  // リンクは先読みを止めた共通部品を使う（#898）。
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/components/Link.tsx'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: 'next/link',
+              message: "先読みを止めた '@/components/Link' を使う（#898）。",
+            },
+          ],
+        },
+      ],
+    },
+  },
 ];
 
 export default config;

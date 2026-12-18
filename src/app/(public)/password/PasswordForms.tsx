@@ -7,7 +7,7 @@ import { PASSWORD_MIN_LENGTH } from '@/lib/constants';
 import { spamFolderHint } from '@/lib/spam-folder-hint';
 import { passwordUpdateSchema, toErrorDetails } from '@/lib/validation';
 import { STAFF_LOGIN_PATH } from '@/lib/auth/login-path';
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { useEffect, useState } from 'react';
 type Mode = 'reset' | 'invite';
 /** 'checking' = リンク由来のセッションを確立できるか判定中 */

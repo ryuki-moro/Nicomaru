@@ -41,7 +41,7 @@ import { localDB } from '@/lib/d1/runtime';
 import { coupleNames as d1CoupleNames, submissionRow } from '@/lib/d1/tasks';
 import { fromPostgresError } from '@/lib/errors';
 import { formatCoupleNames, formatDate, formatDateTime, todayInJst } from '@/lib/format';
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { notFound } from 'next/navigation';
 interface SubmissionDetail {
   id: string;
