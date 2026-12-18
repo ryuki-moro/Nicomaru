@@ -58,34 +58,111 @@ describe('PWAは機微データをオフライン保存しない', () => {
     expect(apple.readUInt32BE(16)).toBe(180);
   });
 
-  it('SWはinstall/activateだけ登録し、fetch横取り・キャッシュ・自動送信をしない', async () => {
-    const listeners = new Map<
-      string,
-      (event: { waitUntil: (promise: Promise<void>) => void }) => void
-    >();
-    const claim = vi.fn().mockResolvedValue(undefined);
-    const skipWaiting = vi.fn();
-    runInNewContext(readFileSync('public/sw.js', 'utf8'), {
-      self: {
-        addEventListener: (
-          type: string,
-          callback: (event: { waitUntil: (promise: Promise<void>) => void }) => void,
-        ) => listeners.set(type, callback),
-        skipWaiting,
-        clients: { claim },
-      },
+  describe('Service Worker', () => {
+    const origin = 'https://nicomaru.example';
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    type Listener = (event: any) => void;
+
+    function loadServiceWorker(responses: Response[]) {
+      const listeners = new Map<string, Listener>();
+      const claim = vi.fn().mockResolvedValue(undefined);
+      const skipWaiting = vi.fn();
+      const fetch = vi.fn(async () => responses.shift() ?? new Response('ok'));
+      const caches = { open: vi.fn(), match: vi.fn() };
+      runInNewContext(readFileSync('public/sw.js', 'utf8'), {
+        self: {
+          addEventListener: (type: string, callback: Listener) => listeners.set(type, callback),
+          skipWaiting,
+          clients: { claim },
+          location: { origin },
+        },
+        fetch,
+        caches,
+        URL,
+        setTimeout: (resolve: () => void) => setTimeout(resolve, 0),
+      });
+      /** fetch イベントを送り、SW が応答を引き受けたら（respondWith）その応答を返す */
+      async function dispatch(request: Request) {
+        let responded: Promise<Response> | undefined;
+        listeners.get('fetch')!({
+          request,
+          respondWith: (promise: Promise<Response>) => {
+            responded = promise;
+          },
+        });
+        return responded && (await responded);
+      }
+      return { listeners, claim, skipWaiting, fetch, caches, dispatch };
+    }
+
+    const cpuLimit = () =>
+      new Response('error code: 1102', {
+        status: 503,
+        headers: { 'content-type': 'text/plain' },
+      });
+
+    it('install/activate で待たずに切り替わる', async () => {
+      const { listeners, claim, skipWaiting } = loadServiceWorker([]);
+      expect([...listeners.keys()].sort()).toEqual(['activate', 'fetch', 'install']);
+      listeners.get('install')!({ waitUntil: vi.fn() });
+      let activation: Promise<void> | undefined;
+      listeners.get('activate')!({
+        waitUntil: (promise: Promise<void>) => {
+          activation = promise;
+        },
+      });
+      await activation;
+      expect(skipWaiting).toHaveBeenCalledOnce();
+      expect(claim).toHaveBeenCalledOnce();
     });
-    expect([...listeners.keys()].sort()).toEqual(['activate', 'install']);
-    listeners.get('install')!({ waitUntil: vi.fn() });
-    let activation: Promise<void> | undefined;
-    listeners.get('activate')!({
-      waitUntil: (promise) => {
-        activation = promise;
-      },
+
+    it('同じ配信元の GET が 1102 で失敗したら、最大2回まで送り直す', async () => {
+      const sw = loadServiceWorker([cpuLimit(), new Response('page')]);
+      const response = await sw.dispatch(new Request(origin + '/mypage'));
+      expect(await response!.text()).toBe('page');
+      expect(sw.fetch).toHaveBeenCalledTimes(2);
+
+      const stubborn = loadServiceWorker([cpuLimit(), cpuLimit(), cpuLimit(), new Response('x')]);
+      const last = await stubborn.dispatch(new Request(origin + '/mypage'));
+      expect(last!.status).toBe(503);
+      expect(await last!.text()).toBe('error code: 1102');
+      expect(stubborn.fetch).toHaveBeenCalledTimes(3);
     });
-    await activation;
-    expect(skipWaiting).toHaveBeenCalledOnce();
-    expect(claim).toHaveBeenCalledOnce();
+
+    it('1102 以外のエラーや成功は1回で返す', async () => {
+      for (const first of [
+        new Response('maintenance', { status: 503 }),
+        new Response('boom', { status: 500 }),
+        new Response('ok'),
+      ]) {
+        const sw = loadServiceWorker([first]);
+        const response = await sw.dispatch(new Request(origin + '/api/health'));
+        expect(response!.status).toBe(first.status);
+        expect(sw.fetch).toHaveBeenCalledOnce();
+      }
+    });
+
+    it('GET 以外・別の配信元・静的ファイルは横取りしない', async () => {
+      const sw = loadServiceWorker([cpuLimit()]);
+      for (const request of [
+        new Request(origin + '/api/tasks', { method: 'POST', body: '{}' }),
+        new Request(origin + '/login', { method: 'HEAD' }),
+        new Request('https://r2.example/signed-download?token=x'),
+        new Request(origin + '/_next/static/chunks/app.js'),
+        new Request(origin + '/icons/icon.svg'),
+      ]) {
+        expect(await sw.dispatch(request)).toBeUndefined();
+      }
+      expect(sw.fetch).not.toHaveBeenCalled();
+    });
+
+    it('応答をキャッシュに保存しない', async () => {
+      const sw = loadServiceWorker([cpuLimit(), new Response('page')]);
+      await sw.dispatch(new Request(origin + '/mypage'));
+      expect(sw.caches.open).not.toHaveBeenCalled();
+      expect(sw.caches.match).not.toHaveBeenCalled();
+      expect(readFileSync('public/sw.js', 'utf8')).not.toMatch(/caches\.|cache\.put/);
+    });
   });
 
   it('SW/manifest/iconsは認証middlewareの対象外、アプリ/APIは対象内', () => {
