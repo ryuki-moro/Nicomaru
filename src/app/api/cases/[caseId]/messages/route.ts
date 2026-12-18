@@ -10,6 +10,7 @@ import { userRateLimit } from '@/lib/d1/auth-limits';
 import { notifyCouplesOfStaffMessage } from '@/lib/d1/chat-notifications';
 import { listMessages, postMessage } from '@/lib/d1/messages';
 import { localDB } from '@/lib/d1/runtime';
+import { notifyPlanner } from '@/lib/d1/staff-notices';
 import { badRequest, notFound } from '@/lib/errors';
 import { isUuid } from '@/lib/uuid';
 import { chatMessageSchema } from '@/lib/validation';
@@ -64,6 +65,8 @@ export const POST = route(
       } catch {
         console.warn('[chat] 新着通知を作成できませんでした');
       }
+    } else {
+      await notifyPlanner(db, caseId, user.id, 'couple_message', `/cases/${caseId}/chat`);
     }
     return ok(message, 201);
   },

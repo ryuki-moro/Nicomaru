@@ -65,6 +65,8 @@ describe('renderNotification（付録D 表81）', () => {
     ['task_added', { taskName: '衣装の採寸' }, '衣装の採寸'],
     ['task_added', { taskCount: 3 }, '3件'],
     ['seating_offered', {}, '席次'],
+    ['couple_message', {}, 'メッセージ'],
+    ['task_submitted', { taskName: '衣装の採寸' }, '衣装の採寸'],
   ] as const)('自動通知 %s: 宛名と中身を入れ、NG表現なく上限に収まる', (type, extra, expected) => {
     const { title, body } = renderNotification(type, { ...vars, taskName: undefined, ...extra });
     expect(`${title}${body}`).toContain(expected);

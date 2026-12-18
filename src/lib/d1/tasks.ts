@@ -22,6 +22,7 @@ import { scope } from './cases';
 import { logCommunication } from './follow';
 import { recalculateCaseRiskD1 } from './risk';
 import { notifyCouples } from './couple-notices';
+import { notifyPlanner } from './staff-notices';
 import { announceSystemMessage } from './system-messages';
 
 type Actor = Pick<AppUser, 'id'>;
@@ -333,6 +334,16 @@ export async function submitTask(
       'task_submitted',
       [{ type: 'task', id }],
       user.id,
+    );
+    await notifyPlanner(
+      db,
+      task.case_id,
+      user.id,
+      'task_submitted',
+      `/submissions/${submissionId}`,
+      {
+        taskName: task.title,
+      },
     );
     await recalculateRisk(db, task.case_id);
   }
