@@ -223,6 +223,52 @@ export async function listNotifications(db: D1Database, user: AppUser, offset: n
   return result.results;
 }
 
+export interface OwnNotification {
+  id: string;
+  case_id: string;
+  notification_type: import('@/lib/notify/templates').NotificationType;
+  title: string;
+  body: string;
+  read_at: string | null;
+  created_at: string;
+}
+
+/** 本人宛てのお知らせ（スタッフのお知らせ一覧）。担当範囲の他人宛ては含めない。 */
+export async function listOwnNotifications(db: D1Database, user: AppUser, offset: number) {
+  const { results } = await db
+    .prepare(
+      `SELECT n.id,n.case_id,n.notification_type,n.title,n.body,n.read_at,n.created_at
+    FROM notifications n JOIN wedding_cases c ON c.id=n.case_id
+    WHERE n.recipient_user_id=?
+    AND EXISTS (SELECT 1 FROM user_profiles a WHERE a.id=? AND a.status='active' AND a.role<>'system_admin')
+    ORDER BY n.created_at DESC,n.id DESC LIMIT ? OFFSET ?`,
+    )
+    .bind(user.id, user.id, LIST_PAGE_SIZE + 1, offset)
+    .all<OwnNotification>();
+  return results;
+}
+
+/**
+ * 本人宛てのお知らせを1件開く。既読にして行き先を返す。本人宛てでなければ null。
+ * 行き先は自アプリ内のパスだけ使い、そうでなければ案件詳細へ送る。
+ */
+export async function openOwnNotification(
+  db: D1Database,
+  user: AppUser,
+  id: string,
+): Promise<string | null> {
+  const row = await db
+    .prepare('SELECT case_id,link_path FROM notifications WHERE id=? AND recipient_user_id=?')
+    .bind(id, user.id)
+    .first<{ case_id: string; link_path: string | null }>();
+  if (!row) return null;
+  await markNotificationsRead(db, user, [id]);
+  const link = row.link_path;
+  return link?.startsWith('/') && !link.startsWith('//') && !link.startsWith('/\\')
+    ? link
+    : `/cases/${row.case_id}`;
+}
+
 /** 利用者本人宛てで未確認（read_at IS NULL）のお知らせ件数を返す。 */
 export async function countUnreadNotifications(db: D1Database, user: AppUser): Promise<number> {
   const row = await db

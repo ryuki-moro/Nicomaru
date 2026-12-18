@@ -11,7 +11,7 @@ import { LogoutButton } from '@/components/layout/LogoutButton';
 import { StaffNav } from '@/components/layout/StaffNav';
 import { COUPLE_LOGIN_PATH, STAFF_LOGIN_PATH } from '@/lib/auth/login-path';
 import { TestRoleSwitcher } from '@/components/layout/TestRoleSwitcher';
-import { isStaff, ROLE_LABEL, type Role } from '@/lib/constants';
+import { CASE_WORK_ROLES, isStaff, ROLE_LABEL, type Role } from '@/lib/constants';
 import { demoMailbox, localD1 } from '@/lib/d1/mode';
 
 /**
@@ -47,7 +47,7 @@ interface Props {
   displayName: string;
   /** couple 側はヘッダーを最小構成にする */
   minimal?: boolean;
-  /** couple 側の未確認お知らせ件数。1件以上のときベルアイコンに未読の目印を出す */
+  /** 本人宛ての未確認お知らせ件数。couple は目印、planner／admin は数をベルに出す */
   unreadNotifications?: number;
 }
 
@@ -55,6 +55,9 @@ export function AppHeader({ role, displayName, minimal = false, unreadNotificati
   const band = minimal ? undefined : ROLE_BAND[role];
   const unreadCount = unreadNotifications > 0 ? unreadNotifications : 0;
   const notificationLabel = unreadCount > 0 ? `お知らせ（未読${unreadCount}件）` : 'お知らせ';
+  // system_admin は案件業務の画面を開けないので、お知らせも持たない
+  const notificationHref =
+    role === 'couple' ? '/mypage/notifications' : CASE_WORK_ROLES.includes(role) ? '/inbox' : null;
   return (
     <header
       className={`no-print border-b border-border-light bg-surface ${band ? `border-t-4 ${band.edge}` : ''}`}
@@ -117,12 +120,13 @@ export function AppHeader({ role, displayName, minimal = false, unreadNotificati
             </Link>
           )}
           {/*
-            couple 側のお知らせ（M05）は下部ナビに項目が無いので、どの画面からも1回で開けるよう
+            お知らせ（couple は M05、スタッフは本人宛ての一覧）はナビに項目が無いので、どの画面からも1回で開けるよう
             ヘッダーに置く。アイコンだけだと分かりにくいので読み上げ名を付け、押せる範囲は44pxを確保する。
+            スタッフは何件たまっているかで動き方が変わるので、目印ではなく数を出す。
           */}
-          {role === 'couple' && (
+          {notificationHref && (
             <Link
-              href="/mypage/notifications"
+              href={notificationHref}
               prefetch={false}
               title={notificationLabel}
               className="relative -my-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-button text-text-secondary"
@@ -141,12 +145,20 @@ export function AppHeader({ role, displayName, minimal = false, unreadNotificati
                 <path d="M10 5a2 2 0 1 1 4 0a7 7 0 0 1 4 6v3a4 4 0 0 0 2 3h-16a4 4 0 0 0 2 -3v-3a7 7 0 0 1 4 -6" />
                 <path d="M9 17v1a3 3 0 0 0 6 0v-1" />
               </svg>
-              {unreadCount > 0 && (
-                <span
-                  aria-hidden="true"
-                  className="absolute right-2 top-2 inline-block size-2 rounded-full bg-danger ring-2 ring-surface"
-                />
-              )}
+              {unreadCount > 0 &&
+                (role === 'couple' ? (
+                  <span
+                    aria-hidden="true"
+                    className="absolute right-2 top-2 inline-block size-2 rounded-full bg-danger ring-2 ring-surface"
+                  />
+                ) : (
+                  <span
+                    aria-hidden="true"
+                    className="absolute right-0 top-0.5 min-w-5 rounded-badge bg-primary px-1 text-center text-caption font-bold leading-5 text-white ring-2 ring-surface"
+                  >
+                    {unreadCount > 99 ? '99+' : unreadCount}
+                  </span>
+                ))}
               <span className="sr-only">{notificationLabel}</span>
             </Link>
           )}

@@ -79,7 +79,7 @@ describe('AppHeader のお知らせ未読表示', () => {
     expect(html).not.toContain('aria-label="お知らせ"');
   });
 
-  it('スタッフロールではお知らせベル自体を表示しない', () => {
+  it('スタッフロールのベルは新郎新婦のお知らせではなくスタッフのお知らせへ向く（#870）', () => {
     const html = renderToStaticMarkup(
       createElement(AppHeader, {
         role: 'planner',
@@ -88,7 +88,7 @@ describe('AppHeader のお知らせ未読表示', () => {
       }),
     );
     expect(html).not.toContain('/mypage/notifications');
-    expect(html).not.toContain('お知らせ（未読');
+    expect(html).toContain('href="/inbox"');
   });
 });
 

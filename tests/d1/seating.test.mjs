@@ -24,6 +24,7 @@ import {
   submitSeatingChart,
 } from '../../src/lib/d1/seating.ts';
 import { listMessages } from '../../src/lib/d1/messages.ts';
+import { countUnreadNotifications } from '../../src/lib/d1/notifications.ts';
 import { hashInvitationToken } from '../../src/lib/services/invitations.ts';
 
 let platform, db;
@@ -287,8 +288,11 @@ test('提出は全員の席が決まってから。提出後は変更できず�
     ],
   });
   assert.equal(v2, 2);
+  const unreadBefore = await countUnreadNotifications(db, plannerA);
   const v3 = await submitSeatingChart(db, coupleA, ids.caseA, 2);
   assert.equal(v3, 3);
+  // 担当プランナーのベルに未読が1つ増える（#870）
+  assert.equal(await countUnreadNotifications(db, plannerA), unreadBefore + 1);
   const chart = await loadSeatingChart(db, plannerA, ids.caseA);
   assert.equal(chart.status, 'submitted');
   assert.ok(chart.submittedAt);

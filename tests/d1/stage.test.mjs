@@ -9,6 +9,11 @@ import { encryptPii } from '../../src/lib/crypto.ts';
 import { createVenueHall } from '../../src/lib/d1/halls.ts';
 import { listMessages } from '../../src/lib/d1/messages.ts';
 import {
+  countUnreadNotifications,
+  listOwnNotifications,
+  openOwnNotification,
+} from '../../src/lib/d1/notifications.ts';
+import {
   loadStagePlan,
   reviewStagePlan,
   saveStagePlan,
@@ -250,7 +255,10 @@ test('提出するとプランナーへ通知が届き、確認が終わるま�
   const { version } = await loadStagePlan(db, coupleA, ids.caseA);
   await code(submitStagePlan(db, coupleA, ids.caseA, version - 1), 'CONFLICT');
   await code(submitStagePlan(db, plannerA, ids.caseA, version), 'FORBIDDEN');
+  const unreadBefore = await countUnreadNotifications(db, plannerA);
   const submitted = await submitStagePlan(db, coupleA, ids.caseA, version);
+  // 担当プランナーのベルに未読が1つ増える（#870）
+  assert.equal(await countUnreadNotifications(db, plannerA), unreadBefore + 1);
   const plan = await loadStagePlan(db, coupleA, ids.caseA);
   assert.equal(plan.status, 'submitted');
   assert.equal(plan.version, submitted);
@@ -261,6 +269,40 @@ test('提出するとプランナーへ通知が届き、確認が終わるま�
   assert.deepEqual(await events(), ['stage_submitted']);
   await code(save(coupleA, submitted, [flowers]), 'UNPROCESSABLE');
   await code(submitStagePlan(db, coupleA, ids.caseA, submitted), 'UNPROCESSABLE');
+});
+
+test('プランナーのお知らせは本人宛てだけを出し、押した1件だけ既読にして該当画面へ送る（#870）', async () => {
+  const own = await listOwnNotifications(db, plannerA, 0);
+  const stage = own.find((n) => n.title === '演出が提出されました');
+  assert.ok(stage);
+  assert.equal(stage.read_at, null);
+  // 担当範囲の案件でも、他人宛て（新郎新婦宛てなど）は出さない
+  assert.equal(
+    (await listOwnNotifications(db, adminA, 0)).some((n) => n.id === stage.id),
+    false,
+  );
+  // 他人宛ての id では既読にならず、行き先も返さない
+  assert.equal(await openOwnNotification(db, adminA, stage.id), null);
+  const unread = await countUnreadNotifications(db, plannerA);
+  assert.equal(await openOwnNotification(db, plannerA, stage.id), `/cases/${ids.caseA}#stage`);
+  assert.equal(await countUnreadNotifications(db, plannerA), unread - 1);
+  // 外へ向く行き先は使わず、案件詳細へ送る
+  const id = crypto.randomUUID();
+  await db
+    .prepare(
+      `INSERT INTO notifications (id, case_id, recipient_user_id, channel, notification_type, title, body, link_path, status, sent_at, created_at)
+       VALUES (?,?,?,'in_app','info','外','外',?,'sent',?,?)`,
+    )
+    .bind(
+      id,
+      ids.caseA,
+      ids.plannerA,
+      '//evil.example',
+      new Date().toISOString(),
+      new Date().toISOString(),
+    )
+    .run();
+  assert.equal(await openOwnNotification(db, plannerA, id), `/cases/${ids.caseA}`);
 });
 
 test('確定・差し戻しは担当プランナーと式場管理者だけ。差し戻すと再び編集できる', async () => {
