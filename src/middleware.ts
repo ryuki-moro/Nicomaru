@@ -115,6 +115,7 @@ export async function middleware(request: NextRequest) {
       '/system',
       '/templates',
       '/knowledge',
+      '/chats',
       '/plan-types',
       '/venues',
       '/venues/new',

@@ -128,6 +128,7 @@ const ROUTES = [
   '/system',
   '/templates',
   '/knowledge',
+  '/chats',
   '/templates/[templateId]',
   '/users',
   '/users/new',
