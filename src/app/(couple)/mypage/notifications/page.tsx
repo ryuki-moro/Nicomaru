@@ -113,20 +113,21 @@ export default async function NotificationsPage({ searchParams }: Props) {
       </ul>
 
       {(page > 1 || hasNext) && (
-        <div className="flex items-center justify-between">
+        <nav aria-label="ページ送り" className="flex items-center justify-between">
           {page > 1 ? (
             <Link href={`/mypage/notifications?page=${page - 1}`} className="btn-ghost">
-              前のページ
+              前の{LIST_PAGE_SIZE}件
             </Link>
           ) : (
             <span />
           )}
+          <span className="text-caption text-text-muted">{page} ページ目</span>
           {hasNext && (
             <Link href={`/mypage/notifications?page=${page + 1}`} className="btn-ghost">
-              次のページ
+              次の{LIST_PAGE_SIZE}件
             </Link>
           )}
-        </div>
+        </nav>
       )}
     </div>
   );
