@@ -173,6 +173,7 @@ export default async function TaskListPage({
           ) : (
             <span />
           )}
+          <span className="text-caption text-text-muted">{page} ページ目</span>
           {hasNext && (
             <Link href={taskListHref({ tab: tab.key, page: page + 1 })} className="btn-ghost">
               次の50件
