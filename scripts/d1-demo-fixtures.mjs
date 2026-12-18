@@ -157,7 +157,7 @@ const TEMPLATES = [
   [
     '107',
     '当日の進行表の確認',
-    'チャットでお送りした当日の進行表（PDF）をご確認ください。時間や段取りでご不明な点があれば、下の欄にお書きください。',
+    '担当プランナーが当日の進行表（PDF）を付けました。下のボタンから開いてご確認ください。時間や段取りでご不明な点があれば、下の欄にお書きください。',
     'none',
     [],
     14,
@@ -207,6 +207,8 @@ const templatesFor = (plan) =>
         displayOrder: index,
       }))
     : TEMPLATES;
+
+const DEMO_SCHEDULE_PDF = 'demo/files/day-schedule.pdf';
 
 const jstToday = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
 const shift = (date, days) =>
@@ -339,7 +341,7 @@ const STAGE_DEMO = {
 
 // 模擬データの版。デモの案件・やること・アカウントなど、投入する中身を変えたら1つ上げる。
 // 手元のデモDBが古い版のままなら、--reset なしの起動時に作り直しを促す（credentials.json の dataVersion と比べる）。
-export const DEMO_DATA_VERSION = 2;
+export const DEMO_DATA_VERSION = 3;
 
 /** 手元のデモデータ（credentials.json の中身）が今の模擬データと合わなければ、作り直しの案内文を返す。合えば null */
 export function demoResetMessage(credentials) {
@@ -360,6 +362,8 @@ export async function seedDemoFixtures(db, encode, password, files) {
         .map(async (s) => [s.file, await readFile(s.file)]),
     ),
   );
+  // 「当日の進行表の確認」にプランナーが付けたPDF（#875）
+  const schedulePdf = await readFile(DEMO_SCHEDULE_PDF);
   const uploads = [];
   const now = Date.now();
   const today = jstToday();
@@ -651,6 +655,22 @@ export async function seedDemoFixtures(db, encode, password, files) {
         submission?.result === 'confirmed' ? PLANNER_ID : null,
         submission?.result === 'confirmed' ? new Date(now).toISOString() : null,
       );
+      if (t.title === '当日の進行表の確認') {
+        const pdfId = uuid('92111111', caseIndex * 100 + taskIndex + 1);
+        run(
+          'INSERT INTO storage_files(id,case_id,task_id,uploaded_by,object_path,original_filename,mime_type,file_size_bytes) VALUES (?,?,?,?,?,?,?,?)',
+          pdfId,
+          caseId,
+          taskId,
+          PLANNER_ID,
+          pdfId,
+          '当日の進行表.pdf',
+          'application/pdf',
+          schedulePdf.byteLength,
+        );
+        run('UPDATE case_tasks SET attachment_file_id=? WHERE id=?', pdfId, taskId);
+        uploads.push(files.put(pdfId, schedulePdf));
+      }
       if (!submission || !coupleUser) return;
       const submissionId = uuid('81111111', caseIndex * 100 + taskIndex + 1);
       if (demo.key === DEMO_COUPLE_KEY) {

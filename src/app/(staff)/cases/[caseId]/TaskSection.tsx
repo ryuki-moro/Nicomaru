@@ -15,6 +15,7 @@ import Link from '@/components/Link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
+import { FileOpenButton } from '@/components/tasks/FileOpenButton';
 import { ErrorSummary, FieldError } from '@/components/ui/ErrorSummary';
 import { TaskStatusBadge } from '@/components/ui/StatusBadge';
 import { ApiCallError, api, handleApiError } from '@/lib/api/client';
@@ -55,6 +56,8 @@ export interface CaseTaskRow {
    * 修正・採用の操作は D02 側に置き、ここは表示だけにする。
    */
   aiLabels: string[];
+  /** 新郎新婦に渡すPDF（#875）。やることの画面から開ける */
+  attachment: { id: string; name: string } | null;
 }
 
 interface Props {
@@ -172,6 +175,24 @@ export function TaskSection({ caseId, tasks, hasPlanType, readOnly }: Props) {
         : '対応不要を解除しました。';
     });
 
+  const attachPdf = (taskId: string, file: File) =>
+    run(async () => {
+      const form = new FormData();
+      form.append('file', file);
+      await api.post(`/api/cases/${caseId}/tasks/${taskId}/attachment`, form);
+      closeAll();
+      setReturnFocusId(taskId);
+      return 'PDFを付けました。新郎新婦はやることの画面から開けます。';
+    });
+
+  const detachPdf = (taskId: string) =>
+    run(async () => {
+      await api.del(`/api/cases/${caseId}/tasks/${taskId}/attachment`);
+      closeAll();
+      setReturnFocusId(taskId);
+      return 'PDFを外しました。';
+    });
+
   const addTask = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const listSheet =
@@ -286,6 +307,9 @@ export function TaskSection({ caseId, tasks, hasPlanType, readOnly }: Props) {
                         ))}
                       </span>
                     )}
+                    {task.attachment && (
+                      <FileOpenButton fileId={task.attachment.id} fileName={task.attachment.name} />
+                    )}
                   </td>
                   <td data-label="提出形式" className="order-2">
                     {SUBMISSION_FORMAT_LABEL[task.submissionFormat]}
@@ -361,6 +385,8 @@ export function TaskSection({ caseId, tasks, hasPlanType, readOnly }: Props) {
                           setConfirmingWaiveId(task.id);
                         }}
                         onWaive={(waived) => setWaived(task.id, waived)}
+                        onAttach={(file) => attachPdf(task.id, file)}
+                        onDetach={() => detachPdf(task.id)}
                       />
                     </td>
                   )}
@@ -595,6 +621,8 @@ function TaskRowActions({
   onSaveDue,
   onAskWaive,
   onWaive,
+  onAttach,
+  onDetach,
 }: {
   task: CaseTaskRow;
   busy: boolean;
@@ -607,6 +635,8 @@ function TaskRowActions({
   onSaveDue: () => void;
   onAskWaive: () => void;
   onWaive: (waived: boolean) => void;
+  onAttach: (file: File) => void;
+  onDetach: () => void;
 }) {
   if (mode === 'editing') {
     return (
@@ -678,6 +708,29 @@ function TaskRowActions({
               対応不要にする
             </button>
           ))}
+        {/* 進行表などを新郎新婦に渡す（#875）。選んだらすぐ送る */}
+        <label
+          className={`btn-ghost cursor-pointer ${busy ? 'pointer-events-none opacity-50' : ''}`}
+        >
+          {task.attachment ? 'PDFを差し替える' : 'PDFを付ける'}
+          <input
+            type="file"
+            accept="application/pdf,.pdf"
+            className="sr-only"
+            disabled={busy}
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              // 失敗したあと同じファイルを選び直しても送れるよう、選択を空に戻す
+              e.target.value = '';
+              if (file) onAttach(file);
+            }}
+          />
+        </label>
+        {task.attachment && (
+          <button type="button" className="btn-ghost" disabled={busy} onClick={onDetach}>
+            PDFを外す
+          </button>
+        )}
         <button type="button" className="btn-ghost" onClick={onClose}>
           閉じる
         </button>

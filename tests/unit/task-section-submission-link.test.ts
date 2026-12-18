@@ -25,6 +25,7 @@ const render = (status: TaskStatus, submissionId: string | null, readOnly = fals
           submissionId,
           overdue: false,
           aiLabels: [],
+          attachment: null,
         },
       ],
     }),

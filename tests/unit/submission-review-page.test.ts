@@ -20,8 +20,8 @@ vi.mock('@/app/(staff)/submissions/[submissionId]/ClassificationPanel', () => ({
 }));
 vi.mock('@/app/(staff)/submissions/[submissionId]/ReviewForm', () => ({
   ReviewForm: () => null,
-  SubmissionFileLink: () => null,
 }));
+vi.mock('@/components/tasks/FileOpenButton', () => ({ FileOpenButton: () => null }));
 
 import SubmissionReviewPage from '@/app/(staff)/submissions/[submissionId]/page';
 

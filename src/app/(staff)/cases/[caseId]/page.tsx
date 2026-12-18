@@ -99,6 +99,8 @@ interface CaseRow {
     display_order: number;
     submission_format: SubmissionFormat;
     submission_id: string | null;
+    attachment_file_id: string | null;
+    attachment_name: string | null;
   }[];
   /** 現在値は case_id ごと1件だが、埋め込みは配列で返るので is_current で絞る（6-8） */
   risk_score_snapshots: {
@@ -264,6 +266,9 @@ export default async function CaseDetailPage({
       // 期限日の当日はまだ期限内。翌日から期限切れ（提出物確認と同じ）
       overdue: INCOMPLETE_TASK_STATUSES.includes(task.status) && task.due_date < todayInJst(),
       aiLabels: classifications.get(task.id) ?? [],
+      attachment: task.attachment_file_id
+        ? { id: task.attachment_file_id, name: task.attachment_name ?? 'PDF' }
+        : null,
     }));
 
   // AI拡張（Issue #118、9-8〜9-10）: サーバー側でルール結果を先に作り、最新ジョブがあれば併せて渡す。
