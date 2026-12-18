@@ -17,6 +17,7 @@ import { useState } from 'react';
 import { ErrorSummary, FieldError } from '@/components/ui/ErrorSummary';
 import { api, handleApiError } from '@/lib/api/client';
 import { INPUT_LIMITS } from '@/lib/constants';
+import { recipientSpamFolderHint } from '@/lib/spam-folder-hint';
 
 interface CreateResponse {
   id: string;
@@ -76,7 +77,7 @@ export function VenueForm() {
             {result.mailCaptured
               ? '式場管理者への初回パスワード設定のご案内は、デモのため送らずに受信箱に保存しました。'
               : result.mailDelivered
-                ? '式場管理者へ初回パスワード設定のご案内を送信しました。'
+                ? `式場管理者へ初回パスワード設定のご案内を送信しました。${recipientSpamFolderHint()}`
                 : `初回パスワード設定のご案内は送信されていません（${result.mailReason ?? '送信未構成'}）。`}
           </p>
         ) : (

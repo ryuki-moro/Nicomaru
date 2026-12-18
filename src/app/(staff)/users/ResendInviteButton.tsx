@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
 import { api } from '@/lib/api/client';
+import { recipientSpamFolderHint } from '@/lib/spam-folder-hint';
 
 /** 初回設定待ちの人へ、設定リンクを送り直す。 */
 export function ResendInviteButton({ userId }: { userId: string }) {
@@ -21,7 +22,7 @@ export function ResendInviteButton({ userId }: { userId: string }) {
       );
       setMessage(
         result.mailDelivered
-          ? '設定リンクを再送しました。'
+          ? `設定リンクを再送しました。${recipientSpamFolderHint()}`
           : 'リンクは発行しましたが、メールを送れませんでした。メール設定を確認してください。',
       );
       router.refresh();

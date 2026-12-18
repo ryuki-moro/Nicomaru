@@ -17,6 +17,7 @@ import { useState } from 'react';
 import { ErrorSummary, FieldError } from '@/components/ui/ErrorSummary';
 import { api, handleApiError } from '@/lib/api/client';
 import { INPUT_LIMITS, USER_STATUS_LABEL } from '@/lib/constants';
+import { recipientSpamFolderHint } from '@/lib/spam-folder-hint';
 
 import { USER_DELETED_PARAM } from '../UserDeletedNotice';
 
@@ -122,7 +123,7 @@ export function UserEditForm({
       );
       setNotice(
         result.mailDelivered
-          ? '初回パスワード設定リンクを再送しました。'
+          ? `初回パスワード設定リンクを再送しました。${recipientSpamFolderHint()}`
           : 'リンクは発行しましたが、メールを送信できませんでした。メール設定を確認してください。',
       );
     } catch (error) {
