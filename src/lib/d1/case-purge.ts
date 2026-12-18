@@ -54,7 +54,14 @@ export async function purgeCasesD1(db: D1Database, files?: R2Bucket | null): Pro
       )
       .bind(caseId)
       .run();
+    await db
+      .prepare(
+        'DELETE FROM ai_messages WHERE conversation_id IN (SELECT id FROM ai_conversations WHERE case_id=?)',
+      )
+      .bind(caseId)
+      .run();
     for (const table of [
+      'ai_conversations',
       'case_guests',
       'case_guest_forms',
       'case_guest_tags',
