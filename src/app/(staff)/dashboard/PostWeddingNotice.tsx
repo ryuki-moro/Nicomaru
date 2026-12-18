@@ -5,7 +5,7 @@
 import type { AppUser } from '@/lib/auth/session';
 import { postWeddingCaseCount } from '@/lib/d1/cases';
 import { localDB } from '@/lib/d1/runtime';
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { ChevronRight } from './cards';
 
 export async function PostWeddingNotice({ user }: { user: AppUser }) {

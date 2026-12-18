@@ -24,7 +24,7 @@ import { formatDate } from '@/lib/format';
 import { resolvePage } from '@/lib/pagination';
 import { SEARCH_SCAN_LIMIT, type CaseListItem } from '@/lib/services/cases';
 import { revalidatePath } from 'next/cache';
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { redirect } from 'next/navigation';
 import { CaseArchivedNotice } from './CaseArchivedNotice';
 import { CaseScopeNotice } from './CaseScopeNotice';

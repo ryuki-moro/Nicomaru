@@ -10,7 +10,7 @@
  * リスクスコアは Phase 2 のため表示しない。
  * couple 向けの K02 は (couple) 側の画面として別に用意する（本画面は (staff) レイアウト配下）。
  */
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { CaseAiPanels } from './CaseAiPanels';
 import { GuestCheckPanel } from './GuestCheckPanel';
 import { checkGuestResponses } from '@/lib/ai/guestCheck';

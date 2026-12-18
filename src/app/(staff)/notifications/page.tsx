@@ -12,7 +12,7 @@
  *
  * 範囲は RLS（notifications_select）が担保する。planner は自担当案件、admin は自式場。
  */
-import Link from 'next/link';
+import Link from '@/components/Link';
 
 import { Breadcrumbs, DASHBOARD_CRUMB } from '@/components/layout/Breadcrumbs';
 import { EmptyState } from '@/components/ui/EmptyState';

@@ -11,7 +11,7 @@
  * apply_case_update() 側でも検証される。
  */
 import { revalidatePath } from 'next/cache';
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { redirect } from 'next/navigation';
 
 import { Breadcrumbs, DASHBOARD_CRUMB } from '@/components/layout/Breadcrumbs';

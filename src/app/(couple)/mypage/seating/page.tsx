@@ -10,7 +10,7 @@ import { requirePageUser } from '@/lib/auth/session';
 import { AUTO_GUEST_TAGS, customTagKey } from '@/lib/guest-tags';
 import { seatGuestsFromBook } from '@/lib/seating/guests';
 import { summarizeGuestResponses } from '@/lib/services/guests';
-import Link from 'next/link';
+import Link from '@/components/Link';
 export const metadata = { title: '席次' };
 const LoadError = () => (
   <div role="alert" className="banner-error">

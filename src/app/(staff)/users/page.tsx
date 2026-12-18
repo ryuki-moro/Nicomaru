@@ -17,7 +17,7 @@ import { requirePageUser } from '@/lib/auth/session';
 import { LIST_PAGE_SIZE } from '@/lib/constants';
 import { resolvePage } from '@/lib/pagination';
 import { sanitizeKeyword, type UserProfileRow } from '@/lib/services/users';
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { UserDeletedNotice } from './UserDeletedNotice';
 import { UserTable, type UserListRow } from './UserTable';
 /** 検索条件を保ったままページを送る。q は利用者が入力した文字列をそのまま持ち回す。 */

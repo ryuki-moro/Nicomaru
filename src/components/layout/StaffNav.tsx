@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react';
 
 import { staffNavItemsFor } from '@/components/layout/staffNavItems';
 import type { Role } from '@/lib/constants';
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { usePathname } from 'next/navigation';
 /** planner／admin／system_admin 側の全画面に常設するグローバルナビ（ヘッダー内の横並び）。項目は staffNavItems.ts。 */
 export function StaffNav({ role }: { role: Role }) {

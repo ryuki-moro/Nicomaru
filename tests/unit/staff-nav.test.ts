@@ -10,10 +10,11 @@ const labels = (role: Parameters<typeof staffNavItemsFor>[0]) =>
   staffNavItemsFor(role).map((item) => item.label);
 
 describe('プランナー側のグローバルナビ', () => {
-  it('planner には共通の4画面と会場を出す', () => {
+  it('planner には案件業務の画面と会場を出す', () => {
     expect(labels('planner')).toEqual([
       'ダッシュボード',
       '案件一覧',
+      'チャット',
       '提出物確認',
       '通知履歴',
       '会場',
@@ -24,10 +25,12 @@ describe('プランナー側のグローバルナビ', () => {
     expect(labels('admin')).toEqual([
       'ダッシュボード',
       '案件一覧',
+      'チャット',
       '提出物確認',
       '通知履歴',
       '会場',
       'プランとやること',
+      'よくある質問の資料',
       'プランナー管理',
     ]);
   });

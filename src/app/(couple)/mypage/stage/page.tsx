@@ -5,7 +5,7 @@
 import { StagePlanEditor } from '@/components/stage/StagePlanEditor';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { requirePageUser } from '@/lib/auth/session';
-import Link from 'next/link';
+import Link from '@/components/Link';
 export const metadata = { title: '演出' };
 export const dynamic = 'force-dynamic';
 

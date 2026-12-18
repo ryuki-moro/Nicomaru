@@ -9,7 +9,7 @@
 
 import { useState, type ReactNode } from 'react';
 
-import Link from 'next/link';
+import Link from '@/components/Link';
 
 interface Props {
   /** 読み取り表示する回答。値が無い項目は呼び出し側で除く */

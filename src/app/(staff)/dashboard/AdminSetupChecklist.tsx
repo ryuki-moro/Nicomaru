@@ -8,7 +8,7 @@
 import type { AppUser } from '@/lib/auth/session';
 import { adminSetupD1 } from '@/lib/d1/admin';
 import { localDB } from '@/lib/d1/runtime';
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { ChevronRight } from './cards';
 
 export async function AdminSetupChecklist({ user }: { user: AppUser }) {

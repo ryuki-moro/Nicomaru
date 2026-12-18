@@ -5,7 +5,7 @@ import {
   COUPLE_NAV_MORE_ICON,
   COUPLE_NAV_PRIMARY,
 } from '@/components/couple/coupleNavItems';
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 

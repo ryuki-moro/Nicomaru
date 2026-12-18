@@ -5,7 +5,7 @@
  * 対話要素が無いため Server Component のまま置き、クライアントへ JS を送らない。
  * 状態の表示名は表6-9（USER_STATUS_LABEL）を単一ソースとする（12-2）。
  */
-import Link from 'next/link';
+import Link from '@/components/Link';
 
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ROLE_LABEL, USER_STATUS_LABEL, type Role, type UserStatus } from '@/lib/constants';
