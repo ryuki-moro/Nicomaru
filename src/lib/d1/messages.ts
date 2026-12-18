@@ -461,6 +461,15 @@ export async function markRead(
     .bind(user.id, parsed.createdAt, parsed.id, now, caseId, user.id)
     .first();
   if (!row) throw notFound();
+  // チャットを読んだら、この案件のチャットのお知らせも既読にする（次の投稿でまたメールが届く）。
+  // メールの行も既読にし、送れなかったメールを読んだあとに再送しない（お知らせ画面で既読にしたときと同じ）。
+  await db
+    .prepare(
+      `UPDATE notifications SET read_at=?,status='read' WHERE case_id=? AND recipient_user_id=?
+    AND notification_type='chat_message' AND read_at IS NULL`,
+    )
+    .bind(now, caseId, user.id)
+    .run();
 }
 
 export interface ChatThread {
