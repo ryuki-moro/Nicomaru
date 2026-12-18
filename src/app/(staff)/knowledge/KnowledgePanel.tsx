@@ -71,7 +71,7 @@ export function KnowledgePanel({ initialItems }: { initialItems: KnowledgeItem[]
             onChange={(event) => setTitle(event.target.value)}
             maxLength={120}
             placeholder="例：駐車場のご案内"
-            className="w-full rounded border border-border-light px-3 py-2 text-body"
+            className="field"
           />
         </label>
         <label className="block space-y-1">
@@ -82,7 +82,7 @@ export function KnowledgePanel({ initialItems }: { initialItems: KnowledgeItem[]
             maxLength={1500}
             rows={4}
             placeholder="例：駐車場は80台分あり、挙式当日は無料でご利用いただけます。"
-            className="w-full rounded border border-border-light px-3 py-2 text-body"
+            className="field"
           />
         </label>
         {error ? <p className="text-body text-error">{error}</p> : null}
