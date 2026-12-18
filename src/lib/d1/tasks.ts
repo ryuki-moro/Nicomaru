@@ -21,6 +21,7 @@ import type { z } from 'zod';
 import { scope } from './cases';
 import { logCommunication } from './follow';
 import { recalculateCaseRiskD1 } from './risk';
+import { notifyCouples } from './couple-notices';
 import { announceSystemMessage } from './system-messages';
 
 type Actor = Pick<AppUser, 'id'>;
@@ -552,6 +553,7 @@ export async function addTask(
     )
     .run();
   if (!result.meta.changes) throw notFound();
+  await notifyCouples(db, caseId, 'task_added', `/mypage/tasks/${id}`, { taskName: input.title });
   return {
     id,
     displayOrder: (await db

@@ -18,6 +18,7 @@ import type { D1Database } from '@cloudflare/workers-types';
 import type { z } from 'zod';
 import { caseRow, scope } from './cases';
 import { captureOnly } from './mode';
+import { notifyCouples } from './couple-notices';
 import { recalculateCaseRiskD1 } from './risk';
 import { appBaseUrl } from '@/lib/app-base-url';
 
@@ -240,7 +241,10 @@ export async function assignTasks(db: D1Database, user: AppUser, id: string) {
     }),
   );
   const added = results.reduce((n, r) => n + r.results.length, 0);
-  if (added > 0) await recalculateCaseRiskD1(db, id).catch(() => null);
+  if (added > 0) {
+    await recalculateCaseRiskD1(db, id).catch(() => null);
+    await notifyCouples(db, id, 'task_added', '/mypage/tasks', { taskCount: added });
+  }
   return { added };
 }
 

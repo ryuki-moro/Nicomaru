@@ -33,6 +33,7 @@ import type { D1Database } from '@cloudflare/workers-types';
 import { randomUUID } from 'node:crypto';
 import type { z } from 'zod';
 import { scope } from './cases';
+import { notifyCouples } from './couple-notices';
 import { announceSystemMessage } from './system-messages';
 
 type Actor = Pick<AppUser, 'id'>;
@@ -419,6 +420,13 @@ export async function setSeatingLayoutOffered(
       .run()
   ).meta;
   if (!changes) throw notFound('配置パターンが見つかりません');
+  // 送り直し（すでに送った日時が入っている）では重ねて知らせない
+  const sent = await db
+    .prepare('SELECT offered_at FROM seating_layouts WHERE id=?')
+    .bind(layoutId)
+    .first<{ offered_at: string | null }>();
+  if (offered && sent?.offered_at === now)
+    await notifyCouples(db, caseId, 'seating_offered', '/mypage/seating');
 }
 
 export async function deleteSeatingLayout(db: D1Database, user: Actor, layoutId: string) {

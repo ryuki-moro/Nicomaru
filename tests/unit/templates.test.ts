@@ -61,6 +61,18 @@ describe('renderNotification（付録D 表81）', () => {
     expect(body).toContain('ご相談ください');
   });
 
+  it.each([
+    ['task_added', { taskName: '衣装の採寸' }, '衣装の採寸'],
+    ['task_added', { taskCount: 3 }, '3件'],
+    ['seating_offered', {}, '席次'],
+  ] as const)('自動通知 %s: 宛名と中身を入れ、NG表現なく上限に収まる', (type, extra, expected) => {
+    const { title, body } = renderNotification(type, { ...vars, taskName: undefined, ...extra });
+    expect(`${title}${body}`).toContain(expected);
+    expect(body).toContain('山田 太郎さま');
+    expect(checkNotificationText(body).ok).toBe(true);
+    expect(body.length).toBeLessThanOrEqual(BODY_LIMIT[type].default);
+  });
+
   it('変数が欠けてもテンプレート記法が漏れない', () => {
     const minimal: TemplateVars = { coupleName: '新郎新婦', plannerName: '' };
     for (const type of NOTIFICATION_TYPES) {
