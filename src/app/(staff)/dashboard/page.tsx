@@ -2,7 +2,7 @@
  * D01 プランナーダッシュボード（4-1／4-3 D01）。
  *
  * サマリーカードは「担当案件数」「未提出件数」「リスク高件数」（機能4-1／6-2、Phase 2）に、
- * 「確認待ちの提出物」を加えた4枚。毎朝最初に開く画面なので、カードは低く横一列に並べ、
+ * 「確認待ちの提出物」「未読のチャット」（#878）を加えた5枚。毎朝最初に開く画面なので、カードは低く横一列に並べ、
  * PC（1440×900）の最初の表示に「今日フォローすべきカップル」の先頭が入るようにする。
  * 「確認待ちの提出物」は件数からそのまま提出物確認（D02）へ移動できる。
  * 「今日フォローすべきカップル」は機能4-2。リスクの高い順に並べ、
@@ -21,6 +21,7 @@ import { RiskBadge } from '@/components/ui/RiskBadge';
 import { requirePageUser } from '@/lib/auth/session';
 import { STAFF_ROLES } from '@/lib/constants';
 import { dashboard } from '@/lib/d1/dashboard';
+import { listChatThreads } from '@/lib/d1/messages';
 import { localDB } from '@/lib/d1/runtime';
 import { formatDate } from '@/lib/format';
 import { ChevronRight, SummaryCard } from './cards';
@@ -46,6 +47,10 @@ export default async function PlannerDashboardPage() {
     dueTasks,
     followUps: allFollowUps,
   } = await dashboard(await localDB(), user);
+  const chatUnread = (await listChatThreads(await localDB(), user)).reduce(
+    (sum, t) => sum + t.unread,
+    0,
+  );
   const followUps = allFollowUps.slice(0, 10);
 
   const caseCountLabel = user.role === 'planner' ? '担当案件数' : '式場の案件数';
@@ -59,9 +64,19 @@ export default async function PlannerDashboardPage() {
 
       {user.role === 'admin' && <PostWeddingNotice user={user} />}
 
-      {/* 4枚を 2列（スマートフォン）／4列（PC）で並べ、1枚だけ次の段に残らないようにする */}
-      <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <SummaryCard label={caseCountLabel} value={caseCount} unit="件" />
+      {/* 5枚を 2列（スマートフォン）／5列（PC）で並べる。スマートフォンでは案件数を横いっぱいにして、
+          1枚だけ次の段に残らないようにする */}
+      <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <div className="col-span-2 grid lg:col-span-1">
+          <SummaryCard label={caseCountLabel} value={caseCount} unit="件" />
+        </div>
+        <SummaryCard
+          label="未読のチャット"
+          value={chatUnread}
+          unit="件"
+          href="/chats"
+          linkLabel="チャットを開く"
+        />
         <SummaryCard
           label="未提出のやること"
           value={unsubmittedCount}
