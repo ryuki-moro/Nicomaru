@@ -22,7 +22,7 @@
 
 ## 資料の登録
 
-式場の admin が `POST /api/ai/knowledge`（title 120字・body 1500字、1件=1チャンク）で登録し、`PATCH /api/ai/knowledge/{id}` で修正・無効化する。`GET /api/ai/knowledge` で一覧。資料は式場単位で、他式場の admin は触れない。デモ（`npm run demo`）には3件の資料を入れてある。
+式場の admin が画面「よくある質問の資料」（`/knowledge`）から一覧・登録・修正・有効/無効の切り替えができる（title 120字・body 1500字、1件=1チャンク）。API は `POST /api/ai/knowledge` で登録、`PATCH /api/ai/knowledge/{id}` で修正・無効化、`GET /api/ai/knowledge` で一覧。資料は式場単位で、他式場の admin は触れない。デモ（`npm run demo`）には5件の資料を入れてある。
 
 ## 設計判断
 
