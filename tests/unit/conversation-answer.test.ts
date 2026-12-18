@@ -70,6 +70,32 @@ describe('generateAnswer', () => {
     expect(noDocs.calls).toHaveLength(1);
   });
 
+  it('記録・資料だけを出どころに「情報が無い」と答える回答は null、通常の回答は返す', async () => {
+    const missing = {
+      answer: '記録を見るかぎり、ケーキの持ち込みに関する情報はありません。',
+      sources: [{ kind: 'app', section: 'case' }],
+    };
+    expect(await ask(missing).result).toBeNull();
+    const normal = {
+      answer: 'ゲストの出欠の記録では、16人です。',
+      sources: [{ kind: 'app', section: 'guests' }],
+    };
+    expect((await ask(normal).result)?.answer).toBe(normal.answer);
+  });
+
+  it('SYSTEM_PROMPT に文ごとの名指し・答えが無いときの null・例が入っている', () => {
+    for (const word of [
+      '文頭で出どころを名指し',
+      'answer を null、sources を空',
+      '例(アプリ)',
+      '例(資料)',
+      '例(読み取り)',
+      '例(一般)',
+      '例(答えが無い)',
+    ])
+      expect(SYSTEM_PROMPT).toContain(word);
+  });
+
   it('SYSTEM_PROMPT に言い方の型と式場ごとに違う事柄が入っている', () => {
     for (const word of [
       'の記録では',
