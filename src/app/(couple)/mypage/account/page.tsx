@@ -1,5 +1,6 @@
 import { requirePageUser } from '@/lib/auth/session';
 
+export const metadata = { title: 'アカウント' };
 export const dynamic = 'force-dynamic';
 
 export default async function AccountPage() {
