@@ -12,7 +12,7 @@
 - [MDN インストール可能なPWAの要件](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable)
 - [MDN アイコンとmaskable](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/How_to/Define_app_icons)
 
-`public/sw.js` はCacheStorage、オフライン代替ページ、送信の自動再送を使わない。fetchは、同じ配信元へのGETがCloudflareのError 1102（本番WorkerのCPU時間上限、#879）で失敗したときだけ、最大3回まで同じ要求を送り直すために扱う（#902）。1102はcurlなどには文字だけ、ブラウザーにはHTMLのエラー画面で返るため、両方を見分ける。GET以外、別の配信元、`/_next/static/`・`/icons/` には手を出さない。認証Cookie、HTML/RSC、API、提出物、署名付きURLをService Workerへ保存しない。APIには `private, no-store, max-age=0` を付け、動的画面は既存Next.jsの動的描画方針を維持する。SW自身はno-storeとし、更新時にHTTPキャッシュを利用しない。Service Workerの登録に失敗しても通常のWeb操作を継続できる。
+`public/sw.js` はCacheStorage、オフライン代替ページ、送信の自動再送を使わない。fetchは、同じ配信元へのGETがCloudflareのError 1102（本番WorkerのCPU時間上限、#879）で失敗したときだけ、最大3回まで同じ要求を送り直すために扱う（#902）。1102はcurlなどには文字だけ、ブラウザーにはHTMLのエラー画面で返るため、両方を見分ける。最初の要求から5秒を過ぎたら送り直さない（上限で止められている間は何回送っても通らず、待たせるだけのため）。GET以外、別の配信元、`/_next/static/`・`/icons/` には手を出さない。認証Cookie、HTML/RSC、API、提出物、署名付きURLをService Workerへ保存しない。APIには `private, no-store, max-age=0` を付け、動的画面は既存Next.jsの動的描画方針を維持する。SW自身はno-storeとし、更新時にHTTPキャッシュを利用しない。Service Workerの登録に失敗しても通常のWeb操作を継続できる。
 
 ブラウザが管理する通常のセッションCookieや、ユーザーが明示的に保存したファイルを消す仕組みではない。ログアウト時の認証破棄は既存のログアウト処理が担当する。
 
