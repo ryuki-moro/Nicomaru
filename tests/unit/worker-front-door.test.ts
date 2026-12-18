@@ -123,6 +123,14 @@ describe('ログイン前の画面を覚えて使い回す（#887）', () => {
     }
   });
 
+  it('配信元（オリジン）が違えば別の画面として覚える', async () => {
+    const remember = publicPageMemory();
+    const render = renderer();
+    await remember(new Request('https://a.example/login'), render);
+    await remember(new Request('https://b.example/login'), render);
+    expect(render).toHaveBeenCalledTimes(2);
+  });
+
   it('覚える数を超えたら古いものから忘れる', async () => {
     const remember = publicPageMemory(2);
     const render = renderer();

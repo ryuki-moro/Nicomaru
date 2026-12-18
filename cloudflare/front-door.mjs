@@ -103,5 +103,5 @@ function pageKey(request) {
   for (const name of url.searchParams.keys()) {
     if (!PAGE_QUERY_KEYS.includes(name)) return null;
   }
-  return url.pathname + url.search;
+  return url.origin + url.pathname + url.search;
 }
