@@ -135,7 +135,11 @@ test('席次は状態と、席が決まっていないゲストの名前を入�
 
 test('他案件のデータを含まない', async () => {
   const text = await loadAskContext(db, coupleA, ids.caseA, TODAY);
-  assert.doesNotMatch(text, /他案件/);
+  // 他案件の出席済みゲスト・やること（誤った案件を読めば席次・やることの節に出る）
+  assert.doesNotMatch(text, /他案件のゲスト太郎|他案件のやること/);
+  // 自案件の値は入っている
+  assert.match(text, /山田一郎/);
+  assert.match(text, /期限切れの書類/);
 });
 
 test('空の案件は例外にならず、ゲスト・席次・演出が「まだありません」になる', async () => {

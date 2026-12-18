@@ -2,7 +2,8 @@
  * AIへの質問に渡す、案件のアプリ上のデータ（#893）。
  * 既存の取得関数だけを呼ぶので、権限の判定（見える案件か・新郎新婦か）はそれぞれの関数に従う。
  * 節ごとに `[app:<節>]` で始まる短い文にして、プロンプトを小さく保つ。
- * ゲストの住所・連絡先・アレルギーなどの値は入れない（人数だけ）。
+ * ゲストの節は人数だけで、住所・連絡先・アレルギーなどの値は入れない。
+ * 名前が入るのは、席が決まっていない出席者（席次の節）の最大10人だけ。
  */
 import type { AppUser } from '@/lib/auth/session';
 import { INCOMPLETE_TASK_STATUSES } from '@/lib/constants';
@@ -37,6 +38,7 @@ export async function loadAskContext(
   today: string = todayInJst(),
 ): Promise<string> {
   const c = await caseRow(db, user, caseId);
+  // taskList・taskStatusCounts・countUnreadNotifications はユーザー単位。新郎新婦は1案件にだけ属する（case_partners の UNIQUE(user_id)）ので、この案件の値と一致する
   const [tasks, counts, book, seating, stage, notifications, unread] = await Promise.all([
     taskList(db, user, INCOMPLETE_TASK_STATUSES, 0),
     taskStatusCounts(db, user),

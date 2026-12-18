@@ -118,6 +118,12 @@ describe('generateAnswer', () => {
     ])
       expect(SYSTEM_PROMPT).toContain(word);
   });
+
+  it('SYSTEM_PROMPT に、この案件のゲストの名前・人数は案件データの範囲で答えてよいと入っている', () => {
+    expect(SYSTEM_PROMPT).toContain(
+      'この案件のゲストの名前・人数は、案件のデータに含まれる範囲で答えてよい',
+    );
+  });
 });
 
 describe('selectEvidence', () => {

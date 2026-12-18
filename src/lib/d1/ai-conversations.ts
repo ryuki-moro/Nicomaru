@@ -237,7 +237,7 @@ export async function handoffToChat(
   if (index < 0) throw notFound();
   const answer = conversation.messages[index];
   if (!answer.handoff)
-    throw badRequest([{ field: 'messageId', reason: '答えられなかった質問ではありません' }]);
+    throw badRequest([{ field: 'messageId', reason: '担当者に送れる回答ではありません' }]);
   return postMessage(
     db,
     user,
