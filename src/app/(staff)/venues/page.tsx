@@ -15,7 +15,7 @@ import { getAppUser } from '@/lib/auth/session';
 import { LIST_PAGE_SIZE } from '@/lib/constants';
 import { formatDate } from '@/lib/format';
 import { resolvePage } from '@/lib/pagination';
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { redirect } from 'next/navigation';
 export const dynamic = 'force-dynamic';
 interface VenueRow {

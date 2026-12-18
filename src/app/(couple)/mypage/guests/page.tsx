@@ -11,7 +11,7 @@ import { requirePageUser } from '@/lib/auth/session';
 import { decryptPii } from '@/lib/crypto';
 import { appBaseUrl } from '@/lib/app-base-url';
 import { buildGuestFormUrl, type GuestBook } from '@/lib/services/guests';
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { GuestFormLink } from './GuestFormLink';
 export const metadata = { title: 'ゲストの出欠' };
 const LoadError = () => (

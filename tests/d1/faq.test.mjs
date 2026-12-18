@@ -6,7 +6,14 @@ import { getPlatformProxy } from 'wrangler';
 import { ids, seedAppFixtures } from '../../scripts/d1-fixtures.mjs';
 import { encryptPii } from '../../src/lib/crypto.ts';
 import { FAQ_NO_ANSWER_MESSAGE } from '../../src/lib/ai/faq.ts';
-import { askFaq, createKnowledge, listKnowledge, updateKnowledge } from '../../src/lib/d1/faq.ts';
+import {
+  askFaq,
+  createKnowledge,
+  handoffFaqToChat,
+  listKnowledge,
+  updateKnowledge,
+} from '../../src/lib/d1/faq.ts';
+import { listMessages } from '../../src/lib/d1/messages.ts';
 
 // Issue #326: FAQ一次回答。資料に根拠が無い質問には答えないことを確かめる
 let platform, db;
@@ -41,11 +48,10 @@ const parking = {
   body: '駐車場は80台分あり、挙式当日は無料でご利用いただけます。',
 };
 
-test('資料が1件も無い式場では、どんな質問にも答えず「担当者に確認します」側に倒す', async () => {
+test('資料が1件も無い式場では、どんな質問にも答えない', async () => {
   const result = await askFaq(db, coupleA, ids.caseA, '駐車場は使えますか？');
   assert.equal(result.answer, null);
   assert.deepEqual(result.sources, []);
-  assert.match(FAQ_NO_ANSWER_MESSAGE, /担当者に確認します/);
 });
 
 test('資料があれば、本文と出典つきで答える', async () => {
@@ -91,4 +97,37 @@ test('無効化した資料は根拠にしない。他式場の admin は資料�
   assert.ok((await askFaq(db, coupleA, ids.caseA, '駐車場は使えますか？')).answer);
   await updateKnowledge(db, adminA, item.id, { active: false });
   assert.equal((await askFaq(db, coupleA, ids.caseA, '駐車場は使えますか？')).answer, null);
+});
+
+// Issue #874: 答えが無かった質問を、新郎新婦がその場で案件チャットへ送る
+test('答えが無い文言は「担当者に確認します」と言わない（送るまでは何も届かないため）', () => {
+  assert.doesNotMatch(FAQ_NO_ANSWER_MESSAGE, /担当者に確認します/);
+});
+
+test('答えが無かった質問を、元の文面のまま引き継ぎの印つきで案件チャットへ送る', async () => {
+  const question = '花火の打ち上げはできますか？';
+  const sent = await handoffFaqToChat(db, coupleA, ids.caseA, question);
+  assert.equal(sent.body, question);
+  assert.equal(sent.aiHandoff, true);
+  const plannerA = user('plannerA', 'planner', ids.venueA);
+  const items = (await listMessages(db, plannerA, ids.caseA, { limit: 50 })).items;
+  assert.ok(items.some((m) => m.id === sent.id && m.body === question && m.aiHandoff));
+});
+
+test('資料に答えがある質問・planner からの送信・他案件への送信は受け付けない', async () => {
+  const id = await createKnowledge(db, adminA, {
+    title: '控室のご案内',
+    body: '親族の控室は挙式の2時間前からご利用いただけます。',
+  });
+  await assert.rejects(handoffFaqToChat(db, coupleA, ids.caseA, '親族の控室は使えますか？'), {
+    code: 'VALIDATION_ERROR',
+  });
+  await updateKnowledge(db, adminA, id, { active: false });
+  const plannerA = user('plannerA', 'planner', ids.venueA);
+  await assert.rejects(handoffFaqToChat(db, plannerA, ids.caseA, '花火はできますか？'), {
+    code: 'NOT_FOUND',
+  });
+  await assert.rejects(handoffFaqToChat(db, coupleA, ids.caseB, '花火はできますか？'), {
+    code: 'NOT_FOUND',
+  });
 });

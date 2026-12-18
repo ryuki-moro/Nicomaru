@@ -12,7 +12,7 @@ import { usersLabelFor } from '@/components/layout/staffNavItems';
 import { getAppUser, type AppUser } from '@/lib/auth/session';
 import { ROLE_LABEL, type Role, type UserStatus } from '@/lib/constants';
 import { ApiError } from '@/lib/errors';
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { notFound, redirect } from 'next/navigation';
 import { UserEditForm, type SuccessorOption } from './UserEditForm';
 interface ProfileRow {

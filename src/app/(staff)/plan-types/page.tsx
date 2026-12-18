@@ -20,7 +20,7 @@ import { ApiError, fromPostgresError } from '@/lib/errors';
 import { resolvePage } from '@/lib/pagination';
 import { planTypeSaveSchema, toErrorDetails } from '@/lib/validation';
 import { revalidatePath } from 'next/cache';
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { z } from 'zod';
 import {
   PlanTypeForm,

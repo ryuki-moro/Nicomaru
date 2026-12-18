@@ -25,7 +25,7 @@ import { formatDateJp, todayInJst } from '@/lib/format';
 import { resolvePage } from '@/lib/pagination';
 import { isoDate } from '@/lib/validation';
 import { phaseNameFor, type IsoDate } from '@/lib/services/schedule';
-import Link from 'next/link';
+import Link from '@/components/Link';
 
 export const metadata = { title: '準備の流れ' };
 

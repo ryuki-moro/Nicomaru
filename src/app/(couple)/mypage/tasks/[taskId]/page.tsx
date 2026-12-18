@@ -40,7 +40,7 @@ import {
   submitButtonLabel,
   TASK_ANSWER_METHOD_LABEL,
 } from '@/lib/task-display';
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { notFound } from 'next/navigation';
 export const metadata = { title: 'やることの詳細' };
 interface TaskRow {

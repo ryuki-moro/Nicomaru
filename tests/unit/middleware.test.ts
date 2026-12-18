@@ -77,6 +77,7 @@ describe('Cloudflare本番のD1（NICOMARU_DB=d1）', () => {
     const paths = [
       `/cases/${id}/chat`,
       `/cases/${id}/ai`,
+      '/chats',
       '/mypage/chat',
       `/api/cases/${id}/messages`,
       `/api/cases/${id}/messages/read`,
