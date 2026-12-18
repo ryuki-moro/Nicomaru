@@ -11,6 +11,7 @@ import { Breadcrumbs, DASHBOARD_CRUMB } from '@/components/layout/Breadcrumbs';
 import { requirePageUser } from '@/lib/auth/session';
 import { type PartnerRole } from '@/lib/constants';
 import { readPii } from '@/lib/crypto';
+import { formatCoupleNames, formatDate } from '@/lib/format';
 import { redirect } from 'next/navigation';
 import {
   caseDetailHref,
@@ -121,6 +122,12 @@ export default async function CaseEditPage({
       handover = await handoverPanelData(db, user, caseId);
     }
   }
+  const coupleName = formatCoupleNames(
+    row.couple_profiles.map((profile) => ({
+      partnerRole: profile.partner_role,
+      fullName: readPii(profile.full_name),
+    })),
+  );
   const groom = row.couple_profiles.find((p) => p.partner_role === 'groom');
   const bride = row.couple_profiles.find((p) => p.partner_role === 'bride');
   const primary = row.couple_profiles.find((p) => p.is_primary_contact);
@@ -151,6 +158,10 @@ export default async function CaseEditPage({
       />
 
       <h1 className="page-title">案件変更</h1>
+      <p className="mt-1 text-label text-text-muted">
+        {row.case_code}
+        {coupleName && ` / ${coupleName} さま`} ・ 挙式日 {formatDate(row.wedding_date)}
+      </p>
 
       <CaseEditForm
         caseId={row.id}
