@@ -125,6 +125,7 @@ export default async function UserListPage({
           ) : (
             <span />
           )}
+          <span className="text-caption text-text-muted">{page} ページ目</span>
           {hasNext && (
             <Link href={pageHref(q, page + 1)} className="btn-ghost">
               次の{LIST_PAGE_SIZE}件
