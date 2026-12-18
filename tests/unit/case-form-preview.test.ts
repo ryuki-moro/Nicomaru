@@ -22,11 +22,13 @@ describe('buildTaskPreview', () => {
 
   it('挙式が近く、今日より前になる期限は今日に寄せて印を付ける（#909）', () => {
     const items = buildTaskPreview(plan, '2030-06-30', '2030-06-01');
-    expect(items.map((i) => [i.id, i.dueDate, i.movedToToday])).toEqual([
-      ['t-early', '2030-06-01', true],
-      ['t-mid', '2030-06-01', true],
-      ['t-late', '2030-06-27', false],
-    ]);
+    // 同じ期限どうしの並びは名前の比較（ロケール依存）で決まるので、id ごとに確かめる
+    expect(Object.fromEntries(items.map((i) => [i.id, [i.dueDate, i.movedToToday]]))).toEqual({
+      't-early': ['2030-06-01', true],
+      't-mid': ['2030-06-01', true],
+      't-late': ['2030-06-27', false],
+    });
+    expect(items.at(-1)?.id).toBe('t-late');
   });
 
   it('今日ちょうどの期限は寄せていない扱い', () => {
