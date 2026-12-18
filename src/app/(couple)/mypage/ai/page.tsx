@@ -20,7 +20,7 @@ export default async function AiPage() {
     <div data-wide-form className="space-y-3">
       <h1 className="page-title">AIに質問</h1>
       <p className="text-label text-text-muted">
-        式場の資料から答えます。担当プランナーはこの会話を見られます。
+        式場の資料から答えます。担当プランナーと式場の管理者はこの会話を見られます。
       </p>
       <AiChat
         caseId={caseId}

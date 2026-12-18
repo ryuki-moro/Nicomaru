@@ -88,10 +88,12 @@ export class ApiCallError extends Error {
 }
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  // FormData（ファイル）は multipart の境界をブラウザに付けさせるため、そのまま送る
+  const form = body instanceof FormData;
   const response = await fetch(path, {
     method,
-    headers: body === undefined ? undefined : { 'content-type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    headers: body === undefined || form ? undefined : { 'content-type': 'application/json' },
+    body: body === undefined || form ? (body as FormData | undefined) : JSON.stringify(body),
   });
 
   if (response.status === 204) return undefined as T;

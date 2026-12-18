@@ -20,10 +20,8 @@ import { ChoiceDetailView } from '@/components/tasks/ChoiceDetailView';
 import { ListAnswerTable } from '@/components/tasks/ListAnswerTable';
 import { AiAssistDetails } from '@/app/(staff)/submissions/[submissionId]/AiAssistDetails';
 import { ClassificationPanel } from '@/app/(staff)/submissions/[submissionId]/ClassificationPanel';
-import {
-  ReviewForm,
-  SubmissionFileLink,
-} from '@/app/(staff)/submissions/[submissionId]/ReviewForm';
+import { ReviewForm } from '@/app/(staff)/submissions/[submissionId]/ReviewForm';
+import { FileOpenButton } from '@/components/tasks/FileOpenButton';
 import { Breadcrumbs, DASHBOARD_CRUMB } from '@/components/layout/Breadcrumbs';
 import { ReviewStatusBadge } from '@/components/ui/StatusBadge';
 import { trimForAi, type AiJobStatus } from '@/lib/ai/assist';
@@ -263,7 +261,7 @@ export default async function SubmissionReviewPage({
           {submission.submission_type === 'file' &&
             (submission.storage_files ? (
               <div className="text-base">
-                <SubmissionFileLink
+                <FileOpenButton
                   fileId={submission.storage_files.id}
                   fileName={submission.storage_files.original_filename ?? '添付ファイル'}
                 />

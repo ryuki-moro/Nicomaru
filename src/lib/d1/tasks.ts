@@ -37,6 +37,8 @@ export interface TaskRow {
   options: Record<string, unknown> | null;
   allowed_file_types: AllowedFileType[];
   version: number;
+  /** プランナーが付けたPDF（#875） */
+  attachment_file_id: string | null;
 }
 type StoredTask = Omit<TaskRow, 'options' | 'allowed_file_types'> & {
   options: string | null;
@@ -257,7 +259,10 @@ export async function submitTask(
   if (
     file &&
     !(await db
-      .prepare('SELECT id FROM storage_files WHERE id=? AND case_id=? AND task_id=?')
+      // プランナーがやることに付けたPDF（#875）は提出物にしない
+      .prepare(
+        "SELECT id FROM storage_files WHERE id=? AND case_id=? AND task_id=? AND EXISTS(SELECT 1 FROM user_profiles u WHERE u.id=storage_files.uploaded_by AND u.role='couple')",
+      )
       .bind(file, task.case_id, task.id)
       .first())
   )

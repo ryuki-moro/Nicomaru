@@ -14,6 +14,7 @@ import { SubmitForm } from '@/app/(couple)/mypage/tasks/[taskId]/SubmitForm';
 import { taskBackHref, type TaskBackQuery } from '@/app/(couple)/mypage/tasks/taskLinks';
 import { BgmAnswerTable } from '@/components/bgm/BgmAnswerTable';
 import { ChoiceDetailView } from '@/components/tasks/ChoiceDetailView';
+import { FileOpenButton } from '@/components/tasks/FileOpenButton';
 import { ListAnswerTable } from '@/components/tasks/ListAnswerTable';
 import { TaskStatusBadge } from '@/components/ui/StatusBadge';
 import { requirePageUser } from '@/lib/auth/session';
@@ -52,6 +53,8 @@ interface TaskRow {
   options: Record<string, unknown> | null;
   due_date: IsoDate;
   status: TaskStatus;
+  /** プランナーが付けたPDF（#875） */
+  attachment_file_id: string | null;
 }
 interface SubmissionRow {
   id: string;
@@ -133,6 +136,7 @@ export default async function TaskDetailPage({
         )?.original_filename ?? null)
       : null;
   const attachedFileName = await fileNameOf(latest?.file_id);
+  const plannerPdfName = await fileNameOf(task.attachment_file_id);
   const reviewedFileName =
     reviewed === latest ? attachedFileName : await fileNameOf(reviewed?.file_id);
   // 9-11 翻訳補助: プランナーが確認済みにした英訳だけを、原文と切り替えて見せる（正は原文）
@@ -232,6 +236,10 @@ export default async function TaskDetailPage({
           translation={translations.get(task.description.trim()) ?? null}
           className="card whitespace-pre-wrap text-body text-text-secondary"
         />
+      )}
+
+      {task.attachment_file_id && plannerPdfName && (
+        <FileOpenButton fileId={task.attachment_file_id} fileName={plannerPdfName} />
       )}
 
       {/* 不備あり・確認済み時のプランナーコメント。責める調子にならないよう情報バナーで示す（4-3 M01 の方針）。

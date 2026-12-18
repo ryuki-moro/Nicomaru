@@ -125,14 +125,15 @@ export async function middleware(request: NextRequest) {
       '/halls',
     ];
     const casePage =
-      /^\/cases\/[^/]+(?:\/edit|\/sheet|\/meeting-notes|\/archive|\/follow|\/chat)?$/.test(path) &&
-      path !== '/cases/new';
+      /^\/cases\/[^/]+(?:\/edit|\/sheet|\/meeting-notes|\/archive|\/follow|\/chat|\/ai)?$/.test(
+        path,
+      ) && path !== '/cases/new';
     const caseApi =
       /^\/api\/cases\/[^/]+(?:\/(?:archive|follow-logs|handover|assign-tasks|invitations)(?:\/[^/]+\/send)?|\/follow-logs\/[^/]+|\/risk\/recalculate)?$/.test(
         path,
       );
     const tasks =
-      /^\/(?:mypage\/tasks\/[^/]+|submissions\/[^/]+|api\/tasks\/[^/]+\/submit|api\/submissions\/[^/]+\/review|api\/ai\/jobs\/[^/]+|api\/ai\/knowledge\/[^/]+|api\/ai\/conversations\/[^/]+(?:\/(?:messages|handoff))?|api\/cases\/[^/]+\/tasks(?:\/[^/]+)?|api\/files\/[^/]+\/download)$/.test(
+      /^\/(?:mypage\/tasks\/[^/]+|submissions\/[^/]+|api\/tasks\/[^/]+\/submit|api\/submissions\/[^/]+\/review|api\/ai\/jobs\/[^/]+|api\/ai\/knowledge\/[^/]+|api\/ai\/conversations\/[^/]+(?:\/(?:messages|handoff))?|api\/cases\/[^/]+\/tasks(?:\/[^/]+(?:\/attachment)?)?|api\/files\/[^/]+\/download)$/.test(
         path,
       );
     const registration = /^\/register\/[^/]+$/.test(path);

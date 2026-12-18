@@ -31,6 +31,11 @@ export async function purgeCasesD1(db: D1Database, files?: R2Bucket | null): Pro
       .bind(caseId)
       .run();
     await db.prepare('DELETE FROM meeting_sheets WHERE case_id=?').bind(caseId).run();
+    // やることに付けたPDF（#875）も storage_files を参照しているので先に外す
+    await db
+      .prepare('UPDATE case_tasks SET attachment_file_id=NULL WHERE case_id=?')
+      .bind(caseId)
+      .run();
     // ---- 提出ファイル: R2 実体 → メタの順に消す (片方だけ消えた状態で止めない)
     for (;;) {
       const { results } = await db

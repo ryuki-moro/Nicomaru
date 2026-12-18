@@ -32,7 +32,6 @@ const EMPTY_ALLOWED = {
   ai_conversations: '新郎新婦がAIに質問したときにできる',
   ai_messages: '新郎新婦がAIに質問したときにできる',
   ai_worker_heartbeats: 'AI ワーカーが動いたときにできる',
-  storage_files: 'ファイルをアップロードしたときにできる',
   // 画面で操作して作るもので、デモではまだ用意していない
   case_guest_forms: '招待客の入力フォームを作ったときにできる',
   case_guest_tags: '招待客にタグを付けたときにできる',

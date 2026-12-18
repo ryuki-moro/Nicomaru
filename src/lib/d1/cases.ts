@@ -55,6 +55,9 @@ interface Task {
   phase_name: string | null;
   /** 下書きを除く最後の提出の id。出し直しの下書き中は、差し戻した提出を指す */
   submission_id: string | null;
+  /** プランナーが付けたPDF（#875）と、その表示名 */
+  attachment_file_id: string | null;
+  attachment_name: string | null;
 }
 export interface D1Case {
   id: string;
@@ -113,7 +116,7 @@ export async function caseRow(db: D1Database, user: AppUser, id: string): Promis
       .all<Profile>(),
     db
       .prepare(
-        `SELECT t.*,${shownSubmission} AS submission_id FROM case_tasks t WHERE t.case_id=? AND EXISTS (SELECT 1 FROM wedding_cases c WHERE c.id=t.case_id AND ${scope}) ORDER BY t.due_date,t.display_order,t.id`,
+        `SELECT t.*,${shownSubmission} AS submission_id,(SELECT f.original_filename FROM storage_files f WHERE f.id=t.attachment_file_id) AS attachment_name FROM case_tasks t WHERE t.case_id=? AND EXISTS (SELECT 1 FROM wedding_cases c WHERE c.id=t.case_id AND ${scope}) ORDER BY t.due_date,t.display_order,t.id`,
       )
       .bind(id, user.id)
       .all<Task>(),

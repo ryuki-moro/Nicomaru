@@ -69,6 +69,9 @@ export function CaseActions({
           チャット
           <UnreadBadge count={chatUnread} />
         </Link>
+        <Link href={`/cases/${caseId}/ai`} className="btn-ghost">
+          AIの会話
+        </Link>
         <Link href={`/cases/${caseId}/follow`} className="btn-ghost">
           フォロー記録
         </Link>
