@@ -31,6 +31,19 @@ describe('FAQ一次回答の検索', () => {
     }
     expect(answerFromKnowledge('駐車場は無料ですか', []).answer).toBeNull();
   });
+  it('言い換えの質問でも該当する資料を参照して答える（#864）', () => {
+    expect(answerFromKnowledge('車で行けますか', chunks).sources[0]?.title).toBe('駐車場のご案内');
+    expect(answerFromKnowledge('ドレスは持ち込めますか？', chunks).sources[0]?.title).toBe(
+      'ドレスの持ち込み',
+    );
+    expect(
+      answerFromKnowledge('日程を変更したい', [
+        { id: 'c', title: 'キャンセル・日程変更', body: '挙式日の変更は3か月前まで無料です。' },
+      ]).sources[0]?.title,
+    ).toBe('キャンセル・日程変更');
+    // 車椅子は駐車場の話ではないので答えない
+    expect(answerFromKnowledge('車椅子で入れますか', chunks).answer).toBeNull();
+  });
   it('全角・半角の違いは吸収する', () => {
     expect(scoreChunk('ＤＲＥＳＳ', { id: 'x', title: 'dress', body: 'dress' }).matches).toBe(4);
   });

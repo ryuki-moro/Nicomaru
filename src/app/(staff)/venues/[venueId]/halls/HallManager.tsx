@@ -5,7 +5,7 @@
  * 高砂の位置は割合（0〜1）で保存し、画面では「左から◯%・上から◯%」で入力する。
  * 図面の写真を選ぶと、AI が読み取った値を下書きとして入れる（#789）。
  */
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 

@@ -10,7 +10,7 @@
  * 打ち切るだけでは51件目以降の記録を参照できなくなるため、
  * K01／M02 と同じく1件多く取って前後リンクを出す（?page=）。
  */
-import Link from 'next/link';
+import Link from '@/components/Link';
 
 import { FollowForm } from '@/app/(staff)/cases/[caseId]/follow/FollowForm';
 import { FollowLogActions } from '@/app/(staff)/cases/[caseId]/follow/FollowLogActions';

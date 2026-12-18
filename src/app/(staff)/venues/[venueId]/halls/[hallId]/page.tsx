@@ -4,7 +4,7 @@
  */
 import { Breadcrumbs, DASHBOARD_CRUMB } from '@/components/layout/Breadcrumbs';
 import { requirePageUser } from '@/lib/auth/session';
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { notFound, redirect } from 'next/navigation';
 import { z } from 'zod';
 import { PanoramaManager } from './PanoramaManager';

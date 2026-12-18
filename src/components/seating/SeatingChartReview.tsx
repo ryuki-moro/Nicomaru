@@ -4,7 +4,7 @@
  * 席次の確認（#182）。プランナーが提出された席次を見て、確定するか、
  * コメント付きで修正をお願いする。結果はアプリ内通知で新郎新婦へ届く。
  */
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 

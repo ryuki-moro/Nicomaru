@@ -31,7 +31,7 @@ import { fromPostgresError } from '@/lib/errors';
 import { formatCoupleNames, formatDate, formatDateTime, todayInJst } from '@/lib/format';
 import { resolvePage } from '@/lib/pagination';
 import { isUuid } from '@/lib/uuid';
-import Link from 'next/link';
+import Link from '@/components/Link';
 interface SubmissionRow {
   id: string;
   submitted_at: string;

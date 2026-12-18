@@ -10,7 +10,7 @@ import { getAppUser } from '@/lib/auth/session';
 import type { VenueOverviewRow } from '@/lib/d1/admin';
 import { LIST_PAGE_SIZE } from '@/lib/constants';
 import { resolvePage } from '@/lib/pagination';
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { notFound, redirect } from 'next/navigation';
 import { z } from 'zod';
 import { UserTable, type UserListRow } from '../../users/UserTable';

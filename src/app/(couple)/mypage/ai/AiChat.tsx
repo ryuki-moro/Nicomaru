@@ -1,5 +1,6 @@
 'use client';
 
+import Link from '@/components/Link';
 import { useState } from 'react';
 
 import { ErrorSummary } from '@/components/ui/ErrorSummary';
@@ -22,12 +23,15 @@ export function AiChat({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<{ message: string; unavailable: boolean } | null>(null);
 
+  const [handoffPendingId, setHandoffPendingId] = useState<string | null>(null);
   const [handoffError, setHandoffError] = useState<string | null>(null);
 
   const refresh = async (id: string) =>
     setMessages((await api.get<{ messages: AiMessage[] }>(`/api/ai/conversations/${id}`)).messages);
 
   const handoff = async (messageId: string) => {
+    if (handoffPendingId !== null) return;
+    setHandoffPendingId(messageId);
     setHandoffError(null);
     try {
       await api.post(`/api/ai/conversations/${conversationId}/handoff`, { messageId });
@@ -36,11 +40,13 @@ export function AiChat({
       setHandoffError(
         cause instanceof ApiCallError ? cause.message : '案件チャットへ送れませんでした。',
       );
+    } finally {
+      setHandoffPendingId(null);
     }
   };
 
-  const ask = async (event: React.FormEvent) => {
-    event.preventDefault();
+  const submitQuestion = async () => {
+    if (pending || !question.trim()) return;
     setPending(true);
     setError(null);
     try {
@@ -62,32 +68,54 @@ export function AiChat({
     }
   };
 
+  const ask = (event: React.FormEvent) => {
+    event.preventDefault();
+    void submitQuestion();
+  };
+
   return (
     <div className="space-y-4">
       {messages.length > 0 && (
-        <ul className="space-y-2" aria-label="会話の履歴">
+        <ul className="card space-y-3 bg-field-filled-bg" aria-label="会話の履歴">
           {messages.map((m) => (
             <li
               key={m.id}
-              className={
-                m.role === 'couple'
-                  ? 'card ml-8 whitespace-pre-wrap text-body'
-                  : 'card mr-8 space-y-1 bg-surface-muted'
-              }
+              className={`flex flex-col ${m.role === 'couple' ? 'items-end' : 'items-start'}`}
             >
-              <p className="whitespace-pre-wrap text-body">{m.body}</p>
-              {m.sources && (
-                <p className="text-label text-text-muted">
-                  根拠: {m.sources.map((s) => s.title).join('、')}
+              <p className="mb-1 text-label text-text-muted">
+                {m.role === 'couple' ? 'あなた' : 'AI'}
+              </p>
+              {m.role === 'couple' ? (
+                <p className="max-w-[85%] whitespace-pre-wrap break-words rounded-card bg-primary px-3 py-2 text-body text-white">
+                  {m.body}
                 </p>
-              )}
-              {m.handoff === 'sendable' && (
-                <button type="button" className="btn-secondary" onClick={() => void handoff(m.id)}>
-                  この質問を担当者に送る
-                </button>
-              )}
-              {m.handoff === 'sent' && (
-                <p className="text-label text-text-muted">案件チャットに送りました</p>
+              ) : (
+                <div className="max-w-[85%] space-y-2 rounded-card border border-border-light bg-surface px-3 py-2 text-text-primary">
+                  <p className="whitespace-pre-wrap break-words text-body">{m.body}</p>
+                  {m.sources && m.sources.length > 0 && (
+                    <p className="text-label text-text-muted">
+                      根拠: {m.sources.map((s) => s.title).join('、')}
+                    </p>
+                  )}
+                  {m.handoff === 'sendable' && (
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      disabled={handoffPendingId !== null}
+                      onClick={() => void handoff(m.id)}
+                    >
+                      {handoffPendingId === m.id ? '送信中…' : 'この質問を担当者に送る'}
+                    </button>
+                  )}
+                  {m.handoff === 'sent' && (
+                    <div className="space-y-1">
+                      <p className="text-label text-text-muted">案件チャットに送りました</p>
+                      <Link href="/mypage/chat" prefetch={false} className="btn-ghost">
+                        案件チャットを開く
+                      </Link>
+                    </div>
+                  )}
+                </div>
               )}
             </li>
           ))}
@@ -102,10 +130,26 @@ export function AiChat({
           id="ai-question"
           className="field"
           rows={3}
+          placeholder="例：当日の持ち物は何ですか？ 親族の控室は使えますか？"
           maxLength={AI_CONVERSATION_QUESTION_MAX}
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
+          onKeyDown={(event) => {
+            if (
+              event.key === 'Enter' &&
+              (event.ctrlKey || event.metaKey) &&
+              !event.nativeEvent.isComposing
+            ) {
+              event.preventDefault();
+              void submitQuestion();
+            }
+          }}
+          aria-describedby="ai-question-hint"
         />
+        <p id="ai-question-hint" className="text-label text-text-muted">
+          {question.length} / {AI_CONVERSATION_QUESTION_MAX}字
+          <span className="hidden sm:inline"> ・ Ctrl+Enter でも質問できます</span>
+        </p>
         {error?.unavailable ? (
           <div role="alert" className="banner-warning">
             <span>{error.message}</span>

@@ -5,7 +5,7 @@ import { formatDateJp } from '@/lib/format';
 import { holidayName } from '@/lib/holidays';
 import { UNSUBMITTED_TASK_STATUSES, type TaskStatus } from '@/lib/constants';
 import { daysUntilWedding, type IsoDate } from '@/lib/services/schedule';
-import Link from 'next/link';
+import Link from '@/components/Link';
 
 export interface TimelineRow {
   id: string;

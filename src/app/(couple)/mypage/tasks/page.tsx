@@ -29,7 +29,7 @@ import { resolvePage } from '@/lib/pagination';
 import { daysBetween, type IsoDate } from '@/lib/services/schedule';
 import { relativeTaskDeadline, taskTabCount } from '@/lib/task-display';
 import { isUuid } from '@/lib/uuid';
-import Link from 'next/link';
+import Link from '@/components/Link';
 export const metadata = { title: 'やること・提出物' };
 /** 期限が近い行だけ日付を warning-text にする。 */
 const DUE_SOON_DAYS = 7;

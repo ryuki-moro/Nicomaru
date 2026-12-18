@@ -1,5 +1,5 @@
 /** メッセージに添付された やること・ゲスト・席次・演出ピン のカード。押すと該当の画面へ移る。 */
-import Link from 'next/link';
+import Link from '@/components/Link';
 
 import { TASK_STATUS_LABEL, type TaskStatus } from '@/lib/constants';
 import type { RefView } from '@/lib/d1/messages';

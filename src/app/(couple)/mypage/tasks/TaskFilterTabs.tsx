@@ -14,7 +14,7 @@
  */
 'use client';
 
-import Link from 'next/link';
+import Link from '@/components/Link';
 
 import { taskListHref } from '@/app/(couple)/mypage/tasks/taskLinks';
 
