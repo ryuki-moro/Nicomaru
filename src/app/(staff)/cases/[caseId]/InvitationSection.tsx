@@ -18,6 +18,7 @@ import { ErrorSummary } from '@/components/ui/ErrorSummary';
 import { Modal } from '@/components/ui/Modal';
 import { InvitationStateBadge } from '@/components/ui/StatusBadge';
 import { ApiCallError, api } from '@/lib/api/client';
+import { recipientSpamFolderHint } from '@/lib/spam-folder-hint';
 import {
   CONTACT_CHANNEL_LABEL,
   PARTNER_ROLE_LABEL,
@@ -145,7 +146,7 @@ export function InvitationSection({ caseId, readOnly }: { caseId: string; readOn
       if (handled) {
         setCopyNote(
           sent.delivered
-            ? `${CONTACT_CHANNEL_LABEL[channel]}で送信しました。`
+            ? `${CONTACT_CHANNEL_LABEL[channel]}で送信しました。${recipientSpamFolderHint()}`
             : (sent.skippedReason ?? `${CONTACT_CHANNEL_LABEL[channel]}で送信しました。`),
         );
       }

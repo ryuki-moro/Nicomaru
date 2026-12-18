@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { SPAM_FOLDER_HINT, spamFolderHint } from '@/lib/spam-folder-hint';
+import {
+  RECIPIENT_SPAM_FOLDER_HINT,
+  SPAM_FOLDER_HINT,
+  recipientSpamFolderHint,
+  spamFolderHint,
+} from '@/lib/spam-folder-hint';
 
 describe('spamFolderHint (#721)', () => {
   afterEach(() => vi.unstubAllEnvs());
@@ -13,5 +18,20 @@ describe('spamFolderHint (#721)', () => {
   it('ローカル受信箱に保存するデモ・開発では出さない', () => {
     vi.stubEnv('NEXT_PUBLIC_NICOMARU_DB', 'd1-local');
     expect(spamFolderHint()).toBe('');
+  });
+});
+
+describe('recipientSpamFolderHint (#908)', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('本番では、職員から相手へ迷惑メールのフォルダも見てもらう案内を出す', () => {
+    vi.stubEnv('NEXT_PUBLIC_NICOMARU_DB', 'd1');
+    expect(recipientSpamFolderHint()).toBe(RECIPIENT_SPAM_FOLDER_HINT);
+    expect(RECIPIENT_SPAM_FOLDER_HINT).toContain('迷惑メール');
+  });
+
+  it('デモ・開発では出さない', () => {
+    vi.stubEnv('NEXT_PUBLIC_NICOMARU_DB', 'd1-local');
+    expect(recipientSpamFolderHint()).toBe('');
   });
 });

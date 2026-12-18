@@ -18,6 +18,7 @@ import { useEffect, useState } from 'react';
 
 import { Modal } from '@/components/ui/Modal';
 import { ApiCallError, api } from '@/lib/api/client';
+import { recipientSpamFolderHint } from '@/lib/spam-folder-hint';
 import {
   CONTACT_CHANNEL_LABEL,
   PARTNER_ROLE_LABEL,
@@ -151,7 +152,7 @@ export function InvitationResultModal({
                 expiresAt: result.expiresAt,
                 channel,
                 note: result.delivered
-                  ? `${CONTACT_CHANNEL_LABEL[channel]}で送信しました。`
+                  ? `${CONTACT_CHANNEL_LABEL[channel]}で送信しました。${recipientSpamFolderHint()}`
                   : sent
                     ? (result.skippedReason ?? `${CONTACT_CHANNEL_LABEL[channel]}で送信しました。`)
                     : (result.skippedReason ?? '送信は行われませんでした。') +

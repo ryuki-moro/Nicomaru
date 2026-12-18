@@ -17,6 +17,7 @@ import { ErrorSummary, FieldError } from '@/components/ui/ErrorSummary';
 import { useFocusFirstError } from '@/components/ui/useFocusFirstError';
 import { api, handleApiError } from '@/lib/api/client';
 import { INPUT_LIMITS } from '@/lib/constants';
+import { recipientSpamFolderHint } from '@/lib/spam-folder-hint';
 
 interface VenueOption {
   id: string;
@@ -118,6 +119,7 @@ export function UserForm({ roleLabel, fixedVenueName, venueOptions, initialVenue
           <p className="banner-info">
             初回パスワード設定のご案内メールをお送りしました。
             ご本人がパスワードを設定すると、ログインできるようになります。
+            {recipientSpamFolderHint()}
           </p>
         ) : (
           <p role="alert" className="banner-error">
