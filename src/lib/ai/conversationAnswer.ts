@@ -65,15 +65,28 @@ export function selectEvidence(
   previousQuestion: string | undefined,
   chunks: KnowledgeChunk[],
 ): KnowledgeChunk[] {
-  const pick = (query: string) =>
+  const pick = (query: string, strict = true) =>
     chunks
       .map((chunk) => ({ chunk, ...scoreChunk(query, chunk) }))
-      .filter((r) => r.coverage >= FAQ_MIN_COVERAGE && r.matches >= FAQ_MIN_MATCHES)
+      .filter((r) =>
+        strict ? r.coverage >= FAQ_MIN_COVERAGE && r.matches >= FAQ_MIN_MATCHES : r.matches >= 1,
+      )
       .sort((a, b) => b.coverage - a.coverage || b.matches - a.matches)
       .slice(0, EVIDENCE_MAX)
       .map((r) => r.chunk);
-  const direct = pick(question);
-  return direct.length || !previousQuestion ? direct : pick(`${previousQuestion}${question}`);
+  const combined = previousQuestion ? `${previousQuestion}${question}` : question;
+  // 言い換えの質問でも資料を渡せるよう、厳しい判定で空なら1語でも重なる資料を上位から渡す（関係の判断はモデル）
+  const picks = [
+    () => pick(question),
+    () => pick(combined),
+    () => pick(question, false),
+    () => pick(combined, false),
+  ];
+  for (const run of picks) {
+    const found = run();
+    if (found.length) return found;
+  }
+  return [];
 }
 
 /**
@@ -116,7 +129,7 @@ export async function generateAnswer(
     return chunk ? [{ kind: 'knowledge', knowledgeId: chunk.id, title: chunk.title }] : [];
   });
   // 出どころを示せない回答、記録・資料だけを出どころに「情報が無い」と述べる回答は根拠なしとして扱う
-  const saysMissing = /情報はありません|記載はありません|見つかりません|記載がありません/.test(
+  const saysMissing = /情報はありません|記載はありません|記載がありません/.test(
     output.answer ?? '',
   );
   const onlyRecords = sources.every((s) => s.kind !== 'general');

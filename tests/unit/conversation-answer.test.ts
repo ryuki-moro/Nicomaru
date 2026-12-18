@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { generateAnswer, SYSTEM_PROMPT } from '@/lib/ai/conversationAnswer';
+import { generateAnswer, selectEvidence, SYSTEM_PROMPT } from '@/lib/ai/conversationAnswer';
 import type { WorkersAiBinding } from '@/lib/ai/workersAi';
 
 const evidence = [{ id: 'k1', title: '駐車場のご案内', body: '駐車場は80台分あります。' }];
@@ -83,6 +83,14 @@ describe('generateAnswer', () => {
     expect((await ask(normal).result)?.answer).toBe(normal.answer);
   });
 
+  it('「見つかりません」を含むだけの回答は null にしない', async () => {
+    const output = {
+      answer: 'やることの記録では、未完了のやることは見つかりません。',
+      sources: [{ kind: 'app', section: 'tasks' }],
+    };
+    expect(await ask(output).result).not.toBeNull();
+  });
+
   it('SYSTEM_PROMPT に文ごとの名指し・答えが無いときの null・例が入っている', () => {
     for (const word of [
       '文頭で出どころを名指し',
@@ -109,5 +117,29 @@ describe('generateAnswer', () => {
       'キャンセル',
     ])
       expect(SYSTEM_PROMPT).toContain(word);
+  });
+});
+
+describe('selectEvidence', () => {
+  const parking = {
+    id: 'p',
+    title: '駐車場のご案内',
+    body: '駐車場は80台分あり、挙式当日は無料でご利用いただけます。',
+  };
+  const other = { id: 'o', title: '控室', body: '控室は新婦様用に2部屋ご用意しています。' };
+
+  it('言い換えの質問でも重なる資料を返す', () => {
+    expect(selectEvidence('駐車場は何台とめられる？', undefined, [other, parking])).toEqual([
+      parking,
+    ]);
+  });
+
+  it('重なりが全く無い質問は空', () => {
+    expect(selectEvidence('花火は？', undefined, [parking, other])).toEqual([]);
+  });
+
+  it('厳しい判定に当たる資料があればそれだけを返す', () => {
+    const loose = { id: 'l', title: '送迎', body: '駐車' };
+    expect(selectEvidence('駐車場はある？', undefined, [loose, parking])).toEqual([parking]);
   });
 });
