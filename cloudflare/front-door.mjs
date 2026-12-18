@@ -59,3 +59,49 @@ async function health(env) {
     return new Response(JSON.stringify({ ok: false }), { status: 503, headers });
   }
 }
+
+/** 覚えて使い回すログイン前の画面と、中身を変えるクエリ（src/app/(public)/login・password）。 */
+const PUBLIC_PAGES = ['/login', '/login/staff', '/password'];
+const PAGE_QUERY_KEYS = ['next', 'reset', 'mode', 'notice'];
+
+/**
+ * ログイン前の画面の応答を、この Worker（isolate）の中で覚えて使い回す（#887）。
+ *
+ * 未ログインで開いた /login などは、パスとクエリが同じなら誰が開いても同じ HTML になる。
+ * Next.js の描画は1回 10〜70ms かかり無料プランの CPU 10ms を超えるため、2回目からは覚えた応答を返す。
+ * 配備すると isolate が入れ替わり、覚えた応答も消える。
+ * ログイン中・RSC などの Next.js 向けの要求、知らないクエリ（再設定のトークンなど）は覚えない。
+ */
+export function publicPageMemory(max = 50) {
+  const pages = new Map();
+  return async (request, render) => {
+    const key = pageKey(request);
+    if (!key) return render();
+    const hit = pages.get(key);
+    if (hit) return new Response(hit.body, { status: 200, headers: hit.headers });
+    const response = await render();
+    if (
+      response.status !== 200 ||
+      response.headers.has('set-cookie') ||
+      !response.headers.get('content-type')?.startsWith('text/html')
+    )
+      return response;
+    const page = { body: await response.text(), headers: [...response.headers] };
+    if (pages.size >= max) pages.delete(pages.keys().next().value);
+    pages.set(key, page);
+    return new Response(page.body, { status: 200, headers: page.headers });
+  };
+}
+
+function pageKey(request) {
+  if (request.method !== 'GET' || hasSessionCookie(request.headers.get('cookie'))) return null;
+  for (const name of request.headers.keys()) {
+    if (name === 'rsc' || name.startsWith('next-')) return null;
+  }
+  const url = new URL(request.url);
+  if (!PUBLIC_PAGES.includes(url.pathname)) return null;
+  for (const name of url.searchParams.keys()) {
+    if (!PAGE_QUERY_KEYS.includes(name)) return null;
+  }
+  return url.pathname + url.search;
+}
