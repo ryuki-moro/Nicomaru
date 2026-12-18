@@ -181,7 +181,11 @@ test(
         .getByRole('button', { name: 'パスワードを設定してログインへ', exact: true })
         .click();
       await planner.waitForURL('**/login/staff?reset=done');
-      await planner.getByLabel('メールアドレス', { exact: true }).fill(email);
+      // 設定したアカウントのメールアドレスが入った状態で出る（#783）。入るのを待てば画面の準備も済んでいる
+      await planner.waitForFunction(
+        (value) => document.querySelector('#login-email')?.value === value,
+        email,
+      );
       await planner.getByLabel('パスワード', { exact: true }).fill(password);
       await planner.getByRole('button', { name: 'パスワードでログイン', exact: true }).click();
       await planner.waitForURL('**/cases');

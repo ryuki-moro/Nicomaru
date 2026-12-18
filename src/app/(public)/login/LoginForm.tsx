@@ -2,7 +2,7 @@
 import { ErrorSummary, FieldError } from '@/components/ui/ErrorSummary';
 import { PasswordInput } from '@/components/ui/PasswordInput';
 import { api, ApiCallError } from '@/lib/api/client';
-import { navigateAfterSessionChange } from '@/lib/auth/navigate';
+import { LOGIN_EMAIL_KEY, navigateAfterSessionChange } from '@/lib/auth/navigate';
 import { OTP, ROLE_LABEL, type Role } from '@/lib/constants';
 import { publicDemoLogin, publicLocalD1 } from '@/lib/d1/mode';
 import { SPAM_FOLDER_HINT } from '@/lib/spam-folder-hint';
@@ -130,6 +130,13 @@ export function LoginForm({
     }
     setError(fallbackMessage);
   };
+  // パスワード設定の直後は、設定したアカウントのメールアドレスを入れておく（#783）
+  useEffect(() => {
+    const saved = window.sessionStorage.getItem(LOGIN_EMAIL_KEY);
+    if (!saved) return;
+    window.sessionStorage.removeItem(LOGIN_EMAIL_KEY);
+    void Promise.resolve().then(() => setEmail(saved));
+  }, []);
   // 再送信の待ち時間（6-3-1 方針(3)／5-3 resendIntervalSeconds）
   useEffect(() => {
     if (resendIn <= 0) return;

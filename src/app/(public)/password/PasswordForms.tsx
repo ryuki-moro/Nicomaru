@@ -2,7 +2,11 @@
 import { ErrorSummary, FieldError } from '@/components/ui/ErrorSummary';
 import { PasswordInput } from '@/components/ui/PasswordInput';
 import { api, ApiCallError } from '@/lib/api/client';
-import { navigateAfterSessionChange, PASSWORD_TOKEN_KEY } from '@/lib/auth/navigate';
+import {
+  LOGIN_EMAIL_KEY,
+  navigateAfterSessionChange,
+  PASSWORD_TOKEN_KEY,
+} from '@/lib/auth/navigate';
 import { PASSWORD_MIN_LENGTH } from '@/lib/constants';
 import { spamFolderHint } from '@/lib/spam-folder-hint';
 import { passwordUpdateSchema, toErrorDetails } from '@/lib/validation';
@@ -111,7 +115,11 @@ export function PasswordForms({ mode }: { mode: Mode }) {
     setPending(true);
     if (token) {
       try {
-        await api.post('/api/auth/password-update', { ...parsed.data, token });
+        const result = await api.post<{ email: string }>('/api/auth/password-update', {
+          ...parsed.data,
+          token,
+        });
+        window.sessionStorage.setItem(LOGIN_EMAIL_KEY, result.email);
       } catch (cause) {
         setPending(false);
         setError(

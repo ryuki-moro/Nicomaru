@@ -1,4 +1,4 @@
-import { noContent, route } from '@/lib/api/route';
+import { ok, route } from '@/lib/api/route';
 import { passwordUpdateSchema } from '@/lib/validation';
 import { z } from 'zod';
 import { parsePasswordBody } from '../password-body';
@@ -10,9 +10,10 @@ export const POST = route(async (request) => {
   {
     const body = await parsePasswordBody(request, d1PasswordUpdateSchema);
     const { localDB } = await import('@/lib/d1/runtime');
-    await (
-      await import('@/lib/d1/staff')
-    ).completePasswordSetup(await localDB(), body.token, body.password);
-    return noContent();
+    return ok(
+      await (
+        await import('@/lib/d1/staff')
+      ).completePasswordSetup(await localDB(), body.token, body.password),
+    );
   }
 });

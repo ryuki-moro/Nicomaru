@@ -101,7 +101,8 @@ test('admin は自式場の planner だけを作り、初回設定リンクで�
   await assert.rejects(completePasswordSetup(db, 'invalid-token', 'x'.repeat(12)), (e) =>
     status(e, 'UNPROCESSABLE'),
   );
-  await completePasswordSetup(db, token, 'correct-horse-battery');
+  // 直後のログイン画面に入れておくため、設定したアカウントのメールアドレスを返す（#783）
+  assert.deepEqual(await completePasswordSetup(db, token, 'correct-horse-battery'), { email });
   const profile = await db
     .prepare('SELECT status FROM user_profiles WHERE id=?')
     .bind(user.id)
