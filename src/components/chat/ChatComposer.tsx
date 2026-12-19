@@ -110,7 +110,11 @@ function AttachDialog({
           候補を読み込めませんでした。時間をおいてお試しください。
         </p>
       )}
-      {current === null && <p className="text-body text-text-muted">読み込み中…</p>}
+      {current === null && (
+        <p role="status" className="text-body text-text-muted">
+          読み込み中…
+        </p>
+      )}
       {items?.length === 0 && <p className="text-body text-text-muted">該当する項目がありません</p>}
       <ul className="max-h-64 space-y-1 overflow-y-auto">
         {items?.map((item) => {
