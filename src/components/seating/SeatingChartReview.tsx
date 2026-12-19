@@ -11,6 +11,7 @@ import { useState } from 'react';
 import { HallMap } from '@/components/seating/HallMap';
 import { ErrorSummary } from '@/components/ui/ErrorSummary';
 import { ApiCallError, api, handleApiError } from '@/lib/api/client';
+import { formatDateTime } from '@/lib/format';
 import type { SeatingChart, SeatingLayout } from '@/lib/d1/seating';
 import type { SeatGuestInfo } from '@/lib/seating/guests';
 import type { HallSize } from '@/lib/seating/layout';
@@ -85,7 +86,7 @@ export function SeatingChartReview({
         <span className={`badge ${badge.cls}`}>{badge.label}</span>
         {chart.submittedAt && (
           <span className="text-caption text-text-secondary">
-            提出: {new Date(chart.submittedAt).toLocaleString('ja-JP')}
+            提出: {formatDateTime(chart.submittedAt)}
           </span>
         )}
       </div>

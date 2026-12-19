@@ -11,6 +11,7 @@ import { HallMap } from '@/components/seating/HallMap';
 import { StagePanorama } from '@/components/stage/StagePanorama';
 import { ErrorSummary } from '@/components/ui/ErrorSummary';
 import { ApiCallError, api, handleApiError } from '@/lib/api/client';
+import { formatDateTime } from '@/lib/format';
 import type { PanoramaTourData } from '@/lib/d1/panoramas';
 import type { HallSize } from '@/lib/seating/layout';
 import { STAGE_PIN_KIND_LABEL, STAGE_PIN_MARK, type StagePlan } from '@/lib/stage';
@@ -83,7 +84,7 @@ export function StagePlanReview({
         <span className={`badge ${badge.cls}`}>{badge.label}</span>
         {plan.submittedAt && (
           <span className="text-caption text-text-secondary">
-            提出: {new Date(plan.submittedAt).toLocaleString('ja-JP')}
+            提出: {formatDateTime(plan.submittedAt)}
           </span>
         )}
       </div>
