@@ -185,7 +185,11 @@ export function InvitationSection({ caseId, readOnly }: { caseId: string; readOn
         </span>
       </div>
 
-      {invitations === null && <p className="text-body text-text-muted">読み込んでいます…</p>}
+      {invitations === null && (
+        <p role="status" className="text-body text-text-muted">
+          読み込み中…
+        </p>
+      )}
 
       {invitations !== null && invitations.length === 0 && (
         <p className="text-body text-text-muted">招待はまだ発行されていません。</p>
