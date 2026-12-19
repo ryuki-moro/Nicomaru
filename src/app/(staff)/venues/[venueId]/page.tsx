@@ -142,6 +142,7 @@ export default async function VenueEditPage({
                   ) : (
                     <span />
                   )}
+                  <span className="text-caption text-text-muted">{page} ページ目</span>
                   {hasNext && (
                     <Link href={`/venues/${venue.id}?page=${page + 1}`} className="btn-ghost">
                       次の{LIST_PAGE_SIZE}人

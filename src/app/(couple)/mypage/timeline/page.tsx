@@ -233,6 +233,7 @@ export default async function TimelinePage({
               ) : (
                 <span />
               )}
+              <span className="text-caption text-text-muted">{page} ページ目</span>
               {hasNext && (
                 <Link href={`/mypage/timeline?page=${page + 1}`} className="btn-ghost">
                   次の50件

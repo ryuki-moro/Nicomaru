@@ -376,7 +376,7 @@ export default async function CaseListPage({ searchParams }: Props) {
       )}
 
       {(page > 1 || hasNext) && (
-        <div className="flex items-center justify-between text-body">
+        <nav aria-label="ページ送り" className="flex items-center justify-between text-body">
           {page > 1 ? (
             <Link href={linkTo({ page: page - 1 })} className="btn-ghost">
               前の{LIST_PAGE_SIZE}件
@@ -384,6 +384,7 @@ export default async function CaseListPage({ searchParams }: Props) {
           ) : (
             <span />
           )}
+          <span className="text-caption text-text-muted">{page} ページ目</span>
           {hasNext ? (
             <Link href={linkTo({ page: page + 1 })} className="btn-ghost">
               次の{LIST_PAGE_SIZE}件
@@ -391,7 +392,7 @@ export default async function CaseListPage({ searchParams }: Props) {
           ) : (
             <span />
           )}
-        </div>
+        </nav>
       )}
 
       {keyword && truncated && (

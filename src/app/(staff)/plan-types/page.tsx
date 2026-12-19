@@ -334,6 +334,7 @@ export default async function PlanTypesPage({
           ) : (
             <span />
           )}
+          <span className="text-caption text-text-muted">{page} ページ目</span>
           {hasNext && (
             <Link href={hrefFor({ edit, page: page + 1 })} className="btn-ghost">
               次の{LIST_PAGE_SIZE}件
