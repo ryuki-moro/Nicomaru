@@ -242,6 +242,7 @@ export default async function SubmissionReviewPage({
                   className="text-primary underline"
                 >
                   {linkHref}
+                  <span className="sr-only">（新しいタブで開きます）</span>
                 </a>
                 <span className="mt-1 block text-label text-text-muted">
                   共有サービスのリンクです。期限切れになる前に保存してください。
