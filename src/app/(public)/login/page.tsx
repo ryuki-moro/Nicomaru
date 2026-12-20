@@ -83,6 +83,7 @@ export default async function LoginPage({
       {localD1() && !demoLogin() && (
         <a href="/dev/mailbox" target="_blank" rel="noopener noreferrer" className="btn-ghost">
           ローカル受信箱で確認コードを見る
+          <span className="sr-only">（新しいタブで開きます）</span>
         </a>
       )}
       {/* デモ版は以前の1画面（新郎新婦とプランナーを切り替えられる形）のまま。本番・ローカル版は新郎新婦専用 */}
