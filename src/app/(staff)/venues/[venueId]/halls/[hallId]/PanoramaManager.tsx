@@ -430,6 +430,8 @@ function PointForm({
   const [height, setHeight] = useState(String(point.heightM));
   const [capturedAt, setCapturedAt] = useState(point.capturedAt ?? '');
   const [active, setActive] = useState(point.active);
+  // 削除は元に戻せないので、その場で確認を出す（window.confirm は E2E で扱いにくいので使わない）
+  const [confirming, setConfirming] = useState<PanoramaVariant | 'point' | null>(null);
   const heightM = Number(height);
   const heightError =
     height.trim() === '' || !(heightM >= PANORAMA_HEIGHT_MIN && heightM <= PANORAMA_HEIGHT_MAX)
@@ -486,20 +488,45 @@ function PointForm({
                     }}
                   />
                 </label>
-                {photo && point.photos.length > 1 && (
-                  <button
-                    type="button"
-                    className="btn-ghost w-auto px-4"
-                    disabled={busy}
-                    aria-label={`${name}の${v.label}の写真を削除`}
-                    onClick={() => {
-                      if (window.confirm(`${name}の${v.label}の写真を削除します。元に戻せません。`))
-                        onDeletePhoto(v.id);
-                    }}
-                  >
-                    削除
-                  </button>
-                )}
+                {photo &&
+                  point.photos.length > 1 &&
+                  (confirming === v.id ? (
+                    <span role="group" aria-label={`${name}の${v.label}の写真の削除の確認`}>
+                      <span className="text-body text-danger">
+                        {name}の{v.label}の写真を削除しますか？元に戻せません。
+                      </span>
+                      <button
+                        type="button"
+                        className="btn-ghost w-auto px-4"
+                        disabled={busy}
+                        aria-label={`${name}の${v.label}の写真を削除する`}
+                        onClick={() => {
+                          setConfirming(null);
+                          onDeletePhoto(v.id);
+                        }}
+                      >
+                        削除する
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-ghost w-auto px-4"
+                        disabled={busy}
+                        onClick={() => setConfirming(null)}
+                      >
+                        やめる
+                      </button>
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn-ghost w-auto px-4"
+                      disabled={busy}
+                      aria-label={`${name}の${v.label}の写真を削除`}
+                      onClick={() => setConfirming(v.id)}
+                    >
+                      削除
+                    </button>
+                  ))}
               </div>
             </li>
           );
@@ -567,16 +594,41 @@ function PointForm({
         <button type="submit" className="btn-primary w-auto px-5" disabled={busy}>
           地点を保存
         </button>
-        <button
-          type="button"
-          className="btn-secondary w-auto px-5"
-          disabled={busy}
-          onClick={() => {
-            if (window.confirm(`${name}を写真ごと削除します。元に戻せません。`)) onDelete();
-          }}
-        >
-          地点を削除
-        </button>
+        {confirming === 'point' ? (
+          <span role="group" aria-label={`${name}の削除の確認`} className="flex flex-wrap gap-2">
+            <span className="text-body text-danger">
+              {name}を写真ごと削除しますか？元に戻せません。
+            </span>
+            <button
+              type="button"
+              className="btn-secondary w-auto px-5"
+              disabled={busy}
+              onClick={() => {
+                setConfirming(null);
+                onDelete();
+              }}
+            >
+              削除する
+            </button>
+            <button
+              type="button"
+              className="btn-ghost w-auto px-5"
+              disabled={busy}
+              onClick={() => setConfirming(null)}
+            >
+              やめる
+            </button>
+          </span>
+        ) : (
+          <button
+            type="button"
+            className="btn-secondary w-auto px-5"
+            disabled={busy}
+            onClick={() => setConfirming('point')}
+          >
+            地点を削除
+          </button>
+        )}
       </div>
     </form>
   );
