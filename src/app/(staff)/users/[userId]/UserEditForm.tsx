@@ -152,7 +152,11 @@ export function UserEditForm({
     <div className="space-y-4">
       <form method="post" onSubmit={handleSubmit} noValidate className="card space-y-4">
         <ErrorSummary message={summary} />
-        {notice && <p className="banner-info">{notice}</p>}
+        {notice && (
+          <p role="status" className="banner-info">
+            {notice}
+          </p>
+        )}
 
         <div>
           <label className="field-label" htmlFor="user-name">
