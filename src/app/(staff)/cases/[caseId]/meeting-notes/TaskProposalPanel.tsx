@@ -212,7 +212,9 @@ export function TaskProposalPanel({ caseId, initialJob, aiAvailable }: Props) {
 
                 <div className="mt-3">
                   {row.registered ? (
-                    <p className="text-body text-success-text">やることとして登録しました。</p>
+                    <p role="status" className="text-body text-success-text">
+                      やることとして登録しました。
+                    </p>
                   ) : (
                     <button
                       type="button"
