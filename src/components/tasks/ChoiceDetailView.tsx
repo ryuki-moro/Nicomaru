@@ -16,6 +16,7 @@ export function ChoiceDetailView({ detail, id }: { detail: ChoiceDetail; id?: st
           className="mt-1 inline-block text-primary underline"
         >
           詳しい内容を見る（別のサイトが開きます）
+          <span className="sr-only">（新しいタブで開きます）</span>
         </a>
       )}
     </div>
