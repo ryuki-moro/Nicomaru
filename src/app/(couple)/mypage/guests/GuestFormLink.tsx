@@ -80,6 +80,7 @@ export function GuestFormLink({ caseId, url }: { caseId: string; url: string | n
               rel="noopener noreferrer"
             >
               LINEで送る
+              <span className="sr-only">（新しいタブで開きます）</span>
             </a>
           </div>
           {confirming ? (
