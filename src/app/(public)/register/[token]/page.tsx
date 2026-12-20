@@ -65,6 +65,7 @@ function RegistrationContent({
       {localD1() && (
         <a href="/dev/mailbox" target="_blank" rel="noopener noreferrer" className="btn-ghost">
           ローカル受信箱で確認コードを見る
+          <span className="sr-only">（新しいタブで開きます）</span>
         </a>
       )}
       <RegisterForm token={token} />
