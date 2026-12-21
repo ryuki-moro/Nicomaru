@@ -181,6 +181,9 @@ export function UserEditForm({
             id="user-email"
             className="field"
             type="email"
+            inputMode="email"
+            autoCapitalize="none"
+            spellCheck={false}
             autoComplete="off"
             value={email}
             maxLength={255}
