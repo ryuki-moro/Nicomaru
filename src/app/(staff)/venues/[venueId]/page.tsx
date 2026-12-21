@@ -102,11 +102,11 @@ export default async function VenueEditPage({
       {loadFailed ? (
         <div className="card space-y-3">
           <p role="alert" className="banner-error">
-            式場情報を取得できませんでした。時間をおいて再読み込みしてください。
+            式場情報を読み込めませんでした。時間をおいて開き直してください。
           </p>
           <div className="flex flex-wrap gap-3">
             <a href={`/venues/${venueId}`} className="btn-primary w-auto px-5 text-center">
-              再読み込み
+              もう一度読み込む
             </a>
             <Link href="/venues" className="btn-secondary w-auto px-5 text-center">
               式場一覧へ戻る
