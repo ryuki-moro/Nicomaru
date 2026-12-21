@@ -184,6 +184,8 @@ export function PasswordForms({ mode }: { mode: Mode }) {
                 id="reset-email"
                 className="field"
                 type="email"
+                autoCapitalize="none"
+                spellCheck={false}
                 inputMode="email"
                 autoComplete="email"
                 required
