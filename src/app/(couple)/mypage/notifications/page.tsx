@@ -10,6 +10,7 @@
  * 個別に既読ボタンを押させる導線が 4-3 に無いため。
  */
 import { EmptyState } from '@/components/ui/EmptyState';
+import { ReloadButton } from '@/components/ui/ReloadButton';
 import { getAppUser } from '@/lib/auth/session';
 import { LIST_PAGE_SIZE } from '@/lib/constants';
 import { formatDateTime } from '@/lib/format';
@@ -77,7 +78,8 @@ export default async function NotificationsPage({ searchParams }: Props) {
 
       {Boolean(error) && (
         <div role="alert" className="banner-error">
-          <span>お知らせを取得できませんでした。時間をおいてお試しください。</span>
+          <span>お知らせを読み込めませんでした。時間をおいて開き直してください。</span>
+          <ReloadButton />
         </div>
       )}
 
