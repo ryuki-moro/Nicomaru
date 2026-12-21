@@ -247,6 +247,8 @@ export function RegisterForm({ token }: { token: string }) {
             id="register-email"
             className="field"
             type="email"
+            autoCapitalize="none"
+            spellCheck={false}
             inputMode="email"
             autoComplete="email"
             required

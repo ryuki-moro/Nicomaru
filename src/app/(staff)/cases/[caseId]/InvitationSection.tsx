@@ -242,6 +242,9 @@ export function InvitationSection({ caseId, readOnly }: { caseId: string; readOn
                                 メールアドレス
                                 <input
                                   type="email"
+                                  inputMode="email"
+                                  autoCapitalize="none"
+                                  spellCheck={false}
                                   autoComplete="off"
                                   className="field"
                                   value={recipientEmails[invitation.id] ?? ''}
@@ -257,6 +260,9 @@ export function InvitationSection({ caseId, readOnly }: { caseId: string; readOn
                                 メールアドレス（確認用）
                                 <input
                                   type="email"
+                                  inputMode="email"
+                                  autoCapitalize="none"
+                                  spellCheck={false}
                                   autoComplete="off"
                                   className="field"
                                   value={confirmEmails[invitation.id] ?? ''}

@@ -294,6 +294,10 @@ export function CaseEditForm({
             <input
               id="contactEmail"
               type="email"
+              inputMode="email"
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
               className="field"
               value={form.contactEmail}
               onChange={(e) => update('contactEmail', e.target.value)}

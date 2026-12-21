@@ -147,6 +147,10 @@ export function VenueForm() {
         <input
           id="contactEmail"
           type="email"
+          inputMode="email"
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
           className="field"
           value={contactEmail}
           onChange={(e) => setContactEmail(e.target.value)}
@@ -176,6 +180,10 @@ export function VenueForm() {
           <input
             id="adminEmail"
             type="email"
+            inputMode="email"
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
             className="field"
             value={adminEmail}
             onChange={(e) => setAdminEmail(e.target.value)}

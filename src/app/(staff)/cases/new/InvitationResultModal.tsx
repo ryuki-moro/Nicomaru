@@ -232,6 +232,9 @@ export function InvitationResultModal({
                     メールアドレス
                     <input
                       type="email"
+                      inputMode="email"
+                      autoCapitalize="none"
+                      spellCheck={false}
                       autoComplete="off"
                       className="field"
                       value={recipientEmails[item.targetPartnerRole] ?? ''}
@@ -247,6 +250,9 @@ export function InvitationResultModal({
                     メールアドレス（確認用）
                     <input
                       type="email"
+                      inputMode="email"
+                      autoCapitalize="none"
+                      spellCheck={false}
                       autoComplete="off"
                       className="field"
                       value={confirmEmails[item.targetPartnerRole] ?? ''}

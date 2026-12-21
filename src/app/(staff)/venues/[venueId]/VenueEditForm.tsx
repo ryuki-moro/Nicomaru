@@ -129,6 +129,10 @@ export function VenueEditForm({ venueId, code, initial, impact }: Props) {
           <input
             id="venue-contact-email"
             type="email"
+            inputMode="email"
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
             className="field"
             value={contactEmail}
             onChange={(event) => {
