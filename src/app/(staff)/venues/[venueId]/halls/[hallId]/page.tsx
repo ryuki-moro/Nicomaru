@@ -54,10 +54,10 @@ export default async function HallPanoramasPage({
       ) : (
         <div className="card space-y-3">
           <p role="alert" className="banner-error">
-            写真を読み込めませんでした。時間をおいて再読み込みしてください。
+            写真を読み込めませんでした。時間をおいて開き直してください。
           </p>
           <a href={`${hallsHref}/${hallId}`} className="btn-primary w-auto px-5 text-center">
-            再読み込み
+            もう一度読み込む
           </a>
         </div>
       )}
