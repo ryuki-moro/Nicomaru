@@ -74,7 +74,7 @@ export function UsageSummary({
   checkedAt: number;
 }) {
   if (failed)
-    return <p role="alert">容量集計を読み込めませんでした。時間をおいて再度ご確認ください。</p>;
+    return <p role="alert">容量集計を読み込めませんでした。時間をおいて開き直してください。</p>;
   if (!snapshot) return <p>容量はまだ集計されていません。毎日の自動集計が動くと表示されます。</p>;
   const stale = checkedAt - Date.parse(snapshot.measured_at) > 2 * 86_400_000;
   return (
