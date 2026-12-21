@@ -132,7 +132,7 @@ export function UserForm({ roleLabel, fixedVenueName, venueOptions, initialVenue
             続けて登録する
           </button>
           <Link href="/users" className="btn-primary inline-block w-auto text-center">
-            一覧に戻る
+            利用者一覧へ戻る
           </Link>
         </div>
       </div>
