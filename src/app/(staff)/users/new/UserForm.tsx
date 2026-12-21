@@ -172,6 +172,7 @@ export function UserForm({ roleLabel, fixedVenueName, venueOptions, initialVenue
           id="user-email"
           className="field"
           type="email"
+          inputMode="email"
           autoComplete="off"
           autoCapitalize="none"
           spellCheck={false}
