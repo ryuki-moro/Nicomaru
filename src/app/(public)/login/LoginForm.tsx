@@ -259,6 +259,8 @@ export function LoginForm({
             id="login-email"
             className="field"
             type="email"
+            autoCapitalize="none"
+            spellCheck={false}
             inputMode="email"
             autoComplete="email"
             required={!publicDemoLogin()}
