@@ -16,6 +16,7 @@ import Link from '@/components/Link';
 
 import { Breadcrumbs, DASHBOARD_CRUMB } from '@/components/layout/Breadcrumbs';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { ReloadButton } from '@/components/ui/ReloadButton';
 import { requirePageUser } from '@/lib/auth/session';
 import { CONTACT_CHANNEL_LABEL, LIST_PAGE_SIZE, STAFF_ROLES } from '@/lib/constants';
 import { staffNotificationHistory } from '@/lib/d1/notifications';
@@ -80,7 +81,8 @@ export default async function NotificationHistoryPage({ searchParams }: Props) {
 
       {error && (
         <div role="alert" className="banner-error">
-          <span>通知履歴を取得できませんでした。時間をおいてお試しください。</span>
+          <span>通知履歴を読み込めませんでした。時間をおいて開き直してください。</span>
+          <ReloadButton />
         </div>
       )}
 
