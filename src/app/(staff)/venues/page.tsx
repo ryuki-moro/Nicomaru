@@ -11,6 +11,7 @@
  */
 import { Breadcrumbs, homeCrumbFor } from '@/components/layout/Breadcrumbs';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { ReloadButton } from '@/components/ui/ReloadButton';
 import { getAppUser } from '@/lib/auth/session';
 import { LIST_PAGE_SIZE } from '@/lib/constants';
 import { formatDate } from '@/lib/format';
@@ -83,7 +84,8 @@ export default async function VenueListPage({ searchParams }: Props) {
 
       {error && (
         <div role="alert" className="banner-error">
-          <span>式場一覧を取得できませんでした。時間をおいてお試しください。</span>
+          <span>式場一覧を読み込めませんでした。時間をおいて開き直してください。</span>
+          <ReloadButton />
         </div>
       )}
 
