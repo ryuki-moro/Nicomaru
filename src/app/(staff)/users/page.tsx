@@ -18,6 +18,7 @@ import { LIST_PAGE_SIZE } from '@/lib/constants';
 import { resolvePage } from '@/lib/pagination';
 import { sanitizeKeyword, type UserProfileRow } from '@/lib/services/users';
 import Link from '@/components/Link';
+import { ReloadButton } from '@/components/ui/ReloadButton';
 import { UserDeletedNotice } from './UserDeletedNotice';
 import { UserTable, type UserListRow } from './UserTable';
 /** 検索条件を保ったままページを送る。q は利用者が入力した文字列をそのまま持ち回す。 */
@@ -109,9 +110,10 @@ export default async function UserListPage({
       </form>
 
       {loadError ? (
-        <p role="alert" className="banner-error">
-          利用者を読み込めませんでした。画面を更新してからもう一度お試しください。
-        </p>
+        <div role="alert" className="banner-error">
+          <span>利用者を読み込めませんでした。時間をおいて開き直してください。</span>
+          <ReloadButton />
+        </div>
       ) : (
         <UserTable rows={rows} showVenue={showVenue} currentUserId={user.id} />
       )}
