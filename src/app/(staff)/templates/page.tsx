@@ -14,6 +14,7 @@ import { PlanSetupTabs } from '@/components/layout/PlanSetupTabs';
 import { redirectToLogin } from '@/lib/auth/login-redirect';
 import { Breadcrumbs, DASHBOARD_CRUMB } from '@/components/layout/Breadcrumbs';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { ReloadButton } from '@/components/ui/ReloadButton';
 import { getAppUser } from '@/lib/auth/session';
 import {
   IMPORTANCE_LABEL,
@@ -167,9 +168,10 @@ export default async function TemplateListPage({
       )}
 
       {loadFailed && (
-        <p role="alert" className="banner-error">
-          テンプレートを読み込めませんでした。画面を更新してからもう一度お試しください。
-        </p>
+        <div role="alert" className="banner-error">
+          <span>テンプレートを読み込めませんでした。時間をおいて開き直してください。</span>
+          <ReloadButton />
+        </div>
       )}
 
       {templates.length === 0 && !loadFailed ? (
