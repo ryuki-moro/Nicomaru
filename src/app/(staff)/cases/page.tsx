@@ -16,6 +16,7 @@ import type { listCases } from '@/lib/d1/cases';
 import { UnreadBadge } from '@/components/chat/UnreadBadge';
 import { Breadcrumbs, DASHBOARD_CRUMB } from '@/components/layout/Breadcrumbs';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { ReloadButton } from '@/components/ui/ReloadButton';
 import { RiskBadge, RiskNotCalculated } from '@/components/ui/RiskBadge';
 import { getAppUser, requirePageUser } from '@/lib/auth/session';
 import { CASE_STATUS_LABEL, LIST_PAGE_SIZE } from '@/lib/constants';
@@ -215,7 +216,8 @@ export default async function CaseListPage({ searchParams }: Props) {
 
       {loadError && (
         <div role="alert" className="banner-error">
-          <span>案件一覧を取得できませんでした。時間をおいてもう一度お試しください。</span>
+          <span>案件一覧を読み込めませんでした。時間をおいて開き直してください。</span>
+          <ReloadButton />
         </div>
       )}
 
