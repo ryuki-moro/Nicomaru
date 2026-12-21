@@ -277,7 +277,7 @@ export function UserEditForm({
             {saving ? '処理しています…' : '変更を保存'}
           </button>
           <Link href="/users" className="btn-secondary block text-center">
-            一覧に戻る
+            利用者一覧へ戻る
           </Link>
         </div>
       </form>

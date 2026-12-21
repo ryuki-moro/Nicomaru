@@ -90,7 +90,7 @@ function UserEditView({
             この利用者は削除済みです。記録は残りますが、変更やログインはできません。
           </p>
           <Link href="/users" className="btn-secondary block text-center">
-            一覧に戻る
+            利用者一覧へ戻る
           </Link>
         </div>
       ) : (
