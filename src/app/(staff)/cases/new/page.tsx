@@ -9,6 +9,7 @@
 import { Breadcrumbs, DASHBOARD_CRUMB } from '@/components/layout/Breadcrumbs';
 import Link from '@/components/Link';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { ReloadButton } from '@/components/ui/ReloadButton';
 import { requirePageUser } from '@/lib/auth/session';
 import { todayInJst } from '@/lib/format';
 import { CaseForm, type NamedOption, type PlanOption } from './CaseForm';
@@ -96,7 +97,8 @@ export default async function CaseCreatePage() {
 
       {error && (
         <div role="alert" className="banner-error">
-          <span>プランを取得できませんでした。時間をおいてもう一度お試しください。</span>
+          <span>プランを読み込めませんでした。時間をおいて開き直してください。</span>
+          <ReloadButton />
         </div>
       )}
 
