@@ -66,6 +66,8 @@ export function TemplateDraftPanel({ existing }: Props) {
                     className="field w-24"
                     type="number"
                     min={0}
+                    step={1}
+                    inputMode="numeric"
                     aria-label="逆算日数"
                     value={t.due_offset_days}
                     onChange={(e) =>
