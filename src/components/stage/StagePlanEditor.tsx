@@ -508,6 +508,7 @@ function PinPanel({
           <input
             className="field"
             type="number"
+            inputMode="decimal"
             min={0}
             max={STAGE_PIN_HEIGHT_MAX}
             step={0.1}

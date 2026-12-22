@@ -232,6 +232,8 @@ export default function CaseAiPanelsBody(props: CaseAiPanelsProps) {
                 type="number"
                 min={0}
                 max={90}
+                step={1}
+                inputMode="numeric"
                 className="field w-24"
                 value={shiftDays}
                 onChange={(e) => setShiftDays(Number(e.target.value))}
