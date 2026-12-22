@@ -316,6 +316,7 @@ export function CaseEditForm({
               type="number"
               min={0}
               step={1}
+              inputMode="numeric"
               className="field"
               value={form.guestCount}
               onChange={(e) => update('guestCount', e.target.value)}
