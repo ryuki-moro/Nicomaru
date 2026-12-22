@@ -192,7 +192,9 @@ export function UserForm({ roleLabel, fixedVenueName, venueOptions, initialVenue
         <input
           id="user-phone"
           className="field"
+          type="tel"
           inputMode="tel"
+          autoComplete="off"
           value={phone}
           maxLength={30}
           onChange={(e) => setPhone(e.target.value)}
