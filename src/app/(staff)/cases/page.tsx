@@ -169,6 +169,8 @@ export default async function CaseListPage({ searchParams }: Props) {
             key={keyword}
             id="q"
             name="q"
+            type="search"
+            enterKeyHint="search"
             defaultValue={keyword}
             className="field"
             maxLength={100}
