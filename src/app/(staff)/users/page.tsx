@@ -94,6 +94,8 @@ export default async function UserListPage({
           <input
             id="user-search"
             name="q"
+            type="search"
+            enterKeyHint="search"
             className="field"
             defaultValue={q ?? ''}
             placeholder="例）山田"
