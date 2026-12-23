@@ -355,7 +355,7 @@ export function TemplateForm({ mode, initial, save }: Props) {
 
           {choices.length > 0 && (
             <details className="mt-3" open={Object.keys(choiceDetails).length > 0}>
-              <summary className="cursor-pointer text-body font-medium text-text-primary">
+              <summary className="min-h-11 cursor-pointer py-3 text-body font-medium text-text-primary">
                 選択肢ごとの内容（任意）
               </summary>
               <p className="mt-1 text-caption text-text-muted">
