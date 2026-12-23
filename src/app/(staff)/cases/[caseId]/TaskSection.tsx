@@ -442,6 +442,7 @@ export function TaskSection({ caseId, tasks, hasPlanType, readOnly }: Props) {
               onChange={(e) =>
                 setDraft({ ...draft, submissionFormat: e.target.value as SubmissionFormat })
               }
+              required
             >
               {SUBMISSION_FORMATS.map((format) => (
                 <option key={format} value={format}>
