@@ -207,7 +207,7 @@ export function PanoramaManager({ venueId, hall, panoramas, links: savedLinks, u
           />
         </label>
         <details className="text-caption text-text-muted">
-          <summary className="cursor-pointer">対応形式と詳しい仕様</summary>
+          <summary className="min-h-11 cursor-pointer py-3">対応形式と詳しい仕様</summary>
           <p className="mt-1">
             横:縦＝2:1（正距円筒）の360度写真（JPEG・PNG・WebP）に対応しています。長辺
             {PANORAMA_MAX_WIDTH}px・{formatMb(PANORAMA_MAX_BYTES)}以下の WebP
