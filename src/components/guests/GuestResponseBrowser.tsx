@@ -315,7 +315,7 @@ export function GuestResponseBrowser({ caseId, responses, merged, tags, editable
 
       {merged.length > 0 && (
         <details className="rounded-card border border-border-light p-3">
-          <summary className="cursor-pointer text-caption text-text-secondary">
+          <summary className="min-h-11 cursor-pointer py-3 text-caption text-text-secondary">
             まとめた回答（{merged.length}件・人数に数えていません）
           </summary>
           <ul className="mt-2 flex flex-col gap-2">
