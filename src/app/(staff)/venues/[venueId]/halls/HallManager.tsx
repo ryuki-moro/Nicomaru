@@ -355,7 +355,7 @@ function HallForm({
           <legend className="field-label">会場の形</legend>
           <div className="flex flex-wrap gap-4">
             {HALL_SHAPES.map((value) => (
-              <label key={value} className="flex items-center gap-2 text-body">
+              <label key={value} className="check-row">
                 <input
                   type="radio"
                   name={`${prefix}-shape`}

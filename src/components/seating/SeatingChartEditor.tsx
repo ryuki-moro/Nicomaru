@@ -659,7 +659,7 @@ export function SeatingChartEditor({
                             ))}
                         </select>
                       </div>
-                      <label className="flex items-center gap-2 text-body">
+                      <label className="check-row">
                         <input
                           type="checkbox"
                           className="h-4 w-4 accent-primary"

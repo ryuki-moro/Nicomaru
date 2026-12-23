@@ -458,7 +458,7 @@ export function TaskSection({ caseId, tasks, hasPlanType, readOnly }: Props) {
               <legend className="field-label">受入画像形式（1つ以上）</legend>
               <div className="flex gap-4">
                 {ALLOWED_FILE_TYPES.map((type) => (
-                  <label key={type} className="flex items-center gap-1 text-body">
+                  <label key={type} className="check-row">
                     <input
                       type="checkbox"
                       checked={draft.allowedFileTypes.includes(type)}
@@ -567,7 +567,7 @@ export function TaskSection({ caseId, tasks, hasPlanType, readOnly }: Props) {
             </select>
           </div>
 
-          <label className="flex items-center gap-2 text-body">
+          <label className="check-row">
             <input
               type="checkbox"
               checked={draft.isRequired}

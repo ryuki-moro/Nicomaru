@@ -573,7 +573,7 @@ function PointForm({
         </div>
       </div>
       {calibration}
-      <label className="flex items-center gap-2 text-body">
+      <label className="check-row">
         <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
         新郎新婦に見せる
       </label>
@@ -582,7 +582,7 @@ function PointForm({
           <legend className="field-label">つながる地点</legend>
           <div className="flex flex-wrap gap-4">
             {others.map((o) => (
-              <label key={o.id} className="flex items-center gap-2 text-body">
+              <label key={o.id} className="check-row">
                 <input type="checkbox" checked={linked(o.id)} onChange={() => onToggleLink(o.id)} />
                 {names.get(o.id)}
               </label>

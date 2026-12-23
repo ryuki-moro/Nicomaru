@@ -588,7 +588,7 @@ export function SubmitForm({
                     checked ? 'border-primary bg-info-bg ring-1 ring-primary' : ''
                   }`}
                 >
-                  <label className="flex cursor-pointer items-center gap-3">
+                  <label className="flex min-h-[44px] cursor-pointer items-center gap-3">
                     <input
                       id={`answer-choice-${index}`}
                       type="radio"
