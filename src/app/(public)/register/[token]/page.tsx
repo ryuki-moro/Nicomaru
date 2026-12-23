@@ -50,7 +50,7 @@ function RegistrationContent({
       )}
       <div role="status" className="banner-info">
         <span>
-          プランナーからお送りした招待URLです。挙式日やお名前などの情報は登録済みですので、ご連絡先だけご入力ください。パスワードの設定は不要で、メールに届く6桁のコードで入れます。
+          プランナーからお送りした招待URLです。挙式日やお名前は登録済みです。お名前を確かめて、ご連絡先のメールアドレスをご入力ください。パスワードの設定は不要で、メールに届く6桁のコードで入れます。
         </span>
       </div>
       {hint?.recipientBound && (
@@ -68,7 +68,7 @@ function RegistrationContent({
           <span className="sr-only">（新しいタブで開きます）</span>
         </a>
       )}
-      <RegisterForm token={token} />
+      <RegisterForm token={token} defaultName={hint?.fullName ?? ''} />
     </div>
   );
 }

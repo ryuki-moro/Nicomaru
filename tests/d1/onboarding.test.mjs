@@ -367,14 +367,19 @@ test('期限切れ・失効・宛先不一致の招待ではユーザーも作�
     code: 'FORBIDDEN',
   });
 });
-test('宛先指定の招待だけ伏せ字の宛先を案内し、無効な招待には何も返さない (#406)', async () => {
+test('宛先指定の招待だけ伏せ字の宛先を案内し、登録済みのお名前を返し、無効な招待には何も返さない (#406, #784)', async () => {
   const { created, email, inv } = await fresh();
   const hint = await invitationRecipientHint(db, token(inv));
-  assert.deepEqual(hint, { recipientBound: true, maskedEmail: `${email[0]}***@example.test` });
+  assert.deepEqual(hint, {
+    recipientBound: true,
+    maskedEmail: `${email[0]}***@example.test`,
+    fullName: '登録 花子',
+  });
   const groom = created.invitations.find((i) => i.targetPartnerRole === 'groom');
   assert.deepEqual(await invitationRecipientHint(db, token(groom)), {
     recipientBound: false,
     maskedEmail: null,
+    fullName: '登録 太郎',
   });
   await db
     .prepare("UPDATE case_invitations SET expires_at='2000-01-01T00:00:00.000Z' WHERE id=?")
