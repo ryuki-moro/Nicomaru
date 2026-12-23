@@ -1,6 +1,6 @@
 import type { AppUser } from '@/lib/auth/session';
 import type { ContactChannel, PartnerRole } from '@/lib/constants';
-import { emailHash, encryptPii, normalizeEmail, readPii } from '@/lib/crypto';
+import { emailHash, encryptPii, isEncrypted, normalizeEmail, readPii } from '@/lib/crypto';
 import { badRequest, conflict, forbidden, notFound, unprocessable } from '@/lib/errors';
 import { sendInvitation } from '@/lib/notify/send';
 import {
@@ -593,22 +593,31 @@ export async function registerCouple(
 export async function invitationRecipientHint(
   db: D1Database,
   token: string,
-): Promise<{ recipientBound: boolean; maskedEmail: string | null } | null> {
+): Promise<{ recipientBound: boolean; maskedEmail: string | null; fullName: string } | null> {
   const row = await db
     .prepare(
-      `SELECT i.recipient_email_hash,cp.email FROM case_invitations i JOIN wedding_cases c ON c.id=i.case_id
+      `SELECT i.recipient_email_hash,cp.email,cp.full_name FROM case_invitations i JOIN wedding_cases c ON c.id=i.case_id
       LEFT JOIN couple_profiles cp ON cp.case_id=i.case_id AND cp.partner_role=i.target_partner_role
       WHERE i.token_hash=? AND ${validInvitation}`,
     )
     .bind(hashInvitationToken(token), new Date().toISOString())
-    .first<{ recipient_email_hash: string | null; email: string | null }>();
+    .first<{
+      recipient_email_hash: string | null;
+      email: string | null;
+      full_name: string | null;
+    }>();
   if (!row) return null;
-  if (!row.recipient_email_hash) return { recipientBound: false, maskedEmail: null };
+  // 招待時にプランナーが入れた名前を初期値にする（#784）。メールは本人確認を兼ねるので伏せ字の案内だけ
+  const name = readPii(row.full_name);
+  // 復号できない値は入力欄へ流さない（そのまま送られると氏名として保存されるため）
+  const fullName = isEncrypted(name) ? '' : name;
+  if (!row.recipient_email_hash) return { recipientBound: false, maskedEmail: null, fullName };
   const stored = row.email ? normalizeEmail(readPii(row.email)) : null;
   return {
     recipientBound: true,
     maskedEmail:
       stored && emailHash(stored) === row.recipient_email_hash ? maskEmail(stored) : null,
+    fullName,
   };
 }
 

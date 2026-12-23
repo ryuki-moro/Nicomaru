@@ -178,6 +178,11 @@ test(
       ).messages.find((m) => m.kind === 'invitation' && m.email === email);
       assert.ok(mailed?.url);
       await couple.goto(mailed.url);
+      // 招待時の名前が最初から入っている (#784)
+      assert.equal(
+        await couple.getByLabel('お名前', { exact: true }).inputValue(),
+        '画面検証 花子',
+      );
       await couple.getByLabel('メールアドレス', { exact: true }).fill(email);
       await couple.getByLabel('お名前', { exact: true }).fill('本人確認 花子');
       await couple.getByRole('checkbox').check();

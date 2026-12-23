@@ -69,9 +69,9 @@ export function submitLabel(otpPurpose: OtpPurpose | null, pending: boolean) {
  *   メールアドレス（必須・メール形式・重複）／氏名（必須）／利用規約同意（必須）。
  *   パスワードは設定せず、登録完了と同時にワンタイム認証でセッションを確立する（6-3-1）。
  */
-export function RegisterForm({ token }: { token: string }) {
+export function RegisterForm({ token, defaultName }: { token: string; defaultName: string }) {
   const [email, setEmail] = useState('');
-  const [fullName, setFullName] = useState('');
+  const [fullName, setFullName] = useState(defaultName);
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [termsOpen, setTermsOpen] = useState(false);
   const termsButtonRef = useRef<HTMLButtonElement>(null);
