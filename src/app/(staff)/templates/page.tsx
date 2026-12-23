@@ -255,7 +255,7 @@ export default async function TemplateListPage({
       {/* 既存の一覧の下に置く。候補が残っている間は開いたままにして、続けて登録できるようにする（#780） */}
       {hasCandidates && (
         <details open className="card">
-          <summary className="cursor-pointer text-label font-bold text-text-primary">
+          <summary className="min-h-11 cursor-pointer py-3 text-label font-bold text-text-primary">
             よく使うやることの候補
           </summary>
           <div className="mt-3">

@@ -57,7 +57,7 @@ export function ListSheetField({ config, value, onChange, legacyText, invalid, e
     >
       {legacyText && (
         <details className="card text-body text-text-secondary">
-          <summary className="cursor-pointer">以前のご回答を見る</summary>
+          <summary className="min-h-11 cursor-pointer py-3">以前のご回答を見る</summary>
           <p className="mt-2 whitespace-pre-wrap">{legacyText}</p>
         </details>
       )}

@@ -64,7 +64,7 @@ export function BgmSheetField({ config, value, onChange, legacyText, invalid, er
 
       {legacyText && (
         <details className="card text-body text-text-secondary">
-          <summary className="cursor-pointer">以前のご回答を見る</summary>
+          <summary className="min-h-11 cursor-pointer py-3">以前のご回答を見る</summary>
           <p className="mt-2 whitespace-pre-wrap">{legacyText}</p>
         </details>
       )}
@@ -211,7 +211,7 @@ export function BgmSheetField({ config, value, onChange, legacyText, invalid, er
                     </div>
                     {candidates.length > 0 && (
                       <details>
-                        <summary className="cursor-pointer text-label text-link">
+                        <summary className="min-h-11 cursor-pointer py-3 text-label text-link">
                           おすすめの候補から選ぶ（{candidates.length}曲）
                         </summary>
                         <ul className="mt-2 flex flex-wrap gap-2">

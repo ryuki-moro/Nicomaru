@@ -111,7 +111,9 @@ describe('会場の360度写真管理（#452）', () => {
     expect(beforeDetails).not.toContain('WebP');
 
     const details = uploadSection.match(/<details[\s\S]*?<\/details>/)?.[0] ?? '';
-    expect(details).toContain('<summary class="cursor-pointer">対応形式と詳しい仕様</summary>');
+    expect(details).toContain(
+      '<summary class="min-h-11 cursor-pointer py-3">対応形式と詳しい仕様</summary>',
+    );
     expect(details).not.toContain('<details open');
     expect(details).toContain('正距円筒');
     expect(details).toContain('6144px');

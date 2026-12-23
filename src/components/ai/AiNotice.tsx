@@ -73,7 +73,7 @@ export function AiUnavailable({
 }) {
   return (
     <details className="text-body text-text-secondary">
-      <summary className="cursor-pointer py-1 text-text-muted">{summary}</summary>
+      <summary className="min-h-11 cursor-pointer py-3 text-text-muted">{summary}</summary>
       <div className="banner-info mt-1">
         <p>{fallback}</p>
       </div>
