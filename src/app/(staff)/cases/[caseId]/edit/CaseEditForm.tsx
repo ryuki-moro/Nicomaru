@@ -277,6 +277,7 @@ export function CaseEditForm({
               value={form.primaryContact}
               onChange={(e) => update('primaryContact', e.target.value as PartnerRole)}
               {...fieldA11y('primaryContact')}
+              required
             >
               {PARTNER_ROLES.map((role) => (
                 <option key={role} value={role}>
