@@ -168,6 +168,7 @@ export function UserEditForm({
             value={displayName}
             maxLength={INPUT_LIMITS.shortText}
             onChange={(e) => setDisplayName(e.target.value)}
+            required
             aria-invalid={fieldErrors.displayName ? true : undefined}
           />
           <FieldError message={fieldErrors.displayName} />
@@ -188,6 +189,7 @@ export function UserEditForm({
             value={email}
             maxLength={255}
             onChange={(e) => setEmail(e.target.value)}
+            required
             aria-invalid={fieldErrors.email ? true : undefined}
           />
           <p className="mt-1 text-label text-text-muted">
@@ -223,6 +225,7 @@ export function UserEditForm({
             className="field"
             value={status}
             onChange={(e) => setStatus(e.target.value as EditableStatus)}
+            required
           >
             {EDITABLE_STATUSES.filter((value) =>
               // パスワードを設定していない人は利用中にできず、初回設定待ちか停止だけ選べる
@@ -358,6 +361,7 @@ export function UserEditForm({
                   className="field"
                   value={successorId}
                   onChange={(e) => setSuccessorId(e.target.value)}
+                  required
                   aria-invalid={fieldErrors.successorPlannerId ? true : undefined}
                 >
                   <option value="">選択してください</option>
