@@ -687,7 +687,7 @@ function GuestEditor({
         ) : (
           <div className="flex flex-wrap gap-x-4 gap-y-2">
             {tags.map((tag) => (
-              <label key={tag.id} className="flex items-center gap-2 text-body">
+              <label key={tag.id} className="check-row">
                 <input
                   type="checkbox"
                   className="h-4 w-4 accent-primary"
