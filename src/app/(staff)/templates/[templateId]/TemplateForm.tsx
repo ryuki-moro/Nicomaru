@@ -310,7 +310,7 @@ export function TemplateForm({ mode, initial, save }: Props) {
           <legend className="field-label">受入画像形式（1つ以上）</legend>
           <div className="flex flex-wrap gap-4">
             {ALLOWED_FILE_TYPES.map((type) => (
-              <label key={type} className="flex items-center gap-2 text-body">
+              <label key={type} className="check-row">
                 <input
                   type="checkbox"
                   checked={allowedFileTypes.includes(type)}
