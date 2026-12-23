@@ -264,6 +264,7 @@ export function TemplateForm({ mode, initial, save }: Props) {
           value={name}
           maxLength={INPUT_LIMITS.shortText}
           onChange={(e) => setName(e.target.value)}
+          required
           aria-invalid={fieldErrors.name ? true : undefined}
         />
         <FieldError message={fieldErrors.name} />
@@ -293,6 +294,7 @@ export function TemplateForm({ mode, initial, save }: Props) {
           className="field"
           value={submissionFormat}
           onChange={(e) => setSubmissionFormat(e.target.value as SubmissionFormat)}
+          required
         >
           {SUBMISSION_FORMATS.map((format) => (
             <option key={format} value={format}>
@@ -602,6 +604,7 @@ export function TemplateForm({ mode, initial, save }: Props) {
           inputMode="numeric"
           value={dueOffsetDays}
           onChange={(e) => setDueOffsetDays(e.target.value)}
+          required
           aria-invalid={fieldErrors.dueOffsetDays ? true : undefined}
         />
         <FieldError message={fieldErrors.dueOffsetDays} />
@@ -616,6 +619,7 @@ export function TemplateForm({ mode, initial, save }: Props) {
           className="field"
           value={importance}
           onChange={(e) => setImportance(e.target.value as Importance)}
+          required
         >
           {IMPORTANCE_LEVELS.map((level) => (
             <option key={level} value={level}>

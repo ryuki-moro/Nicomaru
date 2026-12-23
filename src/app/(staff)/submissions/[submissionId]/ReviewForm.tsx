@@ -194,6 +194,7 @@ export function ReviewForm({
           onChange={(event) => updateComment(event.target.value)}
           className="field"
           placeholder="直していただきたい点や、お礼のひとことをご記入ください"
+          required={decision === 'needs_fix'}
           aria-invalid={fieldErrors.comment ? true : undefined}
           aria-describedby={fieldErrors.comment ? 'review-comment-error' : undefined}
         />

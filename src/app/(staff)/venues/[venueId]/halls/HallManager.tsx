@@ -274,6 +274,7 @@ function HallForm({
     setValue: (v: string) => void,
     unit: string,
     range: { min: number; max: number; step: number },
+    required = false,
   ) => (
     <div>
       <label htmlFor={`${prefix}-${field}`} className="field-label">
@@ -290,6 +291,7 @@ function HallForm({
           max={range.max}
           step={range.step}
           onChange={(e) => setValue(e.target.value)}
+          required={required}
           {...a11y(field)}
         />
         <span className="text-body text-text-secondary">{unit}</span>
@@ -369,16 +371,24 @@ function HallForm({
         </fieldset>
 
         <div className="flex flex-wrap gap-4">
-          {numberField('widthM', '幅（左右・必須）', widthM, setWidthM, 'm', {
-            min: HALL_METERS_MIN,
-            max: HALL_METERS_MAX,
-            step: 0.1,
-          })}
-          {numberField('depthM', '奥行き（高砂から入口・必須）', depthM, setDepthM, 'm', {
-            min: HALL_METERS_MIN,
-            max: HALL_METERS_MAX,
-            step: 0.1,
-          })}
+          {numberField(
+            'widthM',
+            '幅（左右・必須）',
+            widthM,
+            setWidthM,
+            'm',
+            { min: HALL_METERS_MIN, max: HALL_METERS_MAX, step: 0.1 },
+            true,
+          )}
+          {numberField(
+            'depthM',
+            '奥行き（高砂から入口・必須）',
+            depthM,
+            setDepthM,
+            'm',
+            { min: HALL_METERS_MIN, max: HALL_METERS_MAX, step: 0.1 },
+            true,
+          )}
         </div>
 
         <div className="flex flex-wrap gap-4">

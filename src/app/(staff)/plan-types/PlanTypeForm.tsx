@@ -227,6 +227,7 @@ export function PlanTypeForm({ mode, initial, templates, save, suggest }: Props)
           value={name}
           maxLength={INPUT_LIMITS.shortText}
           onChange={(e) => setName(e.target.value)}
+          required
           aria-invalid={fieldErrors.name ? true : undefined}
         />
         <FieldError message={fieldErrors.name} />

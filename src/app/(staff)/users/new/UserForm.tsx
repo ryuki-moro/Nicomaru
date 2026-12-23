@@ -158,6 +158,7 @@ export function UserForm({ roleLabel, fixedVenueName, venueOptions, initialVenue
           value={displayName}
           maxLength={INPUT_LIMITS.shortText}
           onChange={(e) => setDisplayName(e.target.value)}
+          required
           aria-invalid={fieldErrors.displayName ? true : undefined}
           aria-describedby={fieldErrors.displayName ? 'user-displayName-error' : undefined}
         />
@@ -179,6 +180,7 @@ export function UserForm({ roleLabel, fixedVenueName, venueOptions, initialVenue
           value={email}
           maxLength={255}
           onChange={(e) => setEmail(e.target.value)}
+          required
           aria-invalid={fieldErrors.email ? true : undefined}
           aria-describedby={fieldErrors.email ? 'user-email-error' : undefined}
         />
@@ -222,6 +224,7 @@ export function UserForm({ roleLabel, fixedVenueName, venueOptions, initialVenue
             className="field"
             value={venueId}
             onChange={(e) => setVenueId(e.target.value)}
+            required
             aria-invalid={fieldErrors.venueId ? true : undefined}
             aria-describedby={fieldErrors.venueId ? 'user-venueId-error' : undefined}
           >
