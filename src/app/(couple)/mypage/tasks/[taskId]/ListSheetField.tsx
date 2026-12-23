@@ -104,6 +104,7 @@ export function ListSheetField({ config, value, onChange, legacyText, invalid, e
                       className="field"
                       maxLength={LIST_SHEET_LIMITS.cellValue}
                       placeholder={col.placeholder ?? undefined}
+                      required={col.required}
                       value={row[col.name] ?? ''}
                       onChange={(event) => updateCell(rowIndex, col.name, event.target.value)}
                     />
