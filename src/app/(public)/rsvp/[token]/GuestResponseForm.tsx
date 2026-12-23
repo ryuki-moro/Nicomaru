@@ -479,7 +479,7 @@ export function GuestResponseForm({
               <fieldset className="flex flex-col gap-3 border-t border-border-light pt-3">
                 <legend className="text-body font-bold text-text-primary">特記事項</legend>
                 <div>
-                  <label className="flex items-start gap-2 text-body text-text-primary">
+                  <label className="flex min-h-[44px] cursor-pointer items-start gap-2 text-body text-text-primary">
                     <input
                       type="checkbox"
                       className="mt-[3px] h-4 w-4 accent-primary"
@@ -514,7 +514,7 @@ export function GuestResponseForm({
                 </div>
 
                 <div>
-                  <label className="flex items-start gap-2 text-body text-text-primary">
+                  <label className="flex min-h-[44px] cursor-pointer items-start gap-2 text-body text-text-primary">
                     <input
                       type="checkbox"
                       className="mt-[3px] h-4 w-4 accent-primary"
@@ -530,7 +530,7 @@ export function GuestResponseForm({
                       </p>
                       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                         {GUEST_ASSISTANCE_NEEDS.map((need) => (
-                          <label key={need} className="flex items-center gap-2 text-body">
+                          <label key={need} className="check-row">
                             <input
                               type="checkbox"
                               className="h-4 w-4 accent-primary"
