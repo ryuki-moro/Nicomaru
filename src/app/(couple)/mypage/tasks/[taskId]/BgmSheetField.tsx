@@ -90,7 +90,7 @@ export function BgmSheetField({ config, value, onChange, legacyText, invalid, er
                     name="bgm-plan"
                     checked={checked}
                     onChange={() => onChange({ ...value, plan: p.name })}
-                    className="mt-1 accent-primary"
+                    className="mt-1"
                   />
                   <span className="flex-1">
                     <span className={`block text-base ${checked ? 'font-bold' : ''}`}>
@@ -165,7 +165,6 @@ export function BgmSheetField({ config, value, onChange, legacyText, invalid, er
                           type="radio"
                           name={`bgm-mode-${index}`}
                           checked={checked}
-                          className="accent-primary"
                           onChange={() =>
                             setPick(
                               index,

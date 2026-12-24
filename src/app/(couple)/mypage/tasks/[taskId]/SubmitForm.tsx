@@ -600,7 +600,6 @@ export function SubmitForm({
                         setSelected(choice);
                         clearFieldErrors('selectedValue');
                       }}
-                      className="accent-primary"
                     />
                     <span className={`flex-1 ${checked ? 'font-bold' : ''}`}>{choice}</span>
                     {checked && <span className="badge bg-primary text-white">選択中</span>}

@@ -305,7 +305,6 @@ function LayoutCreator({
               <input
                 type="radio"
                 name="hall-shape"
-                className="h-4 w-4 accent-primary"
                 checked={hall === value}
                 onChange={() => {
                   setHall(value);
@@ -326,7 +325,6 @@ function LayoutCreator({
             <input
               type="radio"
               name="layout-mode"
-              className="h-4 w-4 accent-primary"
               checked={mode === 'template'}
               onChange={() => setMode('template')}
             />
@@ -336,7 +334,6 @@ function LayoutCreator({
             <input
               type="radio"
               name="layout-mode"
-              className="h-4 w-4 accent-primary"
               checked={mode === 'grid'}
               onChange={() => setMode('grid')}
             />
@@ -409,12 +406,7 @@ function LayoutCreator({
       </div>
 
       <label className="check-row">
-        <input
-          type="checkbox"
-          className="h-4 w-4 accent-primary"
-          checked={useRules}
-          onChange={(e) => setUseRules(e.target.checked)}
-        />
+        <input type="checkbox" checked={useRules} onChange={(e) => setUseRules(e.target.checked)} />
         出席人数に合わせて、卓の名前と座れる人（新郎側・新婦側、ご関係）を自動で決める
       </label>
 
@@ -945,7 +937,6 @@ function TableForm({
       <label key={o.key} className="check-row">
         <input
           type="checkbox"
-          className="h-4 w-4 accent-primary"
           checked={table.allowedTags.includes(o.key)}
           onChange={(e) => toggle(o.key, e.target.checked)}
         />
@@ -1031,7 +1022,6 @@ function TableForm({
               <input
                 type="radio"
                 name="table-side"
-                className="h-4 w-4 accent-primary"
                 checked={side === c.value}
                 onChange={() => setSide(c.value)}
               />

@@ -69,13 +69,7 @@ function ChoiceCard({
         checked ? 'border-primary bg-info-bg ring-1 ring-primary' : ''
       }`}
     >
-      <input
-        type="radio"
-        name={name}
-        checked={checked}
-        onChange={onSelect}
-        className="accent-primary"
-      />
+      <input type="radio" name={name} checked={checked} onChange={onSelect} />
       <span className={checked ? 'font-bold' : ''}>{label}</span>
     </label>
   );
@@ -482,7 +476,7 @@ export function GuestResponseForm({
                   <label className="flex min-h-[44px] cursor-pointer items-start gap-2 text-body text-text-primary">
                     <input
                       type="checkbox"
-                      className="mt-[3px] h-4 w-4 accent-primary"
+                      className="mt-[3px]"
                       checked={person.hasAllergy}
                       onChange={(e) => update(index, { hasAllergy: e.target.checked })}
                     />
@@ -517,7 +511,7 @@ export function GuestResponseForm({
                   <label className="flex min-h-[44px] cursor-pointer items-start gap-2 text-body text-text-primary">
                     <input
                       type="checkbox"
-                      className="mt-[3px] h-4 w-4 accent-primary"
+                      className="mt-[3px]"
                       checked={person.hasAssistance}
                       onChange={(e) => update(index, { hasAssistance: e.target.checked })}
                     />
@@ -533,7 +527,6 @@ export function GuestResponseForm({
                           <label key={need} className="check-row">
                             <input
                               type="checkbox"
-                              className="h-4 w-4 accent-primary"
                               checked={person.assistanceNeeds.includes(need)}
                               onChange={(e) =>
                                 update(index, {

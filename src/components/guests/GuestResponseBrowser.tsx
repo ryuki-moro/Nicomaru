@@ -690,7 +690,6 @@ function GuestEditor({
               <label key={tag.id} className="check-row">
                 <input
                   type="checkbox"
-                  className="h-4 w-4 accent-primary"
                   checked={chosen.includes(tag.id)}
                   onChange={(e) =>
                     setChosen((ids) =>

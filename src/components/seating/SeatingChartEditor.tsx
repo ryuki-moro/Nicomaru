@@ -662,7 +662,6 @@ export function SeatingChartEditor({
                       <label className="check-row">
                         <input
                           type="checkbox"
-                          className="h-4 w-4 accent-primary"
                           checked={withParty}
                           onChange={(e) => setWithParty(e.target.checked)}
                         />
