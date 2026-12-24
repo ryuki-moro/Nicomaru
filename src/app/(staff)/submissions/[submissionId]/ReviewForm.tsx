@@ -159,7 +159,6 @@ export function ReviewForm({
                     ...(value === 'confirmed' ? ['decision', 'comment'] : ['decision']),
                   );
                 }}
-                className="accent-primary"
               />
               {REVIEW_CHOICE_LABEL[value]}
             </label>
