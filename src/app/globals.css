@@ -27,6 +27,21 @@
     @apply h-4 w-4 shrink-0 accent-primary;
   }
 
+  /* 押せる要素は手の形のカーソルにする。ボタン267か所のうち手の形の指定が
+     あるのは一部だけで、共通ボタン（.btn-*）にも無く、押せるかどうかが
+     画面ごとに割れていたため、ここでそろえる。使えないボタンは禁止の形にする */
+  button:not(:disabled),
+  summary,
+  select:not(:disabled),
+  input[type='checkbox']:not(:disabled),
+  input[type='radio']:not(:disabled) {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+  }
+
   /* キーボード操作時のフォーカスを必ず視認できるようにする（8-4 ユーザビリティ） */
   :focus-visible {
     @apply outline-2 outline-offset-2 outline-primary;
