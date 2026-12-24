@@ -359,7 +359,6 @@ function HallForm({
                 <input
                   type="radio"
                   name={`${prefix}-shape`}
-                  className="h-4 w-4 accent-primary"
                   checked={hallShape === value}
                   onChange={() => setHallShape(value)}
                 />
