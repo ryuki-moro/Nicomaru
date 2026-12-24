@@ -415,7 +415,6 @@ export function TemplateForm({ mode, initial, save }: Props) {
                   name="template-text-mode"
                   checked={textMode === modeKey}
                   onChange={() => setTextMode(modeKey)}
-                  className="accent-primary"
                 />
                 {label}
               </label>
