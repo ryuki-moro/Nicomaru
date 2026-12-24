@@ -14,9 +14,12 @@ import {
 } from '../../src/lib/d1/guests.ts';
 import { createVenueHall } from '../../src/lib/d1/halls.ts';
 import {
+  completeHallSplat,
   createHallPanorama,
   deleteHallPanorama,
   deleteHallPanoramaPhoto,
+  deleteHallSplat,
+  hallSplat,
   listHallPanoramas,
   loadCaseTour,
   loadSeatingOverlays,
@@ -24,7 +27,9 @@ import {
   putHallPanoramaPhoto,
   saveHallPanoramaLinks,
   setHallPanoramaYaw,
+  startHallSplat,
   updateHallPanorama,
+  uploadHallSplatPart,
 } from '../../src/lib/d1/panoramas.ts';
 import {
   saveSeatingChart,
@@ -33,6 +38,12 @@ import {
 } from '../../src/lib/d1/seating.ts';
 import { hashInvitationToken } from '../../src/lib/services/invitations.ts';
 import { PANORAMA_VENUE_MAX_BYTES } from '../../src/lib/panorama.ts';
+import {
+  SPLAT_MAX_BYTES,
+  SPLAT_NOT_SPZ,
+  SPLAT_PART_BYTES,
+  SPLAT_TOO_LARGE,
+} from '../../src/lib/splat.ts';
 import { hallPanoramaYawSchema, venueHallSchema } from '../../src/lib/validation.ts';
 
 let platform, db, files, hallId;
@@ -537,4 +548,86 @@ test('写真に重ねる卓は席次と同じ範囲で読み、ゲスト名は�
     [offered],
   );
   await code(loadSeatingOverlays(db, plannerB, ids.caseA), 'NOT_FOUND');
+});
+
+test('会場の3D（SPZ）を分けて送って登録・差し替え・削除でき、形式と権限を確かめる（#964）', async () => {
+  const spz = new Uint8Array(await readFile('demo/venue-360/venue.spz'));
+  const send = async (user, bytes) => {
+    const target = await startHallSplat(db, files, user, ids.venueA, hallId);
+    const parts = [];
+    for (let at = 0; at < bytes.length; at += SPLAT_PART_BYTES)
+      parts.push(
+        await uploadHallSplatPart(
+          db,
+          files,
+          user,
+          ids.venueA,
+          hallId,
+          { ...target, partNumber: parts.length + 1 },
+          bytes.slice(at, at + SPLAT_PART_BYTES),
+        ),
+      );
+    return { ...target, parts };
+  };
+  const complete = (user, input) => completeHallSplat(db, files, user, ids.venueA, hallId, input);
+  const splatFiles = async () =>
+    (await files.list({ prefix: `halls/${hallId}/splat-` })).objects.map((o) => o.key);
+  const used = async () => (await listHallPanoramas(db, plannerA, ids.venueA, hallId)).usedBytes;
+  const photoBytes = await used();
+
+  const saved = await complete(plannerA, await send(plannerA, spz));
+  assert.deepEqual(saved.splat, { url: `/api/halls/${hallId}/splat`, sizeBytes: spz.length });
+  const body = await (await hallSplat(db, files, plannerA, hallId)).arrayBuffer();
+  assert.deepEqual(Buffer.compare(Buffer.from(body), Buffer.from(spz)), 0);
+  assert.equal(await used(), photoBytes + spz.length);
+  const [firstKey] = await splatFiles();
+
+  // 差し替えると前のファイルは残らない
+  await complete(adminA, await send(adminA, spz));
+  const keys = await splatFiles();
+  assert.equal(keys.length, 1);
+  assert.notEqual(keys[0], firstKey);
+  assert.equal(await used(), photoBytes + spz.length);
+
+  // SPZ でない・上限を超える・送り終えていないものは断り、今の3Dはそのまま
+  const refused = (promise, reason) =>
+    assert.rejects(promise, (e) => e.status === 400 && e.details[0].reason === reason);
+  await refused(complete(plannerA, await send(plannerA, photo(2000))), SPLAT_NOT_SPZ);
+  const large = new Uint8Array(SPLAT_MAX_BYTES + 1);
+  large.set(spz);
+  await refused(complete(plannerA, await send(plannerA, large)), SPLAT_TOO_LARGE);
+  const target = await startHallSplat(db, files, plannerA, ids.venueA, hallId);
+  await code(
+    complete(plannerA, { ...target, parts: [{ partNumber: 1, etag: 'x' }] }),
+    'UNPROCESSABLE',
+  );
+  assert.deepEqual(await splatFiles(), keys);
+
+  // ほかの式場・新郎新婦・停止中の人は始める・送る・確定する・消すのどれもできない
+  const ready = await send(plannerA, spz);
+  for (const user of [plannerB, coupleA, suspended]) {
+    await code(startHallSplat(db, files, user, ids.venueA, hallId), 'FORBIDDEN');
+    await code(
+      uploadHallSplatPart(
+        db,
+        files,
+        user,
+        ids.venueA,
+        hallId,
+        { ...ready, partNumber: 1 },
+        photo(10),
+      ),
+      'FORBIDDEN',
+    );
+    await code(complete(user, ready), 'FORBIDDEN');
+    await code(deleteHallSplat(db, files, user, ids.venueA, hallId), 'FORBIDDEN');
+  }
+  await code(startHallSplat(db, files, plannerB, ids.venueB, hallId), 'NOT_FOUND');
+  assert.deepEqual(await splatFiles(), keys);
+
+  await deleteHallSplat(db, files, plannerA, ids.venueA, hallId);
+  assert.deepEqual(await splatFiles(), []);
+  assert.equal(await used(), photoBytes);
+  await code(hallSplat(db, files, plannerA, hallId), 'NOT_FOUND');
+  await code(deleteHallSplat(db, files, plannerA, ids.venueA, hallId), 'NOT_FOUND');
 });

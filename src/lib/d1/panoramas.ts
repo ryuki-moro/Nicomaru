@@ -6,10 +6,10 @@
  *   - 登録・変更・削除: system_admin と、その式場の admin・planner（halls.ts と同じ canManage）
  *   - 閲覧: 上の人に加え、会場（wedding_cases.hall_id）がその会場の案件の新郎新婦
  *   - 写真は R2（FILES）の halls/{hall_id}/ の下。storage_files とは別枠で、
- *     容量は式場ごとの size_bytes の合計で上限を見る
+ *     容量は式場ごとの size_bytes の合計（3D再構成も含む）で上限を見る
  */
 import type { AppUser } from '@/lib/auth/session';
-import { notFound, unprocessable } from '@/lib/errors';
+import { badRequest, notFound, unprocessable } from '@/lib/errors';
 import {
   PANORAMA_HEIGHT_DEFAULT,
   PANORAMA_VARIANT_IDS,
@@ -19,6 +19,13 @@ import {
   type PanoramaVariant,
 } from '@/lib/panorama';
 import type { HallSize } from '@/lib/seating/layout';
+import {
+  SPLAT_MAX_BYTES,
+  SPLAT_NOT_SPZ,
+  SPLAT_TOO_LARGE,
+  isSpz,
+  type SplatPart,
+} from '@/lib/splat';
 import type { hallPanoramaSchema } from '@/lib/validation';
 import type { D1Database, R2Bucket } from '@cloudflare/workers-types';
 import type { z } from 'zod';
@@ -83,9 +90,10 @@ interface PhotoRow {
 const COLUMNS = 'p.id,p.hall_id,p.x,p.y,p.height_m,p.yaw_offset,p.captured_at,p.active';
 const HALL_COLUMNS =
   'h.id,h.name,h.hall_shape,h.width_m,h.depth_m,h.takasago_x,h.takasago_y,h.splat_object_key,h.splat_size_bytes';
-/** 式場の写真の合計（バイト）。? に式場の id を入れる */
-const VENUE_USAGE = `COALESCE((SELECT SUM(f.size_bytes) FROM hall_panorama_photos f
-  JOIN hall_panoramas q ON q.id=f.panorama_id JOIN venue_halls v ON v.id=q.hall_id WHERE v.venue_id=?),0)`;
+/** 式場の写真と3D再構成の合計（バイト）。? に式場の id を入れる */
+const VENUE_USAGE = `(SELECT COALESCE(SUM(v.splat_size_bytes),0)+COALESCE(SUM((SELECT SUM(f.size_bytes)
+  FROM hall_panorama_photos f JOIN hall_panoramas q ON q.id=f.panorama_id WHERE q.hall_id=v.id)),0)
+  FROM venue_halls v WHERE v.venue_id=?)`;
 
 export const panoramaImageUrl = (hallId: string, id: string, variant: PanoramaVariant) =>
   `/api/halls/${hallId}/panoramas/${id}/image?variant=${variant}`;
@@ -221,7 +229,7 @@ async function manageablePanorama(
 }
 
 const venueFull = () =>
-  unprocessable('式場の写真の容量が上限に達しています。使わない写真を削除してください');
+  unprocessable('式場の写真と3Dの容量が上限に達しています。使わない写真や3Dを削除してください');
 
 /** スタッフの登録画面用。停止中の地点も含め、式場の使用量も返す */
 export async function listHallPanoramas(
@@ -526,6 +534,135 @@ export async function saveHallPanoramaLinks(
     count: unique.size,
   });
   return linksOf(db, hallId, false);
+}
+
+const splatKey = (hallId: string, splatId: string) => `halls/${hallId}/splat-${splatId}.spz`;
+
+/**
+ * 3D再構成（SPZ）の登録を始める（#964）。続けて uploadHallSplatPart で順に送り、completeHallSplat で確定する。
+ * 途中でやめた分は会場に結び付かず、R2 が7日で捨てる。
+ */
+export async function startHallSplat(
+  db: D1Database,
+  bucket: R2Bucket,
+  actor: Actor,
+  venueId: string,
+  hallId: string,
+): Promise<{ splatId: string; uploadId: string }> {
+  await manageableHall(db, actor, venueId, hallId);
+  const splatId = crypto.randomUUID();
+  const upload = await bucket.createMultipartUpload(splatKey(hallId, splatId), {
+    httpMetadata: { contentType: 'application/octet-stream' },
+  });
+  // ローカルの R2（getPlatformProxy）ではプロパティも Promise で返る
+  return { splatId, uploadId: await upload.uploadId };
+}
+
+export async function uploadHallSplatPart(
+  db: D1Database,
+  bucket: R2Bucket,
+  actor: Actor,
+  venueId: string,
+  hallId: string,
+  target: { splatId: string; uploadId: string; partNumber: number },
+  bytes: Uint8Array,
+): Promise<SplatPart> {
+  await manageableHall(db, actor, venueId, hallId);
+  const upload = await bucket.resumeMultipartUpload(
+    splatKey(hallId, target.splatId),
+    target.uploadId,
+  );
+  const { partNumber, etag } = await upload.uploadPart(target.partNumber, bytes);
+  return { partNumber, etag };
+}
+
+/** 送り終えた3D再構成を確かめて会場に結び付ける。前のものがあれば差し替え、R2 から消す */
+export async function completeHallSplat(
+  db: D1Database,
+  bucket: R2Bucket,
+  actor: Actor,
+  venueId: string,
+  hallId: string,
+  input: { splatId: string; uploadId: string; parts: SplatPart[] },
+): Promise<PanoramaHall> {
+  await manageableHall(db, actor, venueId, hallId);
+  const objectKey = splatKey(hallId, input.splatId);
+  const old = await db
+    .prepare('SELECT splat_object_key,splat_size_bytes FROM venue_halls WHERE id=?')
+    .bind(hallId)
+    .first<{ splat_object_key: string | null; splat_size_bytes: number | null }>();
+  const upload = await bucket.resumeMultipartUpload(objectKey, input.uploadId);
+  const { size } = await upload.complete(input.parts).catch(() => {
+    throw unprocessable('3Dデータを受け取れませんでした。もう一度ファイルを選んでください');
+  });
+  const file = size > SPLAT_MAX_BYTES ? null : await bucket.get(objectKey);
+  const reason =
+    size > SPLAT_MAX_BYTES
+      ? SPLAT_TOO_LARGE
+      : file && (await isSpz(file.body as unknown as ReadableStream<Uint8Array<ArrayBuffer>>))
+        ? null
+        : SPLAT_NOT_SPZ;
+  if (reason) {
+    await bucket.delete(objectKey);
+    throw badRequest([{ field: 'file', reason }]);
+  }
+  // 差し替えのときは前の大きさを引いて容量を見る。前のものが同時に変わっていたら入れない
+  const row = await db
+    .prepare(
+      `UPDATE venue_halls AS h SET splat_object_key=?,splat_size_bytes=?
+       WHERE h.id=? AND h.venue_id=? AND ${canManage} AND h.splat_object_key IS ?
+         AND ${VENUE_USAGE}-?+?<=?
+       RETURNING ${HALL_COLUMNS.replaceAll('h.', '')}`,
+    )
+    .bind(
+      objectKey,
+      size,
+      hallId,
+      venueId,
+      actor.id,
+      venueId,
+      old?.splat_object_key ?? null,
+      venueId,
+      old?.splat_size_bytes ?? 0,
+      size,
+      PANORAMA_VENUE_MAX_BYTES,
+    )
+    .first<Parameters<typeof toHall>[0]>();
+  if (!row) {
+    await bucket.delete(objectKey);
+    throw venueFull();
+  }
+  if (old?.splat_object_key) await bucket.delete(old.splat_object_key);
+  await audit(db, actor.id, 'hall_splat.save', 'venue_halls', hallId, {
+    sizeBytes: size,
+    replaced: Boolean(old?.splat_object_key),
+  });
+  return toHall(row);
+}
+
+/** 3D再構成を会場から外し、R2 からも消す */
+export async function deleteHallSplat(
+  db: D1Database,
+  bucket: R2Bucket,
+  actor: Actor,
+  venueId: string,
+  hallId: string,
+) {
+  await manageableHall(db, actor, venueId, hallId);
+  const old = await db
+    .prepare('SELECT splat_object_key FROM venue_halls WHERE id=?')
+    .bind(hallId)
+    .first<{ splat_object_key: string | null }>();
+  const row = await db
+    .prepare(
+      `UPDATE venue_halls SET splat_object_key=NULL,splat_size_bytes=NULL
+       WHERE id=? AND venue_id=? AND ${canManage} AND splat_object_key=? RETURNING id`,
+    )
+    .bind(hallId, venueId, actor.id, venueId, old?.splat_object_key ?? null)
+    .first();
+  if (!row || !old?.splat_object_key) throw notFound('3Dデータが見つかりません');
+  await bucket.delete(old.splat_object_key);
+  await audit(db, actor.id, 'hall_splat.delete', 'venue_halls', hallId, {});
 }
 
 /** 写真を見られる人。式場のスタッフと、会場がこの会場の案件の新郎新婦。? に actor.id を入れる */

@@ -500,7 +500,7 @@ export async function seedDemoFixtures(db, encode, password, files) {
   }
   for (const [a, b] of autoLinks(tourPoints, tourHall))
     run('INSERT INTO hall_panorama_links(from_id,to_id) VALUES (?,?)', a, b);
-  // 3D再構成（#439 の splat、SPZ 24MB）。「3Dで歩く（試験）」（#440）で使う。アップロード画面は無いのでここで入れる
+  // 3D再構成（#439 の splat、SPZ 24MB）。「3Dで歩く（試験）」（#440）で使う。会場の画面から登録したとき（#964）と同じ列に入れる
   const splat = await readFile(new URL('../demo/venue-360/venue.spz', import.meta.url));
   const splatKey = `halls/${halls[1]}/venue.spz`;
   uploads.push(

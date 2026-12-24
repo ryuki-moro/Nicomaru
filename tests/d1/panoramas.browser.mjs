@@ -272,3 +272,63 @@ test('他の式場の職員は写真を見られず、Exif の残る写真や Or
     assert.equal((await (await login(name)).get(image)).status(), 404, name);
   assert.equal((await post(await login('plannerB'), webp)).status(), 403);
 });
+
+test('会場の画面から3D（SPZ）を登録・削除でき、SPZ でないファイルは断る（#964）', async () => {
+  const planner = await login('plannerA');
+  const hall = await (
+    await planner.post(`/api/venues/${ids.venueA}/halls`, {
+      data: {
+        name: `3D登録${Date.now() % 100000}`,
+        hallShape: 'wide',
+        widthM: 18,
+        depthM: 12,
+        takasagoX: 0.5,
+        takasagoY: 0.12,
+        active: true,
+      },
+    })
+  ).json();
+  const browser = await chromium.launch({
+    headless: true,
+    ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH
+      ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH }
+      : {}),
+  });
+  try {
+    const context = await browser.newContext({
+      baseURL: origin,
+      storageState: await planner.storageState(),
+      viewport: { width: 390, height: 844 },
+    });
+    const page = await context.newPage();
+    await page.goto(`/venues/${ids.venueA}/halls/${hall.id}`);
+    const input = page.getByLabel('3Dを選んで登録');
+    await page.waitForFunction(() =>
+      Object.keys(document.querySelector('input[accept=".spz"]')).some((k) =>
+        k.startsWith('__reactProps'),
+      ),
+    );
+    await input.setInputFiles({
+      name: 'fake.spz',
+      mimeType: 'application/octet-stream',
+      buffer: Buffer.from('ply\n'),
+    });
+    await page.getByText('SPZ形式の3Dデータ（.spz）を選んでください').waitFor();
+
+    // 24MB。Next.js が middleware を通す本文の上限（10MB）を超えるので、分けて送れていないと壊れる
+    await input.setInputFiles('demo/venue-360/venue.spz');
+    await page.getByRole('status').filter({ hasText: '3Dを登録しました' }).waitFor();
+    await page.getByRole('button', { name: '3Dで歩く（試験）' }).waitFor();
+    await shot(page, 'staff-splat', true);
+    const saved = await (await planner.get(`/api/halls/${hall.id}/splat`)).body();
+    assert.equal(saved.equals(await readFile('demo/venue-360/venue.spz')), true);
+
+    await page.getByRole('button', { name: '3Dを削除' }).click();
+    await page.getByRole('button', { name: '削除する' }).click();
+    await page.getByRole('status').filter({ hasText: '3Dを削除しました' }).waitFor();
+    await page.getByLabel('3Dを選んで登録').waitFor({ state: 'attached' });
+    assert.equal((await planner.get(`/api/halls/${hall.id}/splat`)).status(), 404);
+  } finally {
+    await browser.close();
+  }
+});
