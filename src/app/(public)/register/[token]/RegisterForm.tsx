@@ -287,7 +287,6 @@ export function RegisterForm({ token, defaultName }: { token: string; defaultNam
             <label className="flex min-h-11 items-center gap-2 text-caption text-text-secondary">
               <input
                 type="checkbox"
-                className="h-4 w-4 shrink-0 accent-primary"
                 checked={termsAccepted}
                 disabled={pending}
                 aria-invalid={fieldErrors.termsAccepted ? true : undefined}
