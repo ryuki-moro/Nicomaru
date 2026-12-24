@@ -42,6 +42,13 @@
     cursor: not-allowed;
   }
 
+  /* 複数行の入力欄（32か所）は、横に広げるとカードや画面からはみ出して
+     横スクロールが出るため、大きさの変更は縦だけにする。
+     長い文章を書くときに縦へ広げられることは残す */
+  textarea {
+    resize: vertical;
+  }
+
   /* キーボード操作時のフォーカスを必ず視認できるようにする（8-4 ユーザビリティ） */
   :focus-visible {
     @apply outline-2 outline-offset-2 outline-primary;
