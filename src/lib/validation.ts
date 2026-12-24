@@ -58,6 +58,7 @@ import {
   TABLE_TAGS_MAX,
   TABLES_PER_LAYOUT_MAX,
 } from '@/lib/seating/layout';
+import { SPLAT_MAX_PARTS } from '@/lib/splat';
 
 /**
  * staff が /api/ai/jobs から投入できる job_type。
@@ -564,6 +565,29 @@ export const hallPanoramaSchema = z
       .max(PANORAMA_HEIGHT_MAX, `カメラの高さは${PANORAMA_HEIGHT_MAX}m以内で入力してください`),
     capturedAt: isoDate.nullable(),
     active: z.boolean(),
+  })
+  .strict();
+
+/** 3D再構成（SPZ）を分けて送るとき（#964）の送り先と、送り終えた部分の一覧 */
+const splatUpload = { splatId: z.string().uuid(), uploadId: z.string().min(1).max(2000) };
+export const hallSplatPartSchema = z.object({
+  ...splatUpload,
+  partNumber: z.coerce.number().int().min(1).max(SPLAT_MAX_PARTS),
+});
+export const hallSplatCompleteSchema = z
+  .object({
+    ...splatUpload,
+    parts: z
+      .array(
+        z
+          .object({
+            partNumber: z.number().int().min(1).max(SPLAT_MAX_PARTS),
+            etag: z.string().min(1).max(1000),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(SPLAT_MAX_PARTS),
   })
   .strict();
 

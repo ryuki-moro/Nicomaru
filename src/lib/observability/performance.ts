@@ -87,6 +87,8 @@ const ROUTES = [
   '/api/venues/[venueId]/halls/[hallId]/panoramas/[panoramaId]/yaw-offset',
   '/api/venues/[venueId]/halls/[hallId]/panoramas/[panoramaId]/photos/[variant]',
   '/api/venues/[venueId]/halls/[hallId]/panorama-links',
+  '/api/venues/[venueId]/halls/[hallId]/splat',
+  '/api/venues/[venueId]/halls/[hallId]/splat/parts',
   '/api/halls/[hallId]/panoramas/[panoramaId]/image',
   '/api/halls/[hallId]/splat',
   '/',

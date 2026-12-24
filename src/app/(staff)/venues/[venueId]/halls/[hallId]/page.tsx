@@ -1,6 +1,6 @@
 /**
  * 会場の360度写真（#414、構想資料 6.6「会場」タブ）。写真の登録、会場図上の地点の配置、
- * 地点間のつながりを設定する。新郎新婦は案件の会場がこの会場のとき、マイページの「会場を見る」で見る。
+ * 地点間のつながりと、会場の3D（#964）を設定する。新郎新婦は案件の会場がこの会場のとき、マイページの「会場を見る」で見る。
  */
 import { Breadcrumbs, DASHBOARD_CRUMB } from '@/components/layout/Breadcrumbs';
 import { requirePageUser } from '@/lib/auth/session';
@@ -8,6 +8,7 @@ import Link from '@/components/Link';
 import { notFound, redirect } from 'next/navigation';
 import { z } from 'zod';
 import { PanoramaManager } from './PanoramaManager';
+import { SplatManager } from './SplatManager';
 export const dynamic = 'force-dynamic';
 
 export default async function HallPanoramasPage({
@@ -50,7 +51,10 @@ export default async function HallPanoramasPage({
       />
       <h1 className="page-title">{data ? `${data.hall.name}の360度写真` : '360度写真'}</h1>
       {data ? (
-        <PanoramaManager venueId={venueId} {...data} />
+        <>
+          <PanoramaManager venueId={venueId} {...data} />
+          <SplatManager venueId={venueId} hall={data.hall} />
+        </>
       ) : (
         <div className="card space-y-3">
           <p role="alert" className="banner-error">
