@@ -195,11 +195,15 @@
   /* ---- 画面見出し（各画面の h1）。節見出しより一段大きくし、画面の主題を先に読ませる ---- */
   .page-title {
     @apply text-title font-bold text-text-primary md:text-page;
+    /* スマホ幅で2行になると最後の行に1〜2文字だけ残ることがあるため、行の長さをそろえる。
+       1行に収まる見出しの見た目は変わらない */
+    text-wrap: balance;
   }
 
   /* ---- セクション見出し ---- */
   .section-head {
     @apply text-section font-bold text-text-primary;
+    text-wrap: balance;
   }
 
   /* ---- 画面共通の横パディング ---- */
