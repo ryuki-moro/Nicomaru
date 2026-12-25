@@ -42,6 +42,13 @@
     cursor: not-allowed;
   }
 
+  /* 使えない入力・選択・複数行欄も禁止の形にする（通常の入力欄は文字入力の形のまま） */
+  input:disabled,
+  select:disabled,
+  textarea:disabled {
+    cursor: not-allowed;
+  }
+
   /* 複数行の入力欄（32か所）は、横に広げるとカードや画面からはみ出して
      横スクロールが出るため、大きさの変更は縦だけにする。
      長い文章を書くときに縦へ広げられることは残す */
@@ -125,6 +132,13 @@
 
   .field-error {
     @apply mt-1 text-label text-danger;
+  }
+
+  /* 保存中などに使えない入力欄は、背景と文字を控えめにして使えないことを見た目でも伝える。
+     ボタンは共通クラスで薄くなるのに、入力欄だけ通常どおり白地のままだった。
+     fieldset ごと無効化した画面（式場編集・会場管理など）の欄にも同じ見た目が付く */
+  .field:disabled {
+    @apply cursor-not-allowed bg-field-filled-bg text-text-muted;
   }
 
   /* ---- バッジ ---- */
