@@ -23,7 +23,7 @@ const baseTour = (
     depthM: 16,
     takasagoX: 0.5,
     takasagoY: 0.05,
-    splat: withSplat ? { url: '/api/halls/h1/splat', sizeBytes: 1_000_000 } : null,
+    splat: withSplat ? { url: '/api/halls/h1/splat', sizeBytes: 1_000_000, alignment: null } : null,
   },
   panoramas: [
     {

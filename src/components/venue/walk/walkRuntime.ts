@@ -3,7 +3,7 @@
  * 会場の Gaussian splat を出し、同じシーンに卓名・高砂・演出ピン・入場ルートを置く。
  * three と Spark は大きいので、この file は「3Dで歩く（試験）」を押したときだけ動的 import する（WalkTour.tsx）。
  *
- * - splat の座標は会場図の座標を three に直したもの（src/lib/walkTour.ts の hallToWorld と同じ）。
+ * - splat は会場図に合わせた置き方（#965）で、会場図の座標を three に直したもの（src/lib/walkTour.ts の hallToWorld）に重ねる。
  * - 名札は VR（#438）と同じく CanvasTexture のスプライト。利用者の入力（卓名・ゲスト名・ピンの名前）は
  *   canvas に文字として描くだけで、HTML には入れない。
  * - 歩き方: PC はドラッグで見回し、WASD・矢印キーで歩く。スマホは片指で見回し、二本指を置いている間は前へ進む
@@ -28,6 +28,7 @@ import {
 
 import { paint } from '@/components/venue/vr/vrRuntime';
 import type { PanoramaHall } from '@/lib/d1/panoramas';
+import type { SplatAlignment } from '@/lib/splatAlign';
 import type { VrItems } from '@/lib/vrTour';
 import {
   WALK_MAX_DPR,
@@ -41,6 +42,8 @@ import {
   type WalkLabel,
 } from '@/lib/walkTour';
 
+import { placeSplat } from './placeSplat';
+
 /** canvas の 1m あたりの画素。名札の名前（44px）は高さ約0.18m */
 const PX_PER_M = 250;
 /** 見上げ・見下ろしの上限（ラジアン、約80度） */
@@ -51,6 +54,8 @@ const TURN_SPEED = 1.6;
 export interface WalkTourOptions {
   hall: PanoramaHall;
   splatUrl: string;
+  /** 会場図に合わせた置き方（#965）。null なら元の座標のまま */
+  alignment: SplatAlignment | null;
   items: VrItems;
   start: { position: Vec3; yaw: number };
   /** DPR の上限。省くと WALK_MAX_DPR */
@@ -135,6 +140,7 @@ export function createWalkTour(host: HTMLElement, options: WalkTourOptions): Wal
     .catch((error: unknown) => {
       if (!disposed) options.onError(error);
     });
+  placeSplat(splat, options.alignment);
   scene.add(splat);
 
   // 卓名・高砂・演出ピン・入場ルート。splat より後に、奥行きを見ずに描く（splat に隠れないように）

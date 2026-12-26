@@ -48,8 +48,7 @@ export function WalkTourButton({
       {open !== false && (
         <WalkTourView
           hall={hall}
-          splatUrl={splat.url}
-          sizeBytes={splat.sizeBytes}
+          splat={splat}
           items={items}
           from={open}
           onClose={() => setOpen(false)}
@@ -62,16 +61,14 @@ export function WalkTourButton({
 
 function WalkTourView({
   hall,
-  splatUrl,
-  sizeBytes,
+  splat,
   items,
   from,
   onClose,
   returnFocusRef,
 }: {
   hall: PanoramaHall;
-  splatUrl: string;
-  sizeBytes: number | null;
+  splat: NonNullable<PanoramaHall['splat']>;
   items: VrItems;
   from: WalkFrom | null;
   onClose: () => void;
@@ -93,7 +90,7 @@ function WalkTourView({
   const setButton = useRef<(forward: number) => void>(() => {});
   const setTurn = useRef<(turn: number) => void>(() => {});
   // 開いた時点のものだけを使う（後から props が変わっても画面を作り直さない）
-  const initial = useRef({ hall, splatUrl, items, from, debugFps });
+  const initial = useRef({ hall, splat, items, from, debugFps });
 
   useEffect(() => {
     const opened = dialog.current;
@@ -107,7 +104,7 @@ function WalkTourView({
   }, [returnFocusRef]);
 
   useEffect(() => {
-    const { hall, splatUrl, items, from, debugFps } = initial.current;
+    const { hall, splat, items, from, debugFps } = initial.current;
     let alive = true;
     let dispose = () => {};
     (async () => {
@@ -115,7 +112,8 @@ function WalkTourView({
       if (!alive || !host.current) return;
       const view = createWalkTour(host.current, {
         hall,
-        splatUrl,
+        splatUrl: splat.url,
+        alignment: splat.alignment,
         items,
         start: walkStart(hall, from),
         onProgress: (ratio) => alive && setProgress(ratio),
@@ -167,8 +165,8 @@ function WalkTourView({
                 loading: `3Dデータを読み込んでいます…${
                   progress !== null
                     ? `${Math.round(progress * 100)}%`
-                    : sizeBytes
-                      ? `（約${Math.round(sizeBytes / 1_000_000)}MB）`
+                    : splat.sizeBytes
+                      ? `（約${Math.round(splat.sizeBytes / 1_000_000)}MB）`
                       : ''
                 }`,
                 ready: (

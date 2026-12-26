@@ -89,6 +89,7 @@ const ROUTES = [
   '/api/venues/[venueId]/halls/[hallId]/panorama-links',
   '/api/venues/[venueId]/halls/[hallId]/splat',
   '/api/venues/[venueId]/halls/[hallId]/splat/parts',
+  '/api/venues/[venueId]/halls/[hallId]/splat/alignment',
   '/api/halls/[hallId]/panoramas/[panoramaId]/image',
   '/api/halls/[hallId]/splat',
   '/',
