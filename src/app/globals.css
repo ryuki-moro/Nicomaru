@@ -168,6 +168,19 @@
     @apply cursor-not-allowed bg-field-filled-bg text-text-muted;
   }
 
+  /* ブラウザの自動入力（ログインのメール・パスワード、招待回答の住所など）で
+     埋まった欄は、指定が無いとブラウザ標準の薄い青〜黄色になり、白地で
+     そろえた入力欄の中で浮いて見える。自動入力後も通常の入力欄と同じ
+     白地（surface #FFFFFF）と文字色（text-primary #2C2C2A）にそろえる。
+     ブラウザは background の上書きを受け付けないため、内側の影で塗る */
+  .field:-webkit-autofill,
+  .field:-webkit-autofill:hover,
+  .field:-webkit-autofill:focus {
+    -webkit-box-shadow: 0 0 0 1000px #ffffff inset;
+    -webkit-text-fill-color: #2c2c2a;
+    caret-color: #2c2c2a;
+  }
+
   /* ---- バッジ ---- */
   .badge,
   .badge-neutral,
