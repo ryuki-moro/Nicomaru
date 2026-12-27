@@ -103,6 +103,21 @@
     overflow: hidden;
     overscroll-behavior: contain;
   }
+
+  /* 端末で「視差効果を減らす」が選ばれている人には、スクロールの動き
+     （lib/motion）と読み込み表示は止めているのに、ボタンや折りたたみの
+     矢印などの CSS の動きだけが残っていた。全画面でほぼ止める。
+     0 にすると動きの終わりを待つ処理が止まることがあるため、ごく短くする */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      transition-duration: 0.01ms !important;
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      scroll-behavior: auto !important;
+    }
+  }
 }
 
 @layer components {
