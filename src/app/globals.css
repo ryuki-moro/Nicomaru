@@ -181,8 +181,10 @@
   }
 
   .field {
+    /* 文字を打つ位置を示す縦線も、フォーカス時の枠と同じブランド色にそろえる。
+       指定が無いとブラウザ標準の黒のままで、色をそろえた画面の中で浮いて見える */
     @apply w-full rounded-field border border-border-mid bg-surface px-3 py-[10px]
-           text-body text-text-primary placeholder:text-text-muted
+           text-body text-text-primary caret-primary placeholder:text-text-muted
            focus:border-primary;
     /* iOS Safari は 16px 未満の入力欄にフォーカスすると画面を拡大する。
        text-label の行の高さは残しつつ、文字だけは最低 1rem にそろえる */
