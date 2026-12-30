@@ -24,6 +24,18 @@
     scrollbar-gutter: stable;
   }
 
+  /* ページ内の目次（案件詳細）やエラー一覧のリンクで移動するとき、急に飛ぶと
+     どこへ来たのか見失いやすい。プログラム側のスクロール（lib/motion）は
+     滑らかに動くのに、リンクの移動だけ瞬間移動で割れていたため、ここでそろえる。
+     :focus-within を付けるのは、#ai などのページ内リンクで開いた直後の
+     位置合わせまで滑らかに動かさないため。「視差効果を減らす」を選んでいる人には
+     付けない（下の reduced-motion でも auto に戻している） */
+  @media (prefers-reduced-motion: no-preference) {
+    html:focus-within {
+      scroll-behavior: smooth;
+    }
+  }
+
   body {
     @apply bg-bg text-text-primary font-sans text-base antialiased;
     /* 長いURLやメールアドレスなど空白のない長い文字列が、カードや画面からはみ出して

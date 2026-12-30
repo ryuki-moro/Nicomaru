@@ -73,6 +73,11 @@ test('新規・編集フォームで先頭エラーへ移動し、修正後の�
       await page.locator('#guestCount').getAttribute('aria-describedby'),
       'guest-count-help',
     );
+    // 滑らかスクロール（#1006）で移動中に測らないよう、画面内に収まるまで待つ
+    await page.waitForFunction(() => {
+      const rect = document.getElementById('weddingDate')?.getBoundingClientRect();
+      return !!rect && rect.top >= 0 && rect.bottom <= window.innerHeight;
+    });
     const createRect = await page.locator('#weddingDate').evaluate((element) => {
       const rect = element.getBoundingClientRect();
       return { top: rect.top, bottom: rect.bottom, height: window.innerHeight };
@@ -143,6 +148,11 @@ test('新規・編集フォームで先頭エラーへ移動し、修正後の�
       await page.locator('#weddingDate').getAttribute('aria-describedby'),
       'weddingDate-error',
     );
+    // 滑らかスクロール（#1006）で移動中に測らないよう、画面内に収まるまで待つ
+    await page.waitForFunction(() => {
+      const rect = document.getElementById('weddingDate')?.getBoundingClientRect();
+      return !!rect && rect.top >= 0 && rect.bottom <= window.innerHeight;
+    });
     const editRect = await page.locator('#weddingDate').evaluate((element) => {
       const rect = element.getBoundingClientRect();
       return { top: rect.top, bottom: rect.bottom, height: window.innerHeight };
