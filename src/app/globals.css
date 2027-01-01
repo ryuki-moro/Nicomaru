@@ -167,6 +167,16 @@
     cursor: not-allowed !important;
   }
 
+  /* 日付・時刻欄（14か所）の右端のカレンダー／時計の印は、押すと選択画面が
+     開くのに、カーソルは文字入力の形のままで押せると分かりにくかった。
+     押せる要素は手の形にそろえてきた流れで、印の上だけ手の形にする。
+     使えない欄では付けない（禁止の形のままになる） */
+  input[type='date']:not(:disabled)::-webkit-calendar-picker-indicator,
+  input[type='time']:not(:disabled)::-webkit-calendar-picker-indicator,
+  input[type='datetime-local']:not(:disabled)::-webkit-calendar-picker-indicator {
+    cursor: pointer;
+  }
+
   /* 複数行の入力欄（32か所）は、横に広げるとカードや画面からはみ出して
      横スクロールが出るため、大きさの変更は縦だけにする。
      長い文章を書くときに縦へ広げられることは残す */
