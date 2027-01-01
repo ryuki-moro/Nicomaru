@@ -38,7 +38,7 @@ const hall: PanoramaHall = {
   depthM: 12,
   takasagoX: 0.5,
   takasagoY: 0.12,
-  splat: { url: '/api/halls/h/splat', sizeBytes: 1 },
+  splat: { url: '/api/halls/h/splat', sizeBytes: 1, alignment: null },
 };
 
 /** three のカメラ（rotation.order YXZ、yaw = rotation.y）が向く方向 */

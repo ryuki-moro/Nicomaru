@@ -27,6 +27,7 @@ import {
   putHallPanoramaPhoto,
   saveHallPanoramaLinks,
   setHallPanoramaYaw,
+  setHallSplatAlignment,
   startHallSplat,
   updateHallPanorama,
   uploadHallSplatPart,
@@ -44,7 +45,11 @@ import {
   SPLAT_PART_BYTES,
   SPLAT_TOO_LARGE,
 } from '../../src/lib/splat.ts';
-import { hallPanoramaYawSchema, venueHallSchema } from '../../src/lib/validation.ts';
+import {
+  hallPanoramaYawSchema,
+  hallSplatAlignmentSchema,
+  venueHallSchema,
+} from '../../src/lib/validation.ts';
 
 let platform, db, files, hallId;
 const legacyHall = 'aaaaaaaa-0000-4000-8000-000000000001';
@@ -576,14 +581,26 @@ test('会場の3D（SPZ）を分けて送って登録・差し替え・削除で
   const photoBytes = await used();
 
   const saved = await complete(plannerA, await send(plannerA, spz));
-  assert.deepEqual(saved.splat, { url: `/api/halls/${hallId}/splat`, sizeBytes: spz.length });
+  assert.deepEqual(saved.splat, {
+    url: `/api/halls/${hallId}/splat`,
+    sizeBytes: spz.length,
+    alignment: null,
+  });
   const body = await (await hallSplat(db, files, plannerA, hallId)).arrayBuffer();
   assert.deepEqual(Buffer.compare(Buffer.from(body), Buffer.from(spz)), 0);
   assert.equal(await used(), photoBytes + spz.length);
   const [firstKey] = await splatFiles();
 
+  // 会場図に合わせた位置は新郎新婦の画面にも渡り、差し替えると消える（#965）
+  const alignment = { flip: true, yaw: 1.2, scale: 0.5, x: 3, y: -0.2, z: 4 };
+  await setHallSplatAlignment(db, plannerA, ids.venueA, hallId, alignment);
+  assert.deepEqual((await loadCaseTour(db, coupleA, ids.caseA)).hall.splat.alignment, alignment);
+  assert.equal(hallSplatAlignmentSchema.safeParse(alignment).success, true);
+  assert.equal(hallSplatAlignmentSchema.safeParse({ ...alignment, scale: 0 }).success, false);
+
   // 差し替えると前のファイルは残らない
-  await complete(adminA, await send(adminA, spz));
+  const replaced = await complete(adminA, await send(adminA, spz));
+  assert.equal(replaced.splat.alignment, null);
   const keys = await splatFiles();
   assert.equal(keys.length, 1);
   assert.notEqual(keys[0], firstKey);
@@ -621,6 +638,7 @@ test('会場の3D（SPZ）を分けて送って登録・差し替え・削除で
     );
     await code(complete(user, ready), 'FORBIDDEN');
     await code(deleteHallSplat(db, files, user, ids.venueA, hallId), 'FORBIDDEN');
+    await code(setHallSplatAlignment(db, user, ids.venueA, hallId, alignment), 'FORBIDDEN');
   }
   await code(startHallSplat(db, files, plannerB, ids.venueB, hallId), 'NOT_FOUND');
   assert.deepEqual(await splatFiles(), keys);
@@ -630,4 +648,5 @@ test('会場の3D（SPZ）を分けて送って登録・差し替え・削除で
   assert.equal(await used(), photoBytes);
   await code(hallSplat(db, files, plannerA, hallId), 'NOT_FOUND');
   await code(deleteHallSplat(db, files, plannerA, ids.venueA, hallId), 'NOT_FOUND');
+  await code(setHallSplatAlignment(db, plannerA, ids.venueA, hallId, alignment), 'NOT_FOUND');
 });

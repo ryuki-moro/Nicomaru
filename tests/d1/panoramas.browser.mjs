@@ -273,7 +273,7 @@ test('他の式場の職員は写真を見られず、Exif の残る写真や Or
   assert.equal((await post(await login('plannerB'), webp)).status(), 403);
 });
 
-test('会場の画面から3D（SPZ）を登録・削除でき、SPZ でないファイルは断る（#964）', async () => {
+test('会場の画面から3D（SPZ）を登録・位置合わせ・削除でき、SPZ でないファイルは断る（#964・#965）', async () => {
   const planner = await login('plannerA');
   const hall = await (
     await planner.post(`/api/venues/${ids.venueA}/halls`, {
@@ -322,6 +322,39 @@ test('会場の画面から3D（SPZ）を登録・削除でき、SPZ でない�
     await shot(page, 'staff-splat', true);
     const saved = await (await planner.get(`/api/halls/${hall.id}/splat`)).body();
     assert.equal(saved.equals(await readFile('demo/venue-360/venue.spz')), true);
+
+    // 3Dと会場図の角を3か所タップして合わせる（#965）。venue.spz は会場図と同じ座標なので、動かない置き方になる
+    await page.getByRole('button', { name: '会場図に合わせる' }).click();
+    // 枠より 16px 外まで広がるタップの範囲の中で、枠の中の割合 (x, y) を押す
+    const tap = async (name, x, y) => {
+      const target = page.getByRole('button', { name: `${name}に点を置く` });
+      const { width, height } = await target.boundingBox();
+      await target.click({
+        position: { x: 16 + x * (width - 32), y: 16 + y * (height - 32) },
+        timeout: 120000,
+      });
+    };
+    await page.getByRole('button', { name: '3Dに点を置く' }).waitFor({ timeout: 120000 });
+    for (const [x, y] of [
+      [0, 0],
+      [1, 0],
+      [1, 1],
+    ]) {
+      // 真上から見た3Dの中で、会場の角が写る位置
+      await tap('3D', x ? 0.9447 : 0.0553, y ? 0.9382 : 0.0612);
+      await tap('会場図', x, y);
+    }
+    await page.getByAltText('会場図に合わせた3D').waitFor({ timeout: 120000 });
+    await shot(page, 'staff-splat-align', true);
+    const request = page.waitForRequest((r) => r.url().endsWith('/splat/alignment'));
+    await page.getByRole('button', { name: 'この位置で保存' }).click();
+    const alignment = (await request).postDataJSON();
+    await page.getByRole('status').filter({ hasText: '3Dの位置を保存しました' }).waitFor();
+    assert.equal(alignment.flip, false);
+    assert.ok(Math.abs(alignment.yaw) < 0.02, JSON.stringify(alignment));
+    assert.ok(Math.abs(alignment.scale - 1) < 0.02, JSON.stringify(alignment));
+    for (const key of ['x', 'y', 'z'])
+      assert.ok(Math.abs(alignment[key]) < 0.2, JSON.stringify(alignment));
 
     await page.getByRole('button', { name: '3Dを削除' }).click();
     await page.getByRole('button', { name: '削除する' }).click();

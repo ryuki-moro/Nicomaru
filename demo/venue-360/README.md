@@ -119,4 +119,5 @@ fps は、使い捨てのページ（Spark 2.4.0 + three 0.181）で目の高さ
 - 席次・演出の 360度ビューの下に「3Dで歩く（試験）」が出る。出るのは会場の `venue_halls.splat_object_key` があり、URL に `?experimental=1` を付けたときだけ（2026-12-11 の見直し、`docs/構想_式場360度ビュー.md` 11章）。今の地点・向きから目の高さ 1.2m で歩き始め、卓名・高砂・演出ピンを上の式で同じシーンに置く。
 - splat は R2 に置き、`GET /api/halls/{hallId}/splat` が写真と同じ権限を確かめてからストリームで返す。デモ（`npm run demo`）では `scripts/d1-demo-fixtures.mjs` がこのファイルを入れる（既にデモのデータがあるときは `npm run demo -- --reset`）。
 - 実際の会場の SPZ（30MB まで）は、スタッフの会場の画面（`/venues/{venueId}/halls/{hallId}`）の「会場の3D」から登録・差し替え・削除する（#964）。8MB ずつ送り、R2 の multipart でつなぐ。同じ画面から「3Dで歩く（試験）」で確かめられる。
+- スキャンした3Dの向き・縮尺・位置は、同じ画面の「会場図に合わせる」で、真上から見た3Dと会場図の同じ場所を2〜3点タップして合わせる（#965）。値は `venue_halls.splat_alignment`（`src/lib/splatAlign.ts`）。床の高さは3Dから自動で決める。このファイル（`venue.spz`）は会場図の座標と同じなので、合わせなくてよい。
 - 描画の DPR は既定で 2 まで。画面の「fps を表示（確認用）」で隅に fps と DPR が出るので、実機のスマホで 20fps 以上かを測れる。

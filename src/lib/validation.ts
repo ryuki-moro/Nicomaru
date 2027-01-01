@@ -591,6 +591,19 @@ export const hallSplatCompleteSchema = z
   })
   .strict();
 
+/** 3Dを会場図に合わせた向き・縮尺・位置（#965）。solveSplatAlignment で求めた値 */
+const offsetM = z.number().min(-1e5).max(1e5);
+export const hallSplatAlignmentSchema = z
+  .object({
+    flip: z.boolean(),
+    yaw: z.number().min(-Math.PI).max(Math.PI),
+    scale: z.number().min(1e-4).max(1e4),
+    x: offsetM,
+    y: offsetM,
+    z: offsetM,
+  })
+  .strict();
+
 /** 写真の向きのずれ（#415）。写真の中の高砂をタップして求めた値（ラジアン） */
 export const hallPanoramaYawSchema = z
   .object({

@@ -26,6 +26,7 @@ import {
   isSpz,
   type SplatPart,
 } from '@/lib/splat';
+import type { SplatAlignment } from '@/lib/splatAlign';
 import type { hallPanoramaSchema } from '@/lib/validation';
 import type { D1Database, R2Bucket } from '@cloudflare/workers-types';
 import type { z } from 'zod';
@@ -59,8 +60,11 @@ export interface HallPanorama {
 export interface PanoramaHall extends HallSize {
   id: string;
   name: string;
-  /** 会場の3D再構成（#440）。無ければ null。url は権限を確かめて返す配信 API */
-  splat: { url: string; sizeBytes: number | null } | null;
+  /**
+   * 会場の3D再構成（#440）。無ければ null。url は権限を確かめて返す配信 API。
+   * alignment は会場図に合わせた置き方（#965）。null なら元の座標のまま置く
+   */
+  splat: { url: string; sizeBytes: number | null; alignment: SplatAlignment | null } | null;
 }
 
 /** ビューアに渡すもの。地点は利用中だけ */
@@ -89,7 +93,7 @@ interface PhotoRow {
 
 const COLUMNS = 'p.id,p.hall_id,p.x,p.y,p.height_m,p.yaw_offset,p.captured_at,p.active';
 const HALL_COLUMNS =
-  'h.id,h.name,h.hall_shape,h.width_m,h.depth_m,h.takasago_x,h.takasago_y,h.splat_object_key,h.splat_size_bytes';
+  'h.id,h.name,h.hall_shape,h.width_m,h.depth_m,h.takasago_x,h.takasago_y,h.splat_object_key,h.splat_size_bytes,h.splat_alignment';
 /** 式場の写真と3D再構成の合計（バイト）。? に式場の id を入れる */
 const VENUE_USAGE = `(SELECT COALESCE(SUM(v.splat_size_bytes),0)+COALESCE(SUM((SELECT SUM(f.size_bytes)
   FROM hall_panorama_photos f JOIN hall_panoramas q ON q.id=f.panorama_id WHERE q.hall_id=v.id)),0)
@@ -175,6 +179,7 @@ const toHall = (row: {
   takasago_y: number;
   splat_object_key: string | null;
   splat_size_bytes: number | null;
+  splat_alignment: string | null;
 }): PanoramaHall => ({
   id: row.id,
   name: row.name,
@@ -184,7 +189,11 @@ const toHall = (row: {
   takasagoX: row.takasago_x,
   takasagoY: row.takasago_y,
   splat: row.splat_object_key
-    ? { url: hallSplatUrl(row.id), sizeBytes: row.splat_size_bytes ?? null }
+    ? {
+        url: hallSplatUrl(row.id),
+        sizeBytes: row.splat_size_bytes ?? null,
+        alignment: row.splat_alignment ? (JSON.parse(row.splat_alignment) as SplatAlignment) : null,
+      }
     : null,
 });
 
@@ -609,7 +618,7 @@ export async function completeHallSplat(
   // 差し替えのときは前の大きさを引いて容量を見る。前のものが同時に変わっていたら入れない
   const row = await db
     .prepare(
-      `UPDATE venue_halls AS h SET splat_object_key=?,splat_size_bytes=?
+      `UPDATE venue_halls AS h SET splat_object_key=?,splat_size_bytes=?,splat_alignment=NULL
        WHERE h.id=? AND h.venue_id=? AND ${canManage} AND h.splat_object_key IS ?
          AND ${VENUE_USAGE}-?+?<=?
        RETURNING ${HALL_COLUMNS.replaceAll('h.', '')}`,
@@ -640,6 +649,28 @@ export async function completeHallSplat(
   return toHall(row);
 }
 
+/** 3D再構成を会場図に合わせた向き・縮尺・位置を保存する（#965） */
+export async function setHallSplatAlignment(
+  db: D1Database,
+  actor: Actor,
+  venueId: string,
+  hallId: string,
+  alignment: SplatAlignment,
+): Promise<PanoramaHall> {
+  await manageableHall(db, actor, venueId, hallId);
+  const row = await db
+    .prepare(
+      `UPDATE venue_halls SET splat_alignment=?
+       WHERE id=? AND venue_id=? AND ${canManage} AND splat_object_key IS NOT NULL
+       RETURNING ${HALL_COLUMNS.replaceAll('h.', '')}`,
+    )
+    .bind(JSON.stringify(alignment), hallId, venueId, actor.id, venueId)
+    .first<Parameters<typeof toHall>[0]>();
+  if (!row) throw notFound('3Dデータが見つかりません');
+  await audit(db, actor.id, 'hall_splat.align', 'venue_halls', hallId, { ...alignment });
+  return toHall(row);
+}
+
 /** 3D再構成を会場から外し、R2 からも消す */
 export async function deleteHallSplat(
   db: D1Database,
@@ -655,7 +686,7 @@ export async function deleteHallSplat(
     .first<{ splat_object_key: string | null }>();
   const row = await db
     .prepare(
-      `UPDATE venue_halls SET splat_object_key=NULL,splat_size_bytes=NULL
+      `UPDATE venue_halls SET splat_object_key=NULL,splat_size_bytes=NULL,splat_alignment=NULL
        WHERE id=? AND venue_id=? AND ${canManage} AND splat_object_key=? RETURNING id`,
     )
     .bind(hallId, venueId, actor.id, venueId, old?.splat_object_key ?? null)

@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * 会場の3D再構成（SPZ）の登録・差し替え・削除（#964）。
+ * 会場の3D再構成（SPZ）の登録・差し替え・削除（#964）と、会場図への位置合わせ（#965）。
  * ファイルは SPLAT_PART_BYTES ずつ順に送り、最後にサーバーが形式と大きさを確かめて会場に結び付ける。
  */
 import { useRouter } from 'next/navigation';
@@ -20,15 +20,18 @@ import {
   type SplatPart,
 } from '@/lib/splat';
 
+import { SplatAligner } from './SplatAligner';
+
 const MB = 1024 * 1024;
 
 export function SplatManager({ venueId, hall }: { venueId: string; hall: PanoramaHall }) {
   const router = useRouter();
   const url = `/api/venues/${venueId}/halls/${hall.id}/splat`;
-  /** 送った割合（0〜100）。削除中は 'delete' */
-  const [pending, setPending] = useState<number | 'delete' | null>(null);
+  /** 送った割合（0〜100）。位置の保存中は 'align'、削除中は 'delete' */
+  const [pending, setPending] = useState<number | 'align' | 'delete' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [aligning, setAligning] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const busy = pending !== null;
 
@@ -79,7 +82,8 @@ export function SplatManager({ venueId, hall }: { venueId: string; hall: Panoram
         setPending(Math.round((Math.min(file.size, at + SPLAT_PART_BYTES) / file.size) * 100));
       }
       await api.put(url, { ...target, parts });
-      return '3Dを登録しました。';
+      setAligning(false);
+      return '3Dを登録しました。会場図に合わせてください。';
     });
   }
 
@@ -121,6 +125,15 @@ export function SplatManager({ venueId, hall }: { venueId: string; hall: Panoram
         </label>
         {hall.splat && (
           <>
+            <button
+              type="button"
+              className="btn-secondary w-auto px-5"
+              aria-expanded={aligning}
+              disabled={busy}
+              onClick={() => setAligning(!aligning)}
+            >
+              会場図に合わせる
+            </button>
             <div>
               <WalkTourButton hall={hall} items={{ takasago: true }} from={() => null} />
             </div>
@@ -133,6 +146,7 @@ export function SplatManager({ venueId, hall }: { venueId: string; hall: Panoram
                   disabled={busy}
                   onClick={() => {
                     setConfirming(false);
+                    setAligning(false);
                     setPending('delete');
                     void run(async () => {
                       await api.del(url);
@@ -163,6 +177,21 @@ export function SplatManager({ venueId, hall }: { venueId: string; hall: Panoram
           </>
         )}
       </div>
+      {aligning && hall.splat && (
+        <SplatAligner
+          hall={hall}
+          splat={hall.splat}
+          busy={busy}
+          onSave={(alignment) => {
+            setPending('align');
+            void run(async () => {
+              await api.put(`${url}/alignment`, alignment);
+              setAligning(false);
+              return '3Dの位置を保存しました。「3Dで歩く（試験）」で確かめてください。';
+            });
+          }}
+        />
+      )}
     </section>
   );
 }
