@@ -177,6 +177,16 @@
     cursor: pointer;
   }
 
+  /* 数値欄（14か所）の右端の上下矢印と、検索欄（2か所）で文字を入れると出る
+     消去の印も、押せるのにカーソルは文字入力の形のままで押せると
+     分かりにくかった。日付・時刻欄の印と同じく、印の上だけ手の形にする。
+     使えない欄では付けない（禁止の形のままになる） */
+  input[type='number']:not(:disabled)::-webkit-inner-spin-button,
+  input[type='number']:not(:disabled)::-webkit-outer-spin-button,
+  input[type='search']:not(:disabled)::-webkit-search-cancel-button {
+    cursor: pointer;
+  }
+
   /* 複数行の入力欄（32か所）は、横に広げるとカードや画面からはみ出して
      横スクロールが出るため、大きさの変更は縦だけにする。
      長い文章を書くときに縦へ広げられることは残す */
